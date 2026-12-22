@@ -1,4 +1,5 @@
 import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2ceDispatch,sf2ceRetryShift,sf2ceReplacementTiming,sf2ceJointEffects,sf2ceEffectBurst,nextLatch,sf2cePoll} from './timed-audio.js';
+import {irqSeconds5,scansPerUpdate5} from './sequencer/timer5.js';
 import {OkiPoll5,okiStartBytes} from './sequencer/oki-audition.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
@@ -468,13 +469,13 @@ class OkiProcessor extends AudioWorkletProcessor {
         }
         const group=this.poll5.scan(this.chip.readStatus());
         if(group)for(const value of group.commands)this.command(value,false);
-        // Even on a rest, the estimated 16 ms track pass retires owners.
-        if(++this.poll5.scans%8===0){
+        // Even on a rest, the track pass retires owners.
+        if(++this.poll5.scans%scansPerUpdate5===0){
           const stale=this.poll5.effects.some((e,i)=>e&&!e.sequence&&!this.poll5.slots[i]);
           if(stale)this.retireDirect5();
           if(this.poll5.advanceSongs()||stale)this.reportEffects5();
         }
-        if(this.poll5.slots.some(Boolean)||this.poll5.effects.some(Boolean)||this.poll5.peers.slots.some(Boolean))this.poll5.next+=sampleRate/500;
+        if(this.poll5.slots.some(Boolean)||this.poll5.effects.some(Boolean)||this.poll5.peers.slots.some(Boolean))this.poll5.next+=sampleRate*irqSeconds5;
         else this.poll5=null;
       }
       if(n)renderBlock(offset,n);

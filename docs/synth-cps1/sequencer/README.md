@@ -34,7 +34,7 @@ Select a score, then open **☰ → Export**.
 - **Sequence Binary…** assembles the current text including unsaved edits at `$4000`. For binary input it saves the entire original address window, including any unused bytes.
 - **Sequence + Register Trace…** creates a ZIP containing `sequence.bin`, `trace.json` and `config.json`. Select 1–4096 ticks starting at tick 0. The default is 256. An earlier END shortens the window. Use a smaller window if the preview reaches 100,000 instructions or 50,000 writes.
 
-Export runs a separate preview with the current driver, mapping, tables, sample bank, OKI voice and attenuation. It leaves playback and the PC unchanged. Timing uses the 62.5 Hz preview clock, initial tempo 32 and timestamps in 44,100 Hz units. Each write includes its tick, slot, instruction PC and mnemonic. The trace omits manual stop commands, pauses and browser scheduling delays. An empty write window, interpreter fault or suspended tempo before the requested end produces an error.
+Export runs a separate preview with the current driver, mapping, tables, sample bank, OKI voice and attenuation. It leaves playback and the PC unchanged. Timing uses the selected driver clock (see `trace.timerHz`), initial tempo 32 and timestamps in 44,100 Hz units. Each write includes its tick, slot, instruction PC and mnemonic. The trace omits manual stop commands, pauses and browser scheduling delays. An empty write window, interpreter fault or suspended tempo before the requested end produces an error.
 
 To reproduce the duet, select `duet.seq`, driver 4.25 and the default banks. Export the ZIP, extract it to `/tmp/duet` and run from the repository root.
 
@@ -794,7 +794,7 @@ For 2.00, 3.50 and 4.25 FM, BEND stores a signed byte until the next NOTE. Try [
 
 ### Audition clock
 
-Play uses 62.5 iterations per second. Each iteration adds the big-endian TEMPO operand to an accumulator; each 256 units advances one score tick. The audition starts tick 0 immediately and defaults to 32 units per iteration (128 ms per tick) until TEMPO is set. TEMPO 0 suspends further clock advances once accumulated ticks are exhausted. Step remains a manual logical tick. Browser timers deliver events on the main thread, so actual audio timing depends on browser load. [Model and verification](VERIFICATION.md#tempo-and-transport-audition)
+Play uses [YM2151 Timer B](VERIFICATION.md#timer-b-and-irq-cadence-in-500-and-502) for 5.00 and 5.02 (about 62.4223 updates per second). Earlier versions retain 62.5 updates per second. Each iteration adds the big-endian TEMPO operand to an accumulator; each 256 units advances one score tick. The audition starts tick 0 immediately and defaults to 32 units per iteration (about 128 ms per tick) until TEMPO is set. TEMPO 0 suspends further clock advances once accumulated ticks are exhausted. Step remains a manual logical tick. Browser timers deliver events on the main thread, so actual audio timing depends on browser load. [Model and verification](VERIFICATION.md#tempo-and-transport-audition)
 
 ### Inspect a track and its writes
 

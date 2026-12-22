@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {updateMs5} from './sequencer/timer5.js';
 import {FmEffects5} from './sequencer/fm-effects5.js';
 import {Ym2151Processor} from '../js/playground_ym2151_worklet.js';
 import {SequenceQueue,createChipTimeline} from './timed-audio.js';
@@ -59,7 +60,7 @@ class Cps1FmProcessor extends Ym2151Processor {
   stepFm(){
     if(this.fx.advance(this.fxWrite))this.reportFm();
     if(this.fx.tracks.some(Boolean) || this.fx.peers.slots.some(t=>t?.events)){
-      this.fxAt+=sampleRate*0.016;
+      this.fxAt+=sampleRate*updateMs5/1000;
       this.deferred.push({at:Math.round(this.fxAt),fx:true,batch:[{method:'stepFm5'}]});
       this.deferred.sort((a,b)=>a.at-b.at);
     }

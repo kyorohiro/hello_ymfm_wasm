@@ -6564,7 +6564,7 @@ the usual 0–8 range can set extra voice bits through subtraction wrap.
 
 In qtono2j the IRQ at $0038 increments $D000. Every eighth increment
 advances $D003 for the track update at $01DE. The loop at $0138 checks
-$D000 for polling. Preview uses eight scans per estimated 16 ms update.
+$D000 for polling. Preview uses eight [Timer B intervals](#timer-b-and-irq-cadence-in-500-and-502) per update.
 [ROM-free tests](../oki5.test.mjs) cover the preview boundary where
 polling precedes a simultaneous NOTE. The probe controls status and
 call order. Actual IRQ spacing, natural sample end timing, bank changes,
@@ -6627,8 +6627,7 @@ slot after each scan. Each program matched the following ordered results.
 | MSM6295 command bytes | 22 |
 
 The IRQ handler at $0038 increments the host counter $D002 twice per
-eight interrupts (positions 2 and 6), and $D003 once. Preview assumes
-8 ms per host update. It advances to the score frame time on each step.
+eight interrupts (positions 2 and 6), and $D003 once. Preview uses four Timer B intervals per host update. It advances to the score frame time on each step.
 The probe controls update counts directly. Absolute timing, interactive
 command arrival between frames and concurrent effect songs remain open.
 
@@ -6714,7 +6713,7 @@ All 16 cases matched the ordered 173 YM2151 writes per case and all
 12 snapshots per case (priority, low bytes of both track PCs and saved
 music instrument). The ROM-free regression is in
 [fm-effects5.test.mjs](../fm-effects5.test.mjs). The browser uses
-16 ms updates and an initial effect tempo of 32 until TEMPO. This
+eight Timer B intervals per update and an initial effect tempo of 32 until TEMPO. This
 comparison checks per-pass order with injected tempos. IRQ phase,
 cycle spacing, simultaneous effects on both chips, shared LFO changes
 and interrupting a glide remain unverified.
@@ -6736,8 +6735,7 @@ All 16 cases matched 2,752 ordered FM writes, 128 OKI bytes,
 192 FM snapshots and 192 tempo reads in total.
 
 Each worklet advances the other chip's event countdowns for tempo
-only. The probe checks logical passes. The browser estimates 16 ms
-per pass and polls OKI independently. Cross-worklet alignment, IRQ timing and the effect of targeted host stops on the original driver remain unverified.
+only. The probe checks logical passes. The browser uses eight Timer B intervals per pass and polls OKI independently. Cross-worklet alignment, IRQ timing and the effect of targeted host stops on the original driver remain unverified.
 
 ### Overlapping priority sequences in 5.00 and 5.02
 
@@ -6786,3 +6784,38 @@ also cover stale notifications after replacement. In the browser the
 OKI processor reports retirement to the FM processor through the host.
 The test prescribes busy transitions and checks logical passes. Delivery
 latency at the exact boundary of an audio block remains unmeasured.
+
+### Timer B and IRQ cadence in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_irq5.py /path/to/roms` with qtono2j
+and megaman. MAME 0.289 boots the SHA-1 checked audio CPU image with
+its original vectors and initialization. Other ROM regions are blank.
+A host write sends command 1 on frame 15. The probe observes bus writes
+and RAM counters for one benchmark second. It uses emulated machine time
+converted to 3,579,545 Hz cycles. No audio program or score bytes are exported.
+
+Both programs wrote $F9 to YM2151 register $12 and $3A to $14. The
+[vendored ymfm timer calculation](../../../third_party/tetorica-soundchip-native/vendor/ymfm/ymfm_fm.ipp)
+and [OPM constants](../../../third_party/tetorica-soundchip-native/vendor/ymfm/ymfm_opm.h)
+give (256 − 249) × 16 × 32 × 2 = 7,168 clocks per Timer B overflow.
+The writes at PC $0057, $006A and $0060 increment $D000, $D002 and
+$D003 respectively. Each game yielded 496, 124 and 62 such writes.
+
+| Counter | Nominal cycles | qtono2j min / mean / max | megaman min / mean / max |
+| --- | ---: | --- | --- |
+| IRQ | 7168 | 7035 / 7167.74 / 7244 | 7088 / 7167.98 / 7239 |
+| Host | 28672 | 28538 / 28670.98 / 28752 | 28591 / 28671.42 / 28679 |
+| Track | 57344 | 57334 / 57343.90 / 57354 | 57337 / 57344.02 / 57353 |
+
+YM address and data writes were 41 cycles apart for 905 and 92
+non-acknowledgement pairs respectively and all 992 acknowledgements.
+qtono2j issued 423 OKI bytes including 142 select/start pairs 26 cycles
+apart. megaman issued no OKI command in this window.
+
+The [5.x clock](timer5.js) uses the nominal period for music, effects,
+fade progression, OKI polling and offline export. A track pass takes
+16.019913 ms. Playback counts whole passes before converting to time.
+The IRQ counter is distinct from the main loop servicing it. The loop
+wrote $D001 only 403 and 494 times respectively. The preview does not
+yet model polls skipped under load, per-instruction latency, the 26-cycle
+gap between OKI commands or separate FM address/data bus transactions.

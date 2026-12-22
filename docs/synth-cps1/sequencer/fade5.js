@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {updateMs5} from './timer5.js';
 // $D034 is an unsigned accumulator. The sign byte at $D036 stays
 // negative at the fade-out floor, even after the first borrow.
 export class MusicFade5 {
@@ -29,7 +30,7 @@ export class MusicFade5 {
   }
 
   apply(frame) {
-    const steps=Math.floor(frame.timeMs/8);
+    const steps=Math.floor(frame.timeMs*2/updateMs5+1e-9);
     this.advance(steps-this.#time);
     this.#time=steps;
     if(!this.state.active)return;

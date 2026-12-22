@@ -57,7 +57,7 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
     const delay=frame.delay;
     // RAM snapshots compare all writes since the preceding tick boundary.
     if(onTick && !frame.subtick) {
-      onTick(score.getState(),clock.tempo,ms,writes.slice(boundary));
+      onTick(score.getState(),clock.tempo,ms,writes.slice(boundary),clock.updateMs);
       boundary=writes.length;
     }
     if(poll5 && Number.isFinite(frame.delay))poll5.advance(Math.round((ms+frame.delay)*44.1),writes);
@@ -147,7 +147,7 @@ export function compareRam(bus,input,{ramMap,...options}){
   }
   const memory=new Map(), ended=new Set();
   let vector=-1, initialVector, i=0, matchedTicks=0, firstMismatch=null;
-  const {imageSha256}=scoreWrites(input,{...options,onTick:({tick,tracks},tempo,ms,writes)=>{
+  const {imageSha256}=scoreWrites(input,{...options,onTick:({tick,tracks},tempo,ms,writes,updateMs)=>{
     if(firstMismatch) return;
     const expected={tempo}, order=[], actualWrites=[];
     if(compareFm){
@@ -196,7 +196,7 @@ export function compareRam(bus,input,{ramMap,...options}){
       }
       if(ramMap.compareVectors){
         initialVector??=vector;
-        expected.vectorOffset=ms/16;
+        expected.vectorOffset=Math.round(ms/updateMs);
         observed.vectorOffset=initialVector<0?null:vector-initialVector;
       }
       if(Object.keys(expected).some(k=>expected[k]!==observed[k]))

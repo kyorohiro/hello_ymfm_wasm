@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {demoFmBank} from './sequencer/fm-audition.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assembleSong} from './sequencer/assembler.js';
@@ -8,7 +9,7 @@ import {OkiPoll5,createOkiAuditionRom} from './sequencer/oki-audition.js';
 import {scoreWrites} from '../../scripts/compare_cps1_sequence.mjs';
 
 const source='TRACK OKI1\nTEMPO 256\nVOL 8\nNOTE 12, 1\nNOTE 12, 1\nEND\nTRACK OKI2\nVOL 7\nNOTE 12, 1\nEND';
-const expected=[[88,139],[88,16],[176,139],[176,33],[2205,8],[2293,139],[2293,16]];
+const expected=[[88,139],[88,16],[177,139],[177,33],[2208,8],[2296,139],[2296,16]];
 
 test('5.x scans one slot per command, including missing acknowledgement and an overwritten request',()=>{
   const poll=new OkiPoll5();
@@ -111,14 +112,14 @@ test('5.x worklet polls the actual chip, preserves pause and cancels on epoch ch
   render(256);
   assert.equal(writes.length,0);
   send({auditionPaused:false});
-  render(2067);
+  render(2069); // 2119 unpaused frames, IRQ 24 before the retrigger.
   send({requests5:[0],commands:[139,16]});
   render(256);
   assert.deepEqual(writes,expected);
   send({requests5:[3],commands:[139,128]});
   send({epoch:2,commands:[0x78]});
   render(256);
-  assert.deepEqual(writes,[...expected,[2373,0x78]]);
+  assert.deepEqual(writes,[...expected,[2375,0x78]]);
 });
 
 for(let i=0;i<4;i++)test('5.x OKI'+(i+1)+' direct effects retain priority until track update',()=>{
@@ -173,4 +174,14 @@ test('5.x effect leaves other slots available and rejects ambiguous records',()=
   assert.equal(poll.request(1,[139,32]),false);
   assert.deepEqual(poll.scan(0).commands,[139,16]);
   assert.deepEqual(poll.scan(1).commands,[129,32]);
+});
+
+for(const version of ['5.00','5.02','4.25'])test(version+' trace rate and long rests use the selected clock',async()=>{
+  const options={version,base:0x4000,fmInstrumentTable:demoFmBank(version)};
+  const score=['TRACK FM1','TEMPO 256','INSTR 1','VOL 96','NOTE 13, 1',...Array(100).fill('REST 1'),'NOTE 14, 1','END'].join('\n');
+  const {trace}=await exportTrace(assembleSong(score,options),options,createOkiAuditionRom(),1,1,310);
+  const hz=version==='4.25'?62.5:3579545/57344;
+  assert.ok(Math.abs(trace.timerHz-hz)<1e-10);
+  const attacks=trace.writes.filter(w=>w.register===8 && (w.value&120));
+  assert.deepEqual(attacks.map(w=>w.sample),[0,Math.round(303*44100/hz)]);
 });

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {irqSeconds5} from './timer5.js';
 import {nextEffect5,TempoPeers5} from './effect-clock5.js';
 import {Oki6295AudioEngine} from '../../js/okim6295audioengine.js';
 import {createKit} from '../kit.js';
@@ -379,14 +380,14 @@ export class OkiPoll5 {
 
   loadSong({tracks,priority,fm},frame=0,rate=44100) {
     this.peers.load(fm,priority);
-    if(fm?.length && this.next===null)this.next=frame+rate/500;
+    if(fm?.length && this.next===null)this.next=frame+rate*irqSeconds5;
     for(const {index:i,events} of tracks){
       if(priority<(this.priorities[i]??0))continue;
       this.priorities[i]=priority;
       this.songs[i]={events,cursor:0,wait:0};
       this.effects[i]={voice:i+1,priority,sequence:true,loop:false};
       this.slots[i]={phase:255};
-      if(this.next===null)this.next=frame+rate/500;
+      if(this.next===null)this.next=frame+rate*irqSeconds5;
     }
   }
 
@@ -458,8 +459,8 @@ export class OkiPoll5 {
   }
 
   queue(index,pair,origin,frame,rate,repeat) {
-    // Eight status scans per 16 ms preview update. Keep fractional frames.
-    if(this.next===null)this.next=frame+rate/500;
+    // Eight Timer B scans per 5.x update. Keep fractional frames.
+    if(this.next===null)this.next=frame+rate*irqSeconds5;
     this.slots[index]={pair,origin,phase:1,repeat};
   }
 
@@ -507,7 +508,7 @@ export class OkiReplay5 extends OkiPoll5 {
         this.chip.command(value);
         writes.push({...group.origin,sample,chip:'MSM6295',register:0,value});
       }
-      this.next=this.slots.some(Boolean) ? this.next+44100/500 : null;
+      this.next=this.slots.some(Boolean) ? this.next+44100*irqSeconds5 : null;
     }
     if(this.next===null && end>this.frame){
       // Keep the sample clock running over silent gaps without allocating PCM.

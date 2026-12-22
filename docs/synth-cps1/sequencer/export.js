@@ -51,7 +51,7 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
     imageSha256,fmSha256,okiSha256,sampleSha256};
   const config = {score:'sequence.bin',...settings};
   if (!okiInstrumentTable) config.okiInstrumentTable = null;
-  const trace = {kind:'tetorica-cps1-preview-v1',timebaseHz:44100,timerHz:62.5,initialTempo:32,
+  const trace = {kind:'tetorica-cps1-preview-v1',timebaseHz:44100,timerHz:1000/clock.updateMs,initialTempo:32,
     ...settings,ended:score.ended,writes};
   return {trace,config};
 }

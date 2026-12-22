@@ -56,8 +56,9 @@ def capture(root, game, code, payload, lua, *, fm5=None, scan5=False, tracks5=Fa
                 if hashlib.sha1(data).hexdigest()!=rom.get('sha1'):
                     raise ValueError(f'{game} audio ROM SHA-1 mismatch')
                 image = bytearray(data)
-                image[:3] = bytes([0xc3,0,0x50])
-                image[0x5000:0x5000+len(code)] = code
+                if code is not None:
+                    image[:3] = bytes([0xc3,0,0x50])
+                    image[0x5000:0x5000+len(code)] = code
                 image[0x7000:0x7000+len(payload)] = payload
                 if scan5:
                     # Return immediately after the original OKI scan.

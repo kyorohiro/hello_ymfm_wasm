@@ -429,12 +429,12 @@ for (const version of ['5.00','5.02']) {
           if (event.mnemonic!=='Vibrato') continue;
           assert.equal(event.slot,'FM1');
           assert.deepEqual(event.fmPreview.writes.map(w=>w.register),[40,48]);
-          pitch.push([event.timeMs/16,...event.fmPreview.writes.map(w=>w.value)]);
+          pitch.push([event.timeMs,...event.fmPreview.writes.map(w=>w.value)]);
         }
       }
       const first=[98,197,223,124,26];
       assert.deepEqual(pitch,[...first.map((kf,i)=>[i+1,62,kf]),...first.map((kf,i)=>[i+7,62,kf]),
-        ...[185,87,6,104,203].map((kf,i)=>[i+13,61,kf])]);
+        ...[185,87,6,104,203].map((kf,i)=>[i+13,61,kf])].map(([n,...rest])=>[n*clock.updateMs,...rest]));
     }
   });
 }
@@ -474,7 +474,7 @@ for (const version of ['5.00','5.02']) {
     const result=[];
     for(let frame; (frame=clock.advance(score,mode));) {
       for(const row of eventsForTick(frame)) {
-        if (row.fmPreview) result.push([(row.timeMs??frame.timeMs)/16,...row.fmPreview.writes.map(w=>w.value)]);
+        if (row.fmPreview) result.push([Math.round((row.timeMs??frame.timeMs)/clock.updateMs),...row.fmPreview.writes.map(w=>w.value)]);
       }
     }
     return result;

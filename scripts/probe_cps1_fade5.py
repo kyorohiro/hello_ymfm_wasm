@@ -12,6 +12,7 @@ CASES = [(0,0,0),(248,0,1),(248,255,1),(0,0,63),(249,1,3),
          (0,0,1),(248,255,128),(249,0,1),(248,255,255),(0,0,2),(0,0,1)]
 PREVIEW = """
 import {Cps1Score} from './score.js';
+import {updateMs5} from './timer5.js';
 import {MusicFade5} from './fade5.js';
 import {dispatchTick} from './dispatch.js';
 const [version,cases,bank,fm,oki]=JSON.parse(process.argv[1]);
@@ -22,7 +23,7 @@ let timeMs=0;
 for(const [i,[cmd,speed,steps]] of cases.entries()){
   if(cmd)fade.send(cmd,speed);
   const frame=score.stepTick();
-  timeMs+=steps*8;
+  timeMs+=steps*updateMs5/2;
   fade.apply({...frame,timeMs});
   const {active,phase,command}=fade.state;
   rows.push(['STATE',i,phase,active?(command===248?1:255):0]);

@@ -49,7 +49,7 @@ for(let frame; (frame=clock.advance(score,{live:true}));) {
   for(const event of eventsForTick(frame)) {
     for(const w of event.fmPreview?.writes??[]) {
       if(w.register>=40 && w.register<56)
-        writes.push([frame.timeMs/16,w.register,w.value]);
+        writes.push([Math.round(frame.timeMs/clock.updateMs),w.register,w.value]);
     }
   }
 }

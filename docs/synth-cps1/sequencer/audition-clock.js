@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {updateMs5} from './timer5.js';
 import {slideWrites, SoftwareVibrato} from './fm-note.js';
 
 // Associate live delivery with the original register objects without
@@ -12,6 +13,7 @@ function gateWindow(gate,tempo){
 }
 // Preview clock derived from the pinned VGMTrans V2 tempo interpretation.
 export class AuditionClock {
+  updateMs = 16;
   tempo = 32;
   carry = 0;
 
@@ -46,11 +48,11 @@ export class AuditionClock {
     if (!this.tempo) return Infinity;
     const iterations = Math.ceil((256 - this.carry) / this.tempo);
     this.carry += iterations * this.tempo - 256;
-    return iterations * 16;
+    return iterations * this.updateMs;
   }
 }
 
-// A score tick may span several 16 ms driver updates. Keep the raw score
+// A score tick may span several driver updates. Keep the raw score
 // tick interface for inspection, but drive all playback paths from this clock.
 export class PlaybackClock extends AuditionClock {
   #earlyOki;
@@ -96,6 +98,7 @@ export class PlaybackClock extends AuditionClock {
   #boundary = [];
   #deferredPitch = [];
   #nextMs = 0;
+  #passes = 0;
   #sameTick = false;
   #index = 0;
 
@@ -110,11 +113,14 @@ export class PlaybackClock extends AuditionClock {
 
   #interval(tick,zeroWait=false) {
     const origin = this.#nextMs;
-    // Stop after one 16 ms update when a zero wait needs another fetch.
+    // Stop after one update when a zero wait needs another fetch.
     // Only advance other tracks if the shared tempo actually crossed a tick.
     this.#sameTick = zeroWait && this.tempo>0 && this.carry+this.tempo<256;
-    const delay = this.#sameTick ? 16 : this.nextDelay([]);
-    this.#nextMs += delay;
+    const delay = this.#sameTick ? this.updateMs : this.nextDelay([]);
+    const steps = Math.round(delay / this.updateMs);
+    const start = this.#passes;
+    this.#passes += steps;
+    this.#nextMs = this.#passes * this.updateMs;
     if (this.#sameTick) this.carry+=this.tempo;
     else this.nextTick++;
     this.#index = 0;
@@ -123,13 +129,12 @@ export class PlaybackClock extends AuditionClock {
       this.#pending.push({tick,timeMs:origin+16,gateReleases:[],tickComplete:false,subtick:true,instructions:[]});
     }
     if (!Number.isFinite(delay) || !delay) return;
-    const steps = delay / 16;
     const groups = new Map();
     for (const [slot,gate] of this.#gates) {
       const {first,last}=gateWindow(gate,this.tempo);
       for (let n=first;n<=Math.min(last,steps);n++) {
         const release = {slot,notePc:gate.pc,noteTick:gate.tick,
-          tick:n===steps && !this.#sameTick ? tick+1 : tick, timeMs:origin+n*16,
+          tick:n===steps && !this.#sameTick ? tick+1 : tick, timeMs:(start+n)*this.updateMs,
           write:{register:8,value:Number(slot.slice(2))-1}};
         if(gate.plan && release.timeMs<=gate.plan.until)glideUpdates.set(release.write,gate.plan);
         if (n===steps) this.#boundary.push(release);
@@ -144,7 +149,7 @@ export class PlaybackClock extends AuditionClock {
     for (const n of [...groups.keys()].sort((a,b)=>a-b)) {
       const gateReleases = groups.get(n).sort((a,b)=>a.write.value-b.write.value);
       if (n===1 && this.#pending.length) this.#pending[0].gateReleases = gateReleases;
-      else this.#pending.push({tick,timeMs:origin+n*16,gateReleases,tickComplete:false,subtick:true,instructions:[]});
+      else this.#pending.push({tick,timeMs:(start+n)*this.updateMs,gateReleases,tickComplete:false,subtick:true,instructions:[]});
     }
 
     // Portamento advances once per driver update, even between logical ticks.
@@ -160,7 +165,7 @@ export class PlaybackClock extends AuditionClock {
         const moving=vibrato && !!slide.slide;
         const {done,fmPreview}=vibrato ? {fmPreview:slide.step(channel)} : slideWrites(channel,slide,slide.version);
         if (!fmPreview) continue;
-        const timeMs=origin+n*16;
+        const timeMs=(start+n)*this.updateMs;
         const event={slot,pc:slide.pc,tick:boundary?tick+1:tick,timeMs,mnemonic:vibrato && !moving?'Vibrato':'Glide',operands:[],fmPreview};
         if(slide.plan && timeMs<=slide.plan.until){
           for(const w of fmPreview.writes??[])glideUpdates.set(w,slide.plan);
@@ -185,6 +190,7 @@ export class PlaybackClock extends AuditionClock {
   }
 
   advance(score, {single=false,live=false,effectMask=0,okiIdle=false}={}) {
+    this.updateMs=score.fractionalGates ? updateMs5 : 16;
     if(!live)for(const slide of this.#pitchUpdates.values())if(slide.plan)slide.plan.sent=false;
     if (live && this.hasUpdates) {
       const update = this.#pending[this.#index++];

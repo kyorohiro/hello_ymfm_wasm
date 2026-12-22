@@ -19,7 +19,7 @@ const commands = new Map([
   ['NEXT_TABLE', [[], 'Use the dotted table once for the next NOTE or REST. In SF2CE, selectors 1 and 7 wait one driver update.']],
   ['TOGGLE_OCTAVE', [[], 'Toggle octave flag bit 3.']],
   ['NOTE_STATE', [[byte], 'Mask the old note flags with $97 and merge this byte.']],
-  ['TEMPO', [['increment 0–65535'], 'Units of 1/256 tick per audition clock update (62.5 Hz).']],
+  ['TEMPO', [['increment 0–65535'], 'Units of 1/256 tick per audition clock update (5.x 62.422 Hz, earlier previews 62.5 Hz).']],
   ['GATE', [['factor 0–255'], 'FM through 4.25 rounds down to ticks and releases GATE 0 on the next update. 5.x multiplies the fractional wait by factor/256. Zero disables timed release. No timed OKI stop in 1941, SF2CE or 5.x.']],
   ['VOL', [[byte], 'V2.00 writes TL immediately. 3.50, 4.25 and 5.x use 0–127 for carrier TL at NOTE. Driver slots use 0–8 for OKI at default master (8 loudest).']],
   ['INSTR', [['index 0–255'], 'Select an instrument within this track.']],

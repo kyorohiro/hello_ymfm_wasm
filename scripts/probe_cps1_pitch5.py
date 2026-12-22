@@ -19,7 +19,7 @@ for(let frame; (frame=clock.advance(score,{live:true}));)
   for(const event of eventsForTick(frame))
     for(const w of event.fmPreview?.writes??[])
       if([8,40,48].includes(w.register))
-        writes.push([frame.timeMs/16,w.register,w.value]);
+        writes.push([Math.round(frame.timeMs/clock.updateMs),w.register,w.value]);
 console.log(JSON.stringify(writes.filter(w=>w[0]<Number(process.argv[2]))));
 """
 
