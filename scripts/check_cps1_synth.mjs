@@ -433,7 +433,7 @@ try {
   await page.selectOption('#seqVersion','5.00');
   assert.ok(await page.locator('#seqOkiBank').isHidden());
   await page.click('#seqStep');
-  assert.match(await page.textContent('#seqTrace tbody'),/OKI1\$402211REST 1/);
+  assert.match(await page.textContent('#seqTrace tbody'),/OKI1\$402311REST 1/);
   for(let tick=1;tick<=3;tick++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'), /Phrase \$0B · Select \$8B/);
   await page.click('#seqReset');

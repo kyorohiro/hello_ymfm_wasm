@@ -73,10 +73,8 @@ function assembleLines(lines, version, base, lineOffset, sourceLines) {
         expect(name === 'GOTO' ? 1 : 3);
         if (name === 'GOTO') data.push(0x16);
         else data.push((counted ? 0x0e : 0x12) + number(args[0], 3), number(args[1], 255));
-        const short = relative && name === 'LOOP';
-        branches.push({offset: data.length, short, counted, target: args.at(-1), lineNumber});
-        data.push(0);
-        if (!short) data.push(0);
+        branches.push({offset: data.length, target: args.at(-1), lineNumber});
+        data.push(0,0);
       } else {
         if (!supportsCommand(version,name)) throw Error(name+' is unavailable in driver '+version);
         const op = operations.get(name);
@@ -94,19 +92,11 @@ function assembleLines(lines, version, base, lineOffset, sourceLines) {
 
     for (const branch of branches) {
       lineNumber = branch.lineNumber;
-      const {target, offset, short} = branch;
+      const {target, offset} = branch;
       if (identifier.test(target) && !labels.has(target)) throw Error('Unknown label: ' + target);
       const address = labels.has(target) ? labels.get(target) & 0xffff : number(target, 65535);
-      const next = base + offset + (short ? 1 : 2);
-      if (short) {
-        const distance = (next - address) & 0xffff;
-        if (distance > 127) throw Error('Short loop target out of range; use LOOP.L for a longer backward branch');
-        data[offset] = distance;
-      } else {
-        const value = relative ? (address - next) & 0xffff : address;
-        if (branch.counted && relative && value < 0x8000) throw Error('Long loop requires a negative displacement');
-        [data[offset], data[offset + 1]] = word(value);
-      }
+      const next = base + offset + 2;
+      [data[offset], data[offset + 1]] = word(relative ? (address - next) & 0xffff : address);
     }
   } catch (error) {
     throw new SyntaxError('Line ' + lineNumber + ': ' + error.message);

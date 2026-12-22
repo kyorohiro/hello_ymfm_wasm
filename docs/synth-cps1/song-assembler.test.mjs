@@ -15,8 +15,8 @@ test('original duet assembles, loads and reaches both ENDs in five driver revisi
     const relative = version.startsWith('5.');
     const header = Array(25).fill(0);
     header.splice(1, 2, relative ? 0 : 0x40, 25);
-    header.splice(17, 2, relative ? 0 : 0x40, relative ? 34 : 35);
-    assert.deepEqual([...bytes], [...header, 8,0,6,255,0x2d,0x0e,1,...(relative ? [4] : [0x40,29]),0x17,0x20,8,1,0x2c,0x17]);
+    header.splice(17, 2, relative ? 0 : 0x40, 35);
+    assert.deepEqual([...bytes], [...header, 8,0,6,255,0x2d,0x0e,1,...(relative ? [255,251] : [0x40,29]),0x17,0x20,8,1,0x2c,0x17]);
     const score = Cps1Score.fromBinary(bytes, options);
     const trace = [];
     for (let i=0; i<=6; i++) {
@@ -59,14 +59,14 @@ test('invalid scores report original line numbers and respect the top of memory'
   assert.throws(()=>assembleSong('TRACK FM1\nEND\nTRACK FM8\nEND',{...options,base:0xffe6}), /Line 3.*no space/);
 });
 
-test('source lines follow instruction bytes through labels and revision-dependent loop widths', () => {
+test('source lines follow instruction bytes through labels and fixed-width loop operands', () => {
   const source = ';; intro\nTRACK OKI4\nagain:\n  REST 1\n  LOOP 0, 1, again\nTRACK FM2\nEND';
   for (const version of ['4.25', '5.00']) {
     const options = {version, base:0x4000};
     const {bytes, lines} = assembleSongWithLines(source, options);
     assert.deepEqual(bytes, assembleSong(source, options));
     assert.equal(lines.has(0x4018), false);
-    const loopWidth = version === '5.00' ? 3 : 4;
+    const loopWidth = 4;
     assert.deepEqual([...lines.values()], [4, ...Array(loopWidth).fill(5), 7]);
     assert.equal(lines.get(0x401a + loopWidth), 7);
   }

@@ -59,7 +59,7 @@ export function createPcView($) {
       const banks=reads.filter((r,i)=>r.bank!==reads[i-1]?.bank).map(r=>r.bank);
       info.textContent+=' · $F004 '+banks.join('→');
       info.title='Z80 program reads · '+reads.map(r=>'Bank '+r.bank+' '+address(r.window)).join(' → ');
-      if(fetchCount)info.title+=' · Target word skipped';
+      if(fetchCount)info.title+=fetchCount===1?' · Flag and target word skipped':' · Target word skipped';
     } else info.title='';
     const key=pc+':'+size;
     if (active === key) return;

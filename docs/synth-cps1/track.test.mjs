@@ -65,35 +65,36 @@ test('faults preserve current PC; a zero-wait jump is single-steppable', () => {
   assert.throws(() => outside.stepInstruction(), /1234.*outside/);
 });
 
-test('zero duration resumes immediately; conflicting loop slot reports both execution boundary and cause', () => {
+test('3.50 resumes immediately after zero duration and reuses the counter at a different PC', () => {
   const track = makeTrack('NEXT_TABLE\nREST 1\nGOTO second\nfirst:\nLOOP 0, 1, first\nsecond:\nLOOP 0, 2, first','3.50');
   track.stepInstruction();
   track.stepInstruction();
   assert.equal(track.advanceTick(), false);
   track.stepInstruction();
   track.stepInstruction();
-  const before = track.getState();
-  assert.throws(() => track.stepInstruction(), /4005.*Loop slot already in use/);
-  assert.deepEqual(track.getState(), before);
+  assert.equal(track.getState().loops[0].counter,2);
+  track.stepInstruction();
+  assert.equal(track.getState().loops[0].counter,1);
+  assert.equal(track.stepInstruction().fetchCount,2);
+  assert.equal(track.getState().loops[0],null);
 });
 
 test('zero count falls through and an inner slot can restart on every outer pass',()=>{
-  for(const version of ['2.00','3.50','5.00','5.02']){
-    const track=makeTrack(`zero:
+  const version='2.00';
+  const track=makeTrack(`zero:
 LOOP 0, 0, zero
 outer:
 inner:
 LOOP 1, 1, inner
 LOOP 2, 1, outer
 END`,version);
-    const counters=[];
-    for(let i=0;i<8;i++){
-      track.stepInstruction();
-      counters.push(track.getState().loops.map(loop=>loop?.remaining??0).join(''));
-    }
-    assert.deepEqual(counters,['0000','0100','0000','0010','0110','0010','0000','0000'],version);
-    assert.ok(track.ended);
+  const counters=[];
+  for(let i=0;i<8;i++){
+    track.stepInstruction();
+    counters.push(track.getState().loops.map(loop=>loop?.remaining??0).join(''));
   }
+  assert.deepEqual(counters,['0000','0100','0000','0010','0110','0010','0000','0000'],version);
+  assert.ok(track.ended);
 });
 
 test('all break slots clear at raw count one and merge flags',()=>{
@@ -177,7 +178,7 @@ test('1941 skips a literal byte and faults at the first out-of-table opcode',()=
 });
 
 test('active slots follow the RAM byte across PCs, including a smaller operand',()=>{
-  for(const [version,expected] of [['2.00',[1,2,3]],['4.25',[4,3,2]]]){
+  for(const [version,expected] of [['2.00',[1,2,3]],['3.50',[4,3,2]],['4.25',[4,3,2]],['5.00',[4,3,2]],['5.02',[4,3,2]]]){
     const track=makeTrack('LOOP 0, 4, a\na:\nLOOP 0, 4, b\nb:\nLOOP 0, 1, c\nc:\nEND',version);
     for(const counter of expected){
       track.stepInstruction();
@@ -188,8 +189,8 @@ test('active slots follow the RAM byte across PCs, including a smaller operand',
   }
 });
 
-test('all four loop slots nest independently on both measured revisions',()=>{
-  for(const version of ['2.00','4.25']){
+test('all four loop slots nest independently on measured revisions',()=>{
+  for(const version of ['2.00','3.50','4.25','5.00','5.02']){
     const track=makeTrack('inner:\nLOOP 0, 1, inner\nLOOP 1, 1, inner\nLOOP 2, 1, inner\nLOOP 3, 1, inner\nEND',version);
     for(let i=1;i<=30;i++){
       assert.equal(track.stepInstruction().mnemonic,'LOOP');
@@ -286,5 +287,30 @@ test('5.x preserves each skipped opcode and stores software modulation operands'
     assert.equal(track.stepInstruction().mnemonic,'END');
     track.reset();
     assert.equal(track.getState().vibratoRate,null);
+  }
+});
+
+test('3.50 and later LOOP zero keeps branching with revision-specific break reads',()=>{
+  for(const version of ['3.50','4.25','5.00','5.02'])for(const slot of ['FM1','OKI1']){
+    for(let i=0;i<4;i++){
+      const relative=version.startsWith('5.');
+      const bytes=Uint8Array.of(0x12+i,8,0,relative?4:8,0x0e+i,0,...(relative?[0xff,0xf8]:[0,0]),0x17);
+      const track=new Cps1Track(bytes,{version,slot});
+      for(let turn=0;turn<3;turn++){
+        assert.equal(track.stepInstruction().fetchCount,relative?1:2);
+        assert.equal(track.stepInstruction().target,0);
+        assert.equal(track.getState().pc,0);
+        assert.equal(track.getState().loops[i],null);
+      }
+      bytes[5]=1;
+      const once=new Cps1Track(bytes,{version,slot});
+      once.stepInstruction();
+      once.stepInstruction();
+      assert.equal(once.getState().loops[i].counter,1);
+      assert.equal(once.stepInstruction().fetchCount,undefined);
+      assert.equal(once.getState().pc,8);
+      assert.equal(once.getState().noteFlags,8);
+      assert.equal(once.getState().loops[i],null);
+    }
   }
 });

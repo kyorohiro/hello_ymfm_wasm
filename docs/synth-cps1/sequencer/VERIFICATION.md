@@ -6980,3 +6980,39 @@ time. All 3200 command bytes across both starts agreed in value and
 order. The 2.79 ms maximum write-time error remains in score-only
 playback. The probe observes the Z80 phase, which the browser does not
 have. No constant delay is added at these ambiguous boundaries.
+
+### Branch reads in 3.50, 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_branches.py /path/to/roms` at the
+repository root. The [probe](../../../scripts/probe_cps1_branches.py) uses
+the local msword, qtono2j and megaman audio images checked by the existing MAME
+harness. In 5.x it calls the track step at $0673 or $067D with synthetic FM1
+and OKI1 streams, tempo 256 and interrupts disabled. Each timed note spans
+three updates. A read tap records stream addresses and each snapshot
+checks PC (IX+2/3), flags (+6) and counters (+$1C through +$1F).
+
+For Magic Sword (3.50) the probe relocates the same branch destinations
+to absolute addresses. FM1 at $068D advances in three calls per note.
+OKI1 at $0C3C enters the fetch path directly, bypassing its wait.
+Here the stream PC is little-endian at IX+0, flags are at +2 and
+counters are at +$1C through +$1F. Both tracks use isolated scratch RAM.
+
+Each slot matched 100 snapshots and 393 reads in 3.50 or 385 reads in
+5.00 and 5.02, totaling 600 snapshots and 2326 reads. The final 30 cases per combination cover all four slots,
+counts 0, 1, 2 and 255, forward offsets +1 and +256, negative jumps,
+counter reuse at another PC, break with flag $08, and GOTO in both
+directions. Counts 0 and 255 are bounded to the first four notes.
+
+- LOOP reads a count and a big-endian destination, absolute in 3.50
+  and relative to the instruction end in 5.x. An empty slot loads the operand and branches even for
+  zero. A nonzero slot decrements its own byte, ignoring the new count.
+  Reaching zero skips both displacement reads.
+- When the counter differs from one, LOOP_BREAK reads the opcode and
+  flag in 3.50 but only the opcode in 5.x.
+  At one it clears the slot, reads the flag and both displacement bytes
+  and branches. GOTO is absolute in 3.50 and relative to the end of its three-byte instruction in 5.x.
+- In 5.x at $7000, `0E 02 00 01` targets $7005. A backward branch to its own
+  opcode is `0E 02 FF FC`. A clear high bit does not shorten the instruction.
+
+These are control-flow and RAM comparisons. They do not measure chip
+write timing, bank crossings or a complete 255-count repetition.

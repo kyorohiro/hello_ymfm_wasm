@@ -601,7 +601,9 @@ node scripts/disassemble_cps1_track.mjs 4.25 0x4000 phrase.bin --source
 
 The [assembler](assembler.js) exports `assembleTrack(source, {version, base})` and returns a Uint8Array. Mnemonics are case-insensitive. Labels are case-sensitive and appear on their own lines. Numbers use decimal, `$hex` or `0xhex`. Byte operands represent raw unsigned values (for example, `$FF` for a signed transpose of −1).
 
-Place `LOOP 0, 2, phrase` before END to branch back using loop slot 0. Through 4.25, LOOP writes a 16-bit absolute target. In 5.00/5.02, LOOP uses a backwards distance of 0–127 bytes from the instruction end. Use `LOOP.L` for the negative 16-bit displacement form. Explicit widths keep label layout predictable and preserve both encodings when editing an existing track. GOTO and LOOP_BREAK take labels or numeric addresses. Unknown bytes can be entered as `DB $1F, $00`. The disassembler’s `--source` output preserves the original bytes, including unknown instructions and truncated tails.
+Place `LOOP 0, 2, phrase` before END to branch back using loop slot 0. Through 4.25, LOOP writes a 16-bit absolute target. In [5.00/5.02](VERIFICATION.md#branch-reads-in-350-500-and-502), LOOP uses a signed 16-bit displacement from the end of the instruction. `LOOP.L` remains an alias. From 3.50 onward, a count of zero repeats indefinitely when the counter starts at zero and the branch returns to the same loop. In 2.00 it falls through.
+
+Reassemble older 5.x text scores with labels before re-exporting. Old three-byte LOOP binaries cannot be identified reliably, and manually written numeric addresses may need adjustment. GOTO and LOOP_BREAK take labels or numeric addresses. Unknown bytes can be entered as `DB $1F, $00`. The disassembler’s `--source` output preserves the original bytes, including unknown instructions and truncated tails.
 
 ## Step through one track
 

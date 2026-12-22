@@ -50,9 +50,10 @@ test('revision selects branch encoding, width and following PC', () => {
     assert.equal(row.bytes.length, 4);
   }
   for (const version of ['5.00','5.02']) {
-    const [row, end] = list(bytes, version);
-    assert.equal(row.target, 0x4000);
-    assert.equal(end.pc, 0x4003);
+    const [row, end] = list([...bytes,0x17], version);
+    assert.equal(row.target, 0x431b);
+    assert.equal(end.pc, 0x4004);
+    assert.equal(list(bytes.slice(0,3),version)[0].status,'truncated');
     for (let slot = 0; slot < 4; slot++) {
       const [loop] = list([0x0e + slot, 3, 0xff, 0xfc], version);
       assert.deepEqual(loop.operands, [String(slot), '$03', '$4000']);

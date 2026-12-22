@@ -20,7 +20,7 @@ test('FM and OKI traces share tick zero, coincide again after waits, then end se
       assert.equal(fault, null);
       for (const row of instructions) trace.push([tick,row.slot,row.mnemonic,row.pc]);
     }
-    const endPC = version === '4.25' ? 0x4007 : 0x4006;
+    const endPC = 0x4007;
     assert.deepEqual(trace, version==='4.25' ? [
       [0,'OKI1','REST',0x5000], [0,'FM2','INSTR',0x4000], [0,'FM2','NOTE',0x4002],
       [3,'FM2','LOOP',0x4003], [3,'FM2','NOTE',0x4002],
