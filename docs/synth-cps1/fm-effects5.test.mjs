@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {assembleSong} from './sequencer/assembler.js';
+import {OkiPoll5} from './sequencer/oki-audition.js';
 import {FmEffects5,musicWrites5} from './sequencer/fm-effects5.js';
 import {prepareEffect5} from './sequencer/effect-song5.js';
 import {fm5Patch} from './sequencer/fm-audition.js';
@@ -44,14 +46,77 @@ for(const version of ['5.00','5.02'])test(version+' priority FM effect restores 
     assert.equal(fx.tracks[ch],null);
   }
 });
-test('reject unresolved FM effect instruments, shared LFO and mixed tracks',()=>{
+test('reject unresolved FM effect instruments, shared LFO',()=>{
   assert.throws(()=>prepare('5.02',0,[8,3,23]),/Missing FM/);
   const table=bank.slice();
   table[1]=1;
   assert.throws(()=>prepare('5.02',0,[8,0,23],table),/Shared LFO/);
-  const image=new Uint8Array(27);
-  image[2]=25;
-  image[18]=26;
-  image.fill(23,25);
-  assert.throws(()=>prepareEffect5(image,'5.02',[],6,0,bank),/separate FM and OKI/);
+});
+for(const version of ['5.00','5.02'])test(version+' mixed TEMPO updates follow FM then OKI scan order',()=>{
+  const bytes=assembleSong(`TRACK FM1
+    INSTR 1
+    GATE 128
+    VOL 60
+    NOTE 13, 1
+    TEMPO 512
+    REST 1
+    VOL 100
+    NOTE 14, 1
+    END
+  TRACK OKI1
+    TEMPO 256
+    VOL 6
+    NOTE 2, 1
+    REST 1
+    TEMPO 768
+    NOTE 3, 1
+    REST 1
+    END`,{version,base:0});
+  const fx=new FmEffects5(), poll=new OkiPoll5();
+  fx.tempo=poll.tempo=512;
+  const passes=[],commands=[];
+  for(let n=0;n<12;n++){
+    if([1,2,3].includes(n)){
+      const song=prepareEffect5(bytes,version,[1,2],n===2?5:6,0,bank);
+      fx.load(song,()=>{});
+      poll.loadSong(song);
+    }
+    fx.advance(()=>{});
+    poll.advanceSongs();
+    assert.equal(fx.tempo,poll.tempo);
+    passes.push([fx.tempo,fx.tracks[0]?.cursor??0,poll.songs[0]?.cursor??0]);
+    commands.push(...(poll.scan([1,3,5,8,10].includes(n)?1:0)?.commands??[]));
+  }
+  assert.deepEqual(passes,[[512,0,0],[256,1,1],[256,1,1],[256,1,1],
+    [256,1,1],[256,1,1],[512,2,2],[768,2,3],[768,3,4],[768,0,0],[768,0,0],[768,0,0]]);
+  assert.deepEqual(commands,[8,129,18,8,129,18,130,18]);
+});
+
+test('a shorter OKI track releases its slot while FM keeps changing tempo',()=>{
+  const version='5.02';
+  const bytes=assembleSong(`TRACK FM2
+    TEMPO 768
+    REST 1
+    REST 1
+    TEMPO 384
+    REST 1
+    END
+  TRACK OKI2
+    VOL 8
+    NOTE 2, 1
+    END`,{version,base:0});
+  const song=prepareEffect5(bytes,version,[1],6,0,bank);
+  const fm=new FmEffects5(),oki=new OkiPoll5();
+  fm.load(song,()=>{});
+  oki.loadSong(song);
+  for(const tempo of [768,768,384,384,384]){
+    fm.advance(()=>{});
+    oki.advanceSongs();
+    assert.equal(fm.tempo,tempo);
+    assert.equal(oki.tempo,tempo);
+    assert.equal(oki.peers.slots[1]?.cursor,fm.tracks[1]?.cursor);
+    assert.equal(fm.peers.slots[1]?.cursor,oki.songs[1]?.cursor);
+  }
+  assert.equal(fm.tracks[1],null);
+  assert.equal(oki.songs[1],null);
 });

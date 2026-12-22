@@ -22,7 +22,8 @@ try{
     await cp(join(root,source),join(web,destination),{recursive:true});
   }
   for(const path of ['playground/samples/sonic-pi','synth-cps1/README.md','synth-cps1/sequencer/duet.seq',
-    'synth-cps1/sequencer/bass-and-drums.seq','synth-cps1/sequencer/fm-bend.seq','synth-cps1/sequencer/oki-hit.seq','synth-cps1/sequencer/fm-hit.seq','synth-cps1/examples','tetorica_cps1_synth.webp',
+    'synth-cps1/sequencer/bass-and-drums.seq','synth-cps1/sequencer/fm-bend.seq','synth-cps1/sequencer/oki-hit.seq','synth-cps1/sequencer/fm-hit.seq',
+    'synth-cps1/sequencer/mixed-hit.seq','synth-cps1/examples','tetorica_cps1_synth.webp',
     'generated/ym2151_wasm.js','generated/ym2151_wasm.wasm','playground/tetorica-playground-globals.d.ts',
     'playground/vendor/fflate-LICENSE','playground/vendor/es-module-lexer-LICENSE']){
     await copy('docs/'+path,path);

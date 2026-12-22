@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+import {nextEffect5,TempoPeers5} from './effect-clock5.js';
+
 // Tag the global portion of an instrument load with its owning channel.
 // Keep the unmodified register stream in the score and inspector.
 export function musicWrites5(item,writes) {
@@ -33,7 +35,11 @@ export class FmEffects5 {
     return !this.tracks[ch];
   }
 
-  load({tracks,priority},write){
+  peers=new TempoPeers5();
+
+  load({tracks,priority,fm},write){
+    if(fm)this.peers.load(tracks,priority);
+    tracks=fm??tracks;
     for(const {index,events} of tracks){
       if(priority<(this.tracks[index]?.priority??0))continue;
       silence(index,write);
@@ -53,23 +59,19 @@ export class FmEffects5 {
     for(let ch=0;ch<8;ch++){
       const t=this.tracks[ch];
       if(!t)continue;
-      if(t.wait){
-        if(t.gate){
-          t.gate=Math.max(0,t.gate-this.tempo);
-          if(!t.gate)write(8,ch);
-        }
-        t.wait=(t.wait-this.tempo)&65535;
-        if(t.wait && t.wait<=0xc000)continue;
+      if(t.wait && t.gate){
+        t.gate=Math.max(0,t.gate-this.tempo);
+        if(!t.gate)write(8,ch);
       }
-      const event=t.events[t.cursor++];
+      const event=nextEffect5(this,t);
+      if(!event)continue;
       t.pc=event.pc;
       changed=true;
-      if(event.tempo!==undefined)this.tempo=event.tempo;
       for(const w of event.writes)write(w.register,w.value);
       if(event.end){this.stop(ch,write);continue;}
-      t.wait=(t.wait+event.wait)&65535;
       t.gate=event.gate ? (t.wait*event.gate)>>8 : 0;
     }
+    this.peers.advance(this);
     return changed;
   }
 }

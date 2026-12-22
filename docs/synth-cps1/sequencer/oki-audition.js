@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {nextEffect5,TempoPeers5} from './effect-clock5.js';
 import {Oki6295AudioEngine} from '../../js/okim6295audioengine.js';
 import {createKit} from '../kit.js';
 
@@ -374,7 +375,10 @@ export class OkiPoll5 {
   songs=Array(4).fill(null);
   tempo=32;
 
-  loadSong({tracks,priority},frame=0,rate=44100) {
+  peers=new TempoPeers5();
+
+  loadSong({tracks,priority,fm},frame=0,rate=44100) {
+    this.peers.load(fm,priority);
     for(const {index:i,events} of tracks){
       if(priority<(this.priorities[i]??0))continue;
       this.priorities[i]=priority;
@@ -388,21 +392,19 @@ export class OkiPoll5 {
   // The driver fetches at most one timed instruction per track pass.
   // Overshoot carries into the next wait, including fractional ticks.
   advanceSongs() {
+    this.peers.advance(this);
     let changed=false;
     for(let i=0;i<4;i++){
       const track=this.songs[i];
       if(!track)continue;
-      if(track.wait)track.wait=(track.wait-this.tempo)&65535;
-      if(track.wait && track.wait<=0xc000)continue;
-      const event=track.events[track.cursor++];
+      const event=nextEffect5(this,track);
+      if(!event)continue;
       changed=true;
-      if(event.tempo!==undefined)this.tempo=event.tempo;
       if(event.end){
         this.songs[i]=this.effects[i]=this.priorities[i]=null;
         this.slots[i]={phase:255};
         continue;
       }
-      track.wait=(track.wait+event.wait)&65535;
       const owner=this.effects[i];
       owner.pc=event.pc;
       if(event.phrase!==undefined){
@@ -415,6 +417,7 @@ export class OkiPoll5 {
   }
 
   stopEffects(target) {
+    if(target===undefined)this.peers.slots=[];
     let mask=0;
     for(let i=0;i<4;i++){
       if(this.priorities[i]===null || (target!==undefined && target!==i+1))continue;

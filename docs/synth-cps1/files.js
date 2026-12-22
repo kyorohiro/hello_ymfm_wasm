@@ -117,7 +117,7 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
   }
   el('seqFile').onchange=()=>open(el('seqFile').value);
   const isEffectScore=file=>file?.kind==='sequence' &&
-    /^\s*TRACK\s+OKI/im.test(file.text) !== /^\s*TRACK\s+FM/im.test(file.text);
+    /^\s*TRACK\s+(?:OKI|FM)/im.test(file.text);
   function renderEffectSources(){
     sequencer.setEffectSources([...files].filter(([,file])=>isEffectScore(file)).map(([path])=>path),
       path=>files.get(path)?.text);

@@ -14,8 +14,6 @@ export function prepareEffect5(bytes,version,phrases,priority,base=0x4000,fmBank
   if(!Number.isInteger(priority)||priority<1||priority>127)
     throw RangeError('Expected sequence priority 1–127');
   const hasFm=header.tracks.some(t=>t.slot.startsWith('FM'));
-  if(hasFm && header.tracks.some(t=>t.slot.startsWith('OKI')))
-    throw Error('Use separate FM and OKI effect sequences');
   const records=hasFm && fmBank && readFm32Table(fmBank);
   let budget=4096;
   const tracks=header.tracks.map(({slot,entry})=>{

@@ -129,7 +129,15 @@ class OkiProcessor extends AudioWorkletProcessor {
       if(record||song){
         this.poll5??=new OkiPoll5();
         this.effectTicket5=ticket;
-        if(song)this.poll5.loadSong(song,this.renderedFrames,sampleRate);
+        if(song){
+          const startMixed=song.fm?.length && !this.poll5.songs.some(Boolean) && !this.poll5.peers.slots.some(Boolean);
+          this.poll5.loadSong(song,this.renderedFrames,sampleRate);
+          // Start the first mixed pass with FM. Keep chip polling independent.
+          if(startMixed && this.poll5.songs.some(Boolean)){
+            this.poll5.scans=0;
+            this.poll5.advanceSongs();
+          }
+        }
         else this.poll5.requestEffect(record,null,this.renderedFrames,sampleRate);
       }else{
         const stop=this.poll5?.stopEffects(target);
@@ -463,7 +471,7 @@ class OkiProcessor extends AudioWorkletProcessor {
           if(stale)this.poll5.updateTracks();
           if(this.poll5.advanceSongs()||stale)this.reportEffects5();
         }
-        if(this.poll5.slots.some(Boolean)||this.poll5.effects.some(Boolean))this.poll5.next+=sampleRate/500;
+        if(this.poll5.slots.some(Boolean)||this.poll5.effects.some(Boolean)||this.poll5.peers.slots.some(Boolean))this.poll5.next+=sampleRate/500;
         else this.poll5=null;
       }
       if(n)renderBlock(offset,n);

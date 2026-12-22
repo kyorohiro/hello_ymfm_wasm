@@ -33,13 +33,14 @@ class Cps1FmProcessor extends Ym2151Processor {
   triggerFm({song,ticket}){
     this.fxTicket=ticket;
     if(song){
-      this.fx.load({tracks:song.fm,priority:song.priority},this.fxWrite);
+      this.fx.load(song,this.fxWrite);
       this.deferred=this.deferred.filter(e=>!this.fx.tracks[e.glide??e.release]);
       if(!this.deferred.some(e=>e.fx)){
         this.fxAt=this.fmFrame;
         this.stepFm();
       }else this.reportFm();
     }else{
+      this.fx.peers.slots=[];
       this.deferred=this.deferred.filter(e=>!e.fx);
       for(let ch=0;ch<8;ch++)this.fx.stop(ch,this.fxWrite);
       this.reportFm();
@@ -51,7 +52,7 @@ class Cps1FmProcessor extends Ym2151Processor {
   }
   stepFm(){
     if(this.fx.advance(this.fxWrite))this.reportFm();
-    if(this.fx.tracks.some(Boolean)){
+    if(this.fx.tracks.some(Boolean) || this.fx.peers.slots.some(Boolean)){
       this.fxAt+=sampleRate*0.016;
       this.deferred.push({at:Math.round(this.fxAt),fx:true,batch:[{method:'stepFm5'}]});
       this.deferred.sort((a,b)=>a.at-b.at);

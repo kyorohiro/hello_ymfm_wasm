@@ -195,10 +195,10 @@ Offline export replays the score without interactive triggers.
 ### Play an FM or OKI effect sequence over BGM
 
 In **5.00** or **5.02**, turn on **Driver slots** and start a song.
-Under **Effect sequence**, select [fm-hit.seq](fm-hit.seq) or
+Under **Effect sequence**, select [mixed-hit.seq](mixed-hit.seq), [fm-hit.seq](fm-hit.seq) or
 [oki-hit.seq](oki-hit.seq) and press **Trigger sequence**. New cassettes
 include both examples. In an existing cassette, create a sequence from
-either example. The picker accepts FM-only and OKI-only scores. The sequence specifies
+either example. Both chips can appear in one score. The sequence specifies
 voice, volume and rhythm. Use the adjacent priority field (1–127).
 **Stop effects** releases the slots. A rest keeps the slot reserved.
 
@@ -238,9 +238,12 @@ and Key On. Use `song.stopEffects()` to release both kinds of effects.
 A numbered stop targets an OKI slot only.
 
 Use finite sequences of at most 4096 expanded instructions per trigger.
-Mixed FM/OKI effect files, shared LFO patches, global transpose, slides
-and vibrato in FM effects are unsupported. The two audio processors
-maintain separate effect clocks. See the [FM comparison](VERIFICATION.md#paired-fm-music-and-effect-sequences-in-500-and-502)
+Shared LFO patches, global transpose, slides
+and vibrato in FM effects are unsupported. In mixed-hit.seq, FM1 sets TEMPO 48
+and OKI1 doubles the tempo on its second note. Both follow the same
+effect tempo in FM1–8 then OKI1–4 order. Use an explicit initial TEMPO.
+The audio processors run separately, so the preview does not guarantee
+sample alignment. See the [mixed probe](VERIFICATION.md#mixed-priority-effects-in-500-and-502). See the [FM comparison](VERIFICATION.md#paired-fm-music-and-effect-sequences-in-500-and-502)
 for timing limits.
 
 ### 1941 2.00 driver slots

@@ -1,0 +1,16 @@
+;; One priority effect with a shared tempo. Use Driver slots in 5.00 or 5.02.
+TRACK FM1
+    TEMPO 48
+    INSTR 1
+    VOL 100
+    GATE 192
+    OCTAVE 4
+    NOTE 13, 2
+    NOTE 8, 2
+    END
+TRACK OKI1
+    VOL 8
+    NOTE 2, 2
+    TEMPO 96
+    NOTE 3, 2
+    END

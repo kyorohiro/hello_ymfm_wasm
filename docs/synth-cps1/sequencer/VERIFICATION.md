@@ -6718,3 +6718,25 @@ music instrument). The ROM-free regression is in
 comparison checks per-pass order with injected tempos. IRQ phase,
 cycle spacing, simultaneous effects on both chips, shared LFO changes
 and interrupting a glide remain unverified.
+
+### Mixed priority effects in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_fmsong5.py /path/to/roms --mixed`
+with the same two programs as the [paired FM test](#paired-fm-music-and-effect-sequences-in-500-and-502).
+Each FM channel is paired with OKI1–4 cyclically. A synthetic mixed
+effect interrupts FM music. The harness calls the OKI scanner once
+after each twelve-slot pass with the selected busy bit set on passes
+1, 3, 5, 8 and 10. The priority challenges follow the FM test.
+
+The OKI track sets the effect tempo at $D022 to 256 on pass 1.
+After the equal-priority restart on pass 3, FM changes it to 512
+on pass 6. OKI uses that value during the same pass and changes it
+to 768 on pass 7. FM sees the new tempo on the next pass.
+All 16 cases matched 2,752 ordered FM writes, 128 OKI bytes,
+192 FM snapshots and 192 tempo reads in total.
+
+Each worklet advances the other chip's event countdowns for tempo
+only. The probe checks logical passes. The browser estimates 16 ms
+per pass and polls OKI independently. Cross-worklet alignment, IRQ
+timing, and tempo ownership when a separate trigger or a targeted stop
+interrupts only one side of a mixed effect remain unverified.

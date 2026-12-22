@@ -179,7 +179,7 @@ export function setupSequencer($, audio) {
       const {bytes}=assembleSongWithLines(source,{version,base:0x4000});
       const song=prepareEffect5(bytes,version,phrases,$('seqSongPriority').valueAsNumber,0x4000,scoreOptions().fmInstrumentTable);
       if(song.fm.length)fmPort.postMessage({commands:[],fmEffect5:{song}});
-      else driverPort.postMessage({commands:[],effect5:{song}});
+      if(song.tracks.length)driverPort.postMessage({commands:[],effect5:{song}});
     }catch(error){ status.textContent=error.message; }
   };
   $('seqTrigger').onclick = () => {
