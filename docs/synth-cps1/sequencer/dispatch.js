@@ -822,7 +822,8 @@ function* dispatch350(frame,audible,phrases,voice,attenuation) {
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots,mode) {
   if (version.startsWith('5.') && mode==='driver') {
     for (const item of eventsForTick(frame)) {
-      if (item.okiTrigger!==undefined && phrases.includes(item.okiPreview.phrase))
+      if(item.fadeSkipped)yield [item,{commands:[],writes:[],fadeSkipped:true}];
+      else if (item.okiTrigger!==undefined && phrases.includes(item.okiPreview.phrase))
         yield [item,{commands:[item.okiPreview.selectByte,item.okiTrigger],writes:[],request5:Number(item.slot.slice(3))-1}];
       else yield [item,dispatch(item,audible,version,phrases,voice,attenuation)];
     }

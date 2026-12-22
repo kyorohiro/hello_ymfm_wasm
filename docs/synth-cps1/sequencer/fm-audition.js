@@ -225,11 +225,16 @@ export function bgmLevel5(volume,master) {
   return (((volume ? volume+1 : 0)&255)*fm5Master(master))>>8;
 }
 
+export function fm5FadeMask(record) {
+  return firstCarrierAlgorithm.reduce((mask,threshold,i)=>
+    (record[28+i]&128)||(record[7]&7)<threshold ? mask : mask|(1<<i),0);
+}
+
 export function fm5Levels(channel,record,volume=0,master) {
-  const level=bgmLevel5(volume,master);
+  const level=bgmLevel5(volume,master), mask=fm5FadeMask(record);
   return firstCarrierAlgorithm.map((threshold,i)=>{
     const raw=record[28+i];
-    const fixed=(raw&128) || (record[7]&7)<threshold;
+    const fixed=!(mask&(1<<i));
     const value=fixed ? raw&127 : Math.min(127,raw+(level^127));
     return {register:96+channel+8*i,value};
   });

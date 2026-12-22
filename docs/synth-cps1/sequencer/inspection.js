@@ -46,6 +46,7 @@ export function explainEvent(item, result, version, driverSlots=false) {
       return 'No operators enabled';
     return '';
   }
+  if (result.fadeSkipped) return 'Fade reduced OKI level to zero · note skipped';
   if (result.volumeSkipped) return 'VOL / MASTER_VOL outside OKI range · note skipped';
   if (op==='MASTER_VOL' && version?.startsWith('5.')) return driverSlots ? 'Shared gain stored for next FM and OKI notes' : 'Shared gain stored for next FM notes';
   if (version==='3.50' && op==='MASTER_VOL') return (item.priority ? 'Effect '+item.priority : 'BGM')

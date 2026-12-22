@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {fm5Patch, fm5Levels, fm5Master, bgmLevel5, masterAttenuation350, fm200Patch, fm200Levels, fm200Route, readFm32Table, fm425KeyMask, fm425Patch, fm350VolumeWrites, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
+import {fm5FadeMask, fm5Patch, fm5Levels, fm5Master, bgmLevel5, masterAttenuation350, fm200Patch, fm200Levels, fm200Route, readFm32Table, fm425KeyMask, fm425Patch, fm350VolumeWrites, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
 import {okiAttenuation350, okiAttenuation425, previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {fmBasePitch, fmTargetPitch, previewFmNote, slideWrites} from './fm-note.js';
 import {Cps1Track} from './track.js';
@@ -248,6 +248,7 @@ export class Cps1Score {
                 const writes=row.fmPreview.writes;
                 if (record[1] && !row.fmPreview.legato)
                   writes.splice(2,0,{register:1,value:record[2]&2},{register:1,value:0});
+                row.fmPreview.fadeMask=fm5FadeMask(record);
                 writes.unshift(...fm5Levels(channel,record,state.volume ?? 0,this.#fmMaster ?? 127));
               } else if (record && this.#version==='3.50') {
                 row.fmPreview.writes.unshift(...fm350VolumeWrites(
@@ -287,6 +288,7 @@ export class Cps1Score {
             row.okiPreview = previewOkiPhrase(this.#version, state, this.#okiTable);
             if (this.fractionalGates) {
               const level=bgmLevel5(state.volume,this.#fmMaster ?? 127);
+              row.okiLevel=level;
               row.okiTrigger=(0x10 << (Number(slot.slice(3))-1)) | ((8-level)&255);
               row.okiAttenuation=row.okiTrigger&15;
             }

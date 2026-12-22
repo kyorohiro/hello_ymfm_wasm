@@ -459,6 +459,13 @@ try {
     assert.match(await page.textContent('#seqTrace tbody'),/Queued · Phrase \$0B · Select \$8B · Start \$40/);
     await page.selectOption('#seqOkiVoice','3');
     await page.selectOption('#seqPhrase','1');
+    await page.fill('#seqFadeSpeed','128');
+    await page.click('#seqFadeOut');
+    assert.match(await page.textContent('#seqFadeState'),/Out 128 · Gain 255\/256/);
+    await page.click('#seqStep');
+    assert.match(await page.textContent('#seqFadeState'),/Gain 247\/256/);
+    await page.click('#seqFadeIn');
+    assert.ok(await page.locator('#seqFadeClear').isHidden());
     await page.fill('#seqPriority','6');
     await page.check('#seqLoop');
     await page.click('#seqTrigger');

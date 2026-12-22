@@ -6607,3 +6607,44 @@ for released owners before a music request and every eight scans
 during rests. Stop effects and END cleanup are preview policies. Host command queue
 timing, simultaneous effect songs, other repeat values and malformed
 voice masks remain unverified.
+
+### Host fades in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_fade5.py /path/to/roms` with the
+[identified local programs](#upper-control-tables-in-350-500-and-502).
+The harness drives the command reader at $025A in qtono2j (command
+at $D100, speed at $D140) and $0267 in megaman (adjacent bytes at
+$D100–$D101). It calls the host update at $01BB/$01C8 and returns
+before the music pass in temporary copies. It then runs FM1 and OKI1
+with synthetic notes, all eight algorithms, full song gain, VOL 127
+and 8 respectively. The probe supplies idle OKI status and clears the
+slot after each scan. Each program matched the following ordered results.
+
+| Observation | Per program |
+| --- | ---: |
+| Phase and direction snapshots | 16 |
+| YM2151 register writes | 464 |
+| MSM6295 command bytes | 22 |
+
+The IRQ handler at $0038 increments the host counter $D002 twice per
+eight interrupts (positions 2 and 6), and $D003 once. Preview assumes
+8 ms per host update. It advances to the score frame time on each step.
+The probe controls update counts directly. Absolute timing, interactive
+command arrival between frames and concurrent effect songs remain open.
+
+- $F8 starts at 0 and $F9 at 65535 when inactive. While active, changing
+  speed or direction preserves both phase bytes at $D034. The signed
+  direction latch at $D036 is 1 or $FF. The word at $D032 contains
+  speed or its 16-bit negation.
+- Fade-in overflow clears the latch and phase. Fade-out underflow clears
+  phase and retains $FF. At speed zero, $F8 holds and $F9 takes the
+  underflow path on the next update. No chip writes occurred in the
+  isolated host handlers.
+- On NOTE, gain is the high phase byte. A variable FM TL becomes
+  `127 - (((127 - TL) * gain) >> 8)`. Fixed slots keep their TL.
+  Multiply the [OKI music level](#oki-music-slots-in-500-and-502)
+  by gain and keep the high byte. Zero suppresses a new OKI request
+  during fade. Bypass when inactive (displayed as 256/256).
+
+[ROM-free tests](../fade5.test.mjs) cover both Code profiles, zero speed,
+phase reversal, overflow, fixed TL, skipped starts and reset.

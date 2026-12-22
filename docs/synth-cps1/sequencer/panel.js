@@ -4,6 +4,7 @@ import {installSequenceLanguage, validateSequence} from './language.js';
 import {trackFields, explainEvent} from './inspection.js';
 import {createMonitors} from './monitors.js';
 import {slotOrder} from './song-header.js';
+import {MusicFade5} from './fade5.js';
 import {MusicFade425} from './fade425.js';
 import {recoverOkiGap,scheduleGates,PlaybackClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
@@ -95,7 +96,7 @@ export function setupSequencer($, audio) {
     if (!fade || !driverPort || pendingAudio) return;
     const {writes,commands} = fade.send(command,value,slots);
     if (writes.length) postFmSequence(fmPort,writes);
-    const loops=slots.loopPairs(score,fade.state);
+    const loops=slots?.loopPairs(score,fade.state) ?? [];
     if (commands.length || loops.length) driverPort.postMessage({commands,ticket:slots.sent(),loops});
     if (writes.length || commands.length) {
       const state = score.getState();
@@ -113,12 +114,12 @@ export function setupSequencer($, audio) {
     if (!fade) return;
     const {command,active,speed,fm,oki} = fade.state;
     const busy = !driverPort || pendingAudio || !!score?.ended;
-    $('seqFadeIn').disabled = busy || command === 0xf8;
-    $('seqFadeOut').disabled = busy || command === 0xf9;
+    $('seqFadeIn').disabled = busy || !poll5 && command === 0xf8;
+    $('seqFadeOut').disabled = busy || !poll5 && command === 0xf9;
     $('seqFadeClear').disabled = busy || !command;
     const direction = command === 0xf8 ? 'In' : 'Out';
     const label = command ? direction+' '+speed+(active ? '' : ' done') : 'Idle';
-    const text = label+' · Att. FM '+fm+' / OKI '+oki;
+    const text = poll5 ? label+' · Gain '+fade.state.gain+'/256' : label+' · Att. FM '+fm+' / OKI '+oki;
     if ($('seqFadeState').textContent !== text) $('seqFadeState').textContent = text;
   }
   function configureSlots() {
@@ -129,7 +130,12 @@ export function setupSequencer($, audio) {
     $('seqOkiStop').hidden = poll5;
     slots = !driver.checked || poll5 ? null : early ? new OkiSlots200() :
       magic ? new OkiSlots350() : new OkiSlots425();
-    $('seqFade').hidden = !slots || early || magic;
+    $('seqFade').hidden = !driver.checked || early || magic;
+    $('seqFade').setAttribute('aria-label',poll5 ? '5.x BGM fade' : 'SF2CE music fade');
+    $('seqFadeClear').hidden = poll5;
+    speed.min=poll5 ? '0' : '1';
+    $('seqFadeValue').value=speed.value;
+    $('seqFadeState').title=poll5 ? 'BGM gain on new notes. 256 bypasses scaling. Speed 0 holds Fade in or silences Fade out at the next update.' : 'Driver attenuation for subsequent notes. Higher values are quieter.';
     $('seqEffects').hidden = !driver.checked;
     $('seqAttLabel').textContent = driver.checked ? 'Effect attenuation' : 'Attenuation';
     $('seqVoiceLabel').textContent = driver.checked ? 'Effect voice' : 'OKI audition voice';
@@ -249,7 +255,7 @@ export function setupSequencer($, audio) {
     loopEndMs=undefined;
     owners5=[];
     driverPort = fmPort = null;
-    fade = slots && $('seqVersion').value==='4.25' ? new MusicFade425() : null;
+    fade = poll5 ? new MusicFade5() : slots && $('seqVersion').value==='4.25' ? new MusicFade425() : null;
     slots?.reset();
     if(slots instanceof OkiSlots425)slots.rom=rom;
     showOwners();
@@ -491,7 +497,7 @@ export function setupSequencer($, audio) {
         pendingAudio = true;
         controls();
         const [port, okiPort] = await Promise.all([
-          writes.length || (fade && !fmPort) ? audio.prepare() : null,
+          writes.length || (slots && fade && !fmPort) ? audio.prepare() : null,
           needOki ? audio.prepareOki(rom) : null
         ]);
         if (current !== generation) return;

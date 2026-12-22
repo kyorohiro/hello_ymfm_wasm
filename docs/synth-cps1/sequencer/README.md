@@ -347,6 +347,21 @@ await song.play();
   divided by 132. The exported score trace excludes interactive effects.
   See [verification limits](VERIFICATION.md#driver-slots-in-the-preview).
 
+### BGM fades in 5.00 and 5.02
+
+Select **Driver slots** and play or step a sequence with repeated notes.
+Set speed to 255, click **Fade out**, then **Fade in** to reverse.
+The gain readout applies to subsequent attacks. Held notes and direct
+effects keep their current level. A full sweep takes about 2.06 seconds
+at the preview clock. At speed 0, Fade in holds the gain and Fade out
+sets it to zero on the next update.
+
+In Code, call `song.fade(0xf9, 255)` for fade-out or
+`song.fade(0xf8, 128)` for fade-in after playback has started.
+Read `song.getState().fade.gain` for the multiplier in units of 1/256.
+These are host commands. The sequence editor uses the track command
+table. See [Z80 measurements](VERIFICATION.md#host-fades-in-500-and-502).
+
 ### SF2CE 4.25 playback fades in Sequencer
 
 Select **4.25** and enable **Driver slots**. Press **Step tick** or **Play**

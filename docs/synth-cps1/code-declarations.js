@@ -19,9 +19,9 @@ interface Cps1Write {register:number;value:number}
 type Cps1Frame = {tick:number;tickComplete:boolean;instructions:{pc:number;slot:Cps1Slot;mnemonic:string;okiAttenuation?:number|null;okiTrigger?:number;bytes:number[];operands:unknown[]}[];
     gateReleases:{tick?:number;slot:Cps1Slot;notePc:number;noteTick:number;write:Cps1Write}[]};
 interface Cps1Effect {voice:number;phrase:number;priority:number;loop:boolean;attenuation:number}
-interface Cps1Fade {command:0xf8|0xf9|null;speed:number;active:boolean;phase:number;fm:number;oki:number}
+interface Cps1Fade {command:0xf8|0xf9|null;speed:number;active:boolean;phase:number;fm?:number;oki?:number;gain?:number}
 interface Cps1Song {
-  /** 4.25 driver mode. $F8 fade in, $F9 fade out, speed 0 cancels. */
+  /** Driver $F8 fade in, $F9 fade out. Speed 0 clears in 4.25. In 5.x it holds fade-in or drops fade-out gain to zero. */
   fade(command:0xf8|0xf9,speed:number):Cps1Fade;
   /** Driver slots. In 5.x true means queued. Check getState().effects5 for confirmed ownership. */
   effect(voice:1|2|3|4,phrase:number,options?:{priority?:number;loop?:boolean;attenuation?:number}):boolean;

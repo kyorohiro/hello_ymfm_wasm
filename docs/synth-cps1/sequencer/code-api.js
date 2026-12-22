@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {MusicFade5} from './fade5.js';
 import {MusicFade425} from './fade425.js';
 import {assembleSong} from './assembler.js';
 import {recoverOkiGap,scheduleGates,PlaybackClock, fadeState425} from './audition-clock.js';
@@ -32,7 +33,7 @@ export function createSequenceApi(host) {
     const earlyOki=mode==='driver' && version==='2.00';
     const slots=poll5 || mode!=='driver' ? null : earlyOki ? new OkiSlots200() :
       version==='3.50' ? new OkiSlots350() : new OkiSlots425();
-    let fade=slots && version==='4.25' ? new MusicFade425() : null;
+    let fade=poll5 ? new MusicFade5() : slots && version==='4.25' ? new MusicFade425() : null;
     const rom = sampleBank ?? createOkiAuditionRom();
     if (!(rom instanceof Uint8Array) || rom.length < 8 || rom.length > 0x40000)
       throw RangeError('Expected an OKI sample ROM of 8–262144 bytes');
@@ -64,7 +65,7 @@ export function createSequenceApi(host) {
       audible.clear();
       trace.length = 0;
       clock = new PlaybackClock(earlyOki);
-      if(fade) fade=new MusicFade425();
+      if(fade) fade=poll5 ? new MusicFade5() : new MusicFade425();
       state = 'ready';
     }
     let generation = 0;
@@ -119,7 +120,7 @@ export function createSequenceApi(host) {
       fade?.apply(frame);
       const writes = [], commands = [], retries = [], requests5=[];
       for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,earlyOki ? null : slots,mode)) {
-        const skipped = item.okiPreview?.tied ? 'tie' : group.blocked ? 'effect' : group.volumeSkipped ? 'volume' : null;
+        const skipped = item.okiPreview?.tied ? 'tie' : group.blocked ? 'effect' : group.fadeSkipped ? 'fade' : group.volumeSkipped ? 'volume' : null;
         if (!group.writes.length && !group.commands.length && !skipped) continue;
         writes.push(...group.writes);
         if(group.request5!==undefined)requests5.push(group.request5);
@@ -178,14 +179,14 @@ export function createSequenceApi(host) {
       getState:()=>({...score.getState(),status:state,...(poll5 && {effects5:structuredClone(effects5)}),...(slots && {oki:slots.state()}),...(fade && {fade:{...fade.state}})}),
       fade(command,speed) {
         requireDriver();
-        if (!fade) throw Error('Fade requires a 4.25 driver sequence');
+        if (!fade) throw Error('Fade requires a 4.25 or 5.x driver sequence');
         const {writes,commands}=fade.send(command,speed,slots);
         if(writes.length || commands.length) {
           trace.push({tick:score.getState().tick,timeMs:lastTime,slot:'Driver',pc:null,
             mnemonic:'Fade in',writes,commands});
           if(trace.length>1024) trace.shift();
         }
-        const loops=slots.loopPairs(score,fade.state);
+        const loops=slots?.loopPairs(score,fade.state) ?? [];
         if(writes.length || commands.length || loops.length) host.write(writes,commands,slots.sent(),loops);
         return {...fade.state};
       },

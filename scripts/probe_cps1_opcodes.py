@@ -38,7 +38,7 @@ def harness(entry, late, cases):
     return code
 
 
-def capture(root, game, code, payload, lua, *, fm5=None, scan5=False, tracks5=False):
+def capture(root, game, code, payload, lua, *, fm5=None, scan5=False, tracks5=False, fade5=False):
     member = PROFILES[game][0]
     with zipfile.ZipFile(root/(game+'.zip')) as archive:
         data = archive.read(member)
@@ -62,6 +62,9 @@ def capture(root, game, code, payload, lua, *, fm5=None, scan5=False, tracks5=Fa
                 if scan5:
                     # Return immediately after the original OKI scan.
                     image[{"qtono2j":0x1b0,"megaman":0x1bd}[game]] = 0xc9
+                if fade5:
+                    # Isolate one host update, before the music pass.
+                    image[{"qtono2j":0x1de,"megaman":0x1eb}[game]] = 0xc9
                 if tracks5:
                     # Return after all four OKI track pairs have run.
                     image[{"qtono2j":0x257,"megaman":0x264}[game]] = 0xc9
