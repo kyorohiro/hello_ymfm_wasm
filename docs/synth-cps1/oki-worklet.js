@@ -59,6 +59,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       return;
     }
     if ('epoch' in data) {
+      if(this.poll5?.trigger)this.chip.pending=-1;
       this.effectTicket5=undefined;
       this.poll5=null;
       this.epoch = data.epoch;
@@ -142,7 +143,14 @@ class OkiProcessor extends AudioWorkletProcessor {
         else this.poll5.requestEffect(record,null,this.renderedFrames,sampleRate,data.effect5.directId);
       }else{
         const stop=this.poll5?.stopEffects(target);
-        if(stop)this.command(stop,false);
+        if(stop){
+          // A host stop between the two bytes must not be read as volume.
+          if(this.poll5.trigger){
+            this.command(this.poll5.trigger.value,false);
+            this.poll5.trigger=null;
+          }
+          this.command(stop,false);
+        }
       }
       this.reportEffects5();
       return;
@@ -458,7 +466,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     };
     const render=(offset,n)=>{
       while(this.poll5){
-        const remaining=Math.round(this.poll5.next)-this.renderedFrames;
+        const remaining=Math.round(this.poll5.nextBus)-this.renderedFrames;
         if(!n && remaining>0)break;
         const count=Math.min(n,remaining);
         if(count>0){
@@ -467,8 +475,7 @@ class OkiProcessor extends AudioWorkletProcessor {
           n-=count;
           continue;
         }
-        const group=this.poll5.scan(this.chip.readStatus());
-        if(group)for(const value of group.commands)this.command(value,false);
+        if(!this.poll5.service(sampleRate,this.chip.readStatus(),value=>this.command(value,false)))continue;
         // Even on a rest, the track pass retires owners.
         if(++this.poll5.scans%scansPerUpdate5===0){
           const stale=this.poll5.effects.some((e,i)=>e&&!e.sequence&&!this.poll5.slots[i]);

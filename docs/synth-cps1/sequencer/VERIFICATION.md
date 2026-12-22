@@ -6817,5 +6817,38 @@ fade progression, OKI polling and offline export. A track pass takes
 16.019913 ms. Playback counts whole passes before converting to time.
 The IRQ counter is distinct from the main loop servicing it. The loop
 wrote $D001 only 403 and 494 times respectively. The preview does not
-yet model polls skipped under load, per-instruction latency, the 26-cycle
-gap between OKI commands or separate FM address/data bus transactions.
+yet predict polls skipped under load, per-instruction latency or separate
+FM address/data bus transactions. See the OKI timing results below.
+
+### OKI command spacing and delayed scans in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_oki5.py /path/to/roms` for the
+[controlled slot cases](#oki-music-slots-in-500-and-502). Each program
+produced 524 select/start pairs across the four voices. All 1,048 pairs
+were separated by 26 clocks (about 7.26 µs at 3,579,545 Hz).
+
+The 5.x worklet, CLI and trace export use the same two deadlines.
+Only the select consumes a poll. The start byte is scheduled from the
+unrounded select time. At 44.1 kHz the first two pairs of the
+[regression test](../oki5.test.mjs) land on samples 88/89 and 177/177.
+Tests also cover a pause, epoch reset and stop between the bytes.
+
+Run `python3 -B scripts/probe_cps1_irq5.py /path/to/roms` for the stock
+audio CPU experiment described above. Differences between successive
+$D001 writes, modulo 256, matched the intervening $D000 increments.
+The driver consumed multiple elapsed interrupts in a single poll.
+
+| IRQ increments per poll | 1 | 2 | 3 | 4 | 5 | 10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| qtono2j | 355 | 16 | 26 | 4 | 1 | 1 |
+| megaman | 493 | 1 | 0 | 0 | 0 | 0 |
+
+In qtono2j, with blank sample ROM and only OKI1 issuing commands,
+the measured offsets from $D001 were 152 clocks to select, 178 to
+start and 156 to stop after missing acknowledgement. Replaying the
+observed poll times and pending slot requests with those offsets
+matched all 423 bytes and their cycle positions. This checks the
+command logic given the service times. It does not predict those times
+from the score. The megaman window contained no OKI writes. Live play
+and normal export retain regular Timer B polling and apply the pair
+interval only. The OKI1 offsets are specific to this probe.

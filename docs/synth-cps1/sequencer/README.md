@@ -36,6 +36,11 @@ Select a score, then open **☰ → Export**.
 
 Export runs a separate preview with the current driver, mapping, tables, sample bank, OKI voice and attenuation. It leaves playback and the PC unchanged. Timing uses the selected driver clock (see `trace.timerHz`), initial tempo 32 and timestamps in 44,100 Hz units. Each write includes its tick, slot, instruction PC and mnemonic. The trace omits manual stop commands, pauses and browser scheduling delays. An empty write window, interpreter fault or suspended tempo before the requested end produces an error.
 
+For 5.00 and 5.02 with **Driver slots**, the OKI select and start bytes
+are [26 clocks apart](VERIFICATION.md#oki-command-spacing-and-delayed-scans-in-500-and-502).
+At 44.1 kHz they can appear on the same sample or on adjacent samples.
+The preview uses regular polls even when a busy Z80 would skip some.
+
 To reproduce the duet, select `duet.seq`, driver 4.25 and the default banks. Export the ZIP, extract it to `/tmp/duet` and run from the repository root.
 
 ```sh

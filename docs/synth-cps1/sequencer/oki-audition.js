@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {irqSeconds5} from './timer5.js';
+import {irqSeconds5,okiPairSeconds5} from './timer5.js';
 import {nextEffect5,TempoPeers5} from './effect-clock5.js';
 import {Oki6295AudioEngine} from '../../js/okim6295audioengine.js';
 import {createKit} from '../kit.js';
@@ -464,6 +464,28 @@ export class OkiPoll5 {
     this.slots[index]={pair,origin,phase:1,repeat};
   }
 
+  // Round the two bus deadlines separately. The interval can straddle a
+  // sample or an audio block even at 44.1 kHz.
+  trigger=null;
+  get nextBus(){return this.trigger?.at ?? this.next;}
+
+  service(rate,busy,write){
+    if(this.trigger){
+      const {value,origin}=this.trigger;
+      this.trigger=null;
+      write(value,origin);
+      return false;
+    }
+    const group=this.scan(busy);
+    if(group){
+      const [select,start]=group.commands;
+      write(select,group.origin);
+      if(start!==undefined)
+        this.trigger={at:this.next+rate*okiPairSeconds5,value:start,origin:group.origin};
+    }
+    return true;
+  }
+
   scan(busy) {
     for(let i=0;i<4;i++){
       const slot=this.slots[i];
@@ -499,16 +521,15 @@ export class OkiReplay5 extends OkiPoll5 {
   }
 
   advance(end,writes) {
-    while(this.next!==null && Math.round(this.next)<=end){
-      const sample=Math.round(this.next);
+    while(this.nextBus!==null && Math.round(this.nextBus)<=end){
+      const sample=Math.round(this.nextBus);
       this.chip.processFrames(sample-this.frame);
       this.frame=sample;
-      const group=this.scan(this.chip.readStatus());
-      if(group)for(const value of group.commands){
+      const scanned=this.service(44100,this.chip.readStatus(),(value,origin)=>{
         this.chip.command(value);
-        writes.push({...group.origin,sample,chip:'MSM6295',register:0,value});
-      }
-      this.next=this.slots.some(Boolean) ? this.next+44100*irqSeconds5 : null;
+        writes.push({...origin,sample,chip:'MSM6295',register:0,value});
+      });
+      if(scanned)this.next=this.slots.some(Boolean) ? this.next+44100*irqSeconds5 : null;
     }
     if(this.next===null && end>this.frame){
       // Keep the sample clock running over silent gaps without allocating PCM.

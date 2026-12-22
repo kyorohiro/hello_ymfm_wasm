@@ -9,7 +9,7 @@ import {OkiPoll5,createOkiAuditionRom} from './sequencer/oki-audition.js';
 import {scoreWrites} from '../../scripts/compare_cps1_sequence.mjs';
 
 const source='TRACK OKI1\nTEMPO 256\nVOL 8\nNOTE 12, 1\nNOTE 12, 1\nEND\nTRACK OKI2\nVOL 7\nNOTE 12, 1\nEND';
-const expected=[[88,139],[88,16],[177,139],[177,33],[2208,8],[2296,139],[2296,16]];
+const expected=[[88,139],[89,16],[177,139],[177,33],[2208,8],[2296,139],[2296,16]];
 
 test('5.x scans one slot per command, including missing acknowledgement and an overwritten request',()=>{
   const poll=new OkiPoll5();
@@ -100,6 +100,26 @@ test('5.x worklet polls the actual chip, preserves pause and cancels on epoch ch
     song.stop();
     assert.equal(processor.chip.readStatus()&15,0);
   }
+  for(const action of ['pause','reset','stop']){
+    const p=new Processor();
+    const send=data=>p.port.onmessage({data});
+    const run=n=>p.process([],[[new Float32Array(n),new Float32Array(n)]]);
+    send({epoch:1,rom:createOkiAuditionRom()});
+    send({effect5:{record:[128,11,16,6]},commands:[]});
+    run(88);
+    assert.equal(p.chip.pending,11);
+    assert.equal(p.chip.readStatus()&15,0);
+    if(action==='pause'){
+      send({auditionPaused:true});
+      run(128);
+      assert.equal(p.chip.pending,11);
+      send({auditionPaused:false});
+    }else if(action==='reset')send({epoch:2,commands:[120]});
+    else send({effect5:{target:1},commands:[]});
+    run(1);
+    assert.equal(p.chip.pending,-1);
+    assert.equal(p.chip.readStatus()&15,action==='pause'?1:0);
+  }
   const audio=new Processor(),writes=[];
   const send=data=>audio.port.onmessage({data});
   const render=n=>audio.process([],[[new Float32Array(n),new Float32Array(n)]]);
@@ -184,4 +204,25 @@ for(const version of ['5.00','5.02','4.25'])test(version+' trace rate and long r
   assert.ok(Math.abs(trace.timerHz-hz)<1e-10);
   const attacks=trace.writes.filter(w=>w.register===8 && (w.value&120));
   assert.deepEqual(attacks.map(w=>w.sample),[0,Math.round(303*44100/hz)]);
+});
+
+test('5.x select and start keep the 26-clock offset without shifting the next poll',()=>{
+  for(const rate of [44100,48000,96000,3579545]){
+    const poll=new OkiPoll5();
+    const period=7168*rate/3579545;
+    poll.request(0,[129,16],null,0,rate);
+    poll.request(1,[130,32],null,0,rate);
+    const writes=[];
+    for(let n=1;n<=2;n++){
+      const busy=n===1?0:1;
+      const at=Math.round(poll.nextBus);
+      assert.equal(poll.service(rate,busy,v=>writes.push([at,v])),true);
+      poll.next+=period;
+      const start=Math.round(poll.nextBus);
+      assert.equal(poll.service(rate,busy,v=>writes.push([start,v])),false);
+      assert.equal(Math.round(poll.nextBus),Math.round((n+1)*period));
+    }
+    assert.deepEqual(writes,[[7168,129],[7194,16],[14336,130],[14362,32]]
+      .map(([cycles,value])=>[Math.round(cycles*rate/3579545),value]));
+  }
 });

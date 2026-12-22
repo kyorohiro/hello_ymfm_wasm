@@ -10,7 +10,9 @@ LUA = """
 local s=manager.machine.devices[":audiocpu"].spaces["program"]
 okiRead=s:install_read_tap(0xf002,0xf002,"busy",function() return s:read_u8(0xd0fd) end)
 okiWrite=s:install_write_tap(0xf002,0xf002,"cmd",function(addr,data)
+  local t=manager.machine.time
   print("CMD "..s:read_u8(0xd0ff).." "..data)
+  print(string.format("STAMP %d %018d",t.seconds,t.attoseconds))
 end)
 s:write_u8(0xd0fe,1)
 """
@@ -66,13 +68,21 @@ def compare(root,game,version,tracks,scans):
     assert len(code)<=8192 and len(payload)<=4096
     _,out=capture(root,game,code,payload,LUA,scan5=True)
     actual=[list(map(int,l.split()[1:])) for l in out.splitlines() if l.startswith("CMD ")]
+    stamps=[int(t)*10**18+int(a) for t,a in
+            (line.split()[1:] for line in out.splitlines() if line.startswith('STAMP '))]
+    if len(stamps)!=len(actual):
+        raise ValueError('Incomplete OKI timestamps')
+    gaps=[round((stamps[i]-stamps[i-1])*3579545/10**18) for i in range(1,len(actual))
+          if actual[i][0]==actual[i-1][0]]
+    if not gaps or set(gaps)!={26}:
+        raise ValueError((game,'OKI pair clocks',set(gaps)))
     expected=json.loads(subprocess.check_output(
         ['node','--input-type=module','-e',PREVIEW,json.dumps([version,tracks,scans])],
         cwd=Path(__file__).resolve().parents[1]/'docs/synth-cps1/sequencer'))
     if not actual or actual!=expected:
         i=next((i for i,(a,b) in enumerate(zip(actual,expected)) if a!=b),min(len(actual),len(expected)))
         raise ValueError((game,i,actual[i:i+8],expected[i:i+8]))
-    print(game,len(scans),'scans',len(actual),'bytes matched',flush=True)
+    print(game,len(scans),'scans',len(actual),'bytes matched,',len(gaps),'pairs at 26 clocks',flush=True)
 
 
 if __name__=='__main__':
