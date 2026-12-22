@@ -114,7 +114,7 @@ export function createSequenceApi(host) {
     }
     let lastTime=0;
     function advance(single=false) {
-      const frame = clock.advance(score,{single,live:state === 'playing',effectMask:slots?.mask,okiIdle:slots?.idleForRecovery ?? score.fmOnly});
+      const frame = clock.advance(score,{single,hostUpdates5:poll5,live:state === 'playing',effectMask:slots?.mask,okiIdle:slots?.idleForRecovery ?? score.fmOnly});
       if (frame.fault) {
         stop();
         throw Error(frame.fault.slot+' · '+frame.fault.message);

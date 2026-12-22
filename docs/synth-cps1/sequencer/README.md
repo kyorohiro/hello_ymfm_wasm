@@ -435,10 +435,12 @@ await song.play();
 Read `song.getState().musicTempo5` for `raw`, `adjust`, `offset` and
 `effective`. Once TEMPO 100 executes, these are 100, 13, 44 and 144.
 Later TEMPO commands preserve the offset. Call `song.setTempoAdjust(0)`
-to clear it. Reset also clears it. Live changes apply to newly scheduled
-intervals. Already scheduled audio keeps its original timing. If the
-effective increment wraps to zero and the clock stops, reset the song
-before adjusting again. [Measurements](VERIFICATION.md#music-tempo-adjustment-fa).
+to clear it. Reset also clears it. During Code playback the next music
+pass uses the new adjustment for both chips. Even at TEMPO 0, a positive
+offset can advance the countdown without resetting the song. Clearing
+the offset then holds the countdown again. Previously queued audio keeps
+its original timing. Manual stepping and offline export retain their
+existing tick scheduling. [Measurements](VERIFICATION.md#music-tempo-adjustment-fa).
 
 ### BGM fades in 5.00 and 5.02
 

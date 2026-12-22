@@ -111,13 +111,17 @@ export class PlaybackClock extends AuditionClock {
   #deferredPitch = [];
   #nextMs = 0;
   #passes = 0;
+  #hostTick = null;
   #sameTick = false;
   // Each 5.x slot consumes at most one timed event per pass, even if
   // the effective increment exceeds the duration of the next note.
   #local = new Map();
   #index = 0;
 
-  get nextMs() { return this.#pending[this.#index]?.timeMs ?? this.#nextMs; }
+  get nextMs() {
+    if(this.#hostTick!==null)return (this.#passes+1)*this.updateMs;
+    return this.#pending[this.#index]?.timeMs ?? this.#nextMs;
+  }
   // Ask for the render lead only at a possible fetch. Pending gate,
   // slide and delayed start updates must still reach the worklet on time.
   needsOkiFeedback(score,slots) {
@@ -126,14 +130,16 @@ export class PlaybackClock extends AuditionClock {
   }
   get hasUpdates() { return this.#index < this.#pending.length; }
 
-  #interval(tick,zeroWait=false) {
+  #interval(tick,zeroWait=false,hostPass=false) {
     const origin = this.#nextMs;
     // Stop after one update when a zero wait needs another fetch.
     // Only advance other tracks if the shared tempo actually crossed a tick.
-    let limit=zeroWait ? 1 : Infinity;
-    for(const wait of this.#local.values())
-      limit=Math.min(limit,Math.max(1,Math.ceil(wait.left/this.tempo)));
-    this.#sameTick = this.tempo>0 && this.carry+limit*this.tempo<256;
+    let limit=zeroWait || hostPass ? 1 : Infinity;
+    if(limit!==1){
+      for(const wait of this.#local.values())
+        limit=Math.min(limit,Math.max(1,Math.ceil(wait.left/this.tempo)));
+    }
+    this.#sameTick = (hostPass || this.tempo>0) && this.carry+limit*this.tempo<256;
     const delay = this.#sameTick ? limit*this.updateMs : this.nextDelay([]);
     const steps = Math.round(delay / this.updateMs);
     const start = this.#passes;
@@ -230,8 +236,15 @@ export class PlaybackClock extends AuditionClock {
     this.#boundary = [];
   }
 
-  advance(score, {single=false,live=false,effectMask=0,okiIdle=false}={}) {
+  advance(score, {single=false,live=false,effectMask=0,okiIdle=false,hostUpdates5=false}={}) {
     this.updateMs=score.fractionalGates ? updateMs5 : 16;
+    // Latch the host offset only when the next music pass actually starts.
+    // A host write between passes must also reach held notes and gate counters.
+    const hostPass=hostUpdates5 && live && score.fractionalGates;
+    if(this.#hostTick!==null){
+      this.#interval(this.#hostTick,false,true);
+      this.#hostTick=null;
+    }
     if(!live)for(const slide of this.#pitchUpdates.values())if(slide.plan)slide.plan.sent=false;
     if (live && this.hasUpdates) {
       const update = this.#pending[this.#index++];
@@ -369,7 +382,9 @@ export class PlaybackClock extends AuditionClock {
         if(steps<fetch)(frame.gateMs??={})[Number(slot.slice(2))-1]=steps*16;
       }
     }
-    if (frame.tickComplete) {
+    if (frame.tickComplete && hostPass && this.carry<256 && !score.ended) {
+      this.#hostTick=frame.tick;
+    } else if (frame.tickComplete) {
       this.#interval(frame.tick,frame.zeroWait);
       if (this.#sameTick) frame.continuesTick=true;
     }

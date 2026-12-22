@@ -65,3 +65,48 @@ test('$FA is limited to 5.x driver mode',()=>{
     assert.throws(()=>song.setTempoAdjust(1),/5.x driver/);
   }
 });
+
+for(const version of ['5.00','5.02']){
+  test(version+' queued $FA reaches both music slots on the next pass',()=>{
+    // Stock interrupt loop observations from probe_cps1_live_adjust5.py.
+    for(const [base,expected] of [[100,[0,6,7,8,9,10,11,19,26]],[0,[0,6,7,8,9]]]){
+      const bytes=Uint8Array.of(7,8,9,3,45,46,47,48,49,50,51,52,53,54,224,23);
+      const score=new Cps1Score([{slot:'FM1',bytes},{slot:'OKI1',bytes}],{version});
+      const clock=new PlaybackClock();
+      clock.tempo=base;
+      const notes={FM1:[],OKI1:[]};
+      const commands=new Map([[3,13],[5,255],[9,0]]);
+      for(let n=0;n<=32;n++){
+        for(let i=0;i<8;i++){
+          const frame=clock.advance(score,{live:true,hostUpdates5:true});
+          assert.equal(frame.fault,null);
+          assert.equal(Math.round(frame.timeMs/updateMs5),n);
+          for(const row of frame.instructions)
+            if(row.mnemonic==='NOTE')notes[row.slot].push(n);
+          if(frame.delay>0)break;
+        }
+        assert.equal(Math.round(clock.nextMs/updateMs5),n+1);
+        if(commands.has(n))clock.setTempoAdjust5(commands.get(n));
+      }
+      assert.deepEqual(notes,{FM1:expected,OKI1:expected});
+    }
+  });
+
+  test(version+' Code can advance from TEMPO 0 without resetting the song',async()=>{
+    const {sequence}=createSequenceApi({prepare(){},stop(){},write(){},error:assert.fail});
+    const song=sequence.create('TRACK FM1\nTEMPO 0\nINSTR 0\nVOL 100\nREST 1\nNOTE 13, 1\nEND',
+      {version,okiMode:'driver'});
+    try {
+      await song.play();
+      assert.equal(song.getState().musicTempo5.effective,0);
+      song.setTempoAdjust(255);
+      for(let i=0;i<100 && !song.getState().ended;i++)
+        await new Promise(resolve=>setTimeout(resolve,10));
+      assert.equal(song.getState().ended,true);
+      const note=song.getTrace().find(row=>row.mnemonic==='NOTE');
+      assert.equal(note.timeMs,updateMs5);
+    } finally {
+      song.stop();
+    }
+  });
+}

@@ -7140,5 +7140,33 @@ a three-tick note (768 units). A slot still fetches only one timed
 event per update. This also applies to the companion track without
 zero waits. The [regression tests](../tempo-adjust5.test.mjs) cover
 both stepping modes. The sweep verifies wrap at the increment latch,
-not playback at every wrapped value. Delivery during a pass and
-adjustments to already queued audio are outside this comparison.
+not playback at every wrapped value. See [live delivery](#live-host-tempo-adjustment) for changes during a pass.
+
+### Live host tempo adjustment
+
+Run `python3 -B scripts/probe_cps1_live_adjust5.py /path/to/roms` with
+qtono2j and megaman. The [probe](../../../scripts/probe_cps1_live_adjust5.py)
+leaves the original reset vector, timer interrupts, queue service and
+music loop running. It supplies two synthetic streams at $7000 and $7040
+and initializes the FM1 and OKI1 music slots in RAM. Pass 0 is the first
+pass with both streams. The host is simulated by inserting command pairs
+at the queue write pointer. No host handler is called directly.
+
+| Queue insertion | Argument | First pass using the new offset |
+| --- | --- | --- |
+| Pass 3, FM1 copies the increment to $D020 | 13 | 4 |
+| Pass 5, music increment latched at $D028 | 255 | 6 |
+| Pass 9, music increment latched at $D028 | 0 | 10 |
+
+At pass 3, OKI1 still copies the old increment even though its slot
+follows FM1. Both slots see the replacement on pass 4. At raw tempo
+100 both fetch notes on passes 0, 6, 7, 8, 9, 10, 11, 19 and 26 through
+pass 32. At raw tempo 0 both fetch on 0, 6, 7, 8 and 9. Clearing the
+offset leaves the next note pending for the rest of that window.
+
+For each driver the [Code playback clock](audition-clock.js) comparison
+matched 158 records at raw 100 and 138 at raw 0. These include 33 music
+increments per run, copies to both slots, queue insertions, offset writes,
+stream byte reads and YM2151 KC/KF/key writes. The comparison uses pass
+numbers. It excludes CPU cycle offsets, OKI busy status and command bus
+timing, multiple pending host commands and browser scheduling latency.
