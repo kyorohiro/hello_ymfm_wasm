@@ -7050,3 +7050,36 @@ Both chips gave the same waits for notes and rests.
 Table 3 is a local label for the observed $30 behavior. Whether the driver
 authors intended this combination is unknown. These snapshots do not measure
 IRQ spacing, the next fetch after zero wait, or busy OKI arbitration.
+
+## Zero waits in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_zero5.py /path/to/roms` with the same
+local sets as the [packed flags probe](#packed-note-flags-in-500-and-502).
+The [synthetic harness](../../../scripts/probe_cps1_zero5.py) calls one
+track handler per update. All control operands are below $20, so the ROM
+read tap can identify each NOTE or REST by address. Compare update index,
+event PC and ordered YM2151 KC, KF and key writes or MSM6295 commands.
+OKI status is forced idle with one explicit scan per update on both sides.
+This exercises retries but does not reproduce full IRQ polling cadence.
+
+NEXT_TABLE with the standard base table and selector 1 or 7 gives zero
+ticks. The next event is fetched one update later. FM1 retains its key
+mask ($78 here). The local 8.8 countdown skips subtraction when exactly
+zero on entry. A negative remainder carries through the following fetch.
+At tempo 100, a three-tick note followed by two zero events leaves waits
+$FFE0 and $FF7C on updates 8 and 9. The next three-tick note starts on
+update 10 with $0218 left. The following fetch is on update 16.
+
+| Raw tempo | Timed fetch updates in the comparison stream |
+| --- | --- |
+| 100 | 0, 1, 9, 10, 17, 18, 19, 25, 32, 33, 34, 40, 48 |
+| 128 | 0, 1, 7, 8, 14, 15, 16, 22, 28, 29, 30, 36, 42 |
+| 256 | 0, 1, 4, 5, 8, 9, 10, 13, 16, 17, 18, 21, 24 |
+| 400 | 0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 |
+
+All 16 comparisons matched across both drivers and FM1 or OKI1 in
+isolation (208 fetches, 216 FM writes and 444 OKI bytes). The
+[clock tests](../audition-clock.test.mjs) also run both slots together
+with an unaffected FM2 in live and single-instruction modes. This mixed
+case is a regression test. Raw score stepping still uses logical ticks.
+Tempo changes during the chain and extreme counter wrap remain unverified.

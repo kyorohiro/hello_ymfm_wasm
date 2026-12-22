@@ -130,13 +130,13 @@ export class Cps1Score {
     };
   }
 
-  #beginTick(gateReleases, single, updates) {
+  #beginTick(gateReleases, single, updates, local) {
     this.#count = 0;
     if (this.#tick === null) this.#tick = 0;
     else {
       this.#tick++;
       for (const [slot, track] of this.#tracks) {
-        track.advanceTick();
+        if (!local?.has(slot)) track.advanceTick();
         const note = this.#openGates.get(slot);
         if (note && track.gate === 0) {
           gateReleases.push({notePc:note.notePc,noteTick:note.noteTick,slot, ...(single ? {tick:this.#tick} : {}), write:{register:0x08, value:Number(slot.slice(2)) - 1}});
@@ -161,20 +161,26 @@ export class Cps1Score {
   stepTick(options) { return this.#advance(false,options); }
   stepInstruction(options) { return this.#advance(true,options); }
 
-  #advance(single,{driverUpdate=false,sameTick=false}={}) {
+  #advance(single,{driverUpdate=false,sameTick=false,local}={}) {
     if (this.ended || this.#fault) return null;
     const gateReleases = [], updates = [];
     if (!this.#partial) {
-      // SF2CE consumes at most one timed event per slot per driver update.
+      // SF2CE and 5.x consume at most one timed event per slot per driver update.
       // At slow tempos the next update can still belong to this score tick.
       const previous=this.#resuming;
       this.#resuming=this.#zeroWait;
       this.#zeroWait=previous;
       this.#zeroWait.clear();
+      if (local?.size) {
+        for (const [slot,track] of this.#tracks) {
+          const wait=local.get(slot);
+          if (wait) for(let n=0;n<wait.ticks;n++) track.advanceTick();
+        }
+      }
       if (!sameTick) {
         do {
-          this.#beginTick(gateReleases, single, updates);
-        } while (single && !this.#tracks.some(([,track]) => track.ready));
+          this.#beginTick(gateReleases, single, updates,local);
+        } while (single && !local?.size && !this.#tracks.some(([,track]) => track.ready));
       }
     }
     this.#partial = false;
@@ -184,11 +190,11 @@ export class Cps1Score {
       if(this.#version==='4.25' && slot.startsWith('OKI') && !track.ready && !track.ended)
         waitingOki |= 1 << (Number(slot.slice(3))-1);
       try {
-        while (track.ready && !this.#zeroWait.has(slot)) {
+        while (track.ready && !local?.get(slot)?.blocked && !this.#zeroWait.has(slot)) {
           if (this.#count >= this.#limit) throw Error('Per-tick instruction limit reached');
           const row = {slot, ...track.stepInstruction()};
           if (this.#resuming.has(slot) && row.mnemonic==='NOTE') row.afterZeroWait=true;
-          if (driverUpdate && ['3.50','4.25'].includes(this.#version) && row.durationTicks===0)
+          if (driverUpdate && (this.fractionalGates || ['3.50','4.25'].includes(this.#version)) && row.durationTicks===0)
             this.#zeroWait.add(slot);
           if (row.bytes[0] === 0x0a) this.#globalTranspose = row.bytes[1] << 24 >> 24;
           const early = this.#version === '2.00' && !!this.#fmTable;
@@ -241,7 +247,7 @@ export class Cps1Score {
             const start = previous === undefined ? undefined : previous + (this.#version === '2.00' ? bend : 0);
             const channel = Number(slot.slice(2))-1;
             row.fmPreview = previewFmNote(channel,state,target,row.fmTiePending,
-              row.afterZeroWait?0:keyMask,start,this.#version);
+              row.afterZeroWait && !fixed ? 0 : keyMask,start,this.#version);
             if (row.fmPreview.writes) {
               if (record && fixed) {
                 if (state.volume===null) row.fmPreview.needsVolume=true;
@@ -306,7 +312,7 @@ export class Cps1Score {
           instructions.push(row);
           this.#count++;
           if (single) {
-            this.#partial = this.#tracks.some(([name,next]) => next.ready && !this.#zeroWait.has(name));
+            this.#partial = this.#tracks.some(([name,next]) => next.ready && !local?.get(name)?.blocked && !this.#zeroWait.has(name));
             break slots;
           }
         }

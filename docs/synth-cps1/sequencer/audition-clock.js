@@ -100,6 +100,8 @@ export class PlaybackClock extends AuditionClock {
   #nextMs = 0;
   #passes = 0;
   #sameTick = false;
+  // 5.x slots can leave the shared tick phase after a zero-duration event.
+  #local = new Map();
   #index = 0;
 
   get nextMs() { return this.#pending[this.#index]?.timeMs ?? this.#nextMs; }
@@ -115,20 +117,34 @@ export class PlaybackClock extends AuditionClock {
     const origin = this.#nextMs;
     // Stop after one update when a zero wait needs another fetch.
     // Only advance other tracks if the shared tempo actually crossed a tick.
-    this.#sameTick = zeroWait && this.tempo>0 && this.carry+this.tempo<256;
-    const delay = this.#sameTick ? this.updateMs : this.nextDelay([]);
+    let limit=zeroWait ? 1 : Infinity;
+    for(const wait of this.#local.values())
+      limit=Math.min(limit,Math.max(1,Math.ceil(wait.left/this.tempo)));
+    this.#sameTick = this.tempo>0 && this.carry+limit*this.tempo<256;
+    const delay = this.#sameTick ? limit*this.updateMs : this.nextDelay([]);
     const steps = Math.round(delay / this.updateMs);
     const start = this.#passes;
     this.#passes += steps;
     this.#nextMs = this.#passes * this.updateMs;
-    if (this.#sameTick) this.carry+=this.tempo;
+    if (this.#sameTick) this.carry+=steps*this.tempo;
     else this.nextTick++;
     this.#index = 0;
     this.#pending = [];
     if (delay > 16 && this.#starts.some(s=>s.timeMs===origin+16)) {
       this.#pending.push({tick,timeMs:origin+16,gateReleases:[],tickComplete:false,subtick:true,instructions:[]});
     }
-    if (!Number.isFinite(delay) || !delay) return;
+    if (!Number.isFinite(delay)) return;
+    for(const wait of this.#local.values()){
+      // Exact zero bypasses the subtraction. A negative remainder carries
+      // into the next event, including the tempo of its fetch update.
+      wait.blocked=!steps;
+      if (!steps) { wait.ticks=0; continue; }
+      if(wait.left!==0)wait.left-=steps*this.tempo;
+      const remaining=Math.max(0,Math.ceil(wait.left/256));
+      wait.ticks=wait.remaining-remaining;
+      wait.remaining=remaining;
+    }
+    if (!steps) return;
     const groups = new Map();
     for (const [slot,gate] of this.#gates) {
       const {first,last}=gateWindow(gate,this.tempo);
@@ -159,7 +175,9 @@ export class PlaybackClock extends AuditionClock {
     for (const [slot,slide] of this.#pitchUpdates) {
       for (let n=1;n<=steps;n++) {
         const boundary=n===steps && !this.#sameTick;
-        if (boundary && tick+1+Math.floor(this.carry/256)>=slide.until) break;
+        const local=this.#local.get(slot);
+        if (local ? n===steps && local.left<=0 :
+            boundary && tick+1+Math.floor(this.carry/256)>=slide.until) break;
         const channel=Number(slot.slice(2))-1;
         const vibrato=slide instanceof SoftwareVibrato;
         const moving=vibrato && !!slide.slide;
@@ -189,6 +207,16 @@ export class PlaybackClock extends AuditionClock {
     if (this.#pending.length>1) this.#pending.sort((a,b)=>a.timeMs-b.timeMs);
   }
 
+  #collectUpdates(releases) {
+    while (this.hasUpdates) {
+      const pending=this.#pending[this.#index++];
+      releases.push(...pending.gateReleases);
+      if (pending.updates) this.#deferredPitch.push(...pending.updates);
+    }
+    releases.push(...this.#boundary);
+    this.#boundary = [];
+  }
+
   advance(score, {single=false,live=false,effectMask=0,okiIdle=false}={}) {
     this.updateMs=score.fractionalGates ? updateMs5 : 16;
     if(!live)for(const slide of this.#pitchUpdates.values())if(slide.plan)slide.plan.sent=false;
@@ -199,13 +227,21 @@ export class PlaybackClock extends AuditionClock {
       update.delay = this.nextMs - update.timeMs;
       return update;
     }
-    const options={driverUpdate:true,sameTick:this.#sameTick};
+    const options={driverUpdate:true,sameTick:this.#sameTick,local:this.#local};
     // Sample before fetching new notes. sequenceClock also checks the
     // dispatched FM key mask, so a short gate can free a mixed score
     // even when no track explicitly executes REST.
     const recover=live && !single && !score.fractionalGates && okiIdle && !effectMask
       && !this.#starts.length && !score.tiePending;
-    const frame = single ? score.stepInstruction(options) : score.stepTick(options);
+    let frame = single ? score.stepInstruction(options) : score.stepTick(options);
+    const releases = [];
+    // With independent slot phases only the clock knows the next fetch.
+    while(single && frame && !frame.fault && !frame.instructions.length && this.#local.size){
+      this.#collectUpdates(releases);
+      this.#interval(frame.tick);
+      if(!Number.isFinite(this.#nextMs))break;
+      frame=score.stepInstruction({...options,sameTick:this.#sameTick});
+    }
     if (!frame) return null;
     if (score.version==='3.50' && effectMask) frame.effectMask=effectMask;
     if(recover){
@@ -213,18 +249,11 @@ export class PlaybackClock extends AuditionClock {
       if(score.version==='4.25')frame.okiIdleGap=true;
       if(this.#earlyOki)frame.okiStopGap=true;
     }
-    const releases = [];
     const times = frame.updates && new Map();
     // Instruction stepping can jump across several wait-only ticks.
     for (;;) {
       times?.set(this.nextTick,this.#nextMs);
-      while (this.hasUpdates) {
-        const pending=this.#pending[this.#index++];
-        releases.push(...pending.gateReleases);
-        if (pending.updates) this.#deferredPitch.push(...pending.updates);
-      }
-      releases.push(...this.#boundary);
-      this.#boundary = [];
+      this.#collectUpdates(releases);
       if (this.nextTick >= frame.tick) break;
       this.#interval(this.nextTick);
     }
@@ -253,6 +282,13 @@ export class PlaybackClock extends AuditionClock {
     }
     this.updateTempo(frame.instructions);
     for (const row of frame.instructions) {
+      if(score.fractionalGates){
+        if(row.mnemonic==='END')this.#local.delete(row.slot);
+        if(row.durationTicks!==undefined && (row.durationTicks===0 || this.#local.has(row.slot))){
+          const left=(this.#local.get(row.slot)?.left ?? -this.carry)+256*row.durationTicks;
+          this.#local.set(row.slot,{left,ticks:0,remaining:row.durationTicks});
+        }
+      }
       if (score.fractionalGates && row.slot.startsWith('FM')) {
         if (row.mnemonic==='END') this.#pitchUpdates.delete(row.slot);
         else {
@@ -272,7 +308,7 @@ export class PlaybackClock extends AuditionClock {
       this.#gates.delete(row.slot);
       if (!row.fmGate.enabled) continue;
       if (row.fmGate.fixed) {
-        const wait=Math.max(0,row.fmGate.duration*256-this.carry);
+        const wait=Math.max(0,this.#local.get(row.slot)?.left ?? row.fmGate.duration*256-this.carry);
         const left=Math.floor(wait*row.fmGate.factor/256);
         if (left) this.#gates.set(row.slot,{fixed:true,pc:row.pc,tick:frame.tick,left});
         continue;

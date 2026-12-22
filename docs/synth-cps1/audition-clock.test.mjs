@@ -222,3 +222,38 @@ END`,options);
     }
   }
 });
+
+for(const version of ['5.00','5.02']){
+  test(version+' zero waits keep local phase and the next FM key mask',()=>{
+    // Timed fetch updates captured by scripts/probe_cps1_zero5.py.
+    const cases=[
+      [100,[0,1,9,10,17,18,19,25,32,33,34,40,48]],
+      [128,[0,1,7,8,14,15,16,22,28,29,30,36,42]],
+      [256,[0,1,4,5,8,9,10,13,16,17,18,21,24]],
+      [400,[0,1,3,4,5,6,7,8,9,10,11,12,13]]
+    ];
+    for(const [tempo,expected] of cases)for(const single of [false,true]){
+      const bytes=Uint8Array.of(7,8,9,3,2,45,46,2,224,47,2,32,2,237,48,49,2,45,2,224,50,51,192,23);
+      const score=new Cps1Score([{slot:'FM1',bytes},{slot:'OKI1',bytes},
+        {slot:'FM2',bytes:Uint8Array.of(45,46,47,48,23)}],{version});
+      const clock=new PlaybackClock();
+      clock.tempo=tempo;
+      const fetches={FM1:[],FM2:[],OKI1:[]};
+      for(let i=0;i<200 && !score.ended;i++){
+        const frame=clock.advance(score,{single,live:!single});
+        assert.equal(frame.fault,null);
+        if(single)assert.equal(frame.instructions.length,1);
+        for(const row of frame.instructions){
+          if(row.durationTicks===undefined)continue;
+          fetches[row.slot].push(Math.round(frame.timeMs/clock.updateMs));
+          if(row.slot==='FM1' && row.mnemonic==='NOTE')
+            assert.equal(row.fmPreview.writes.find(w=>w.register===8).value,120);
+        }
+      }
+      assert.ok(score.ended);
+      assert.deepEqual(fetches.FM1,expected);
+      assert.deepEqual(fetches.OKI1,expected);
+      assert.deepEqual(fetches.FM2,[0,1,2,3].map(i=>Math.ceil(i*768/tempo)));
+    }
+  });
+}
