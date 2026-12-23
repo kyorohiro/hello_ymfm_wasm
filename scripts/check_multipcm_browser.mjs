@@ -6,7 +6,10 @@ import {readFile} from 'node:fs/promises';
 import {fixture} from '../docs/vgm_analyzer/multipcm_fixture.mjs';
 import assert from 'node:assert/strict';
 
-const docs=new URL('../docs/',import.meta.url);
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+const flat=process.argv[3];
+const docs=flat?pathToFileURL(resolve(flat)+'/'):new URL('../docs/',import.meta.url);
 const server=createServer(async(req,res)=>{
   try{
     const file=new URL('.'+req.url,docs);
@@ -21,11 +24,26 @@ try{
   for(const engine of [chromium,webkit]){
     const browser=await engine.launch();
     try{
-      const page=await browser.newPage();
+      const page=await browser.newPage({viewport:{width:1440,height:1000}});
       page.setDefaultTimeout(8000);
+      // Tap the final output and mute only the test browser downstream.
+      await page.addInitScript(()=>{
+        const connect=AudioNode.prototype.connect;
+        window.outputProbes=[];
+        AudioNode.prototype.connect=function(target,...args){
+          if(target!==this.context.destination)return connect.call(this,target,...args);
+          const probe=this.context.createAnalyser(),mute=this.context.createGain();
+          mute.gain.value=0;
+          window.outputProbes.push(probe);
+          connect.call(this,probe,...args);
+          connect.call(probe,mute);
+          connect.call(mute,target);
+          return target;
+        };
+      });
       const errors=[];
       page.on('pageerror',e=>{console.error(e);errors.push(e);});
-      await page.goto('http://127.0.0.1:'+server.address().port+'/vgm_analyzer/index.html');
+      await page.goto('http://127.0.0.1:'+server.address().port+(flat?'/index.html':'/vgm_analyzer/index.html'));
       await page.locator('#fileInput').setInputFiles({name:'dual.vgz',mimeType:'application/gzip',buffer:gzipSync(fixture(true,true))});
       await page.waitForFunction(()=>!document.querySelector('#playButton').disabled);
       const toggles=page.locator('[data-part-id="multipcm"]');
@@ -50,7 +68,14 @@ try{
         await panel.locator('select option').first().waitFor({state:'attached'});
         await panel.locator('canvas').waitFor({state:'visible'});
         assert.ok(await panel.getByText('Download WAV',{exact:true}).isEnabled());
-        console.log(engine.name(),'local VGZ samples:',await panel.locator('select option').count());
+        await page.locator("#operatorInfoTab").click();
+        await page.locator("#playButton").click();
+        await page.waitForFunction(()=>window.outputProbes.some(probe=>{
+          const pcm=new Float32Array(probe.fftSize);
+          probe.getFloatTimeDomainData(pcm);
+          return pcm.some(x=>Math.abs(x)>.001);
+        }));
+        console.log(engine.name(),'audio detected, local VGZ samples:',await panel.locator('select option').count());
       }
       assert.deepEqual(errors,[]);
       console.log(engine.name(),'VGZ, dual MultiPCM + YM3438, 56 voice buttons and instrument list OK');
