@@ -491,3 +491,8 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
   #fmPresetField {max-width:calc(100% - 7rem)}
   #fmDriver summary {font-size:.77rem}
 }
+
+#seqAudition {margin-top:.6rem}
+#seqAudition summary {cursor:pointer;font-weight:600;color:var(--deep-green)}
+#seqOkiBank:not([hidden]) {display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;min-width:0}
+#seqSamples :is(label,select) {max-width:100%}

@@ -239,6 +239,10 @@ try {
   await page.click('#seqFmGenerate summary');
   await section('Code');
   await section('Samples');
+  assert.equal(await page.inputValue('#seqSampleBank'),'/banks/duet.rom');
+  assert.equal(await page.inputValue('#seqOkiTable'),'/adpcm-tables/duet.json');
+  assert.ok(await page.locator('#seqDriverOki').isHidden());
+  await page.click('#seqAudition summary');
   const rows=page.locator('#seqAdpcmRows');
   assert.match(await rows.innerText(),/Snare/);
   await rows.locator('canvas[data-id="11"]').scrollIntoViewIfNeeded();
@@ -248,7 +252,7 @@ try {
   const mappingDownload=page.waitForEvent('download');
   await page.click('#seqSaveMapping');
   assert.deepEqual([...await readFile(await (await mappingDownload).path())],[128,1,0,0,128,2,0,0]);
-  await page.selectOption('#seqOkiTable','duet');
+  await rows.locator('[aria-label="INSTR 1 sample ID"]').selectOption('11');
   await section('Code');
   // Check sustained audio after the first bend. A key-on alone can be silent.
   await page.selectOption('#seqFile','/sequences/fm-bend.seq');
@@ -683,7 +687,7 @@ try {
   await page.click('[data-driver="4.25"]');
   assert.equal(await page.inputValue('#seqFmTable'),await fmPath());
   await section('Samples');
-  await page.selectOption('#seqSampleBank','');
+  await page.selectOption('#seqSampleBank','/banks/duet.rom');
 
   for (const [mode,depths] of [['vibrato','PMD 48 · AMD 0'],['tremolo','PMD 0 · AMD 24']]) {
     await section('Instruments');
@@ -726,7 +730,7 @@ try {
   await page.click('[aria-controls=seqTracks]');
   await page.locator('#seqOkiFile').setInputFiles({name:'test-table.bin',mimeType:'application/octet-stream',
     buffer:Buffer.from([128,1,0,0,128,9,0,0])});
-  await page.waitForFunction(()=>document.querySelector('#seqOkiTable').value==='custom');
+  await page.waitForFunction(()=>document.querySelector('#seqOkiTable').value==='/adpcm-tables/test-table.json');
   for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'), /Phrase 9 · Empty/);
   await page.click('[data-driver="5.00"]');
@@ -1435,7 +1439,7 @@ try {
 
   await page.click('[data-tab="pcm"]');
   assert.equal(await page.locator('button[data-file-path="/banks/0_default.rom"]').textContent(),'0_default.rom');
-  assert.deepEqual(await page.locator('#romList option').allTextContents(),['0_default.rom','1_sample.rom','99_empty.rom']);
+  assert.deepEqual(await page.locator('#romList option').allTextContents(),['0_default.rom','1_sample.rom','99_empty.rom','duet.rom']);
   await page.selectOption('#romList','/banks/1_sample.rom');
   assert.equal(await page.locator('#sampleSlots button[data-filled=true]').count(),4);
   await page.selectOption('#romList','/banks/99_empty.rom');
@@ -1614,11 +1618,20 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   await page.click('#stopSong');
   assert.equal(await page.locator('#status').textContent(),'Stopped');
   assert.equal(await page.locator('[data-chip-control="ym2151-algorithm"]').inputValue(),'7');
+  await page.click('[data-tab=sequence]');
+  await page.click('[data-driver="4.25"]');
+  await section('Samples');
+  await page.selectOption('#seqSampleBank','/banks/0_default.rom');
+  await rows.locator('[aria-label="INSTR 1 sample ID"]').selectOption('2');
+  await section('Code');
+  await page.click('[data-tab=fm]');
   const download = page.waitForEvent('download');
   await page.click('#synthMenuButton');
   await page.click('#exportCassette');
   const archive = await (await download).path();
   const fmArchive=await loadPlaygroundCassette(await readFile(archive));
+  const savedAdpcm=JSON.parse(strFromU8(fmArchive.files.get('adpcm-tables/test-table.json')));
+  assert.deepEqual(savedAdpcm.instruments,{'0':1,'1':2});
   const savedMap=JSON.parse(strFromU8(fmArchive.files.get('fm-tables/presets.json')));
   assert.equal(savedMap.instruments[0],'/presets/ch2.fm.json');
   assert.equal(savedMap.instruments[14],'/presets/ch1.fm.json');
@@ -1647,7 +1660,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   assert.equal(await page.locator('#status').textContent(),'Stopped');
   assert.equal(await page.inputValue('#editor'),factoryCode);
   assert.equal(await page.locator('button[data-file-path^="/presets/"]:is([data-file-path$=".fm.json"],[data-file-path$=".opm"])').count(),14);
-  assert.equal(await page.locator('button[data-file-path^="/banks/"]').count(),3);
+  assert.equal(await page.locator('button[data-file-path^="/banks/"]').count(),4);
   await algorithmFile.click();
   await page.waitForFunction(source=>document.querySelector('#editor').value===source,algorithmSource);
   await page.click('[data-file-path="/examples/round-start.js"]');
@@ -1662,6 +1675,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   await page.click('#chooseCassette');
   await (await chooser).setFiles({name:'test.cassette.zip',mimeType:'application/zip',buffer:await readFile(archive)});
   await page.getByText('Imported test.cassette.zip',{exact:true}).waitFor();
+  assert.equal(await page.inputValue('#seqOkiTable'),'/adpcm-tables/test-table.json');
   assert.deepEqual(await page.locator('#songs option').allTextContents(),['hit.vgz','fm.vgm']);
   assert.equal(await page.locator('#romName').textContent(),'hit.rom');
   assert.equal(await page.locator('button[data-file-path^="/presets/"]:is([data-file-path$=".fm.json"],[data-file-path$=".opm"])').count(),17);
@@ -1723,6 +1737,16 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
     },text);
     else await page.fill('#seqText',text);
   }
+  assert.equal(await page.inputValue('#seqSampleBank'),'/banks/0_default.rom');
+  if(!await row('/adpcm-tables').evaluate(summary=>summary.parentElement.open))await row('/adpcm-tables').click();
+  await row('/adpcm-tables/test-table.json').click();
+  assert.equal(await rows.locator('[aria-label="INSTR 1 sample ID"]').inputValue(),'2');
+  await section('Code');
+  await page.selectOption('#seqFile','/sequences/bass-and-drums.seq');
+  await page.click('#seqReset');
+  await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'),/Phrase \$02 · Select \$82/);
+  await page.click('#seqReset');
   for(const folder of ['/fm-tables'])
     if(!await row(folder).evaluate(summary=>summary.parentElement.open))await row(folder).click();
   await row('/fm-tables/vibrato.json').click();
@@ -1934,7 +1958,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
     await page.click('#playSong');
     await page.waitForFunction(()=>document.querySelector('#romName').textContent==='legacy.rom');
     await page.click('#stopSong');
-    assert.deepEqual(await page.locator('#romList option').allTextContents(),['0.rom','legacy.rom']);
+    assert.deepEqual(await page.locator('#romList option').allTextContents(),['0.rom','duet.rom','legacy.rom']);
   }
   await fileAction('/','Undo files');
   await row('/examples/take.js').click();

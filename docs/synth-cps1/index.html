@@ -155,9 +155,12 @@ main[aria-busy="true"] {visibility:hidden}
 <div id="seqFmEditor"></div>
 </div>
 <div id="seqSamples" hidden>
-<div class="bar"><label>Sample ROM <select id="seqSampleBank"><option value="">Duet (example)</option></select></label>
-<label id="seqOkiBank">INSTR mapping <select id="seqOkiTable"><option value="duet">Duet (example)</option><option value="none">None</option><option value="load">Load binary…</option></select></label><button id="seqSaveMapping" hidden>Download mapping</button><input hidden type="file" id="seqOkiFile">
-</div>
+<div class="bar"><label>Sample ROM <select id="seqSampleBank"></select></label>
+<span id="seqOkiBank"><label>INSTR mapping <select id="seqOkiTable"></select></label>
+<button id="seqOkiImport">Import .bin…</button><button id="seqSaveMapping" hidden>Export .bin</button><input hidden type="file" id="seqOkiFile"></span></div>
+<output id="seqAdpcmStatus" role="status"></output>
+<div id="seqAdpcmRows"></div>
+<details id="seqAudition"><summary>Audition &amp; channel priority</summary>
 <div class="bar"><label id="seqDriverChoice"><input type="checkbox" id="seqDriverOki"> Driver slots</label>
 <label><span id="seqVoiceLabel">OKI audition voice</span> <select id="seqOkiVoice"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
 <label><span id="seqAttLabel">Attenuation</span> <select id="seqOkiAtt"></select></label><button id="seqOkiStop">Stop selected voice</button>
@@ -172,7 +175,7 @@ main[aria-busy="true"] {visibility:hidden}
 <button id="seqTriggerSong" disabled>Trigger sequence</button></span>
 <small id="seqOwners"></small></span>
 </div>
-<div id="seqAdpcmRows"></div>
+</details>
 </div>
 <div id="seqCode">
 <div class="bar"><select id="seqFile" aria-label="Sequence file"></select><button data-tree-action="sequence" aria-label="New sequence" title="New sequence…">+</button><span hidden><select id="seqVersion"><option>2.00</option><option>3.50</option><option selected>4.25</option><option>5.00</option><option>5.02</option></select></span>

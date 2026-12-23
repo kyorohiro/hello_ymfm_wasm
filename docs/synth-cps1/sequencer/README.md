@@ -80,8 +80,10 @@ Older presets still load. When copying them into V4.25, transpose and level corr
 Open **ADPCM Table** and choose **Sample ROM**. Each row shows a sample ID, its name when available and the waveform decoded from that ROM.
 
 - **V2 and V3.5** — write the displayed `INSTR` and trigger it with a `NOTE`. ID 0 is outside the supported range.
-- **V4.25** — choose an ID beside an `INSTR`, or use **+ INSTR** to assign an unused sample to the next number. For example, change INSTR 1 from ID 11 to ID 2 in the Duet bank and play bass-and-drums.seq. The kick changes to a closed hat. Empty entries indicate missing data in the selected ROM. Edits affect the sequence and reuse the original ROM. **Download mapping** saves the working mapping separately for **Load binary…**. Cassette export does not include the mapping.
+- **V4.25** — choose an ID beside an `INSTR`, or use **+ INSTR** to assign an unused sample to the next number. For example, change INSTR 1 from ID 11 to ID 2 in `/banks/duet.rom` and play bass-and-drums.seq. The kick changes to a closed hat. Empty entries indicate missing data in the selected ROM. Edits affect the sequence and reuse the original ROM. The default mapping is `/adpcm-tables/duet.json`. Duplicate it in Files to keep a separate version, or choose **None** and use **+ INSTR** to start a new table. **Import .bin…** creates a JSON table and **Export .bin** writes the binary records, retaining extra flags and padding.
 - **V5 and V5.02** — each example assumes the octave toggle starts off. For IDs 96–127, switch it on once. Toggle it off again before using the lower range. The second NOTE operand is a duration code.
+
+Cassette export saves the selected ROM and mapping paths along with the files. Open **Audition & channel priority** for driver slots, audition voice, attenuation and effect tests.
 
 ### Inspect a sequence binary
 
@@ -228,7 +230,7 @@ See [driver checks](VERIFICATION.md#upper-control-tables-in-350-500-and-502).
 ### OKI music in 5.00 and 5.02
 
 Choose **5.00** or **5.02**, enable **Driver slots** and keep the
-**Duet (example)** sample bank. Try the kick (phrase 11) on two slots.
+`/banks/duet.rom` sample bank. Try the kick (phrase 11) on two slots.
 
 ```text
 TRACK OKI1
@@ -670,9 +672,9 @@ Step instruction shows the score PC, consumed bytes and preview events. Step tic
 
 ## Inspect an OKI phrase
 
-At tick 3 of the duet, OKI1 reads `INSTR 1` and `NOTE 12, 1`. In 2.00 and 3.50 the selected instrument gives phrase 1. In 4.25 the selected program indexes a four-byte instrument record. The built-in **Duet (example)** table maps instrument 1 to phrase 11. In 5.00 and 5.02 the packed note selects the phrase: note code minus one plus the octave offset gives 11. The trace displays `Phrase $0B · Select $8B` for these last three setups.
+At tick 3 of the duet, OKI1 reads `INSTR 1` and `NOTE 12, 1`. In 2.00 and 3.50 the selected instrument gives phrase 1. In 4.25 the selected program indexes a four-byte instrument record. The built-in `/banks/duet.rom` table maps instrument 1 to phrase 11. In 5.00 and 5.02 the packed note selects the phrase: note code minus one plus the octave offset gives 11. The trace displays `Phrase $0B · Select $8B` for these last three setups.
 
-In the Sequencer, choose **OKI audition voice** and **Attenuation** before stepping a NOTE. The defaults are voice 1 and attenuation code 1. With voice 2 and code 4, tick 3 sends `$8B $24` to a dedicated MSM6295 on the PCM mixer bus. The demo ROM supplies snare (1), closed hat (2), arcade hit (3) and kick (11). Select a ROM from **OKI sample bank** to use a bank from Files at the same hardware phrase numbers. The initial **Duet (example)** bank is independent of the Synth bank. Changing banks rewinds Step and stops the audition. Missing entries show **Phrase 11 · Empty** for phrase 11 and send no start request. **Stop selected voice** addresses just the selected hardware voice. Changing the selection affects subsequent notes. These manual settings apply with **Driver slots** off.
+In the Sequencer, choose **OKI audition voice** and **Attenuation** before stepping a NOTE. The defaults are voice 1 and attenuation code 1. With voice 2 and code 4, tick 3 sends `$8B $24` to a dedicated MSM6295 on the PCM mixer bus. The demo ROM supplies snare (1), closed hat (2), arcade hit (3) and kick (11). Select a ROM from **OKI sample bank** to use a bank from Files at the same hardware phrase numbers. The initial `/banks/duet.rom` bank is independent of the Synth bank. Changing banks rewinds Step and stops the audition. Missing entries show **Phrase 11 · Empty** for phrase 11 and send no start request. **Stop selected voice** addresses just the selected hardware voice. Changing the selection affects subsequent notes. These manual settings apply with **Driver slots** off.
 
 For 4.25 use **OKI instrument table → Load binary…** to open a raw table starting at its first record. The table lives in the driver program image; the separate OKI sample ROM supplies the waveform. The filename identifies the active table. Choose **None** to inspect an unresolved instrument. Choosing a table rewinds the score. Imported tables stay in the page session. In JavaScript pass the bytes as `okiInstrumentTable` to `Cps1Score.fromBinary` or the score constructor. The programmatic default has no table.
 

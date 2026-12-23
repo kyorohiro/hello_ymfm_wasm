@@ -13,11 +13,10 @@ import {MusicFade5} from './fade5.js';
 import {MusicFade425} from './fade425.js';
 import {recoverOkiGap,scheduleGates,PlaybackClock} from './audition-clock.js';
 import {renderAdpcm} from './adpcm-table.js';
-import {samples} from '../kit.js';
 import {playableSamples} from '../sample-view.js';
-import {effectRecord5, createOkiAuditionRom, okiStopByte, OkiSlots200, OkiSlots350, OkiSlots425} from './oki-audition.js';
+import {effectRecord5, okiStopByte, OkiSlots200, OkiSlots350, OkiSlots425} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
-import {appendOkiBatch, dispatchTick, duetTable, effectRetries} from "./dispatch.js";
+import {appendOkiBatch, dispatchTick, effectRetries} from "./dispatch.js";
 import {readFm32Table, readFm425Table, patchRegisterLines} from './fm-audition.js';
 import {inspectImage, address} from './image.js';
 import {createPcView} from './pc-view.js';
@@ -96,7 +95,7 @@ export function setupSequencer($, audio, changed=()=>{}) {
   let editor, markings, score, lines, loading;
 
   const bank = $('seqOkiTable'), file = $('seqOkiFile');
-  let customTable;
+  let tables=new Map(), project;
   const fmBank = $('seqFmTable'), fmFile = $('seqFmFile');
 
   const voice = $('seqOkiVoice'), attenuation = $('seqOkiAtt');
@@ -226,22 +225,21 @@ export function setupSequencer($, audio, changed=()=>{}) {
     status.textContent = 'Stop voice '+voice.value+' · $'+hex(command);
   };
 
-  const sampleBank = $('seqSampleBank'), demoRom = createOkiAuditionRom();
-  let banks = new Map(), rom = demoRom, phrases = playableSamples(rom);
-  function listPhrases() {
-    phrase.replaceChildren(...phrases.map(id=>new Option('#'+id,String(id))));
-  }
-  listPhrases();
+  const sampleBank = $('seqSampleBank'), emptyRom=new Uint8Array(1024);
+  let banks = new Map(), rom = emptyRom, phrases = [];
   function selectSampleBank() {
-    const next = banks.get(sampleBank.value)?.bytes ?? demoRom;
+    const next = banks.get(sampleBank.value)?.bytes ?? emptyRom;
     if (rom === next) return;
     rom = next;
     phrases = playableSamples(rom);
-    listPhrases();
+    phrase.replaceChildren(...phrases.map(id=>new Option('#'+id,String(id))));
     refreshAdpcm();
     reset();
   }
-  sampleBank.onchange = selectSampleBank;
+  sampleBank.onchange = () => {
+    project.select(sampleBank.value,bank.value);
+    selectSampleBank();
+  };
 
   const audibleSlots = new Set();
   let generation = 0, pendingAudio = false;
@@ -767,14 +765,12 @@ export function setupSequencer($, audio, changed=()=>{}) {
       reset();
     } catch (error) { status.textContent = error.message; }
   };
-  let selectedTable = bank.value, disconnectWaves;
-  const editedMappings=new Map();
+  let disconnectWaves;
   function mappingBytes() {
-    if(bank.value==='duet') return duetTable;
-    if(bank.value==='custom') return customTable;
-    return editedMappings.get(bank.value);
+    return tables.get(bank.value)?.bytes;
   }
   function refreshAdpcm() {
+    $('seqAdpcmStatus').textContent='';
     disconnectWaves?.();
     if($('seqSamples').hidden) return;
     const version=revision.value;
@@ -782,17 +778,10 @@ export function setupSequencer($, audio, changed=()=>{}) {
     $('seqSaveMapping').hidden=!bytes;
     disconnectWaves=renderAdpcm($('seqAdpcmRows'),{
       version,rom,ids:phrases,bytes,
-      names:rom===demoRom?{...samples,11:samples[0]}:banks.get(sampleBank.value)?.names??[],
+      names:banks.get(sampleBank.value)?.names??[],
       apply(next) {
-        if(!editedMappings.has(selectedTable)) {
-          const id=editedMappings.size+1;
-          selectedTable='edited-'+id;
-          bank.add(new Option('Edit '+id,selectedTable));
-          bank.value=selectedTable;
-        }
-        editedMappings.set(selectedTable,next);
-        refreshAdpcm();
-        reset();
+        try { project.write(bank.value,next); }
+        catch(error){refreshAdpcm();$('seqAdpcmStatus').textContent=error.message;}
       }
     });
   }
@@ -804,30 +793,21 @@ export function setupSequencer($, audio, changed=()=>{}) {
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   };
   bank.onchange = () => {
-    if (bank.value === 'load') {
-      bank.value = selectedTable;
-      file.click();
-      return;
-    }
-    selectedTable = bank.value;
+    project.select(sampleBank.value,bank.value);
     refreshAdpcm();
     reset();
   };
+  $('seqOkiImport').onclick=()=>file.click();
   file.onchange = async () => {
     const picked = file.files[0];
     if (!picked) return;
     file.value = '';
     try {
-      const bytes = new Uint8Array(await picked.slice(0,512).arrayBuffer());
+      if(picked.size>512)throw Error('Expected up to 128 four-byte OKI records.');
+      const bytes = new Uint8Array(await picked.arrayBuffer());
       if (!readOkiInstrumentTable(bytes).length) throw Error('No active OKI instrument entries');
-      customTable = bytes;
-      let option = bank.querySelector('[value="custom"]');
-      if (!option) { option = new Option('', 'custom'); bank.add(option); }
-      option.textContent = picked.name;
-      bank.value = selectedTable = 'custom';
-      refreshAdpcm();
-      reset();
-    } catch (error) { status.textContent = error.message; }
+      project.write('',bytes,picked.name);
+    } catch (error) { $('seqAdpcmStatus').textContent = error.message; }
   };
   $('seqReset').onclick = () => reset();
 
@@ -913,8 +893,8 @@ export function setupSequencer($, audio, changed=()=>{}) {
       const fm=fmFiles.get(fmBank.value);
       if(sharedMap(fm)||fm?.version===version) table('fmInstrumentTable',fmBytes(fm));
       if(version==='4.25'){
-        if(bank.value==='none') fields.push('okiInstrumentTable: undefined');
-        if(bank.value!=='duet' && mappingBytes()) table('okiInstrumentTable',mappingBytes());
+        if(!mappingBytes()) fields.push('okiInstrumentTable: undefined');
+        else table('okiInstrumentTable',mappingBytes());
       }
       return 'const seq = await cps1.sequence.load('+JSON.stringify(path)+', {\n  '+
         fields.join(',\n  ')+'\n});\nawait seq.play();';
@@ -985,13 +965,26 @@ export function setupSequencer($, audio, changed=()=>{}) {
       if (restarts.length || slots.mask !== before) sendEffects(restarts);
       else if (handoff || local?.overwrite) showOwners();
     },
-    setBanks(entries) {
-      const selected = sampleBank.value;
-      banks = new Map(entries);
-      sampleBank.replaceChildren(new Option('Duet (example)', ''),
-        ...Array.from(banks.keys(), path => new Option(path, path)));
-      sampleBank.value = banks.has(selected) ? selected : '';
-      selectSampleBank();
+    setAdpcmFiles(entries,maps,selection,actions) {
+      const previous=mappingBytes();
+      project=actions;
+      banks=new Map(entries);
+      tables=new Map(maps);
+      sampleBank.replaceChildren(...entries.map(([path])=>new Option(path,path)));
+      sampleBank.disabled=!entries.length;
+      if(banks.has(selection.rom))sampleBank.value=selection.rom;
+      bank.replaceChildren(new Option('None',''),...maps.map(([path])=>new Option(path,path)));
+      bank.value=tables.has(selection.table)?selection.table:'';
+      if(rom!==(banks.get(sampleBank.value)?.bytes??emptyRom))selectSampleBank();
+      else if(previous!==mappingBytes()){refreshAdpcm();reset();}
+    },
+    openAdpcmFile(){
+      if(revision.value!=='4.25'){
+        if(binary){status.textContent='Binary locked to '+revision.value+'. Open a .seq first.';return;}
+        revision.value='4.25';
+        revision.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+      selectSection('seqSamples');
     },
     open() {
       loading ??= load().catch(error => {status.textContent = error.message; loading = null;});

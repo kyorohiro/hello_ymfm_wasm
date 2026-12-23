@@ -1267,7 +1267,7 @@ const romCreator=setupSampleRomCreator({
     files.addBank(bank.bytes,bank.names,/\.rom$/i.test(name)?name:name+'.rom');
   }
 });
-files = setupFiles({showSnippet:setupReference($),sequencer,sequences,onBanksChanged:sequencer.setBanks,resetCreator:romCreator.reset,inspector,panel,keyMasks,loadPreset(voice){
+files = setupFiles({showSnippet:setupReference($),sequencer,sequences,resetCreator:romCreator.reset,inspector,panel,keyMasks,loadPreset(voice){
   if(seqView)return;
   const {keyMask=15,cps1,lfo,...patch}=voice;
   const ch=panel.getSelectedChannel();

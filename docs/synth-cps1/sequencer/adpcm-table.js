@@ -32,7 +32,7 @@ export function renderAdpcm(root,{version,rom,names,ids,bytes,apply}) {
   const used=new Set(assignments);
   const table=document.createElement('table');
   const head=table.createTHead().insertRow();
-  for(const label of ['OKI track','Sample ID','Sample','Waveform']) {
+  for(const label of [mapped?'INSTR':'Command','Sample ID','Sample','Waveform']) {
     const th=document.createElement('th');
     th.textContent=label;
     head.append(th);
@@ -75,7 +75,7 @@ export function renderAdpcm(root,{version,rom,names,ids,bytes,apply}) {
   }
   const hint=document.createElement('small');
   hint.textContent=late?'Examples start with TOGGLE_OCTAVE off. A toggle stays active until toggled again.':
-    mapped?'Choose a Sample ID for each INSTR. Download the mapping to keep edits after closing.':
+    mapped?'Choose a Sample ID for each INSTR. The mapping is saved in the cassette.':
     'INSTR selects the sample. NOTE triggers it.';
   root.replaceChildren(hint,table);
   // Decode only visible rows, sharing peaks for repeated sample IDs.
@@ -95,4 +95,34 @@ export function renderAdpcm(root,{version,rom,names,ids,bytes,apply}) {
     observer.observe(wave.canvas);
   }
   return ()=>observer.disconnect();
+}
+
+// Store assignments as ordinary numbers. Preserve unparsed bytes from binary
+// imports separately so changing an ID cannot rewrite the rest of a record.
+export function encodeAdpcmMap(bytes) {
+  const ids=readOkiInstrumentTable(bytes);
+  const data={driver:'4.25',instruments:{...ids}};
+  if(bytes.length!==ids.length*4 || bytes.some((b,i)=>i%4!==1 && b!==(i%4===0?128:0)))
+    data.template=Array.from(bytes,(b,i)=>i<ids.length*4 && i%4===1?0:b);
+  return JSON.stringify(data,null,2);
+}
+
+export function decodeAdpcmMap(text) {
+  const {driver,instruments,template}=JSON.parse(text);
+  if(driver!=='4.25'||!instruments||typeof instruments!=='object')throw Error('Invalid ADPCM table.');
+  const keys=Object.keys(instruments);
+  if(!keys.length||keys.length>128||keys.some((key,i)=>key!==String(i)))
+    throw Error('Expected 1–128 consecutive INSTR numbers starting at 0.');
+  const byte=n=>Number.isInteger(n)&&n>=0&&n<=255;
+  if(template!==undefined&&(!Array.isArray(template)||template.length>512||!template.every(byte)))
+    throw Error('Invalid ADPCM template.');
+  const bytes=template?Uint8Array.from(template):new Uint8Array(keys.length*4);
+  if(template && readOkiInstrumentTable(bytes).length!==keys.length)throw Error('ADPCM table size mismatch.');
+  for(const key of keys){
+    const id=instruments[key];
+    if(!byte(id))throw Error('Invalid ADPCM sample ID at INSTR '+key);
+    if(!template)bytes[4*key]=128;
+    bytes[4*key+1]=id;
+  }
+  return bytes;
 }

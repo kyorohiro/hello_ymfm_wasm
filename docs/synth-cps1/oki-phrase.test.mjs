@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {assignSample,sampleCommand} from './sequencer/adpcm-table.js';
+import {assignSample,sampleCommand,encodeAdpcmMap,decodeAdpcmMap} from './sequencer/adpcm-table.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assembleSong} from './sequencer/assembler.js';
@@ -116,4 +116,26 @@ test('4.25 mapping edits preserve imported flags and change the sequenced phrase
   assert.deepEqual(readOkiInstrumentTable(assignSample(padded,1,2)),[11,2]);
   assert.throws(()=>assignSample(src,0,0));
   assert.throws(()=>assignSample(src,128,1));
+});
+
+test('saved INSTR mappings drive the restored V4.25 OKI command',()=>{
+  const table=assignSample(assignSample(undefined,0,1),1,2);
+  const text=encodeAdpcmMap(table);
+  assert.deepEqual(JSON.parse(text),{driver:'4.25',instruments:{0:1,1:2}});
+  assert.deepEqual(note('4.25','INSTR 1\nNOTE 12, 1',decodeAdpcmMap(text)),{phrase:2,selectByte:130});
+});
+
+test('binary flags, terminator and padding survive JSON edits',()=>{
+  const original=Uint8Array.of(137,11,23,42,1,0,9,0,128,7,0,0);
+  const map=JSON.parse(encodeAdpcmMap(original));
+  assert.deepEqual(decodeAdpcmMap(JSON.stringify(map)),original);
+  map.instruments[0]=2;
+  assert.deepEqual(decodeAdpcmMap(JSON.stringify(map)),assignSample(original,0,2));
+});
+
+test('reject malformed ADPCM assignments and mismatched binary templates',()=>{
+  for(const instruments of [{},{1:5},{0:-1},{0:256},{0:1.5},{0:'11'},Array(129).fill(1)])
+    assert.throws(()=>decodeAdpcmMap(JSON.stringify({driver:'4.25',instruments})));
+  for(const template of [[0,1,2,3],[128,1],[128,1,2,256],Array(513).fill(128)])
+    assert.throws(()=>decodeAdpcmMap(JSON.stringify({driver:'4.25',instruments:{0:1},template})));
 });
