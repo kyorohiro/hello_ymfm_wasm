@@ -125,6 +125,9 @@ try {
       await probe.click('[data-tab=sequence]');
       await probe.click('#seqSections [aria-controls=seqInstruments]');
       assert.equal(await probe.inputValue('#seqFmTable'),'/fm-tables/sine-pair.json');
+      await probe.setViewportSize({width:390,height:820});
+      assert.ok(await probe.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),
+        'FM preset paths must fit the WebKit viewport');
       console.log('Packaged WebKit startup and FM Table passed');
     }finally{await safari.close();}
   }
@@ -142,6 +145,21 @@ try {
 
   const cold=await browser.newPage();
   await checkFirstKey(cold);
+  if(process.env.MONACO_MIN){
+    await cold.click('#codeMode');
+    await cold.waitForSelector('#codeEditorHost .monaco-editor');
+    for(const path of await cold.locator('#codeFile option').evaluateAll(list=>list.map(o=>o.value))){
+      await cold.selectOption('#codeFile',path);
+      const issues=await cold.evaluate(async()=>{
+        const model=monaco.editor.getEditors().find(e=>e.getDomNode().closest('#codeEditorHost')).getModel();
+        const uri=model.uri.toString();
+        const worker=await (await monaco.languages.typescript.getJavaScriptWorker())(model.uri);
+        return [...await worker.getSyntacticDiagnostics(uri),...await worker.getSemanticDiagnostics(uri)]
+          .map(d=>({code:d.code,message:d.messageText,line:model.getPositionAt(d.start).lineNumber}));
+      });
+      assert.deepEqual(issues,[],path);
+    }
+  }
   await cold.close();
 
   let releaseModule,releaseExample;
@@ -1758,6 +1776,16 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   await fileAction('/','New sequence…','trial');
   await page.waitForFunction(()=>document.querySelector('#seqFile').value==='/sequences/trial.seq');
   assert.ok(await page.locator('#sequence').isVisible());
+  // V5 starts at VOL 0. Play the untouched new file before editing it.
+  await section('Code');
+  for(const version of ['5.00','5.02','4.25']){
+    await page.click('[data-driver="'+version+'"]');
+    await page.evaluate(()=>{window.peak=0;});
+    await page.click('#seqPlay');
+    await page.waitForFunction(()=>window.peak>.001,null,{timeout:3000});
+    await page.click('#seqReset');
+    await page.waitForFunction(()=>window.lastPeak<.001);
+  }
   await fillSequence(seqText);
   await fileAction('/sequences/trial.seq','Duplicate');
   await fileAction('/sequences/trial copy.seq','Rename…','second');

@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
+interface Console {
+  log(...args:unknown[]):void;
+  warn(...args:unknown[]):void;
+  error(...args:unknown[]):void;
+  table(data:unknown,columns?:string[]):void;
+}
+declare var console:Console;
 type Cps1Version = '2.00'|'3.50'|'4.25'|'5.00'|'5.02';
 type Cps1Slot = 'FM1'|'FM2'|'FM3'|'FM4'|'FM5'|'FM6'|'FM7'|'FM8'|'OKI1'|'OKI2'|'OKI3'|'OKI4';
 type Cps1Source = string | Partial<Record<Cps1Slot,[string,...(string|number)[]][]>>;

@@ -417,7 +417,7 @@ export function setupFiles({showSnippet,sequencer,sequences,resetCreator,inspect
     remember();
     if(action==='folder'){folders.push(path);selected=path;}
     if(action==='sequence'){
-      files.set(path,{kind:'sequence',text:'TRACK FM1\n    INSTR 0\n    GATE 255\n    NOTE 13, 1\n    END\n'});
+      files.set(path,{kind:'sequence',text:'TRACK FM1\n    INSTR 0\n    VOL 127\n    GATE 255\n    NOTE 13, 1\n    END\n'});
       open(path);
     }
     if(action==='code'){files.set(path,{kind:'code',text:''});open(path);}
@@ -601,12 +601,13 @@ export function setupFiles({showSnippet,sequencer,sequences,resetCreator,inspect
     for(const row of el('fileTree').querySelectorAll('[data-file-path]'))row.setAttribute('aria-current',String(row.dataset.filePath===path));
     updateButtons();},root:el('fileTree'),getFiles:()=>files,getFolders:()=>folders,selected:()=>selected,open,
     label:file=>file.kind==='bank'?undefined:file.name,create,change,undo,canUndo:()=>history.length>0,importFiles,report});
-  function refreshAlgorithmExample(docs){
-    const path='/examples/opm-algorithms.js';
-    const current=defaults.get(path);
-    const previous=current.replace(/const envelope = Object\.freeze\((\{[^\n]+\})\);/,'const envelope = $1;');
-    const file=docs.get(path);
-    if(file?.kind==='code' && file.text===previous)docs.set(path,{...file,text:current});
+  function refreshCodeExamples(docs){
+    for(const path of ['/examples/opm-algorithms.js','/examples/sequence-switch.js']){
+      const file=docs.get(path),current=defaults.get(path);
+      if(file?.kind!=='code'||!current)continue;
+      const previous=current.replace(/const (envelope|options) = Object\.freeze\((\{[^\n]+\})\);/,'const $1 = $2;');
+      if(file.text===previous)docs.set(path,{...file,text:current});
+    }
   }
   // Only migrate untouched starter scores restored from local storage.
   function refreshBendExample(){
@@ -636,7 +637,7 @@ export function setupFiles({showSnippet,sequencer,sequences,resetCreator,inspect
   }
   function factory(code=defaults) {
     const docs=new Map([...code].map(([path,text])=>[path,{kind:'code',text}]));
-    refreshAlgorithmExample(docs);
+    refreshCodeExamples(docs);
     addSequences(docs,[]);
     addFmTables(docs);
     initialVoices.forEach((_,ch)=>docs.set('/'+voicePath(ch),{kind:'channel',ch}));
@@ -879,7 +880,7 @@ export function setupFiles({showSnippet,sequencer,sequences,resetCreator,inspect
     if(!draft.sequenceVersion)addSequences(files,folders);
     sequence=draft.sequence??'/sequences/duet.seq';
     pending=draft.pending??new Map();restoreSound(draft);
-    refreshAlgorithmExample(files);
+    refreshCodeExamples(files);
     refreshBendExample();
     useBank(draft.activeBank);script(draft.editor,false);el('cassetteName').textContent=draft.name;render();
   }

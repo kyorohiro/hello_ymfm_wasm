@@ -17,6 +17,7 @@ await sleep(0.45);
 console.log(seq.getState());`;
 export const scoreExample=`TRACK FM1
     INSTR 0
+    VOL 127
     GATE 255
 riff:
     NOTE 13, 1

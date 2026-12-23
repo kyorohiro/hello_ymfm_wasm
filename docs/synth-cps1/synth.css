@@ -484,7 +484,7 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 
 #fmDriver, #seqFmGenerate {margin:.3rem 0;font-size:.86rem}
 #seqFmEditor label.bar {display:grid;grid-template-columns:6rem minmax(0,1fr);max-width:40rem;margin:.25rem 0}
-#seqFmEditor select {width:100%;min-width:0}
+#seqFmEditor select {width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
 #fmDriver:not([open]) {display:inline-block;margin:0 0 0 .45rem;vertical-align:middle}
 #fmDriver summary,#seqFmGenerate summary {cursor:pointer;color:var(--deep-green);font-weight:600}
 @media(max-width:600px) {
