@@ -556,7 +556,7 @@ Try these scores with V4.25 and the example banks.
 
 - [duet.seq](duet.seq) plays an FM note and adds the kick on its repeat.
 - [bass-and-drums.seq](bass-and-drums.seq) runs two loops together, alternating kick and snare using INSTR.
-- [fm-bend.seq](fm-bend.seq) holds one note and changes KC/KF with BEND.
+- [fm-bend.seq](fm-bend.seq) holds one note and changes KC/KF with BEND. It sets VOL 127 explicitly because the 5.00 and 5.02 profiles start FM tracks at zero volume.
 
 In **Synth**, choose **Sequencer** between Keyboard and Code to keep chip controls above the score. In **Code**, it is beside the JavaScript tab. The dedicated **Sequencer** workspace puts the score first and keeps the chips and Keyboard in the same tab row. All three share the draft, audition and playhead. A held note can continue sounding when switching tabs. Use Stop to silence it.
 
@@ -884,9 +884,11 @@ Press **Step instruction** three times. FM1 now has octave 2 and master operand 
 
 ### Inspect playback
 
-Switch between **Track**, **YM2151**, **MSM6295** and **Register** below the score. Pause freezes audio rendering. While paused, **Step tick** applies one logical tick of commands with the audio cursors frozen. Resume starts rendering from that state.
+Select **Track** or **Register** beside **Hex** to inspect playback in the editor area. Select a line in Register to return to the source or binary disassembly. During playback or stepping, open the **YM2151** or **MSM6295** chip tab in Sequencer mode. In Synth mode, leave Sequencer selected below the chip. The score view is read-only. Stop restores the Synth display without replacing presets or sample banks.
 
-- **YM2151** shows eight key gates, score INSTR and VOL operands, raw KC/KF bytes, pan, algorithm and OP1–4 total levels in algorithm order. A blank VOL means no operand was read. Gate tracks Key On and Key Off, including the end of the gate before a release tail fades.
+After Pause, select an FM channel that has received a key-on and play the computer keyboard. On MSM6295, F/G/H/J audition the last samples on voices 1–4. The preview has separate chip state and starts the sample from the beginning. Pause freezes audio rendering. While paused, **Step tick** applies one logical tick of commands with the audio cursors frozen. Resume starts rendering from that state.
+
+- **YM2151 → Channel registers** shows eight key gates, score INSTR and VOL operands, raw KC/KF bytes, pan, algorithm and OP1–4 total levels in algorithm order. A blank VOL means no operand was read. Gate tracks Key On and Key Off, including the end of the gate before a release tail fades.
 - **MSM6295** shows four renderer voices, the accepted phrase, attenuation code and decoded sample count. A request to a busy voice can appear in the log while the voice continues playing its previous phrase.
 - **Register writes** groups the last 64 audition events by tick and track, newest first. Click a line number to reveal its instruction. Gate releases link to the original NOTE. A manual selected-voice stop has no score line. Stop clears the history.
 

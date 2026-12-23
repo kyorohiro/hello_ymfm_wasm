@@ -759,3 +759,20 @@ test('3.50 restores the highest saved loop and cancels a pending restart on Stop
   assert.equal(song.getState().oki.effectMask,8);
   song.stop();
 });
+
+test('fm-bend keeps one audible carrier keyed through all four pitch changes',async()=>{
+  const text=readFileSync(new URL('./sequencer/fm-bend.seq',import.meta.url),'utf8');
+  for(const version of ['2.00','3.50','4.25','5.00','5.02']){
+    const {sequence}=fixture();
+    const seq=sequence.create(text,{version});
+    for(let i=0;i<20 && !seq.getState().ended;i++)await seq.step();
+    assert.ok(seq.getState().ended,version);
+    const writes=seq.getTrace().filter(row=>row.mnemonic!=="END").flatMap(row=>row.writes);
+    const values=r=>writes.filter(w=>w.register===r).map(w=>w.value);
+    assert.deepEqual(values(0x30),[0,128,0,124,0],version);
+    assert.equal(values(8).filter(v=>v&120).length,1,version);
+    assert.ok(values(0x60).some(tl=>tl<127),version);
+    assert.ok(writes.findIndex(w=>w.register===8 && w.value===0)>
+      writes.findLastIndex(w=>w.register===0x30),version);
+  }
+});

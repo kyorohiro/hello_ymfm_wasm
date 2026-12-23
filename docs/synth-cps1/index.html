@@ -80,8 +80,17 @@
 <output data-envelope-readout></output>
 <p class="subtext">Drag a point sideways to change its rate. Drag the attack or decay point vertically to change TL or D1L. Curves show relative settings.</p>
 </template>
-<section id="fm"><label id="fmPresetField">Preset <select id="fmPreset" aria-label="Load YM2151 preset"></select></label><label id="showAllFmField"><input id="showAllFm" type="checkbox"> Show all</label><div id="fmOverview" hidden></div><div id="songVoice" hidden><label>Copy to <select id="songTarget"></select></label><button id="useSongVoice">Use voice</button></div></section>
-<section id="pcm" hidden><div id="pcmEditor">
+<section id="fm"><div id="seqFmView" hidden><span class="seqChipLabel"></span>
+<details><summary>Channel registers</summary><div class="seq-monitor" id="seqFmMonitor">
+<small id="seqLfo"></small>
+<table aria-label="YM2151 · FM channels"><thead><tr><th>CH</th><th>Gate</th><th>INSTR</th><th>KC / KF</th><th>VOL</th><th>Pan</th><th>Alg</th><th>PMS / AMS</th><th>AM · OP</th><th>TL · OP1 / 2 / 3 / 4</th></tr></thead><tbody></tbody></table></div>
+</details></div><label id="fmPresetField">Preset <select id="fmPreset" aria-label="Load YM2151 preset"></select></label><label id="showAllFmField"><input id="showAllFm" type="checkbox"> Show all</label><div id="fmOverview" hidden></div><div id="songVoice" hidden><label>Copy to <select id="songTarget"></select></label><button id="useSongVoice">Use voice</button></div></section>
+<section id="pcm" hidden><div id="seqPcmView" hidden><span class="seqChipLabel"></span>
+<div class="seq-monitor" id="seqPcmMonitor">
+<table aria-label="MSM6295 · ADPCM voices"><thead><tr><th>Voice</th><th>State</th><th>Phrase</th><th>Attenuation</th><th>Position / samples</th></tr></thead><tbody></tbody></table></div>
+<div class="bar" id="seqVoiceKeys" aria-label="Sequencer sample voices"></div>
+<figure class="sample-preview"><canvas id="seqWave" width="768" height="96" aria-label="Sequencer sample waveform"></canvas><figcaption id="seqRange"></figcaption></figure>
+</div><div id="pcmEditor">
 <div id="attenuation" class="chip-fields"></div><button id="followAttenuation" hidden>Use VGM attenuation</button>
 <div class="bar"><label>ROM <select id="romList"></select></label><button id="importRom">Import ROM…</button><input id="rom" type="file" accept=".bin,.rom" hidden></div>
 <fieldset class="rom-editor"><legend id="romName">0_default.rom</legend><p id="bankInfo"></p>
@@ -103,7 +112,7 @@
 </div><div id="keys"></div><button id="hitPad">Hit · Voice 4</button></section>
 <section id="sequence" aria-label="CPS1 V2 Sequencer" hidden>
 <small class="seq-origin">Based on analysis of <strong>CAPCOM’s CPS-1 V2 sequencer</strong></small>
-<div class="bar"><select id="seqFile" aria-label="Sequence file"></select><button data-tree-action="sequence">New sequence…</button><label>Driver <select id="seqVersion"><option>2.00</option><option>3.50</option><option selected>4.25</option><option>5.00</option><option>5.02</option></select></label>
+<div class="bar"><select id="seqFile" aria-label="Sequence file"></select><button data-tree-action="sequence">New sequence…</button><button id="seqCopyJs" title="Copy JavaScript to play this .seq in Code">Copy JS</button><label>Driver <select id="seqVersion"><option>2.00</option><option>3.50</option><option selected>4.25</option><option>5.00</option><option>5.02</option></select></label>
 <label id="seqFmBank">FM instrument table <select id="seqFmTable"><option value="demo">Sine / FM pair (example)</option><option value="vibrato">Vibrato (example)</option><option value="tremolo">Tremolo (example)</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqFmFile">
 <label id="seqOkiBank">OKI instrument table <select id="seqOkiTable"><option value="duet">Duet (example)</option><option value="none">None</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqOkiFile">
 <label>OKI sample bank <select id="seqSampleBank"><option value="">Duet (example)</option></select></label>
@@ -127,23 +136,17 @@
 <span id="seqFadeState" title="Driver attenuation for subsequent notes. Higher values are quieter."></span>
 </div>
 <div class="reference-bar"><div class="voice-tabs bar" id="seqViews" aria-label="Sequence view" role="group">
-<button aria-controls="seqSource" aria-pressed="true">Editor</button><button aria-controls="seqListing" aria-pressed="false">Disassembly</button><button aria-controls="seqHex" aria-pressed="false">Hex</button></div><button id="seqRefToggle" aria-expanded="false" aria-controls="seqRef">Reference</button></div>
-<div id="seqLocation" hidden><label>Follow <select id="seqFollow"></select></label> <span id="seqPc"></span> <small id="seqMapping"></small></div>
-<div class="with-reference"><div class="editor-area"><div id="seqSource"><textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div></div>
-<pre hidden id="seqListing"></pre><div id="seqHex" hidden><pre></pre></div></div><aside class="ref-panel" id="seqRef" hidden></aside></div>
-<div class="voice-tabs bar" id="seqMonitors" role="group" aria-label="Sequence monitor">
-<button aria-controls="seqTracks" aria-pressed="true">Track</button><button aria-controls="seqFmMonitor" aria-pressed="false">YM2151</button><button aria-controls="seqPcmMonitor" aria-pressed="false">MSM6295</button><button aria-controls="seqWrites" aria-pressed="false">Register</button></div>
-<div id="seqTracks"><div class="seq-monitor">
+<button aria-controls="seqSource" aria-pressed="true">Editor</button><button aria-controls="seqListing" aria-pressed="false">Disassembly</button><button aria-controls="seqHex" aria-pressed="false">Hex</button><button aria-controls="seqTracks" aria-pressed="false">Track</button><button aria-controls="seqWrites" aria-pressed="false">Register</button></div><button id="seqRefToggle" aria-expanded="false" aria-controls="seqRef">Reference</button></div>
+<div class="with-reference"><div class="editor-area"><div id="seqLocation" hidden><label>Follow <select id="seqFollow"></select></label> <span id="seqPc"></span> <small id="seqMapping"></small></div>
+<div id="seqSource"><textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div></div>
+<pre hidden id="seqListing"></pre><div id="seqHex" hidden><pre></pre></div>
+<div id="seqTracks" hidden><div class="seq-monitor">
 <table aria-label="Track monitor"><thead><tr><th>Track</th><th>State</th><th>Next PC</th><th>Wait</th><th>Gate</th><th>Loop slot / counter</th></tr></thead><tbody></tbody></table></div>
 <details id="seqState"><summary>Track state · <span id="seqSlot">—</span></summary>
 <dl id="seqFields"></dl><div id="seqSkipped"></div></details></div>
-<div class="seq-monitor" id="seqFmMonitor" hidden>
-<small id="seqLfo"></small>
-<table aria-label="YM2151 · FM channels"><thead><tr><th>CH</th><th>Gate</th><th>INSTR</th><th>KC / KF</th><th>VOL</th><th>Pan</th><th>Alg</th><th>PMS / AMS</th><th>AM · OP</th><th>TL · OP1 / 2 / 3 / 4</th></tr></thead><tbody></tbody></table></div>
-<div class="seq-monitor" id="seqPcmMonitor" hidden>
-<table aria-label="MSM6295 · ADPCM voices"><thead><tr><th>Voice</th><th>State</th><th>Phrase</th><th>Attenuation</th><th>Position / samples</th></tr></thead><tbody></tbody></table></div>
 <div class="seq-monitor" id="seqWrites" hidden>
 <table aria-label="Register writes · last 64 events"><thead><tr><th>Tick</th><th>Track</th><th>Line</th><th>YM2151 register ← value / MSM6295 bytes</th></tr></thead><tbody></tbody></table></div>
+</div><aside class="ref-panel" id="seqRef" hidden></aside></div>
 <div id="seqEvents"><table id="seqTrace"><caption>Events this step</caption><thead><tr><th>Track</th><th>PC</th><th>Line</th><th>Event</th><th>Bytes</th><th>Chip writes / reason</th></tr></thead><tbody></tbody></table></div>
 </section>
 <section id="code" hidden>
@@ -152,7 +155,7 @@
 <button id="applyCode" title="Apply (Ctrl/Cmd+Shift+Enter)" disabled>Apply</button>
 <button id="stop">Stop</button>
 <button id="codeRefToggle" aria-expanded="false" aria-controls="codeRef">Reference</button>
-<select id="codeFile" aria-label="Code file"><option>/index.js</option><option>/examples/round-start.js</option><option>/examples/opm-algorithms.js</option><option>/examples/live-round.js</option><option>/examples/scheduled-response.js</option><option>/examples/sequence.js</option></select>
+<select id="codeFile" aria-label="Code file"><option>/index.js</option><option>/examples/round-start.js</option><option>/examples/opm-algorithms.js</option><option>/examples/live-round.js</option><option>/examples/scheduled-response.js</option><option>/examples/sequence.js</option><option>/examples/sequence-switch.js</option></select>
 </div>
 <div class="with-reference"><div class="editor-area"><label class="sr" for="editor">Live code</label><textarea id="editor" rows="12" spellcheck="false"></textarea><div id="codeEditorHost"></div><small id="editorNote" hidden></small></div><aside class="ref-panel" id="codeRef" hidden></aside></div>
 </section>

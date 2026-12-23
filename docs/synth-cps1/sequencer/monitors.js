@@ -16,14 +16,14 @@ function updateRows(panel, rows) {
   });
 }
 
-export function createMonitors($, showLine) {
+export function createMonitors($, showLine, changed) {
   const fm = $('seqFmMonitor'), pcm = $('seqPcmMonitor'), log = $('seqWrites');
   const inspector = new Ym2151VoiceInspector();
-  const history = [];
+  const history = [], masks = new Uint8Array(8);
   let tracks = {}, voices = [];
   const pitched = new Set(), routed = new Set();
   function renderFm() {
-    if (fm.hidden) return;
+    if ($('fm').hidden || !fm.closest('details').open) return;
     const {channels,lfo} = inspector.read();
     const wave = ['Saw','Square','Triangle','Noise'][lfo.waveform];
     const label = 'Shared LFO · '+wave+' · Rate '+hex(lfo.frequency)+' · PMD '+lfo.pmDepth+' · AMD '+lfo.amDepth;
@@ -38,7 +38,7 @@ export function createMonitors($, showLine) {
     }));
   }
   function renderPcm() {
-    if (pcm.hidden) return;
+    if ($('pcm').hidden) return;
     updateRows(pcm, Array.from({length:4},(_,i)=>{
       const voice = voices[i];
       return [i+1, voice?.playing ? 'On' : 'Idle', voice?.sample, voice?.attenuation,
@@ -66,12 +66,15 @@ export function createMonitors($, showLine) {
     }
   }
   return {
-    refresh() { renderFm(); renderPcm(); renderLog(); },
+    inspector, masks, get voices(){return voices;},
+    refreshChips(){renderFm();renderPcm();},
+    refresh:renderLog,
     record(tick, state, groups) {
       tracks = state.tracks;
       for (const {slot,line,writes,commands,timeMs,tick:eventTick=tick} of groups) {
         for (const {register,value} of writes) {
           inspector.observeWrite(register,value);
+          if(register===8 && (value&120)) masks[value&7]=(value>>3)&15;
           if (register >= 0x20 && register < 0x28) routed.add(register - 0x20);
           if (register >= 0x28 && register < 0x30) pitched.add(register - 0x28);
         }
@@ -79,27 +82,28 @@ export function createMonitors($, showLine) {
         history.push({tick:eventTick,timeMs,slot,line,bytes:bytes.join(' ')});
       }
       history.splice(0,Math.max(0,history.length-64));
-      renderFm();
+      changed();
       if (groups.length) renderLog();
     },
     positions(snapshot) {
       voices = snapshot;
-      renderPcm();
+      changed();
     },
     silence(keepPcm=false) {
       inspector.keyMasks.fill(0);
       if(!keepPcm) voices = [];
-      renderFm();
-      renderPcm();
+      changed();
     },
     reset() {
       tracks = {};
       inspector.reset();
+      masks.fill(0);
+      voices=[];
       pitched.clear();
       routed.clear();
       history.length = 0;
       renderLog();
-      renderFm();
+      changed();
     }
   };
 }

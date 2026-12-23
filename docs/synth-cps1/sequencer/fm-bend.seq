@@ -1,6 +1,7 @@
 ;; V4.25 · Hold one note while BEND changes KC and KF.
 TRACK FM1
     INSTR 0
+    VOL 127
     OCTAVE 3
     GATE 192
     TOGGLE_TIE

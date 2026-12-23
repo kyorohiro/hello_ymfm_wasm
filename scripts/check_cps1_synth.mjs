@@ -88,6 +88,18 @@ try {
   assert.match(await page.innerText('#seqRef'),/SKIP_BYTE/);
   await page.selectOption('#seqVersion','4.25');
   await page.click('#seqRefToggle');
+  // Check sustained audio after the first bend. A key-on alone can be silent.
+  await page.selectOption('#seqFile','/sequences/fm-bend.seq');
+  for(const version of ['2.00','3.50','5.00','5.02','4.25']){
+    await page.selectOption('#seqVersion',version);
+    await page.click('#seqPlay');
+    await page.waitForFunction(()=>/^Tick [3-9]\b/.test(document.querySelector('#seqStatus').textContent));
+    await page.evaluate(()=>{window.peak=0;});
+    await page.waitForTimeout(180);
+    assert.ok(await page.evaluate(()=>window.peak>.001),'Silent fm-bend after pitch change on '+version);
+    await page.click('#seqReset');
+  }
+  await page.selectOption('#seqFile','/sequences/duet.seq');
   await page.click('#seqInstruction');
   await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
   assert.equal(await page.textContent('#seqStatus'),'Tick 0 · OKI1 REST');
@@ -263,7 +275,7 @@ try {
   await page.uncheck('#seqDriverOki');
   assert.equal(await page.textContent('#seqAttLabel'),'Attenuation');
   const counts = () => page.evaluate(()=>[window.fmBatches.length,window.okiAuditions.length]);
-  await page.click('[aria-controls=seqFmMonitor]');
+  assert.deepEqual(await page.locator('#seqViews button').allTextContents(),['Editor','Disassembly','Hex','Track','Register']);
   await page.click('#seqReset');
   await page.evaluate(()=>{
     window.firstTarget = undefined;
@@ -275,23 +287,40 @@ try {
     observer.observe(document.querySelector('#seqStatus'),{childList:true});
   });
   await page.click('#seqPlay');
-  await page.waitForFunction(()=>document.querySelector('#seqFmMonitor tbody tr')?.cells[1].textContent==='On');
+  await page.waitForFunction(()=>document.querySelector('#seqStatus').textContent.startsWith('Tick'));
   await page.click('#seqPause');
   assert.ok(await page.evaluate(()=>window.firstPaint >= window.firstTarget),'Monitor led the first scheduled render frame');
+  await page.click('[data-tab=fm]');
+  await page.waitForSelector('#seqFmView');
+  await page.click('#seqFmView summary');
+  await page.waitForFunction(()=>document.querySelector('#seqFmMonitor tbody tr')?.cells[1].textContent==='On');
+  assert.equal(await page.getAttribute('#fm [data-chip-channel="0"]','data-sounding'),'true');
+  await page.keyboard.down('a');
+  await page.waitForSelector('[data-tab=fm][data-chip-active]');
+  await page.keyboard.up('a');
   assert.equal(await page.locator('#seqFmMonitor tbody tr').count(),8);
-  await page.click('[aria-controls=seqPcmMonitor]');
+  await page.click('[data-tab=pcm]');
+  await page.waitForSelector('#seqPcmMonitor tbody tr');
   assert.equal(await page.locator('#seqPcmMonitor tbody tr').count(),4);
+  await page.click('[data-tab=sequence]');
   for(let i=0;i<3;i++) await page.click('#seqStep');
-  await page.click('[aria-controls=seqPcmMonitor]');
+  await page.click('[data-tab=pcm]');
   await page.waitForFunction(()=>document.querySelector('#seqPcmMonitor tbody').rows[1]?.cells[1].textContent==='On');
   assert.deepEqual(await page.locator('#seqPcmMonitor tbody tr').nth(1).locator('td').allTextContents(),['2','On','11','4','0 / 1800']);
+  await page.click('#seqVoiceKeys button:nth-child(2)');
+  await page.waitForSelector('#seqWave');
+  await page.keyboard.down('g');
+  await page.waitForSelector('[data-tab=pcm][data-chip-active]');
+  await page.keyboard.up('g');
+  await page.click('[data-tab=sequence]');
   await page.click('[aria-controls=seqWrites]');
   assert.match(await page.textContent('#seqWrites tbody'),/OKI1.*\$8B \$24/);
   await page.locator('#seqWrites tbody tr').filter({hasText:'OKI1'}).first().locator('button').click();
   if (!process.env.MONACO_MIN) assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 12, 1');
   await page.click('#seqPause');
-  await page.click('[aria-controls=seqPcmMonitor]');
+  await page.click('[data-tab=pcm]');
   await page.waitForFunction(()=>document.querySelector('#seqPcmMonitor tbody').rows[1].cells[4].textContent.match(/^[1-9]/));
+  await page.click('[data-tab=sequence]');
   await page.click('#seqPause');
   await page.click('#seqReset');
   assert.equal(await page.textContent('#seqWrites tbody'),'');
@@ -320,9 +349,22 @@ try {
     fm:window.fmBatches.slice(fm).flat(),oki:window.okiAuditions.slice(oki).map(item=>item.bytes)
   }),beforeStep),playEvents);
   assert.deepEqual(playEvents.oki,[[0x8b,0x24]]);
-  await page.click('#seqPlay');
-  await page.click('#seqPause');
+  // Replay an ended score in every view, including both PC-following views.
+  for(const id of ['seqListing','seqHex','seqTracks','seqWrites','seqSource']){
+    await page.click('[aria-controls='+id+']');
+    await page.click('#seqPlay');
+    await page.waitForFunction(()=>document.querySelector('#seqStatus').textContent.startsWith('Tick 0'));
+    await page.click('#seqPause');
+    assert.ok(await page.isVisible('#'+id),'Replay switched away from '+id);
+    if(id==='seqHex'||id==='seqListing')assert.ok(await page.isVisible('#'+id+' mark'));
+    await page.click('#seqPause');
+    await page.waitForFunction(()=>document.querySelector('#seqStatus').textContent.includes('· End'));
+    assert.ok(await page.isVisible('#'+id));
+  }
+  await page.click('[aria-controls=seqHex]');
   await page.click('#seqReset');
+  assert.ok(await page.isVisible('#seqHex'));
+  await page.click('[aria-controls=seqSource]');
   await page.waitForTimeout(100);
   assert.equal(await page.textContent('#seqStatus'),'');
   assert.ok(await page.locator('#seqStep').isEnabled());
@@ -334,7 +376,7 @@ try {
   await page.click('[aria-controls=seqTracks]');
   await page.click('#seqState summary');
   const layout = () => page.evaluate(() => {
-    const selectors = '#seqPlay,#seqPause,#seqViews,#seqSource,#seqMonitors,#seqFields,#seqEvents,#seqTracks th,#seqTrace th';
+    const selectors = '#seqPlay,#seqPause,#seqViews,#seqTracks,#seqFields,#seqEvents,#seqTracks th,#seqTrace th';
     return [document.documentElement.scrollHeight, ...Array.from(document.querySelectorAll(selectors), el=>{
       const r = el.getBoundingClientRect();
       return [r.x + scrollX, r.y + scrollY, r.width, r.height].map(Math.round);
@@ -342,7 +384,13 @@ try {
   });
   for (const width of [390,860,1080]) {
     await page.setViewportSize({width,height:780});
-    await page.waitForFunction(()=>document.querySelector('#seqSource').offsetHeight > 0);
+    const top=()=>page.locator('#seqEvents').evaluate(el=>el.offsetTop);
+    const expected=await top();
+    for(const id of ['seqSource','seqListing','seqHex','seqWrites','seqTracks']){
+      await page.click('[aria-controls='+id+']');
+      assert.ok(await page.isVisible('#'+id));
+      assert.equal(await top(),expected,id+' shifted the events at '+width);
+    }
     const idle = await layout();
     await page.click('#seqPlay');
     await page.waitForFunction(()=>document.querySelector('#seqStatus').textContent.startsWith('Tick '));
@@ -429,12 +477,15 @@ try {
   await page.selectOption('#seqVersion','4.25');
   assert.equal(await page.inputValue('#seqFmTable'),'demo');
   await page.selectOption('#seqSampleBank','');
-  await page.click('[aria-controls=seqFmMonitor]');
+
   for (const [mode,depths] of [['vibrato','PMD 48 · AMD 0'],['tremolo','PMD 0 · AMD 24']]) {
     await page.selectOption('#seqFmTable',mode);
     await page.click('#seqStep');
     await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
+    await page.click('[data-tab=fm]');
+    await page.waitForSelector('#seqFmView');
     assert.equal(await page.textContent('#seqLfo'),'Shared LFO · Triangle · Rate $C8 · '+depths);
+    await page.click('[data-tab=sequence]');
   }
   await page.click('[aria-controls=seqTracks]');
   const partialVoice = demoFm425.slice(40);
@@ -455,9 +506,12 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(0,6)),
     [[27,2],[24,216],[25,169],[25,26],[56,114],[32,228]]);
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-3)),[[8,32],[1,2],[1,0]]);
-  await page.click('[aria-controls=seqFmMonitor]');
+
+  await page.click('[data-tab=fm]');
+  await page.waitForSelector('#seqFmView');
   assert.match(await page.textContent('#seqLfo'),/Triangle · Rate \$D8 · PMD 41 · AMD 26/);
   assert.deepEqual((await page.locator('#seqFmMonitor tbody tr').first().locator('td').allTextContents()).slice(7,9),['7 / 2','1–––']);
+  await page.click('[data-tab=sequence]');
   await page.click('[aria-controls=seqWrites]');
   assert.match(await page.textContent('#seqWrites tbody'),/\$1B←\$02 .*\$19←\$A9 \$19←\$1A \$38←\$72/);
   await page.click('[aria-controls=seqTracks]');
@@ -644,6 +698,7 @@ try {
   await page.click('#seqReset');
   await page.click('[aria-controls=seqTracks]');
   await page.click('#seqState summary');
+  await page.click('[aria-controls=seqSource]');
   const panSource = 'TRACK FM1\nINSTR 1\nGATE 0\nNOTE 13, 1\nPAN 32\nREST 1\nVOL 111\nREST 1\nBEND 128\nNOTE 13, 1\nEND';
   if (process.env.MONACO_MIN) await page.evaluate(text => monaco.editor.getEditors()
     .find(editor => editor.getDomNode().closest('#seqEditor')).setValue(text),panSource);
@@ -657,7 +712,10 @@ try {
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   assert.match(await page.textContent('#seqTrace tbody'),/SF2CE · PAN consumed/);
   assert.deepEqual(await counts(),beforePan);
+  await page.click('[data-tab=fm]');
+  await page.waitForSelector('#seqFmView');
   assert.equal((await page.locator('#seqFmMonitor tbody tr').first().locator('td').allTextContents())[5],'LR');
+  await page.click('[data-tab=sequence]');
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)),heldBatch);
   for (let tick=4; tick<=6; tick++) await page.click('#seqStep');
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
@@ -1418,6 +1476,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
     }
   }
   async function fillSequence(text) {
+    if(await page.isHidden('#seqSource'))await page.click('[aria-controls=seqSource]');
     if(process.env.MONACO_MIN) await page.evaluate(value=>{
       const editor=monaco.editor.getEditors().find(e=>e.getDomNode().closest('#seqEditor'));
       editor.setValue(value);
@@ -1434,6 +1493,21 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   await fileAction('/sequences/trial copy.seq','Rename…','second');
   await row('/sequences/second.seq').waitFor({state:'attached'});
   assert.equal(await page.inputValue('#seqFile'),'/sequences/second.seq');
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,
+    value:{writeText:async text=>{window.lastSnippet=text;}}}));
+  await page.click('#seqCopyJs');
+  const snippet=await page.evaluate(()=>window.lastSnippet);
+  assert.match(snippet,/await cps1.sequence.load\("\/sequences\/second.seq"/);
+  assert.ok(snippet.includes('version: "4.25"'));
+  assert.ok(snippet.endsWith('await seq.play();'));
+  await fileAction('/sequences/trial.seq','Copy JS');
+  assert.equal(await page.evaluate(()=>window.lastSnippet),snippet.replace('second.seq','trial.seq'));
+  assert.equal(await page.inputValue('#seqFile'),'/sequences/second.seq');
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined}));
+  await page.click('#seqCopyJs');
+  assert.equal(await page.inputValue('#refDialog textarea'),snippet);
+  await page.click('#refClose');
+  await page.evaluate(()=>delete navigator.clipboard);
   await page.uncheck('#fileAuto');
   await fillSequence(';; discarded');
   const mapped=Buffer.concat([Buffer.alloc(6),Buffer.from(assembleSong(

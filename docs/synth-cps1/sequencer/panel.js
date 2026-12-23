@@ -24,8 +24,8 @@ import {Cps1Score} from './score.js';
 const hex = (value, digits = 2) => value.toString(16).toUpperCase().padStart(digits, '0');
 const hexBytes = bytes => Array.from(bytes, byte => hex(byte)).join(' ');
 
-export function setupSequencer($, audio) {
-  const monitors = createMonitors($,showLine);
+export function setupSequencer($, audio, changed=()=>{}) {
+  const monitors = createMonitors($,showLine,changed);
   const source = $('seqText'), host = $('seqEditor'), status = $('seqStatus');
   const step = $('seqStep'), instruction = $('seqInstruction'), table = $('seqTrace').tBodies[0];
   const tracksBody = $('seqTracks').querySelector('tbody');
@@ -58,10 +58,14 @@ export function setupSequencer($, audio) {
       $(target).hidden = target !== id;
     }
   }
+  let activeView = 'seqSource';
   function selectView(id) {
     if (binary && id === 'seqSource') id = 'seqListing';
+    activeView = id;
     selectPanel($('seqViews'), id);
     $('seqLocation').hidden = true;
+    if (id === 'seqTracks') return;
+    if (id === 'seqWrites') return monitors.refresh();
     if (id === 'seqSource') {
       editor?.layout();
       return;
@@ -77,10 +81,6 @@ export function setupSequencer($, audio) {
   }
   for (const button of $('seqViews').children)
     button.onclick = () => selectView(button.getAttribute('aria-controls'));
-  for (const button of $('seqMonitors').children) button.onclick = () => {
-    selectPanel($('seqMonitors'), button.getAttribute('aria-controls'));
-    monitors.refresh();
-  };
   let editor, markings, score, lines, loading;
 
   const bank = $('seqOkiTable'), file = $('seqOkiFile');
@@ -256,6 +256,7 @@ export function setupSequencer($, audio) {
     presentations.length = 0;
   }
   function controls() {
+    changed();
     showFade();
     $('seqStopEffects').disabled = !driverPort || pendingAudio;
     $('seqTriggerSong').disabled = !driverPort || pendingAudio || !!score?.ended || !$('seqEffectSong').value;
@@ -291,12 +292,11 @@ export function setupSequencer($, audio) {
     controls();
   }
 
-  function reset() {
+  function reset(fileChanged=false) {
     silence();
     visibleState = undefined;
     monitors.reset();
     audibleSlots.clear();
-    const view = $('seqHex').hidden ? 'seqListing' : 'seqHex';
     lastRows.clear();
     pcView.clear();
     image = binary;
@@ -309,8 +309,9 @@ export function setupSequencer($, audio) {
     table.replaceChildren();
     markings?.clear();
     status.textContent = binary?.problem ? 'Inspection only · '+binary.problem : '';
-    if (binary) selectView(view);
-    else if ($('seqSource').hidden) selectView('seqSource');
+    // Replay clears the PC markers, not the user's choice of view.
+    if (fileChanged) selectView(binary && activeView === 'seqHex' ? 'seqHex' : 'seqSource');
+    else if (activeView === 'seqHex' || activeView === 'seqListing') selectView(activeView);
     clock = new PlaybackClock(driver.checked && $('seqVersion').value === '2.00');
     remaining = 0;
     controls();
@@ -699,7 +700,7 @@ export function setupSequencer($, audio) {
       reset();
     } catch (error) { status.textContent = error.message; }
   };
-  $('seqReset').onclick = reset;
+  $('seqReset').onclick = () => reset();
 
   async function load() {
     try {
@@ -729,6 +730,30 @@ export function setupSequencer($, audio) {
     }
   }
   return {
+    chipView(){
+      if(!visibleState)return null;
+      return {monitors,rom,playing,paused,ended:!!visibleState.ended};
+    },
+    playbackJs(path) {
+      const version=binary ? textVersion : $('seqVersion').value;
+      const fields=['version: '+JSON.stringify(version)];
+      const add=(key,value)=>fields.push(key+': '+JSON.stringify(value));
+      const table=(key,bytes)=>fields.push(key+': new Uint8Array(['+bytes.join(', ')+'])');
+      if(driver.checked) add('okiMode','driver');
+      else {
+        if(Number(voice.value)!==1) add('voice',Number(voice.value));
+        if(Number(attenuation.value)!==1) add('attenuation',Number(attenuation.value));
+      }
+      if(sampleBank.value) add('sampleBank',sampleBank.value);
+      if(fmBank.value==='custom' && customVersion===version) table('fmInstrumentTable',customFm);
+      if(['vibrato','tremolo'].includes(fmBank.value)) table('fmInstrumentTable',demoLfoBank(version,fmBank.value));
+      if(version==='4.25'){
+        if(bank.value==='none') fields.push('okiInstrumentTable: undefined');
+        if(bank.value==='custom') table('okiInstrumentTable',customTable);
+      }
+      return 'const seq = await cps1.sequence.load('+JSON.stringify(path)+', {\n  '+
+        fields.join(',\n  ')+'\n});\nawait seq.play();';
+    },
     exportWindow(withTrace) {
       if (!currentPath) throw Error('Select a sequence first.');
       if (withTrace && binary?.problem) throw Error('Inspection only · '+binary.problem);
@@ -753,7 +778,7 @@ export function setupSequencer($, audio) {
       source.disabled = source.hidden = host.hidden = true;
       $('seqVersion').value = file.mapping.version;
       updateVersion();
-      reset();
+      reset(true);
     },
     setSource(path,text,edit) {
       onEdit = edit;
@@ -772,7 +797,7 @@ export function setupSequencer($, audio) {
         editor.setScrollTop(0);
         editor.layout();
       }
-      reset();
+      reset(true);
     },
     positions(voices,ticket,local) {
       if(local?.fmEffects5){

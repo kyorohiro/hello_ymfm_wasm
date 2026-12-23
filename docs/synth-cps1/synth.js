@@ -90,10 +90,11 @@ const opm = createYm2151RegisterClient((method,args) => {
 const keyOn = opm.keyOn;
 opm.keyOn = (ch,mask=keyMasks[ch]) => keyOn(ch,mask);
 let autoChannel=true, nextChannel=0;
-let observation=null;
+let observation=null, seqView=null, seqDirty=false;
 let voicePage='Voice';
 const autoHeld=new Map();
 function editVoice(method,args,before) {
+  if(seqView)return;
   if(observation){
     if(!observation.fm || !method.startsWith('set'))return;
     observation.fm.invoke(method,args);
@@ -110,8 +111,9 @@ function editVoice(method,args,before) {
   return result;
 }
 const panel = createPlaygroundYm2151VoicePanel({root:$('fm'),arrangeSections:sections=>arrangeVoiceSections(sections,{
-  read:()=>(observation?.masks ?? keyMasks)[panel.getSelectedChannel()],
+  read:()=>(seqView?.monitors.masks ?? observation?.masks ?? keyMasks)[panel.getSelectedChannel()],
   toggle(bit) {
+    if(seqView)return;
     const ch=panel.getSelectedChannel();
     if(observation){
       if(observation.fm){
@@ -255,8 +257,9 @@ function draw() {
       chipTabs[i].toggleAttribute('data-chip-active',context.state==='running' && Number($('master').value)>0 && now<litUntil[i]);
     });
   }
+  if(seqDirty) {seqDirty=false;updateSequenceView();}
   if (dirty && (!observation || !$('fm').hidden)) {
-    const source=observation ? observation.fm ?? observation.idleFm : inspector;
+    const source=observation ? observation.fm ?? observation.idleFm : seqView?.monitors.inspector ?? inspector;
     if (source) {
       const state=source.read();
       panel.update(state);
@@ -346,7 +349,7 @@ function sequenceAudio(positions) {
     }
   };
 }
-const sequencer = setupSequencer($,sequenceAudio((voices,ticket,local)=>sequencer.positions(voices,ticket,local)));
+const sequencer = setupSequencer($,sequenceAudio((voices,ticket,local)=>sequencer.positions(voices,ticket,local)),()=>{seqDirty=true;});
 const codeAudio = sequenceAudio((voices,ticket,local)=>{
   if (ticket && codePorts) {
     const busy=voices.reduce((mask,v,i)=>v.playing ? mask|(1<<i) : mask,0);
@@ -408,6 +411,61 @@ async function handleSequence(id, data) {
     else { stopRun(); fail(error); }
   }
 }
+// The score owns its registers and sample bank. Never apply them to Files.
+let shownRom, shownPhrase, seqVoice;
+const pcmKeys='fghj';
+const seqKeys=[...pcmKeys].map((key,voice)=>{
+  const button=document.createElement('button');
+  button.textContent='V'+(voice+1)+' · '+key.toUpperCase();
+  button.onclick=()=>{seqVoice=voice;seqDirty=true;};
+  $('seqVoiceKeys').append(button);
+  return button;
+});
+$('seqFmView').querySelector('details').ontoggle=()=>{seqDirty=true;};
+function updateSequenceView(){
+  const follow=main.dataset.mode==='sequencer' || !$('sequence').hidden;
+  const next=follow && !observation ? sequencer.chipView() : null;
+  if(!next && !seqView)return;
+  if(!next || next.playing)for(const [id,note] of held)if(note.preview)release(id);
+  if(Boolean(next)!==Boolean(seqView)){
+    $('seqFmView').hidden=$('seqPcmView').hidden=!next;
+    $('pcmEditor').hidden=Boolean(next);
+    $('fmPresetField').hidden=Boolean(next);
+    for(const item of $('fm').querySelectorAll('.param-control,table button,.chip-section input,.chip-section select,.opm-envelope-editor canvas,.voice-tools > button:nth-of-type(2),[data-key-channel="-1"]'))
+      item.inert=Boolean(next);
+    if(observation)setSongView(true);
+    shownRom=null;seqVoice=undefined;
+    dirty=true;
+  }
+  seqView=next;
+  if(!next)return;
+  const {monitors,rom,playing,paused}=next;
+  const label='Sequencer · '+(playing?'Playing':paused?'Paused':next.ended?'End':'Step');
+  for(const el of document.querySelectorAll('.seqChipLabel')){
+    const text=label+(playing?' · Read only':' · Keyboard audition');
+    if(el.textContent!==text)el.textContent=text;
+  }
+  monitors.refreshChips();
+  if(!$('fm').hidden)dirty=true;
+  if($('pcm').hidden)return;
+  const voices=monitors.voices;
+  if(seqVoice===undefined){
+    const first=voices.findIndex(v=>v.playing);
+    const last=first>=0 ? first : voices.findIndex(v=>v.count);
+    if(last>=0)seqVoice=last;
+  }
+  seqKeys.forEach((button,i)=>{
+    button.setAttribute('aria-pressed',String(i===seqVoice));
+    button.dataset.sounding=String(!!voices[i]?.playing);
+  });
+  const current=voices[seqVoice];
+  const sample=current?.count ? current.sample : null;
+  if(shownRom!==rom || shownPhrase!==sample){
+    shownRom=rom;shownPhrase=sample;
+    if(sample!=null)displaySample($('seqWave'),$('seqRange'),rom,sample);
+    else {$('seqWave').hidden=true;$('seqRange').textContent='No sample on this voice';}
+  }
+}
 function renderWorkspace() {
   const synth = main.dataset.mode === 'synth';
   const sequence = main.dataset.mode === 'sequencer';
@@ -427,6 +485,7 @@ function renderWorkspace() {
     $(id).setAttribute('role','tabpanel');
     tab.setAttribute('aria-controls',id);
   }
+  updateSequenceView();
   const wasPcm=pcmKeyboard;
   pcmKeyboard=!$('pcm').hidden || (!synth && lastCodeChip==='pcm');
   if(wasPcm !== pcmKeyboard) for(const id of held.keys()) release(id);
@@ -523,7 +582,7 @@ function showBusy(value,ids=[]) {
 }
 let sampleNames=[],selectedSlot=0;
 const voicePickers=[],voiceIds=[];
-const pcmKeys='fghj';
+
 function slotName(id){return !observation && sampleNames[id]?id+' · '+sampleNames[id]:String(id);}
 function voiceSample(voice){return voiceIds[voice]<0?selectedSlot:voiceIds[voice];}
 let sampleAttenuation=2;
@@ -675,7 +734,7 @@ function keyboardChannel() {
   return autoChannel?-1:panel.getSelectedChannel();
 }
 function syncKeyChannels() {
-  const target=autoChannel?-1:panel.getSelectedChannel();
+  const target=autoChannel && !seqView?-1:panel.getSelectedChannel();
   if(!overview.hidden) for(const button of overview.querySelectorAll('[data-overview-channel]'))
     button.setAttribute('aria-pressed',String(Number(button.dataset.overviewChannel)===target));
   const showNoise=target===-1 || target===7;
@@ -764,7 +823,7 @@ function holdFm(id,ch,midi,song=null){
   scheduleRepeat(note);
 }
 function refreshRepeat(){
-  for(const note of held.values())if(note.voice===undefined)scheduleRepeat(note);
+  for(const note of held.values())if(!note.preview && note.voice===undefined)scheduleRepeat(note);
   for(const button of $('fmTremolo').querySelectorAll('[data-repeat]'))
     button.setAttribute('aria-pressed',String(button.dataset.repeat===repeatMode));
   for(const phase of ['on','off']){
@@ -783,8 +842,47 @@ $('fmTremolo').addEventListener('mousedown',event=>event.preventDefault());
 for(const button of $('fmTremolo').querySelectorAll('[data-repeat]'))
   button.onclick=()=>{repeatMode=button.dataset.repeat;refreshRepeat();};
 refreshRepeat();
+// Separate preview ports keep paused envelopes, ROM cursors and the user's patch intact.
+const previewAudio=sequenceAudio();
+async function auditionSequence(id,entry){
+  const {monitors,rom}=seqView;
+  const voice=pcmKeyboard ? pcmKeys.indexOf(entry.key) : undefined;
+  const ch=pcmKeyboard ? undefined : panel.getSelectedChannel();
+  const sample=monitors.voices[voice];
+  if(pcmKeyboard && !sample?.count)return;
+  if(!pcmKeyboard && !monitors.masks[ch])return;
+  for(const old of held.values())if(pcmKeyboard ? old.voice===voice : old.ch===ch)release(old.id);
+  const note={id,ch,voice,preview:true};
+  held.set(id,note);
+  try{
+    if(voice!==undefined){
+      seqVoice=voice;seqDirty=true;
+      const port=await previewAudio.prepareOki(rom);
+      if(held.get(id)!==note)return;
+      note.stop=()=>port.postMessage({commands:[8<<voice]});
+      port.postMessage({voiceMutes});
+      port.postMessage({commands:[8<<voice,128|sample.sample,(16<<voice)|sample.attenuation]});
+    }else{
+      const port=await previewAudio.prepare();
+      if(held.get(id)!==note)return;
+      const chip=createYm2151RegisterClient((method,args)=>port.postMessage({method,args:audibleRegister(...args)}));
+      const {registers,lfo}=monitors.inspector.read();
+      note.stop=()=>chip.keyOff(ch);
+      for(const r of [15,24,27])chip.writeRegister(r,registers[r]);
+      chip.writeRegister(25,lfo.amDepth);
+      chip.writeRegister(25,128|lfo.pmDepth);
+      for(let r=32+ch;r<256;r+=8)chip.writeRegister(r,registers[r]);
+      chip.setNote(ch,entry.midi);
+      chip.keyOn(ch,monitors.masks[ch]);
+    }
+  }catch(error){if(held.get(id)===note)release(id);fail(error);}
+}
 function press(id,entry) {
   if (held.has(id)) return;
+  if(seqView){
+    if(!seqView.playing)auditionSequence(id,entry).catch(fail);
+    return;
+  }
   if (pcmKeyboard) {
     try {
       const voice=pcmKeys.indexOf(entry.key);
@@ -836,6 +934,7 @@ function press(id,entry) {
 }
 function release(id) {
   const note=held.get(id);
+  if(note?.preview){note.stop?.();held.delete(id);return;}
   if(note?.voice!==undefined){
     if(note.song)note.song.port.postMessage({keyboardPcm:{voice:note.voice}});
     else oki.stop(note.voice);
@@ -953,6 +1052,7 @@ $('useSongVoice').onclick=()=>{
   status('Copied VGM CH'+(ch+1)+' to YM2151 CH'+(target+1));
 };
 function setSongView(active) {
+  seqDirty=true;
   for(const node of $('pcmEditor').querySelectorAll('#romList,#importRom,#writeSlot,#deleteSlot,#chooseSamples,#restore'))node.inert=active;
   for(const picker of voicePickers)picker.element.inert=active && !observation?.oki;
   $('fmPreset').disabled=active && !observation?.fm;
@@ -1139,7 +1239,7 @@ const romCreator=setupSampleRomCreator({
     files.addBank(bank.bytes,bank.names,/\.rom$/i.test(name)?name:name+'.rom');
   }
 });
-files = setupFiles({sequencer,sequences,onBanksChanged:sequencer.setBanks,resetCreator:romCreator.reset,inspector,panel,keyMasks,loadPreset({keyMask=15,...patch}){
+files = setupFiles({showSnippet:setupReference($),sequencer,sequences,onBanksChanged:sequencer.setBanks,resetCreator:romCreator.reset,inspector,panel,keyMasks,loadPreset({keyMask=15,...patch}){
   const ch=panel.getSelectedChannel();
   const before=files.voiceBeforeEdit(ch);
   if(observation){
@@ -1153,5 +1253,3 @@ files = setupFiles({sequencer,sequences,onBanksChanged:sequencer.setBanks,resetC
 $('filesToggle').disabled=false;
 
 files.layoutCode();
-
-setupReference($);

@@ -4,7 +4,8 @@ import {apiEntries,opcodeEntries,types,typeName,aiName,aiGuide,chipExample,codeE
   numbering,notation,durations} from './reference.js';
 
 export function setupReference($){
-  const files=referenceFiles($('refDialog'),{
+  const snippet={name:'play-sequence.js',content:''};
+  const files=referenceFiles($('refDialog'),{snippet,
     types:{name:typeName,content:types},guide:{name:aiName,content:aiGuide()}
   });
   for(const file of $('referenceFiles').querySelectorAll('button'))
@@ -20,4 +21,9 @@ export function setupReference($){
     ...common,title:()=>'JavaScript API',entries:apiEntries,
     start:()=>({help:numbering,example:chipExample+'\n\n// Or load a score\n'+codeExample})
   });
+  return content=>{
+    snippet.content=content;
+    files.show('snippet','Press Ctrl+C or Cmd+C to copy.');
+    $('refDialog').querySelector('textarea').select();
+  };
 }

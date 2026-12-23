@@ -40,7 +40,7 @@ function validateVoice(patch,validator) {
 import {setupSynthMonacoEditor} from '../synth/synth_monaco_editor.js';
 import {cps1Declarations} from './code-declarations.js';
 
-export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,inspector,panel,keyMasks,loadPreset,defaultBank,defaults,initialCode,store,draft,applyBank,stop,playSong,stopSong,openFiles}) {
+export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,resetCreator,inspector,panel,keyMasks,loadPreset,defaultBank,defaults,initialCode,store,draft,applyBank,stop,playSong,stopSong,openFiles}) {
   let files=new Map(),folders=[],selected=entry,editor=entry,activeBank,presetChannel=null,opmBank=null,revision=0;
   let pending=new Map(),editPath=null,saveTimer;
   let sequence = '/sequences/duet.seq';
@@ -115,6 +115,18 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
       select.selectedIndex=0;select.blur();
     };
   }
+  async function copyJs(path){
+    const js=sequencer.playbackJs(path);
+    try { await navigator.clipboard.writeText(js); }
+    catch { showSnippet(js); return; }
+    report('Copied JS for '+path);
+    const button=el('seqCopyJs');
+    button.textContent='Copied!';
+    clearTimeout(copyTimer);
+    copyTimer=setTimeout(()=>button.textContent='Copy JS',1500);
+  }
+  let copyTimer;
+  el('seqCopyJs').onclick=()=>copyJs(sequence);
   el('seqFile').onchange=()=>open(el('seqFile').value);
   const isEffectScore=file=>file?.kind==='sequence' &&
     /^\s*TRACK\s+(?:OKI|FM)/im.test(file.text);
@@ -129,6 +141,7 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     const picker=el('seqFile');
     picker.replaceChildren(...entries.map(([path])=>new Option(path,path)));
     picker.disabled=!sequence;
+    el('seqCopyJs').hidden=files.get(sequence)?.kind!=='sequence';
     picker.value=sequence??'';
     const file=files.get(sequence);
     if(file?.kind==='sequenceBinary')return sequencer.setBinary(sequence,file);
@@ -255,7 +268,7 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     }
   },true);
   function capture(){
-    return {sequence,sequenceVersion:1,liveExamplesVersion:2,starterBanksVersion:1,files:new Map(files),folders:[...folders],selected,editor,activeBank,presetChannel,editPath,pending:new Map(pending)};
+    return {sequence,sequenceVersion:1,liveExamplesVersion:3,starterBanksVersion:1,files:new Map(files),folders:[...folders],selected,editor,activeBank,presetChannel,editPath,pending:new Map(pending)};
   }
   function remember(extra={}){history.push({...capture(),...extra});if(history.length>20)history.shift();}
   function nextPath(make,start=0,pendingFiles) {
@@ -448,7 +461,7 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
       if(incoming.length)importFiles(incoming,'/',true).catch(error=>report(error.message));
     };
   }
-  const tree=installProjectTree({select:path=>{selected=path;
+  const tree=installProjectTree({copyJs,select:path=>{selected=path;
     for(const row of el('fileTree').querySelectorAll('[data-file-path]'))row.setAttribute('aria-current',String(row.dataset.filePath===path));
     updateButtons();},root:el('fileTree'),getFiles:()=>files,getFolders:()=>folders,selected:()=>selected,open,
     label:file=>file.kind==='bank'?undefined:file.name,create,change,undo,canUndo:()=>history.length>0,importFiles,report});
@@ -458,6 +471,16 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     const previous=current.replace(/const envelope = Object\.freeze\((\{[^\n]+\})\);/,'const envelope = $1;');
     const file=docs.get(path);
     if(file?.kind==='code' && file.text===previous)docs.set(path,{...file,text:current});
+  }
+  // Only migrate untouched starter scores restored from local storage.
+  function refreshBendExample(){
+    const path='/sequences/fm-bend.seq', file=files.get(path);
+    if(file?.kind!=='sequence'||pending.has(path))return;
+    const current=sequences.get(path);
+    const tied=current.replace('    VOL 127\n','');
+    const legacy=tied.replace('GATE 192\n    TOGGLE_TIE','GATE 0')
+      .replace('    TOGGLE_TIE\n','').replaceAll(/(BEND \d+\n    )NOTE 13, 1/g,'$1REST 1');
+    if(file.text===legacy||file.text===tied)files.set(path,{...file,text:current});
   }
   function addSequences(docs,dirs) {
     if(docs.has('/sequences'))return;
@@ -656,11 +679,11 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     run:apply=>el(apply?'applyCode':'run').click(),
   });
   function layoutCode(){if(editor && !el('code').hidden)codeEditor.load().then(()=>codeEditor.layout());}
-  const newExamples=['/examples/live-round.js','/examples/scheduled-response.js','/examples/sequence.js'];
+  const newExamples=['/examples/live-round.js','/examples/scheduled-response.js','/examples/sequence.js','/examples/sequence-switch.js'];
   const start=factory(initialCode);
-  function addLiveExamples(){
+  function addLiveExamples(from=0){
     if(files.has('/examples'))return;
-    for(const path of newExamples)if(!occupied(path))files.set(path,{kind:'code',text:defaults.get(path)});
+    for(const path of newExamples.slice(from))if(!occupied(path))files.set(path,{kind:'code',text:defaults.get(path)});
   }
   files=start.docs;folders=start.dirs;activeBank=start.active;script(entry,false);render();
   if(!draft){addLiveExamples();render();}
@@ -670,12 +693,13 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
       for(const [path,file] of start.docs)if(file.kind==='bank' && !occupied(path))files.set(path,file);
     }
     if(!draft.liveExamplesVersion)addLiveExamples();
-    else if(draft.liveExamplesVersion===1 && !files.has('/examples') && !occupied('/examples/sequence.js'))
-      files.set('/examples/sequence.js',{kind:'code',text:defaults.get('/examples/sequence.js')});
+    else if(draft.liveExamplesVersion===1)addLiveExamples(2);
+    else if(draft.liveExamplesVersion===2)addLiveExamples(3);
     if(!draft.sequenceVersion)addSequences(files,folders);
     sequence=draft.sequence??'/sequences/duet.seq';
     pending=draft.pending??new Map();restoreSound(draft);
     refreshAlgorithmExample(files);
+    refreshBendExample();
     useBank(draft.activeBank);script(draft.editor,false);el('cassetteName').textContent=draft.name;render();
   }
   function editableBank(){
