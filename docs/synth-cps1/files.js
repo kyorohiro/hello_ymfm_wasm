@@ -120,13 +120,7 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     try { await navigator.clipboard.writeText(js); }
     catch { showSnippet(js); return; }
     report('Copied JS for '+path);
-    const button=el('seqCopyJs');
-    button.textContent='Copied!';
-    clearTimeout(copyTimer);
-    copyTimer=setTimeout(()=>button.textContent='Copy JS',1500);
   }
-  let copyTimer;
-  el('seqCopyJs').onclick=()=>copyJs(sequence);
   el('seqFile').onchange=()=>open(el('seqFile').value);
   const isEffectScore=file=>file?.kind==='sequence' &&
     /^\s*TRACK\s+(?:OKI|FM)/im.test(file.text);
@@ -141,7 +135,6 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     const picker=el('seqFile');
     picker.replaceChildren(...entries.map(([path])=>new Option(path,path)));
     picker.disabled=!sequence;
-    el('seqCopyJs').hidden=files.get(sequence)?.kind!=='sequence';
     picker.value=sequence??'';
     const file=files.get(sequence);
     if(file?.kind==='sequenceBinary')return sequencer.setBinary(sequence,file);

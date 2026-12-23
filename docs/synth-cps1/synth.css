@@ -353,6 +353,11 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 }
 
 #sequence {position:relative}
+.seq-drivers {display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .75rem;border-bottom:2px solid var(--deep-green);margin:.25rem 0 .55rem}
+#seqDrivers {display:flex;gap:.15rem;max-width:100%}
+#seqDrivers button {padding:.25rem clamp(.25rem,1vw,.7rem);border-radius:.4rem .4rem 0 0;border-bottom:0;font-size:.9rem}
+#seqDrivers button[aria-pressed=true] {opacity:1;border-color:var(--deep-green)}
+#seqDriverHint {color:var(--deep-green);font-size:.8rem}
 /* Use the existing space between the tab rule and the first toolbar. */
 .seq-origin {position:absolute;top:-.18rem;left:.85rem;line-height:1;font-size:.7rem;color:var(--deep-green);background:var(--panel);padding-inline:.25rem;white-space:nowrap}
 @media(max-width:719px) {

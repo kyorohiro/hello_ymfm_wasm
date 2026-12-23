@@ -110,12 +110,24 @@
 <span id="repeatOn">On ms</span><span id="repeatOff">Off ms</span></div></div>
 <div class="fretboard-row"><div id="instrumentControls" role="group" aria-label="Instrument"></div><div id="positionControls" role="group" aria-label="Fret position"></div><div id="stringWindowControls" role="group" aria-label="Visible strings"></div></div>
 </div><div id="keys"></div><button id="hitPad">Hit · Voice 4</button></section>
-<section id="sequence" aria-label="CPS1 V2 Sequencer" hidden>
-<small class="seq-origin">Based on analysis of <strong>CAPCOM’s CPS-1 V2 sequencer</strong></small>
-<div class="bar"><select id="seqFile" aria-label="Sequence file"></select><button data-tree-action="sequence">New sequence…</button><button id="seqCopyJs" title="Copy JavaScript to play this .seq in Code">Copy JS</button><label>Driver <select id="seqVersion"><option>2.00</option><option>3.50</option><option selected>4.25</option><option>5.00</option><option>5.02</option></select></label>
-<label id="seqFmBank">FM instrument table <select id="seqFmTable"><option value="demo">Sine / FM pair (example)</option><option value="vibrato">Vibrato (example)</option><option value="tremolo">Tremolo (example)</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqFmFile">
+<section id="sequence" aria-label="CPS1 Sequencer" hidden>
+<small class="seq-origin">Based on analysis of <strong>CAPCOM’s CPS-1 sound drivers</strong></small>
+<div class="seq-drivers">
+<div id="seqDrivers" role="group" aria-label="CPS-1 sound driver"></div>
+<small id="seqDriverHint"></small>
+</div>
+<div class="bar"><div class="voice-tabs" id="seqSections" role="group" aria-label="Sequencer workspace">
+<button aria-controls="seqCode" aria-pressed="true">Code</button>
+<button aria-controls="seqInstruments" aria-pressed="false">Instrument table</button>
+<button aria-controls="seqSamples" aria-pressed="false">Sample bank</button>
+</div><output id="seqStatus" role="status"></output></div>
+<div id="seqInstruments" hidden>
+<div class="bar"><label id="seqFmBank">FM instrument table <select id="seqFmTable"><option value="demo">Sine / FM pair (example)</option><option value="vibrato">Vibrato (example)</option><option value="tremolo">Tremolo (example)</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqFmFile">
 <label id="seqOkiBank">OKI instrument table <select id="seqOkiTable"><option value="duet">Duet (example)</option><option value="none">None</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqOkiFile">
-<label>OKI sample bank <select id="seqSampleBank"><option value="">Duet (example)</option></select></label>
+</div>
+</div>
+<div id="seqSamples" hidden>
+<div class="bar"><label>OKI sample bank <select id="seqSampleBank"><option value="">Duet (example)</option></select></label>
 <label id="seqDriverChoice"><input type="checkbox" id="seqDriverOki"> Driver slots</label>
 <label><span id="seqVoiceLabel">OKI audition voice</span> <select id="seqOkiVoice"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
 <label><span id="seqAttLabel">Attenuation</span> <select id="seqOkiAtt"></select></label><button id="seqOkiStop">Stop selected voice</button>
@@ -129,7 +141,11 @@
 <label>Priority <input id="seqSongPriority" type="number" min="1" max="127" value="6"></label>
 <button id="seqTriggerSong" disabled>Trigger sequence</button></span>
 <small id="seqOwners"></small></span>
-<button id="seqPlay" disabled>Play</button><button id="seqPause" disabled>Pause</button><button id="seqReset">Stop</button><button id="seqStep" disabled>Step tick</button><button id="seqInstruction" disabled>Step instruction</button><small>Audition clock · 62.5 Hz</small><output id="seqStatus" role="status"></output></div>
+</div>
+</div>
+<div id="seqCode">
+<div class="bar"><select id="seqFile" aria-label="Sequence file"></select><button data-tree-action="sequence" aria-label="New sequence" title="New sequence…">+</button><span hidden><select id="seqVersion"><option>2.00</option><option>3.50</option><option selected>4.25</option><option>5.00</option><option>5.02</option></select></span>
+<button id="seqPlay" disabled>Play</button><button id="seqPause" disabled>Pause</button><button id="seqReset">Stop</button><button id="seqStep" disabled>Step tick</button><button id="seqInstruction" disabled>Step instruction</button><small>Audition clock · 62.5 Hz</small></div>
 <div id="seqFade" class="bar" role="group" aria-label="SF2CE music fade" hidden>
 <label>Fade speed <input type="range" min="1" max="255" value="255" id="seqFadeSpeed"></label><output for="seqFadeSpeed" id="seqFadeValue">255</output>
 <button id="seqFadeIn" disabled>Fade in</button><button id="seqFadeOut" disabled>Fade out</button><button id="seqFadeClear" disabled>Clear fade</button>
@@ -148,6 +164,7 @@
 <table aria-label="Register writes · last 64 events"><thead><tr><th>Tick</th><th>Track</th><th>Line</th><th>YM2151 register ← value / MSM6295 bytes</th></tr></thead><tbody></tbody></table></div>
 </div><aside class="ref-panel" id="seqRef" hidden></aside></div>
 <div id="seqEvents"><table id="seqTrace"><caption>Events this step</caption><thead><tr><th>Track</th><th>PC</th><th>Line</th><th>Event</th><th>Bytes</th><th>Chip writes / reason</th></tr></thead><tbody></tbody></table></div>
+</div>
 </section>
 <section id="code" hidden>
 <div class="code-toolbar">

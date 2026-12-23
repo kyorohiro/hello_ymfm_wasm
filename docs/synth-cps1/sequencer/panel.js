@@ -58,6 +58,12 @@ export function setupSequencer($, audio, changed=()=>{}) {
       $(target).hidden = target !== id;
     }
   }
+  function selectSection(id) {
+    selectPanel($('seqSections'), id);
+    if (id === 'seqCode' && !$('seqSource').hidden) editor?.layout();
+  }
+  for (const button of $('seqSections').children)
+    button.onclick = () => selectSection(button.getAttribute('aria-controls'));
   let activeView = 'seqSource';
   function selectView(id) {
     if (binary && id === 'seqSource') id = 'seqListing';
@@ -310,6 +316,7 @@ export function setupSequencer($, audio, changed=()=>{}) {
     markings?.clear();
     status.textContent = binary?.problem ? 'Inspection only · '+binary.problem : '';
     // Replay clears the PC markers, not the user's choice of view.
+    if (fileChanged) selectSection('seqCode');
     if (fileChanged) selectView(binary && activeView === 'seqHex' ? 'seqHex' : 'seqSource');
     else if (activeView === 'seqHex' || activeView === 'seqListing') selectView(activeView);
     clock = new PlaybackClock(driver.checked && $('seqVersion').value === '2.00');
@@ -623,9 +630,31 @@ export function setupSequencer($, audio, changed=()=>{}) {
     reset();
     if (currentPath && !binary) onEdit(source.value);
   };
+  // The import dialog also uses this list of supported revisions.
+  const revision = $('seqVersion');
+  const driverTabs = Array.from(revision.options, ({value}) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.dataset.driver = value;
+    tab.textContent = 'V' + value.replace(/0+$/, '').replace(/\.$/, '');
+    tab.onclick = () => {
+      if (binary || revision.value === value) return;
+      revision.value = value;
+      revision.dispatchEvent(new Event('change', {bubbles:true}));
+    };
+    $('seqDrivers').append(tab);
+    return tab;
+  });
   function updateVersion() {
     $('seqVersion').dispatchEvent(new Event('revisionchange'));
     const version = $('seqVersion').value;
+    for (const tab of driverTabs) {
+      tab.disabled = !!binary;
+      tab.setAttribute('aria-pressed', String(tab.dataset.driver === version));
+    }
+    const mapping = version === '4.25' ? 'INSTR → Table → Sample ID'
+      : version.startsWith('5.') ? 'Note + octave → Sample ID' : 'INSTR = Sample ID';
+    $('seqDriverHint').textContent = (binary ? 'Locked to binary · ' : '') + 'OKI · ' + mapping;
     const custom = fmBank.querySelector('[value="custom"]');
     if (custom) {
       custom.disabled = custom.hidden = customVersion !== version;

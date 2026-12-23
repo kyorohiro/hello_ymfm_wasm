@@ -273,12 +273,14 @@ await cps1.sequence.create(${JSON.stringify(pattern)},options).play();`);
           (rest?part:part.replaceAll('    REST 1\n','')));
       }
       if(gaps || busy){
-        if(early)await page.selectOption('#seqVersion','2.00');
+        if(early)await page.click('[data-driver="2.00"]');
         const track=early?'TRACK OKI1':'TRACK FM1';
         await page.fill('#seqText',(mixed || busy)?pattern:[track,'TEMPO 24','INSTR 1',...(early?[]:['GATE 128']),
           ...Array(6).fill(early?'NOTE 13, 1':'NOTE 1, 1'),'END'].join('\n'));
       }
+      await page.click('[aria-controls=seqSamples]');
       await page.check('#seqDriverOki');
+      await page.click('[aria-controls=seqCode]');
       await page.click('#seqPlay');
     }
     const wait=n=>page.waitForFunction(n=>eventsOki.filter(e=>e.kind==='start').length>=n,n,{timeout:8000});

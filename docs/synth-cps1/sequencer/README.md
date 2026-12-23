@@ -2,7 +2,27 @@
 
 Start with the [preview checklist](TODO.md#preview-completion-criteria), [opcode coverage](TODO.md#interpreter-coverage) and [driver comparisons](TODO.md#driver-evidence).
 
-Choose a score under **Files → sequences/** or use **New sequence…**. Right-click a file to duplicate, rename or delete it. Drop a UTF-8 .seq file into Files to import it. **Auto apply** follows the Files setting. With it off, use Cmd/Ctrl+S to save the current score or **Discard** to restore the saved text. Cassette export includes current source text, comments and the active sequence path. For text scores the driver version and audition controls are session settings.
+Choose a score under **Files → sequences/** or use **+** beside the sequence file. Right-click a file to duplicate, rename or delete it. Drop a UTF-8 .seq file into Files to import it. **Auto apply** follows the Files setting. With it off, use Cmd/Ctrl+S to save the current score or **Discard** to restore the saved text. Cassette export includes current source text, comments and the active sequence path. For text scores the driver version and audition controls are session settings.
+
+### Choose the sound driver
+
+Choose **V2**, **V3.5**, **V4.25**, **V5** or **V5.02** above the sequence file. Each tab uses its own driver rules and opcode reference. Switching stops playback and keeps the same text. It does not convert the score. Imported binaries stay locked to the version selected at import.
+
+| Driver | How OKI selects a sample |
+| --- | --- |
+| V2, V3.5 | The number after `INSTR` is the sample ID. |
+| V4.25 | The OKI instrument table maps the `INSTR` number to a sample ID. |
+| V5, V5.02 | The note and octave determine the sample ID. |
+
+All versions use the selected OKI sample bank for the actual ADPCM data.
+
+### Sequencer tabs
+
+- **Code** — choose a sequence, edit it, play it or step through it. Open Track or Register here to follow execution.
+- **Instrument table** — select or load the FM table and, for V4.25, the OKI instrument table.
+- **Sample bank** — choose the OKI sample ROM and configure driver slots, audition voices and effects.
+
+Switching tabs preserves the playback position. Changing a table, sample bank or driver slot mode resets playback.
 
 ### Inspect a sequence binary
 

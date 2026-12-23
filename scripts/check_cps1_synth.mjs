@@ -73,6 +73,17 @@ try {
   const tabOrder = id => page.locator('#'+id+' [data-tab]').evaluateAll(tabs=>tabs.map(t=>t.dataset.tab));
   assert.deepEqual(await tabOrder('performanceTabs'),['keyboardPanel','sequence','code']);
   await page.click('[data-tab=sequence]');
+  assert.equal(await page.textContent('#seqCode [data-tree-action=sequence]'),'+');
+  assert.equal(await page.locator('#seqCode button',{hasText:'Copy JS'}).count(),0);
+  const section = name => page.click(`#seqSections [aria-controls="seq${name}"]`);
+  assert.deepEqual(await page.locator('#seqSections button').allTextContents(),['Code','Instrument table','Sample bank']);
+  for (const name of ['Instruments','Samples','Code']) {
+    await section(name);
+    for (const id of ['seqPlay','seqPause','seqReset','seqStep','seqInstruction','seqFile','seqViews'])
+      assert.equal(await page.isVisible('#'+id),name==='Code',id);
+    assert.equal(await page.isVisible('#seqFmTable'),name==='Instruments');
+    assert.equal(await page.isVisible('#seqSampleBank'),name==='Samples');
+  }
   assert.ok(await page.isVisible('#fm') && await page.isVisible('#sequence'));
   await page.click('[aria-controls=seqListing]');
   assert.match(await page.textContent('#seqListing'),/^\$4019 +08 00 +INSTR/);
@@ -84,14 +95,19 @@ try {
   await page.click('#seqRefToggle');
   await page.fill('#seqRef input','$19');
   assert.match(await page.innerText('#seqRef'),/TL_BIAS/);
-  await page.selectOption('#seqVersion','5.02');
+  await page.click('[data-driver="5.02"]');
   assert.match(await page.innerText('#seqRef'),/SKIP_BYTE/);
-  await page.selectOption('#seqVersion','4.25');
+  await page.click('[data-driver="4.25"]');
   await page.click('#seqRefToggle');
   // Check sustained audio after the first bend. A key-on alone can be silent.
   await page.selectOption('#seqFile','/sequences/fm-bend.seq');
   for(const version of ['2.00','3.50','5.00','5.02','4.25']){
-    await page.selectOption('#seqVersion',version);
+    await page.click(`[data-driver="${version}"]`);
+    assert.equal(await page.getAttribute('#seqDrivers [aria-pressed=true]','data-driver'),version);
+    await section('Instruments');
+    assert.equal(await page.isVisible('#seqOkiBank'),version==='4.25');
+    await section('Code');
+    assert.equal(await page.inputValue('#seqFile'),'/sequences/fm-bend.seq');
     await page.click('#seqPlay');
     await page.waitForFunction(()=>/^Tick [3-9]\b/.test(document.querySelector('#seqStatus').textContent));
     await page.evaluate(()=>{window.peak=0;});
@@ -211,24 +227,31 @@ try {
       .filter(d=>d.options.className==='seq-current-line').map(d=>d.range.startLineNumber));
     assert.deepEqual(lines,[6]);
   } else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');
+  await section('Samples');
   await page.selectOption('#seqOkiVoice','2');
   await page.selectOption('#seqOkiAtt','4');
+  await section('Code');
   await page.click('#seqStep');
   await page.waitForFunction(()=>document.querySelector('[data-tab="pcm"]').hasAttribute('data-chip-active'));
   assert.match(await page.textContent('#seqTrace tbody'), /Start \$24 · Voice 2 · Attenuation 4/);
+  await section('Samples');
   await page.click('#seqOkiStop');
   assert.equal(await page.textContent('#seqStatus'),'Stop voice 2 · $10');
   assert.match(await page.textContent('#seqTrace tbody'), /OKI1.*Phrase \$0B · Select \$8B/);
   assert.equal(await monitorRows.first().locator('td').last().textContent(), '0 / 1');
+  await section('Code');
   for(let tick=4;tick<=6;tick++) await page.click('#seqStep');
   assert.equal(await page.textContent('#seqStatus'),'Tick 6 · End');
   assert.ok(await page.locator('#seqStep').isDisabled());
   assert.deepEqual(await monitorRows.locator('td:nth-child(2)').allTextContents(), ['End','End']);
   // A looping effect survives natural sample ends until explicitly stopped.
   assert.ok(await page.locator('#seqFade').isHidden());
+  await section('Samples');
   await page.check('#seqDriverOki');
+  await section('Code');
   assert.ok(await page.locator('#seqFadeIn').isDisabled());
   await page.click('#seqStep');
+  await section('Samples');
   await page.selectOption('#seqPhrase','11');
   await page.check('#seqLoop');
   const beforeLoop = await page.evaluate(()=>window.okiAuditions.length);
@@ -237,6 +260,7 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.okiRestarts[0]),[139,36,139,36]);
   assert.equal(await page.evaluate(()=>window.okiAuditions.length),beforeLoop+1);
   assert.match(await page.textContent('#seqOwners'),/V2 · #11 P1/);
+  await section('Code');
   const fadeTop = () => page.locator('#seqViews').evaluate(el=>el.offsetTop);
   const beforeFade = await fadeTop();
   const beforeIn = await page.evaluate(()=>window.okiStops.length);
@@ -256,12 +280,14 @@ try {
   await page.click('[aria-controls=seqTracks]');
   await page.click('#seqFadeClear');
   assert.match(await page.textContent('#seqFadeState'),/Idle · Att. FM 0 . OKI 0/);
+  await section('Samples');
   await page.click('#seqStopEffects');
   assert.equal(await page.textContent('#seqOwners'),'No effects');
   await page.uncheck('#seqLoop');
   await page.click('#seqTrigger');
   await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent==='No effects');
   assert.equal(await page.textContent('#seqAttLabel'),'Effect attenuation');
+  await section('Code');
   for(let i=0;i<2;i++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/Start \$10 · Voice 1 · Attenuation 0/);
   await page.click('#seqReset');
@@ -272,8 +298,10 @@ try {
   await page.click('#seqReset');
   assert.ok(await page.locator('#seqFadeIn').isDisabled());
   assert.match(await page.textContent('#seqFadeState'),/^Idle/);
+  await section('Samples');
   await page.uncheck('#seqDriverOki');
   assert.equal(await page.textContent('#seqAttLabel'),'Attenuation');
+  await section('Code');
   const counts = () => page.evaluate(()=>[window.fmBatches.length,window.okiAuditions.length]);
   assert.deepEqual(await page.locator('#seqViews button').allTextContents(),['Editor','Disassembly','Hex','Track','Register']);
   await page.click('#seqReset');
@@ -410,13 +438,17 @@ try {
   await page.setViewportSize(originalViewport);
   await page.click('#seqState summary');
   await page.selectOption('#seqFile',originalScore);
+  await section('Samples');
   await page.selectOption('#seqSampleBank','/banks/99_empty.rom');
+  await section('Code');
   for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'), /Phrase 11 · Empty/);
   assert.equal(await page.inputValue('#romList'),'/banks/0_default.rom');
-  await page.selectOption('#seqVersion','2.00');
+  await page.click('[data-driver="2.00"]');
   for (const path of ['/banks/0_default.rom','/banks/1_sample.rom']) {
+    await section('Samples');
     await page.selectOption('#seqSampleBank',path);
+    await section('Code');
     for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
     await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   }
@@ -430,16 +462,20 @@ try {
   assert.deepEqual(audition.map(a=>a.bytes),[[0x81,0x24],[0x81,0x24]]);
   assert.ok(audition.every(a=>a.wave.some(v=>v!==0)));
   assert.notDeepEqual(audition[0].wave,audition[1].wave);
+  await section('Instruments');
   assert.ok(await page.isVisible('#seqFmBank'));
+  await section('Samples');
   await page.check('#seqDriverOki');
   assert.ok(await page.locator('#seqEffects').isVisible());
   assert.ok(await page.locator('#seqFade').isHidden());
   assert.ok(await page.locator('#seqOkiAtt').isVisible());
+  await section('Code');
   for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/Stop \$08 · Start on next update/);
   await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/OKI start.*Select \$81 · Start \$10 · Voice mask \$01 · Attenuation 0/);
   await page.waitForFunction(()=>window.okiAuditions.at(-1).bytes.join(',')==='129,16');
+  await section('Samples');
   await page.selectOption('#seqOkiVoice','2');
   await page.selectOption('#seqPhrase','1');
   await page.selectOption('#seqOkiAtt','4');
@@ -468,18 +504,23 @@ try {
   await page.uncheck('#seqLoop');
   await page.uncheck('#seqDriverOki');
   assert.ok(await page.locator('#seqOkiAtt').isVisible());
+  await section('Instruments');
   await page.locator('#seqFmFile').setInputFiles({name:'early.bin',mimeType:'application/octet-stream',
     buffer:Buffer.from(demoFm200.slice(32))});
   await page.waitForFunction(()=>document.querySelector('#seqFmTable').value==='custom');
+  await section('Code');
   await page.click('#seqStep');
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   assert.match(await page.textContent('#seqTrace tbody'), /Voice 0 · Alg 4 · FB 0.*PMS .*S3 TL/);
-  await page.selectOption('#seqVersion','4.25');
+  await page.click('[data-driver="4.25"]');
   assert.equal(await page.inputValue('#seqFmTable'),'demo');
+  await section('Samples');
   await page.selectOption('#seqSampleBank','');
 
   for (const [mode,depths] of [['vibrato','PMD 48 · AMD 0'],['tremolo','PMD 0 · AMD 24']]) {
+    await section('Instruments');
     await page.selectOption('#seqFmTable',mode);
+    await section('Code');
     await page.click('#seqStep');
     await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
     await page.click('[data-tab=fm]');
@@ -520,8 +561,10 @@ try {
   await page.waitForFunction(()=>document.querySelector('#seqOkiTable').value==='custom');
   for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'), /Phrase 9 · Empty/);
-  await page.selectOption('#seqVersion','5.00');
+  await page.click('[data-driver="5.00"]');
+  await section('Instruments');
   assert.ok(await page.locator('#seqOkiBank').isHidden());
+  await section('Code');
   await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/OKI1\$402311REST 1/);
   for(let tick=1;tick<=3;tick++) await page.click('#seqStep');
@@ -540,15 +583,19 @@ try {
   await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/Vibrato/);
   for(const version of ['5.00','5.02']){
-    await page.selectOption('#seqVersion',version);
+    await page.click(`[data-driver="${version}"]`);
+    await section('Samples');
     await page.check('#seqDriverOki');
     assert.ok(await page.locator('#seqEffects').isVisible());
     assert.ok(await page.locator('#seqOkiVoice').isVisible());
+    await section('Code');
     await fillSequence(['TRACK OKI3','VOL 8','NOTE 12, 1','END'].join('\n'));
     await page.click('#seqStep');
     assert.match(await page.textContent('#seqTrace tbody'),/Queued · Phrase \$0B · Select \$8B · Start \$40/);
+    await section('Samples');
     await page.selectOption('#seqOkiVoice','3');
     await page.selectOption('#seqPhrase','1');
+    await section('Code');
     await page.fill('#seqFadeSpeed','128');
     await page.click('#seqFadeOut');
     assert.match(await page.textContent('#seqFadeState'),/Out 128 · Gain 255\/256/);
@@ -556,6 +603,7 @@ try {
     assert.match(await page.textContent('#seqFadeState'),/Gain 247\/256/);
     await page.click('#seqFadeIn');
     assert.ok(await page.locator('#seqFadeClear').isHidden());
+    await section('Samples');
     await page.selectOption('#seqEffectSong','/sequences/fm-hit.seq');
     await page.click('#seqTriggerSong');
     await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent.includes('FM1 · Seq P6'));
@@ -580,15 +628,19 @@ try {
     await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent==='No effects');
     await page.uncheck('#seqLoop');
     await page.uncheck('#seqDriverOki');
+    await section('Instruments');
     assert.ok(await page.isVisible('#seqFmBank'));
     await page.selectOption('#seqFmTable','demo');
+    await section('Code');
     await fillSequence(['TRACK FM1','INSTR 1','VOL 64','NOTE 13, 1','END'].join('\n'));
     await page.click('#seqStep');
     assert.match(await page.textContent('#seqTrace tbody'),/Voice 1 · Alg 4/);
     assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-3)),[[96,28],[104,127],[112,81],[120,127]]);
   }
-  await page.selectOption('#seqVersion','3.50');
+  await page.click('[data-driver="3.50"]');
+  await section('Instruments');
   assert.ok(await page.locator('#seqFmBank').isVisible());
+  await section('Code');
   await fillSequence(['TRACK FM1','INSTR 0','OCTAVE 3','TL_BIAS 0','NOTE 13, 1','END'].join('\n'));
   await page.click('#seqStep');
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-3)),[[96,35],[104,127],[112,127],[120,127]]);
@@ -596,16 +648,19 @@ try {
   await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/Effect 1 · next FM carrier attenuation/);
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-6)),[[96,31]]);
+  await section('Samples');
   await page.check('#seqDriverOki');
   assert.ok(await page.locator('#seqOkiAtt').isVisible());
   assert.ok(await page.locator('#seqEffects').isVisible());
   assert.ok(await page.locator('#seqFade').isHidden());
+  await section('Code');
   await fillSequence(['TRACK OKI3','INSTR 1','VOL 8','NOTE 1, 1','VOL 0','NOTE 1, 1','END'].join('\n'));
   await page.click('#seqStep');
   await page.waitForFunction(()=>window.okiAuditions.at(-1)?.bytes.join(',')==='32,129,65,129,65');
   assert.match(await page.textContent('#seqTrace tbody'),/Voice 3 · Attenuation 1/);
   for(let i=0;i<3;i++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/outside OKI range/);
+  await section('Samples');
   await page.selectOption('#seqOkiVoice','3');
   await page.selectOption('#seqPhrase','1');
   await page.selectOption('#seqOkiAtt','2');
@@ -619,10 +674,13 @@ try {
   await page.uncheck('#seqLoop');
   await page.uncheck('#seqDriverOki');
   assert.ok(await page.locator('#seqOkiAtt').isVisible());
+  await section('Code');
   await fillSequence("TRACK FM1\nREST 1\nEND");
   await page.click('#seqReset');
-  await page.selectOption('#seqVersion','4.25');
+  await page.click('[data-driver="4.25"]');
+  await section('Instruments');
   await page.selectOption('#seqFmTable','demo');
+  await section('Code');
   if (process.env.MONACO_MIN) {
     const tokenTypes = await page.evaluate(()=>monaco.editor.tokenize('riff:\n  note $0D, 1 ;; hold','cps1-sequence')
       .flat().map(token=>token.type.split('.')[0]));
@@ -1495,7 +1553,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   assert.equal(await page.inputValue('#seqFile'),'/sequences/second.seq');
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,
     value:{writeText:async text=>{window.lastSnippet=text;}}}));
-  await page.click('#seqCopyJs');
+  await fileAction('/sequences/second.seq','Copy JS');
   const snippet=await page.evaluate(()=>window.lastSnippet);
   assert.match(snippet,/await cps1.sequence.load\("\/sequences\/second.seq"/);
   assert.ok(snippet.includes('version: "4.25"'));
@@ -1504,7 +1562,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   assert.equal(await page.evaluate(()=>window.lastSnippet),snippet.replace('second.seq','trial.seq'));
   assert.equal(await page.inputValue('#seqFile'),'/sequences/second.seq');
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined}));
-  await page.click('#seqCopyJs');
+  await fileAction('/sequences/second.seq','Copy JS');
   assert.equal(await page.inputValue('#refDialog textarea'),snippet);
   await page.click('#refClose');
   await page.evaluate(()=>delete navigator.clipboard);
@@ -1525,6 +1583,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   await page.click('#seqImportForm [type=submit]');
   await page.locator('#seqImport').waitFor({state:'hidden'});
   assert.equal(await page.inputValue('#seqFile'),'/sequences/mapped.bin');
+  assert.equal(await page.locator('#seqDrivers button:disabled').count(),5);
   assert.deepEqual(await sequenceDownload('exportSequence'),mapped);
   assert.match(await page.textContent('#seqListing mark'),/^\$BFFF +08 00 +INSTR/);
   await page.selectOption('#seqFollow','OKI1');
