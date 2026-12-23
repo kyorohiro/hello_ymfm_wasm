@@ -18,7 +18,7 @@ All versions use the selected OKI sample bank for the actual ADPCM data.
 
 ### Sequencer tabs
 
-- **Code** — choose a sequence, edit it, play it or step through it. Open Track or Register here to follow execution.
+- **Code** — choose a sequence, edit it, play it or step through it. Open Track, Register or Events here to follow execution.
 - **FM Table** — assign a preset path to each INSTR. Switching between all five drivers keeps the selected JSON table and its numbers.
 - **ADPCM Table** — choose a sample ROM and see which OKI commands trigger each waveform. Configure driver slots, audition voices and effects here.
 
@@ -638,7 +638,7 @@ Try these scores with V4.25 and the example banks.
 - [bass-and-drums.seq](bass-and-drums.seq) runs two loops together, alternating kick and snare using INSTR.
 - [fm-bend.seq](fm-bend.seq) holds one note and changes KC/KF with BEND. It sets VOL 127 explicitly because the 5.00 and 5.02 profiles start FM tracks at zero volume.
 
-In **Synth**, choose **Sequencer** between Keyboard and Code to keep chip controls above the score. In **Code**, it is beside the JavaScript tab. The dedicated **Sequencer** workspace puts the score first and keeps the chips and Keyboard in the same tab row. All three share the draft, audition and playhead. A held note can continue sounding when switching tabs. Use Stop to silence it.
+In **Synth**, choose **Sequencer** between Keyboard and Code to keep chip controls above the score. In **Code**, it is beside the JavaScript tab. The dedicated **Sequencer** workspace puts the score first and places the JavaScript **Code** tab immediately after **Keyboard**. Open it to edit scripts without switching workspace modes. All three share the draft, audition and playhead. A held note can continue sounding when switching tabs. Use Stop to silence it.
 
 Choose **Editor** to write a score, **Disassembly** for the linear instruction listing after the song header, or **Hex** for the full assembled bytes. Both views work before playback. Selecting a source line in the trace or register history returns to Editor.
 
@@ -962,7 +962,7 @@ Press **Step instruction** three times. FM1 now has octave 2 and master operand 
 
 ### Inspect playback
 
-Select **Track** or **Register** beside **Hex** to inspect playback in the editor area. Select a line in Register to return to the source or binary disassembly. During playback or stepping, open the **YM2151** or **MSM6295** chip tab in Sequencer mode. In Synth mode, leave Sequencer selected below the chip. The score view is read-only. Stop restores the Synth display without replacing presets or sample banks.
+Select **Track**, **Register** or **Events** beside **Hex** to inspect playback in the editor area. **Events** shows the latest step, including instructions that produced no chip writes and the reasons why. Each step replaces the rows, so a quiet tick can leave an empty table. **Register** retains the last 64 write events. Select a line in either view to return to the source or binary disassembly. During playback or stepping, open the **YM2151** or **MSM6295** chip tab in Sequencer mode. In Synth mode, leave Sequencer selected below the chip. The score view is read-only. Stop restores the Synth display without replacing presets or sample banks.
 
 After Pause, select an FM channel that has received a key-on and play the computer keyboard. On MSM6295, F/G/H/J audition the last samples on voices 1–4. The preview has separate chip state and starts the sample from the beginning. Pause freezes audio rendering. While paused, **Step tick** applies one logical tick of commands with the audio cursors frozen. Resume starts rendering from that state.
 

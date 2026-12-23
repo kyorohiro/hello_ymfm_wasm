@@ -183,7 +183,7 @@ main[aria-busy="true"] {visibility:hidden}
 <span id="seqFadeState" title="Driver attenuation for subsequent notes. Higher values are quieter."></span>
 </div>
 <div class="reference-bar"><div class="voice-tabs bar" id="seqViews" aria-label="Sequence view" role="group">
-<button aria-controls="seqSource" aria-pressed="true">Editor</button><button aria-controls="seqListing" aria-pressed="false">Disassembly</button><button aria-controls="seqHex" aria-pressed="false">Hex</button><button aria-controls="seqTracks" aria-pressed="false">Track</button><button aria-controls="seqWrites" aria-pressed="false">Register</button></div><button id="seqRefToggle" aria-expanded="false" aria-controls="seqRef">Reference</button></div>
+<button aria-controls="seqSource" aria-pressed="true">Editor</button><button aria-controls="seqListing" aria-pressed="false">Disassembly</button><button aria-controls="seqHex" aria-pressed="false">Hex</button><button aria-controls="seqTracks" aria-pressed="false">Track</button><button aria-controls="seqWrites" aria-pressed="false">Register</button><button aria-controls="seqEvents" aria-pressed="false">Events</button></div><button id="seqRefToggle" aria-expanded="false" aria-controls="seqRef">Reference</button></div>
 <div class="with-reference"><div class="editor-area"><div id="seqLocation" hidden><label>Follow <select id="seqFollow"></select></label> <span id="seqPc"></span> <small id="seqMapping"></small></div>
 <div id="seqSource"><textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div></div>
 <pre hidden id="seqListing"></pre><div id="seqHex" hidden><pre></pre></div>
@@ -193,8 +193,8 @@ main[aria-busy="true"] {visibility:hidden}
 <dl id="seqFields"></dl><div id="seqSkipped"></div></details></div>
 <div class="seq-monitor" id="seqWrites" hidden>
 <table aria-label="Register writes · last 64 events"><thead><tr><th>Tick</th><th>Track</th><th>Line</th><th>YM2151 register ← value / MSM6295 bytes</th></tr></thead><tbody></tbody></table></div>
+<div id="seqEvents" hidden><table id="seqTrace"><caption>Events this step</caption><thead><tr><th>Track</th><th>PC</th><th>Line</th><th>Event</th><th>Bytes</th><th>Chip writes / reason</th></tr></thead><tbody></tbody></table></div>
 </div><aside class="ref-panel" id="seqRef" hidden></aside></div>
-<div id="seqEvents"><table id="seqTrace"><caption>Events this step</caption><thead><tr><th>Track</th><th>PC</th><th>Line</th><th>Event</th><th>Bytes</th><th>Chip writes / reason</th></tr></thead><tbody></tbody></table></div>
 </div>
 </section>
 <section id="code" hidden>

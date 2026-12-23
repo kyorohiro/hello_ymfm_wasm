@@ -101,7 +101,7 @@ header::after {margin-left:0}
 #workbench #keyboardPanel {background:var(--blue);border-color:#15316b;border-bottom:4px solid #e6af26}
 #performanceTabs {grid-row:3}
 [data-mode=synth] #workbench :is(#code,#keyboardPanel,#sequence) {grid-row:4}
-[data-mode=code] #editor {height:clamp(18rem,45vh,40rem)}
+:is([data-mode=code],[data-mode=sequencer]) #editor {height:clamp(18rem,45vh,40rem)}
 @media(max-width:480px) {.workspace-actions {margin-left:0}}
 :is([data-mode=code],[data-mode=sequencer]) #sourceTabs {position:sticky;top:0;z-index:2;background:#e7d7b8}
 
@@ -410,7 +410,6 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 #seqPcmMonitor th:last-child {width:21ch}
 #seqWrites table {min-width:32rem}
 #seqWrites th:not(:last-child) {width:8ch}
-#seqEvents {height:clamp(8rem,20vh,12rem)}
 #seqTrace {min-width:43rem;overflow-wrap:anywhere}
 #seqTrace th:nth-child(-n+3) {width:7ch}
 #seqTrace th:nth-child(4) {width:23%}

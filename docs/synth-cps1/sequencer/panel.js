@@ -76,7 +76,7 @@ export function setupSequencer($, audio, changed=()=>{}) {
     activeView = id;
     selectPanel($('seqViews'), id);
     $('seqLocation').hidden = true;
-    if (id === 'seqTracks') return;
+    if (id === 'seqTracks' || id === 'seqEvents') return;
     if (id === 'seqWrites') return monitors.refresh();
     if (id === 'seqSource') {
       editor?.layout();

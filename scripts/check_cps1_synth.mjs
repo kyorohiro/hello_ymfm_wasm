@@ -187,7 +187,14 @@ try {
   assert.match(await page.textContent('#seqListing'),/^\$4019 +08 00 +INSTR/);
   await page.click('[aria-controls=seqSource]');
   await page.click('#seqMode');
-  assert.deepEqual(await tabOrder('sourceTabs'),['sequence','fm','pcm','rom-creator','mixer','setting','keyboardPanel']);
+  assert.deepEqual(await tabOrder('sourceTabs'),['sequence','fm','pcm','rom-creator','mixer','setting','keyboardPanel','code']);
+  await page.click('[data-tab=keyboardPanel]');
+  await page.click('[data-tab=code]');
+  assert.ok(await page.isVisible('#code'));
+  assert.equal(await page.getAttribute('#seqMode','aria-pressed'),'true');
+  assert.equal(await page.getAttribute('[data-tab=code]','aria-selected'),'true');
+  await page.click('[data-tab=sequence]');
+  assert.ok(await page.isVisible('#seqSource'));
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   if(process.env.MONACO_MIN) await page.waitForSelector('#seqEditor .monaco-editor');
   await page.click('#seqRefToggle');
@@ -313,6 +320,7 @@ try {
   await page.click('#seqStep');
   assert.deepEqual((await page.locator('#seqTrace tbody tr').allTextContents()).filter((_,i)=>i!==1 && i!==2),
     ['OKI1$402311REST 120No write · Wait · no trigger','FM1$401D6NOTE $0D, 12DSent · TL $60←$15 · TL $68←$7F · TL $70←$7F · TL $78←$7F · KC $28←$0E · KF $30←$00 · Key On $08←$78']);
+  await page.click('[aria-controls=seqEvents]');
   await page.getByRole('button',{name:'Show source line 6',exact:true}).click();
   if(process.env.MONACO_MIN) assert.ok(await page.locator('#seqEditor .seq-current-line').count());
   else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');
@@ -364,6 +372,7 @@ try {
   assert.equal(await monitorRows.count(),2);
   await page.click('#seqStep');
   assert.equal(await page.textContent('#seqTrace tbody'),'FM1$401D6Gate end (note at tick 0)—Sent · Key Off $08←$00');
+  await page.click('[aria-controls=seqEvents]');
   await page.getByRole('button',{name:'Show source line 6',exact:true}).click();
   if (process.env.MONACO_MIN) {
     const lines = await page.evaluate(()=>monaco.editor.getEditors()
@@ -447,7 +456,7 @@ try {
   assert.equal(await page.textContent('#seqAttLabel'),'Attenuation');
   await section('Code');
   const counts = () => page.evaluate(()=>[window.fmBatches.length,window.okiAuditions.length]);
-  assert.deepEqual(await page.locator('#seqViews button').allTextContents(),['Editor','Disassembly','Hex','Track','Register']);
+  assert.deepEqual(await page.locator('#seqViews button').allTextContents(),['Editor','Disassembly','Hex','Track','Register','Events']);
   await page.click('#seqReset');
   await page.evaluate(()=>{
     window.firstTarget = undefined;
@@ -556,12 +565,13 @@ try {
   });
   for (const width of [390,860,1080]) {
     await page.setViewportSize({width,height:780});
-    const top=()=>page.locator('#seqEvents').evaluate(el=>el.offsetTop);
-    const expected=await top();
-    for(const id of ['seqSource','seqListing','seqHex','seqWrites','seqTracks']){
+    const bounds=()=>page.locator('#sequence .editor-area').evaluate(el=>[el.offsetTop,el.offsetHeight]);
+    const expected=await bounds();
+    for(const id of ['seqSource','seqListing','seqHex','seqWrites','seqEvents','seqTracks']){
       await page.click('[aria-controls='+id+']');
       assert.ok(await page.isVisible('#'+id));
-      assert.equal(await top(),expected,id+' shifted the events at '+width);
+      assert.equal(await page.isVisible('#seqEvents'),id==='seqEvents');
+      assert.deepEqual(await bounds(),expected,id+' shifted the editor at '+width);
     }
     const idle = await layout();
     await page.click('#seqPlay');
@@ -581,6 +591,20 @@ try {
   }
   await page.setViewportSize(originalViewport);
   await page.click('#seqState summary');
+  await page.click('[aria-controls=seqEvents]');
+  const eventsLayout=await layout();
+  await page.click('#seqPlay');
+  await page.waitForFunction(()=>document.querySelector('#seqStatus').textContent.startsWith('Tick '));
+  await page.click('#seqPause');
+  assert.ok(await page.isVisible('#seqEvents'));
+  assert.deepEqual(await layout(),eventsLayout);
+  await page.click('#seqReset');
+  await page.click('#seqStep');
+  await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
+  assert.ok(await page.isVisible('#seqTrace tbody tr:first-child'));
+  assert.deepEqual(await layout(),eventsLayout);
+  await page.click('#seqReset');
+  await page.click('[aria-controls=seqTracks]');
   await page.selectOption('#seqFile',originalScore);
   await section('Samples');
   await page.selectOption('#seqSampleBank','/banks/99_empty.rom');
@@ -1766,6 +1790,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   await page.click('#seqInstruction');
   await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
   assert.equal(await page.textContent('#seqHex pre mark'),'2D');
+  await page.click('[aria-controls=seqEvents]');
   await page.click('#seqTrace tbody button');
   assert.match(await page.textContent('#seqListing mark'),/NOTE/);
   await page.click('#seqReset');

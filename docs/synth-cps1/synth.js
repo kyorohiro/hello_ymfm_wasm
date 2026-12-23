@@ -539,8 +539,8 @@ function changeMode(mode) {
     if (['fm','pcm'].includes(synthView.source)) lastCodeChip = synthView.source;
     $('sourceTabs').prepend(sequence);
     if (mode === 'code') $('sourceTabs').prepend(code);
-    else $('performanceTabs').append(code);
     $('sourceTabs').append(keyboard);
+    if (mode === 'sequencer') $('sourceTabs').append(code);
     codeView = mode === 'code' ? 'code' : 'sequence';
   }
   renderWorkspace();
@@ -550,7 +550,6 @@ $('synthMode').onclick = () => changeMode('synth');
 $('codeMode').onclick = () => changeMode('code');
 for (const tab of tabs) tab.onclick = () => {
   const id = tab.dataset.tab;
-  if (main.dataset.mode === 'sequencer' && id === 'code') return changeMode('code');
   if(id==='pcm' || id==='fm')lastCodeChip=id;
   if (main.dataset.mode !== 'synth') codeView=id;
   else if (tab.parentElement === $('performanceTabs')) synthView.performance = id;
