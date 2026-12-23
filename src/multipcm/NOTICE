@@ -1,0 +1,8 @@
+MultiPCM / Yamaha YMW-258-F
+BSD-3-Clause adaptation of Miguel Angel Horna (ElSemi)'s MAME device and GEW
+envelope, LFO and sample format work. See LICENSE.
+https://github.com/mamedev/mame/blob/e137898540b21e1670fde645c851ffd082745af0/src/devices/sound/multipcm.cpp
+https://github.com/mamedev/mame/blob/e137898540b21e1670fde645c851ffd082745af0/src/devices/sound/gew.cpp
+VGM 0xC3 mask and page semantics checked against ValleyBell's libvgm
+https://github.com/ValleyBell/libvgm/blob/master/player/vgmplayer_cmdhandler.cpp
+No libvgm code or sample ROM included.

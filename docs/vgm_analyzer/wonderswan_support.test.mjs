@@ -1,3 +1,4 @@
+import {isPocketClock} from './t6w28_playback.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -31,7 +32,7 @@ test('WonderSwan exposes four independent channel mute controls',()=>{
 });
 
 test('header display and Song file loading identify WonderSwan',()=>{
-  const context=vm.createContext({});
+  const context=vm.createContext({isPocketClock});
   vm.runInContext(source.slice(source.indexOf('function formatClockHz('),source.indexOf('function applyYm2203WriteToMonitor(')),context);
   assert.deepEqual([...context.detectHeaderChips({wonderswanClock:3072000})],['WonderSwan (3.07 MHz)']);
   const start=source.indexOf('  currentBuffer = buffer;'),end=source.indexOf('  playbackSeek.max',start);

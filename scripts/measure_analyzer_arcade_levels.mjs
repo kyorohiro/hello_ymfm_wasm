@@ -10,6 +10,7 @@ const routes = [
   ['c352',{c352Clock:24576000,c352Divider:144},'0xe1'],
   ['c140',{c140Clock:12288000,c140Banking:0},'0xd4'],
   ['c219',{c140Clock:25056500,c140Banking:2},'0xd4'],
+  ['multipcm',{multipcmClock:9878400},'0xb5'],
   ['k053260',{k053260Clock:3579545},'0xba'],
   ['k054539',{k054539Clock:18432000,k054539Flags:2},'0xd3'],
   ['rf5c68',{rf5c68Clock:8000000},'0xb0'],
@@ -51,6 +52,18 @@ function program(id, header, targets, hz) {
     const step=Math.round(hz*32*2048*384/header.rf5c68Clock);
     target.loadBankedMemory(bytes,0);
     write(7,0xc0); write(0,255); write(1,255); write(2,step&255); write(3,step>>8); write(8,0xfe);
+    return;
+  }
+  if (id==='multipcm') {
+    const rom=Uint8Array.of(0,0,12,0,0,255,224,0,240,0,15,0,...wave);
+    target.loadSampleMemory(rom,0,rom.length);
+    const ratio=hz*32*224/header.multipcmClock;
+    const octave=Math.floor(Math.log2(ratio));
+    const pitch=Math.round((ratio/2**octave-1)*1024);
+    write(1,0);
+    for(const [reg,value] of [[2,(pitch<<2)&255],[3,(((octave+1)&15)<<4)|(pitch>>6)],[1,0],[5,1],[4,128]]){
+      write(2,reg); write(0,value);
+    }
     return;
   }
   if (id==='k053260') {
@@ -103,7 +116,8 @@ for (const [id,header,command] of routes) {
 const sources={};
 for(const path of ['scripts/measure_analyzer_arcade_levels.mjs','docs/vgm_analyzer/playback_core.js',
   'docs/vgm_analyzer/playback_mixer.js','docs/js/soundchip_mixer.js','docs/js/vgmplayer.js',
-  ...['x1_010','c352','rf5c68','c140','c219','k053260','k054539'].map(id=>'docs/vgm_analyzer/'+id+'_playback.js'),
+  'docs/vgm_analyzer/multipcm_wasm.js','src/multipcm/multipcm.c',
+  ...['multipcm','x1_010','c352','rf5c68','c140','c219','k053260','k054539'].map(id=>'docs/vgm_analyzer/'+id+'_playback.js'),
   ...['rf5c164','ym3438'].flatMap(id=>['docs/js/'+id+'.js','docs/generated/'+id+'_wasm.js','docs/generated/'+id+'_wasm.wasm'])]) {
   sources[path]=createHash('sha256').update(await readFile(new URL(path,root))).digest('hex');
 }

@@ -1,3 +1,4 @@
+import {isPocketClock} from './t6w28_playback.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -52,7 +53,7 @@ test('POKEY loads its Song timeline without enabling an FM monitor or FM export 
 });
 
 test('POKEY detection labels both physical chips and renders unique 4/8 output mute controls', () => {
-  const metadata = vm.createContext({});
+  const metadata = vm.createContext({isPocketClock});
   vm.runInContext(source.slice(source.indexOf('function formatClockHz('), source.indexOf('function applyYm2203WriteToMonitor(')), metadata);
   assert.deepEqual(Array.from(metadata.detectHeaderChips({pokeyClock: 1789790})), ['POKEY (1.79 MHz)']);
   assert.deepEqual(Array.from(metadata.detectHeaderChips({pokeyClock: 1789773 | 0x40000000})), ['POKEY × 2 (1.79 MHz)']);

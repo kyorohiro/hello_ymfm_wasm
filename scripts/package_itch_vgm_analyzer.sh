@@ -163,6 +163,10 @@ x1_010_monitor.js
 x1_010_instruments.js
 x1_010_playback.js
 ymz280b_playback.js
+multipcm_playback.js
+multipcm_monitor.js
+multipcm_instruments.js
+multipcm_wasm.js
 k053260_playback.js
 pcm_monitor_cursor.js
 k054539_monitor.js
@@ -463,7 +467,7 @@ done
 cp "${ROOT_DIR}/docs/synth-cps1/opm.js" "${STAGE_DIR}/synth-cps1/"
 perl -0pi -e 's#\.\./synth-x-fm2151/#./synth-x-fm2151/#g' "${STAGE_DIR}/mdx_import.js" "${STAGE_DIR}/mdx_worker.js"
 cp "${ROOT_DIR}/docs/synth-cps1/song-samples.js" "${ROOT_DIR}/docs/synth-cps1/sample-view.js" "${STAGE_DIR}/synth-cps1/"
-perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps1/#./synth-cps1/#g; s#\.\./generated/#./generated/#g' "${STAGE_DIR}/pwm_monitor.js" "${STAGE_DIR}/oki6258_monitor.js" "${STAGE_DIR}/opn_adpcm_a_waves.js" "${STAGE_DIR}/ymf278b_pcm_monitor.js" "${STAGE_DIR}/oki6295_monitor.js" "${STAGE_DIR}/k054539_instruments.js" "${STAGE_DIR}/pcm_instrument_samples.js" "${STAGE_DIR}/c140_instruments.js" "${STAGE_DIR}/oki6295_instruments.js" "${STAGE_DIR}/rf5c68_monitor.js" "${STAGE_DIR}/pcm_monitor_cursor.js" "${STAGE_DIR}/msm5205_monitor.js" "${STAGE_DIR}/y8950_adpcm_monitor.js" "${STAGE_DIR}/stream_monitor_cursor.js" "${STAGE_DIR}/c140_monitor.js" "${STAGE_DIR}/c352_monitor.js" "${STAGE_DIR}/k053260_monitor.js" "${STAGE_DIR}/ymz280b_instruments.js" "${STAGE_DIR}/ymz280b_monitor.js" "${STAGE_DIR}/x1_010_monitor.js" "${STAGE_DIR}/k054539_monitor.js" "${STAGE_DIR}/segapcm_monitor.js"
+perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps1/#./synth-cps1/#g; s#\.\./generated/#./generated/#g' "${STAGE_DIR}/pwm_monitor.js" "${STAGE_DIR}/oki6258_monitor.js" "${STAGE_DIR}/opn_adpcm_a_waves.js" "${STAGE_DIR}/ymf278b_pcm_monitor.js" "${STAGE_DIR}/oki6295_monitor.js" "${STAGE_DIR}/k054539_instruments.js" "${STAGE_DIR}/pcm_instrument_samples.js" "${STAGE_DIR}/c140_instruments.js" "${STAGE_DIR}/oki6295_instruments.js" "${STAGE_DIR}/rf5c68_monitor.js" "${STAGE_DIR}/pcm_monitor_cursor.js" "${STAGE_DIR}/msm5205_monitor.js" "${STAGE_DIR}/y8950_adpcm_monitor.js" "${STAGE_DIR}/stream_monitor_cursor.js" "${STAGE_DIR}/c140_monitor.js" "${STAGE_DIR}/c352_monitor.js" "${STAGE_DIR}/multipcm_instruments.js" "${STAGE_DIR}/k053260_monitor.js" "${STAGE_DIR}/ymz280b_instruments.js" "${STAGE_DIR}/ymz280b_monitor.js" "${STAGE_DIR}/x1_010_monitor.js" "${STAGE_DIR}/k054539_monitor.js" "${STAGE_DIR}/segapcm_monitor.js"
 
 # vgi.js is shared with the web runtime; docs/js/vgi.js is a source-tree
 # re-export, while the standalone analyzer package needs the implementation.
@@ -554,6 +558,7 @@ C140: libvgm/MAME adaptation, copyright R. Belmont, BSD-3-Clause. See c140_playb
 K054539: MAME adaptation by Olivier Galibert, BSD-3-Clause. See k054539_playback.js.
 X1-010: MAME adaptation by Luca Elia and Manbow-J, BSD-3-Clause. See x1_010_playback.js.
 YMZ280B: MAME adaptation by Aaron Giles, BSD-3-Clause. See the notice in ymz280b_playback.js.
+MultiPCM: BSD-3-Clause, Miguel Angel Horna. See multipcm_wasm.js.
 K053260: MAME adaptation by Ernesto Corvi and Alex W. Jackson, BSD-3-Clause. See the notice in k053260_playback.js.
 
 K051649 (Konami SCC): MAME adaptation by Bryan McPhail, BSD-3-Clause. See licenses/mame-k051649/LICENSE and README.md.

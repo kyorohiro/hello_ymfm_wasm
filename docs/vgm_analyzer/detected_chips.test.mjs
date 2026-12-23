@@ -1,3 +1,4 @@
+import {isPocketClock} from './t6w28_playback.js';
 import * as playback from './playback_core.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('./vgm_analyzer.js', import.meta.url), 'utf8');
 
 function loadDetectedChips() {
-  const context = vm.createContext({});
+  const context = vm.createContext({isPocketClock});
   vm.runInContext(source.slice(source.indexOf('function formatClockHz('), source.indexOf('function applyYm2203WriteToMonitor(')), context);
   return context;
 }
@@ -69,7 +70,7 @@ test('isUnsupportedOplFamilyCombination rejects real conflicts but not stray Seg
 });
 
 test('renderDetectedChips shows a joined summary and hides the element when nothing is declared', () => {
-  const context = vm.createContext({ detectedChipsOutput: { textContent: '', hidden: false } });
+  const context = vm.createContext({ isPocketClock, detectedChipsOutput: { textContent: '', hidden: false } });
   vm.runInContext(source.slice(source.indexOf('function formatClockHz('), source.indexOf('function applyYm2203WriteToMonitor(')), context);
   context.renderDetectedChips({ ym2151Clock: 3579545, segaPcmClock: 4000000 });
   assert.equal(context.detectedChipsOutput.hidden, false);
