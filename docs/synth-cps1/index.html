@@ -219,7 +219,8 @@ const retry=document.getElementById('startupRetry');
 retry.onclick=()=>location.reload();
 const slow=setTimeout(()=>{retry.hidden=false;},15000);
 try {
-  await import('./synth.js');
+  // WebKit resolves inline imports against the page URL in the itch.io wrapper.
+  await import(new URL('./synth.js', document.baseURI).href);
   main.inert=false;
   main.removeAttribute('aria-busy');
   startup.remove();

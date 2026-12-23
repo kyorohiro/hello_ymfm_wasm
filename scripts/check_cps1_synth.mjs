@@ -13,7 +13,8 @@ import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {cps1Server} from './cps1_browser_server.mjs';
 import {readFile} from 'node:fs/promises';
-import {chromium} from 'playwright';
+import {chromium,webkit} from 'playwright';
+import {existsSync} from 'node:fs';
 
 const root = process.argv[2] ? pathToFileURL(resolve(process.argv[2])+'/') : new URL('../docs/',import.meta.url);
 const server = cps1Server(root);
@@ -68,6 +69,25 @@ try {
     };
   });
   const url='http://127.0.0.1:'+server.address().port+(process.argv[2]?'/index.html':'/synth-cps1/index.html');
+  // Only the packaged root page uses <base href="./synth-cps1/">.
+  if(process.argv[2] && (existsSync(webkit.executablePath()) || process.env.CPS1_WEBKIT)){
+    const safari=await webkit.launch();
+    try {
+      const probe=await safari.newPage();
+      const modules=new Set();
+      probe.on('request',req=>{
+        if(req.url().endsWith('/synth.js'))modules.add(new URL(req.url()).pathname);
+      });
+      await probe.goto(url);
+      await probe.waitForSelector('#filesToggle:enabled, #startupRetry:visible');
+      assert.deepEqual([...modules],['/synth-cps1/synth.js']);
+      assert.equal(await probe.locator('#startup').count(),0);
+      await probe.click('[data-tab=sequence]');
+      await probe.click('#seqSections [aria-controls=seqInstruments]');
+      assert.equal(await probe.inputValue('#seqFmTable'),'/fm-tables/v4.25/sine-pair.json');
+      console.log('Packaged WebKit startup and FM Table passed');
+    }finally{await safari.close();}
+  }
   const startup=await browser.newPage();
   await startup.route('**/synth-cps1/synth.js',route=>route.abort());
   await startup.goto(url);
