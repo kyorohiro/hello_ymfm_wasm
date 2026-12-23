@@ -1,6 +1,6 @@
 # Tetorica CPS1 Synth
 
-Open `synth-cps1/index.html` from the docs HTTP server. Choose a YM2151 channel and play the guitar keyboard. The first note starts browser audio automatically. **Start audio** enables it in advance. A held note responds to operator edits. The central operator value supports horizontal dragging. Each operator row uses the Playground editor's logical M1, M2, C1, C2 order. The generated JavaScript uses the existing OPM client's register order M1, C1, M2, C2.
+Open `synth-cps1/index.html` from the docs HTTP server. Choose a YM2151 channel and play the guitar keyboard. Loading waits for the keyboard’s YM2151 WebAssembly processor and the MSM6295 sample ROM. If the browser suspends audio until a user gesture, the first note or **Start audio** resumes it without downloading either chip again. A held note responds to operator edits. The central operator value supports horizontal dragging. Each operator row uses the Playground editor's logical M1, M2, C1, C2 order. The generated JavaScript uses the existing OPM client's register order M1, C1, M2, C2.
 
 ### Look up a command or share the API
 

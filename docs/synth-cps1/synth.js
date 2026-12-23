@@ -76,7 +76,7 @@ $('chooseCassette').onclick = () => $('importCassette').click();
 const status = message => { $('status').textContent = message; };
 const fail = error => status(error.message ?? String(error));
 const scope = createSynthOutputVisualizer({trace:'#a5df69',waveformMinRange:.04});
-let audio, starting, context, dirty = true, mode = 'waveform', worker, runId = 0;
+let audio, context, dirty = true, mode = 'waveform', worker, runId = 0;
 let sampleRom = createKit(), rawOki = [];
 const voiceMutes = Array(4).fill(false);
 const muteButtons = [], mixerVoiceButtons = [];
@@ -163,63 +163,75 @@ function createFmBusEndpoint(bus) {
   return createYm2151Audio(context, bus, {processorName:'cps1-fm', workletUrl:new URL('./fm-worklet.js',import.meta.url)});
 }
 async function startAudio() {
-  if (audio) {await context.resume();return;}
-  if (starting) return starting;
-  starting = (async () => {
-    context = new AudioContext();
-    let fm;
-    try {
-      await context.resume();
-      const master = context.createGain();
-      master.gain.value = Number($('master').value)/100;
-      await context.audioWorklet.addModule(new URL('./oki-worklet.js',import.meta.url));
-      const buses = {fm:context.createGain(),pcm:context.createGain()};
-      fm = await createFmBusEndpoint(buses.fm);
-      fm.port.postMessage({fmMutes});
-      fm.port.onmessage=({data})=>{
-        if(timedReply(data))return;
-        if(data.timedWrites){
-          for(const [r,v] of data.timedWrites)inspector.observeWrite(r,v);
-          opm._adoptState({registers:inspector.registers});
-          dirty=true;
-        }
-      };
-      for (const [id,bus] of Object.entries(buses)) {
-        bus.gain.value = gainFor(mix[id]); bus.connect(master);
+  // Autoplay policies may require a gesture. Keep network and setup off this path.
+  if (context.state !== 'running') await context.resume();
+  if (!$('power').disabled) {
+    $('power').disabled = true; $('power').textContent = 'Audio on'; status('Audio ready');
+  }
+}
+async function prepareAudio() {
+  context = new AudioContext();
+  let fm;
+  try {
+    const master = context.createGain();
+    master.gain.value = Number($('master').value)/100;
+    const buses = {fm:context.createGain(),pcm:context.createGain()};
+    [fm] = await Promise.all([
+      createFmBusEndpoint(buses.fm),
+      context.audioWorklet.addModule(new URL('./oki-worklet.js',import.meta.url)),
+    ]);
+    fm.port.postMessage({fmMutes});
+    fm.port.onmessage=({data})=>{
+      if(timedReply(data))return;
+      if(data.timedWrites){
+        for(const [r,v] of data.timedWrites)inspector.observeWrite(r,v);
+        opm._adoptState({registers:inspector.registers});
+        dirty=true;
       }
-      const pcm = new AudioWorkletNode(context,'cps1-oki',{numberOfInputs:0,outputChannelCount:[2]});
-      pcm.port.onmessage = ({data}) => {
-        if(timedReply(data)||observation)return;
-        if(data.commands){if(worker)$('command').value=data.commands.map(hex).join(' ');}
-        else showBusy(data.status,data.samples);
+    };
+    for (const [id,bus] of Object.entries(buses)) {
+      bus.gain.value = gainFor(mix[id]); bus.connect(master);
+    }
+    const pcm = new AudioWorkletNode(context,'cps1-oki',{numberOfInputs:0,outputChannelCount:[2]});
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(new Error('MSM6295 initialization timed out')),15000);
+      pcm.onprocessorerror=()=>{clearTimeout(timer);reject(new Error('MSM6295 worklet failed'));};
+      pcm.port.onmessage=({data})=>{
+        if(!data.romReady)return;
+        clearTimeout(timer);
+        pcm.onprocessorerror=null;
+        resolve();
       };
-      pcm.connect(buses.pcm); master.connect(context.destination);
-      scope.connect(context,[master]);
-      const meters=Object.values(buses).map(bus=>{
-        const meter=context.createAnalyser();meter.fftSize=2048;
-        bus.connect(meter);
-        return meter;
-      });
-      audio = {fm,pcm,master,buses,meters};
-      const state = inspector.read();
-      const writes = [];
-      state.registers.forEach((value,r) => {
-        if (r >= 0x0f && r !== 0x19) writes.push(audibleRegister(r,value));
-      });
-      writes.push([0x19,state.lfo.amDepth],[0x19,128|state.lfo.pmDepth]);
-      state.channels.forEach(({channel,keyMask}) => {if (keyMask) writes.push([8,channel|(keyMask<<3)]);});
-      fm.port.postMessage(writes.map(args => ({method:'writeRegister',args})));
-      pcm.port.postMessage({rom:sampleRom});
-      pcm.port.postMessage({voiceMutes});
-      if (rawOki.length) pcm.port.postMessage({commands:rawOki});
-      rawOki = [];
-      $('power').disabled = true; $('power').textContent = 'Audio on'; status('Audio ready');
-    } catch (error) {
-      fm?.dispose(); audio = null; rawOki = [];
-      await context.close(); throw error;
-    } finally {starting = null;}
-  })();
-  return starting;
+      pcm.port.postMessage({rom:sampleRom,notifyReady:true});
+    });
+    pcm.port.onmessage = ({data}) => {
+      if(timedReply(data)||observation)return;
+      if(data.commands){if(worker)$('command').value=data.commands.map(hex).join(' ');}
+      else showBusy(data.status,data.samples);
+    };
+    pcm.connect(buses.pcm); master.connect(context.destination);
+    scope.connect(context,[master]);
+    const meters=Object.values(buses).map(bus=>{
+      const meter=context.createAnalyser();meter.fftSize=2048;
+      bus.connect(meter);
+      return meter;
+    });
+    audio = {fm,pcm,master,buses,meters};
+    const state = inspector.read();
+    const writes = [];
+    state.registers.forEach((value,r) => {
+      if (r >= 0x0f && r !== 0x19) writes.push(audibleRegister(r,value));
+    });
+    writes.push([0x19,state.lfo.amDepth],[0x19,128|state.lfo.pmDepth]);
+    state.channels.forEach(({channel,keyMask}) => {if (keyMask) writes.push([8,channel|(keyMask<<3)]);});
+    fm.port.postMessage(writes.map(args => ({method:'writeRegister',args})));
+    pcm.port.postMessage({voiceMutes});
+    if (rawOki.length) pcm.port.postMessage({commands:rawOki});
+    rawOki = [];
+  } catch (error) {
+    fm?.dispose(); audio = null;
+    await context.close(); throw error;
+  }
 }
 $('power').onclick = () => startAudio().catch(fail);
 $('master').oninput = () => {
@@ -1274,6 +1286,7 @@ files = setupFiles({showSnippet:setupReference($),sequencer,sequences,onBanksCha
   editVoice('setVoice',[ch,patch],before);
 },defaults,initialCode,store,draft,playSong,stopSong,openFiles:()=>setFilesOpen(true),
   defaultBank:{bytes:sampleRom,names:samples,name:'Original kit',voiceSamples:[0,1,2,3]},applyBank:installRom,stop:()=>{stopRun();status('Stopped');}});
-$('filesToggle').disabled=false;
-
 files.layoutCode();
+startupStatus.textContent='Preparing YM2151 and MSM6295 audio…';
+await prepareAudio();
+$('filesToggle').disabled=false;

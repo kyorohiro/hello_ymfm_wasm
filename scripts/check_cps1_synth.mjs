@@ -69,6 +69,47 @@ try {
     };
   });
   const url='http://127.0.0.1:'+server.address().port+(process.argv[2]?'/index.html':'/synth-cps1/index.html');
+  async function checkFirstKey(probe){
+    // Model a browser which requires a gesture before rendering audio.
+    await probe.addInitScript(()=>{
+      window.AudioContext=class extends AudioContext {
+        constructor(...args){
+          super(...args);window.bootContext=this;this.suspend();
+          // Chromium does not expose worklet requests through page.on('request').
+          window.bootModules=[];
+          const add=this.audioWorklet.addModule.bind(this.audioWorklet);
+          this.audioWorklet.addModule=(url,...options)=>{
+            window.bootModules.push(new URL(url).pathname.split('/').pop());
+            return add(url,...options);
+          };
+        }
+      };
+      const read=AnalyserNode.prototype.getFloatTimeDomainData;
+      AnalyserNode.prototype.getFloatTimeDomainData=function(data){
+        read.call(this,data);
+        if(data.some(v=>Math.abs(v)>.001))window.firstSignalAt??=performance.now();
+      };
+      window.addEventListener('keydown',()=>{window.firstKeyAt=performance.now();});
+    });
+    const requests=[];
+    probe.on('request',req=>{
+      if(/\/(ym2151_wasm\.wasm|(fm|oki)-worklet\.js)$/.test(req.url()))requests.push(req.url());
+    });
+    await probe.goto(url);
+    await probe.waitForSelector('#filesToggle:enabled, #startupRetry:visible');
+    assert.equal(await probe.locator('#startup').count(),0);
+    assert.equal(await probe.evaluate(()=>window.bootContext.state),'suspended');
+    assert.ok(requests.some(url=>url.endsWith('/ym2151_wasm.wasm')));
+    const modules=['fm-worklet.js','oki-worklet.js'];
+    assert.deepEqual(await probe.evaluate(()=>window.bootModules.slice().sort()),modules);
+    const before=requests.length;
+    await probe.keyboard.down('a');
+    await probe.waitForFunction(()=>Number.isFinite(window.firstSignalAt),null,{timeout:3000});
+    await probe.keyboard.up('a');
+    assert.equal(requests.length,before);
+    assert.deepEqual(await probe.evaluate(()=>window.bootModules.slice().sort()),modules);
+    console.log('First key to analyser (ms)',await probe.evaluate(()=>window.firstSignalAt-window.firstKeyAt));
+  }
   // Only the packaged root page uses <base href="./synth-cps1/">.
   if(process.argv[2] && (existsSync(webkit.executablePath()) || process.env.CPS1_WEBKIT)){
     const safari=await webkit.launch();
@@ -78,8 +119,7 @@ try {
       probe.on('request',req=>{
         if(req.url().endsWith('/synth.js'))modules.add(new URL(req.url()).pathname);
       });
-      await probe.goto(url);
-      await probe.waitForSelector('#filesToggle:enabled, #startupRetry:visible');
+      await checkFirstKey(probe);
       assert.deepEqual([...modules],['/synth-cps1/synth.js']);
       assert.equal(await probe.locator('#startup').count(),0);
       await probe.click('[data-tab=sequence]');
@@ -100,11 +140,18 @@ try {
   assert.ok(await startup.isVisible('#startupRetry'));
   await startup.close();
 
+  const cold=await browser.newPage();
+  await checkFirstKey(cold);
+  await cold.close();
+
   let releaseModule,releaseExample;
   const moduleGate=new Promise(resolve=>{releaseModule=resolve;});
   const exampleGate=new Promise(resolve=>{releaseExample=resolve;});
   await page.route('**/synth-cps1/synth.js',async route=>{await moduleGate;await route.continue();},{times:1});
   await page.route('**/sequencer/duet.seq',async route=>{await exampleGate;await route.continue();},{times:1});
+  let releaseWasm;
+  const wasmGate=new Promise(resolve=>{releaseWasm=resolve;});
+  await page.route('**/ym2151_wasm.wasm',async route=>{await wasmGate;await route.continue();},{times:1});
   const loading=page.goto(url);
   await page.waitForSelector('#startupStatus');
   assert.equal(await page.textContent('#startupStatus'),'Loading modules…');
@@ -112,6 +159,9 @@ try {
   releaseModule();
   await page.waitForFunction(()=>document.querySelector('#startupStatus')?.textContent==='Loading examples… 11 / 12');
   releaseExample();
+  await page.waitForFunction(()=>document.querySelector('#startupStatus')?.textContent.includes('YM2151'));
+  assert.ok(await page.locator('main[inert]').count());
+  releaseWasm();
   await loading;
   await page.waitForSelector('#filesToggle:enabled');
   assert.equal(await page.locator('#startup,main[inert],main[aria-busy]').count(),0);

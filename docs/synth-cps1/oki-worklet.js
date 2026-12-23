@@ -168,6 +168,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       this.poll5=null;
       if (!data.extended) this.chip.reset();
       this.chip.loadOki6295Rom(data.rom);
+      if(data.notifyReady)this.port.postMessage({romReady:true});
     } else if (data.voiceMutes) {
       data.voiceMutes.forEach((muted,i) => this.chip.setVoiceMuted(i,muted));
     } else if('codeAttenuation' in data || 'codeSamples' in data){
