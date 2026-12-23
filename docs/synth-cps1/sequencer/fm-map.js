@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {defaultDriver,toRecord} from './fm-preset.js';
+import {defaultDriver,driverRecord} from './fm-preset.js';
 
 export const refPath=ref=>typeof ref==='string'?ref:ref.path;
 export const refLabel=ref=>typeof ref==='string'?ref:ref.path+' ['+ref.index+']';
@@ -21,13 +21,13 @@ export function extendMap(refs,previous=[]) {
   const keys=new Set(previous.map(refLabel));
   const next=[...previous,...refs.filter(r=>!keys.has(refLabel(r)))];
   if(!next.length)throw Error('No FM presets in this folder or its subfolders.');
-  if(next.length>128)throw Error(next.length+' instruments exceed the V4.25 limit of 128. Choose a smaller folder.');
+  if(next.length>128)throw Error(next.length+' instruments exceed the shared FM table limit of 128. Choose a smaller folder.');
   return next;
 }
 
 export function parseMap(text,checkPath) {
   const {driver,instruments}=JSON.parse(text);
-  if(driver!=='4.25'||!instruments||typeof instruments!=='object')throw Error('Invalid FM mapping.');
+  if(!['shared','4.25'].includes(driver)||!instruments||typeof instruments!=='object')throw Error('Invalid FM mapping.');
   const refs=Object.values(instruments);
   if(Object.keys(instruments).some((k,i)=>String(i)!==k))throw Error('Expected consecutive INSTR numbers starting at 0.');
   for(const ref of refs) {
@@ -38,8 +38,9 @@ export function parseMap(text,checkPath) {
   return extendMap(refs);
 }
 
-export function compileMap(refs,files,currentVoice,original) {
-  const bytes=new Uint8Array(refs.length*40);
+export function compileMap(refs,files,currentVoice,original,version='4.25') {
+  const size=version==='3.50'||version==='4.25'?40:32;
+  const bytes=new Uint8Array(refs.length*size);
   refs.forEach((ref,i)=>{
     const file=files.get(refPath(ref));
     try {
@@ -53,7 +54,7 @@ export function compileMap(refs,files,currentVoice,original) {
           cps1:{...defaultDriver(opm.patch),loadLfo:true}};
       }
       if(!voice)throw Error('Missing preset');
-      bytes.set(toRecord(voice,original?.subarray(i*40,i*40+40)),40*i);
+      bytes.set(driverRecord(voice,version,original?.subarray(i*size,(i+1)*size)),size*i);
     }catch(e){throw Error('INSTR '+i+' · '+refLabel(ref)+' · '+e.message);}
   });
   return bytes;

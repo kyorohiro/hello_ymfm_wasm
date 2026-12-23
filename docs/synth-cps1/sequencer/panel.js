@@ -409,7 +409,7 @@ export function setupSequencer($, audio, changed=()=>{}) {
   }
 
   function fmBytes(file) {
-    return file?.refs?fmPresets.compile(file):file?.bytes;
+    return file?.refs?fmPresets.compile(file,revision.value):file?.bytes;
   }
   function scoreOptions() {
     const options = {...(binary?.mapping ?? {version:$('seqVersion').value,base:0x4000,headerAddress:0x4000})};
@@ -681,8 +681,11 @@ export function setupSequencer($, audio, changed=()=>{}) {
     reset();
   };
   let fmFiles=new Map(), writeFm, fmPresets;
+  // Existing V4.25 JSON maps also contain portable preset references.
+  const sharedMap=file=>file?.refs&&!file.bytes;
   function listFmFiles(path=fmBank.value) {
-    const paths=[...fmFiles].filter(([,file])=>file.version===revision.value).map(([key])=>key);
+    const paths=[...fmFiles].filter(([,file])=>sharedMap(file)||file.version===revision.value)
+      .sort(([,a],[,b])=>Number(!!sharedMap(b))-Number(!!sharedMap(a))).map(([key])=>key);
     fmBank.replaceChildren(...paths.map(key=>new Option(key,key)));
     fmBank.disabled=!paths.length;
     if(paths.includes(path)) fmBank.value=path;
@@ -707,7 +710,7 @@ export function setupSequencer($, audio, changed=()=>{}) {
   $('seqFmCreate').onclick=()=>generate(false);
   $('seqFmExtend').onclick=()=>generate(true);
   function refreshFm() {
-    const enabled=revision.value==='4.25' && !!fmPresets;
+    const enabled=!!fmPresets;
     const file=fmFiles.get(fmBank.value);
     $('seqFmGenerate').hidden=!enabled;
     $('seqFmExtend').hidden=!file?.refs;
@@ -878,7 +881,8 @@ export function setupSequencer($, audio, changed=()=>{}) {
       }
     },
     openFmFile(path) {
-      const {version}=fmFiles.get(path);
+      const file=fmFiles.get(path);
+      const version=sharedMap(file)?revision.value:file.version;
       if(binary && version!==revision.value) {
         status.textContent='Binary locked to '+revision.value+'. Open a .seq first.';
         return;
@@ -907,7 +911,7 @@ export function setupSequencer($, audio, changed=()=>{}) {
       }
       if(sampleBank.value) add('sampleBank',sampleBank.value);
       const fm=fmFiles.get(fmBank.value);
-      if(fm?.version===version) table('fmInstrumentTable',fmBytes(fm));
+      if(sharedMap(fm)||fm?.version===version) table('fmInstrumentTable',fmBytes(fm));
       if(version==='4.25'){
         if(bank.value==='none') fields.push('okiInstrumentTable: undefined');
         if(bank.value!=='duet' && mappingBytes()) table('okiInstrumentTable',mappingBytes());

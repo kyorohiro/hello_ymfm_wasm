@@ -19,20 +19,20 @@ All versions use the selected OKI sample bank for the actual ADPCM data.
 ### Sequencer tabs
 
 - **Code** — choose a sequence, edit it, play it or step through it. Open Track or Register here to follow execution.
-- **FM Table** — choose the FM bank. In V4.25 assign a preset path to each INSTR.
+- **FM Table** — assign a preset path to each INSTR. Switching between all five drivers keeps the selected JSON table and its numbers.
 - **ADPCM Table** — choose a sample ROM and see which OKI commands trigger each waveform. Configure driver slots, audition voices and effects here.
 
 Switching tabs preserves the playback position. Changing a table, sample bank or driver slot mode resets playback.
 
-### Generate an FM table from presets (V4.25)
+### Generate an FM table from presets
 
 In **FM Table**, open **Generate from folder…** and choose **Generate FM table**. The default folder is `/presets/` with **Include subfolders** enabled. Choose a child folder to limit the search, or clear the checkbox for that folder's immediate files only.
 
-The generated `/fm-tables/v4.25/presets.json` assigns INSTR numbers from 0 in numeric-aware path order. Each FM JSON file contributes one entry. Each OPM file contributes one entry per voice in file order, with a zero-based index. The cassette stores these references. For example:
+The generated `/fm-tables/presets.json` assigns INSTR numbers from 0 in numeric-aware path order. Each FM JSON file contributes one entry. Each OPM file contributes one entry per voice in file order, with a zero-based index. The cassette stores these references. For example:
 
 ```json
 {
-  "driver": "4.25",
+  "driver": "shared",
   "instruments": {
     "0": "/presets/ch1.fm.json",
     "1": {"path": "/presets/brass/voices.opm", "index": 0}
@@ -42,9 +42,22 @@ The generated `/fm-tables/v4.25/presets.json` assigns INSTR numbers from 0 in nu
 
 Change an INSTR dropdown to replace its assignment. **Add missing presets** appends new paths or OPM indices without renumbering earlier entries. **Generate FM table** always creates a separate file. The maximum is 128 entries. If a preset is missing, reassign that row before playing. Stop and restart playback to pick up edits to the linked voices. OPM entries load their shared LFO settings. V4.25 controls pan through the track.
 
-### Edit V4.25 presets
+### How the shared map plays
 
-**FM Table** assigns a preset path to each INSTR. The example tables are `sine-pair.json`, `vibrato.json` and `tremolo.json`. Choose a file in **Files → presets → v4.25** to edit its sound in **YM2151 → Voice**. Open **CPS1 V4.25** to edit the transpose, LFO settings and operator level corrections.
+The sequencer resolves preset paths when preparing playback. Older V4.25 JSON maps work in all five drivers at their existing paths. Raw binary tables remain tied to their original revision. Switching away from a raw table selects an available table for the new revision. ADPCM selection is independent.
+
+| Driver | Bytes per INSTR | How the driver uses the preset |
+| --- | ---: | --- |
+| V2 | 32 | YM2151 TL after MUL. Track controls routing. The LFO enable flag is independent of rate. |
+| V3.5 | 40 | Transpose and operator corrections. Enable V3.5 falling scale to reverse the key scaling curve. |
+| V4.25 | 40 | Transpose and operator corrections with V4.25 key scaling and bias. |
+| V5, V5.02 | 32 | YM2151 TL at the end. Preset pan initializes routing. V5.x fixed TL excludes the operator from volume adjustment. LFO rate 0 disables loading and reset. |
+
+The same preset can produce different levels across drivers. The 32-byte layouts omit per-instrument transpose and the four TL correction fields. The V2 loader ignores Reset on key.
+
+### Edit FM presets
+
+**FM Table** assigns a preset path to each INSTR. The example tables are `sine-pair.json`, `vibrato.json` and `tremolo.json`. Choose a file in **Files → presets → sequence** to edit its sound in **YM2151 → Voice**. Open **CPS1 FM driver** to edit the transpose, LFO settings and operator level corrections.
 
 Check **Edit target** before editing. With **Setting → Save FM edits to CH1–CH8 presets only** enabled, edits go to the active channel. Disable this option to edit the named preset directly, or assign the edited channel file to an INSTR.
 
@@ -60,7 +73,7 @@ Older presets still load. When copying them into V4.25, transpose and level corr
 - **Load LFO** enables the shared hardware LFO writes and the channel sensitivities. **Reset on key** controls a separate write on non-legato attacks.
 - **Key** enables an operator at key-on. Parameter rows follow OP1 through OP4 even though the byte order is OP1, OP3, OP2, OP4.
 - **TL base**, **Key scale**, **TL offset** and **Bias weight** are inputs to the driver's NOTE calculation. Carrier levels also depend on volume. The final TL appears in Register.
-- The reader treats a record with bytes 0, 1, 4 and 5 all zero as the end of the table. The sequencer reports the INSTR number and path if a preset would produce this marker.
+- The 40-byte reader treats a record with bytes 0, 1, 4 and 5 all zero as the end of the table. The sequencer reports the INSTR number and path if a preset would produce this marker.
 
 ### Find an ADPCM sample
 
@@ -151,7 +164,9 @@ await seq.play();
 
 ### Magic Sword 3.50 operator levels
 
-Choose driver 3.50 and `/fm-tables/v3.50/sine-pair.bin`. Step through the
+Choose driver 3.50 and `/fm-tables/sine-pair.json`. For this exercise, edit
+`/presets/sequence/sine-pair/0.fm.json` directly and set OP1 Bias weight to 7.
+Step through the
 two attacks and compare register $60. The same pitch and patch give
 TL 35 then 8. Lower TL means louder output.
 
@@ -173,8 +188,7 @@ A MASTER_VOL command affects subsequent carrier levels across the tracks
 of this score. See [the measured offsets](VERIFICATION.md#magic-sword-350-master-volume).
 The preview runs one score at a time.
 
-The 3.50 demo adds a bias weight to the audible carrier. Load a raw
-40-byte-per-instrument table to inspect other weights. See the
+Restore OP1 Bias weight to 0 afterwards. The edit is shared with V4.25. See the
 [Z80 comparison](VERIFICATION.md#magic-sword-350-attack-levels).
 
 ### SF2CE 4.25 operator levels

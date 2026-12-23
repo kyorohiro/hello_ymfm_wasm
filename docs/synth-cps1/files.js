@@ -175,7 +175,7 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     });
   }
   function expandFm(docs,path,bytes,dirs=[]) {
-    const prefix='/presets/v4.25';
+    const prefix=path.endsWith('.bin')?'/presets/v4.25':'/presets/sequence';
     if(docs.has('/presets')||docs.has(prefix))throw Error('FM preset folder is occupied.');
     const name=base(path).replace(/\.(bin|json)$/i,'');
     let folder=prefix+'/'+name;
@@ -213,15 +213,15 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
   }
   const fmPresets={
     refs:folder=>presetRefs(files,folder),
-    compile:file=>compileMap(file.refs,files,currentVoice,file.bytes),
+    compile:(file,version)=>compileMap(file.refs,files,currentVoice,file.bytes,version),
     writeMap(path,refs,folder){
       if(!path||files.get(path)?.bytes){
-        if(files.has('/fm-tables')||files.has('/fm-tables/v4.25'))throw Error('FM table folder is occupied.');
+        if(files.has('/fm-tables'))throw Error('FM table folder is occupied.');
         const stem=base(folder)||'presets';
-        path=nextPath(i=>'fm-tables/v4.25/'+stem+(i?' '+i:'')+'.json');
+        path=nextPath(i=>'fm-tables/'+stem+(i?' '+i:'')+'.json');
       }
       remember();
-      const file={kind:'fmTable',version:'4.25',refs};
+      const file={kind:'fmTable',version:'shared',refs};
       selected=path;
       editFile(path,file);
       sequencer.updateFmFile(path,file);
@@ -572,17 +572,12 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     }
   }
   function addFmTables(docs) {
-    for(const version of revisions) {
-      if([...docs.values()].some(f=>f.kind==='fmTable' && f.version===version))continue;
-      const folder='/fm-tables/v'+version;
-      if(docs.has('/fm-tables')||docs.has(folder))continue;
-      for(const mode of ['sine-pair','vibrato','tremolo']) {
-        const path=folder+'/'+mode+(version==='4.25'?'.json':'.bin');
-        if(docs.has(path))continue;
-        const bytes=mode==='sine-pair'?demoFmBank(version).slice():demoLfoBank(version,mode);
-        if(version==='4.25')docs.set(path,{kind:'fmTable',version,refs:expandFm(docs,path,bytes)});
-        else docs.set(path,{kind:'fmTable',version,bytes,example:true});
-      }
+    if(docs.has('/fm-tables')||[...docs.values()].some(f=>f.kind==='fmTable'&&f.refs))return;
+    for(const mode of ['sine-pair','vibrato','tremolo']) {
+      const path='/fm-tables/'+mode+'.json';
+      if(docs.has(path))continue;
+      const bytes=mode==='sine-pair'?demoFmBank('4.25'):demoLfoBank('4.25',mode);
+      docs.set(path,{kind:'fmTable',version:'shared',refs:expandFm(docs,path,bytes)});
     }
   }
   function factory(code=defaults) {
@@ -715,12 +710,12 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
             value={ch:r.ch};break;
           case 'voice':value={voice:validateVoice(JSON.parse(decode(bytes)),validator)};break;
           case 'fmTable': {
-            if(!revisions.includes(r.version))throw Error('Unknown FM table driver');
             if(r.mappingVersion===1){
-              if(r.version!=='4.25')throw Error('Invalid mapped FM table driver.');
+              if(!['shared','4.25'].includes(r.version))throw Error('Invalid mapped FM table driver.');
               value={version:r.version,refs:parseMap(decode(bytes),checkPath)};
               break;
             }
+            if(!revisions.includes(r.version))throw Error('Unknown FM table driver');
             if(['3.50','4.25'].includes(r.version))readFm425Table(bytes);
             else readFm32Table(bytes);
             value={version:r.version,example:!!r.example,bytes};

@@ -46,6 +46,9 @@ export function validateExtras({cps1,lfo}) {
     check(op.keyScale,15);
     check(op.tlOffset,15);
     check(op.biasWeight,7);
+    for(const flag of [op.falling350,op.fixed5]){
+      if(flag!==undefined&&typeof flag!=='boolean')throw Error('Invalid CPS1 operator flag.');
+    }
   }
 }
 
@@ -73,7 +76,7 @@ export function fromRecord(record) {
     operators,lfo:{waveform,frequency,pmDepth,amDepth},cps1};
 }
 
-export function toRecord(voice,destination=new Uint8Array(40)) {
+function packFields(voice,destination=new Uint8Array(40)) {
   validateExtras(voice);
   const record=destination.slice();
   function write([,offset,shift,mask],value) {
@@ -87,6 +90,43 @@ export function toRecord(voice,destination=new Uint8Array(40)) {
     const fields=[(voice.keyMask??15)>>i,...chipKeys.map(k=>op[k]),...levelKeys.map(k=>c.operators[i][k])];
     operator(i+1).forEach((field,j)=>write(field,fields[j]));
   });
+  return record;
+}
+
+export function toRecord(voice,destination) {
+  const record=packFields(voice,destination);
   readFm425Table(record); // Reject the end marker before replacing anything.
   return record;
+}
+
+// The register blocks use the same physical slot order across revisions.
+// V2 stores TL after MUL. V5 puts TL last and embeds routing in the patch.
+export function driverRecord(voice,version,original) {
+  if(version==='4.25')return toRecord(voice,original);
+  if(version==='3.50'){
+    const record=toRecord(voice,original);
+    slots.forEach((slot,i)=>{
+      if(voice.cps1?.operators[i].falling350)record[9+3*slot]|=128;
+    });
+    return record;
+  }
+  const early=version==='2.00';
+  if(!early&&version!=='5.00'&&version!=='5.02')throw RangeError('Unknown FM driver');
+  const fields=packFields(voice);
+  const bytes=new Uint8Array(32);
+  bytes[0]=fields[7];
+  if(fields[1]&128){
+    const wave=(fields[1]>>5)&3, rate=fields[2], pm=fields[3], am=fields[4];
+    bytes.set(early ? [1,wave,rate,pm,am] : [rate,fields[1]&2,128|pm,am,wave],1);
+    bytes[6]=fields[6];
+  }
+  const {left=true,right=true}=voice.pan??{};
+  bytes[7]=fields[5]|(early?0:(left?64:0)|(right?128:0));
+  bytes.set(fields.subarray(20,24),8);
+  bytes.set(fields.subarray(24),early?16:12);
+  slots.forEach((slot,i)=>{
+    const fixed=!early&&voice.cps1?.operators[i].fixed5;
+    bytes[(early?12:28)+slot]=(voice.operators[i].tl??0)|(fixed?128:0);
+  });
+  return bytes;
 }

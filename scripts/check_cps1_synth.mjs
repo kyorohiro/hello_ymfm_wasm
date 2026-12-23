@@ -5,7 +5,7 @@ import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {scoreWrites} from './compare_cps1_sequence.mjs';
 import {gzipSync} from 'node:zlib';
 import {loadPlaygroundCassette,createPlaygroundCassetteZip} from '../docs/playground/playground_cassette.js';
-import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
+import {demoFm200,demoFm350,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {Oki6295AudioEngine} from '../docs/js/okim6295audioengine.js';
 import {createKit} from '../docs/synth-cps1/kit.js';
 import assert from 'node:assert/strict';
@@ -124,7 +124,7 @@ try {
       assert.equal(await probe.locator('#startup').count(),0);
       await probe.click('[data-tab=sequence]');
       await probe.click('#seqSections [aria-controls=seqInstruments]');
-      assert.equal(await probe.inputValue('#seqFmTable'),'/fm-tables/v4.25/sine-pair.json');
+      assert.equal(await probe.inputValue('#seqFmTable'),'/fm-tables/sine-pair.json');
       console.log('Packaged WebKit startup and FM Table passed');
     }finally{await safari.close();}
   }
@@ -199,20 +199,27 @@ try {
   await page.click('#seqRefToggle');
   await section('Instruments');
   const fmEditor=page.locator('#seqFmEditor');
-  const fmPath=async (name='sine-pair')=>'/fm-tables/v'+await page.inputValue('#seqVersion')+'/'+name+((await page.inputValue('#seqVersion'))==='4.25'?'.json':'.bin');
+  const fmPath=(name='sine-pair')=>'/fm-tables/'+name+'.json';
   assert.deepEqual(await page.locator('#seqFmTable option').allTextContents(),
     await Promise.all(['sine-pair','vibrato','tremolo'].map(fmPath)));
-  assert.equal(await page.locator('button[data-file-path^="/fm-tables/"]').count(),15);
+  assert.equal(await page.locator('button[data-file-path^="/fm-tables/"]').count(),3);
   assert.equal(await fmEditor.locator('select').count(),2);
   assert.equal(await fmEditor.locator('button').count(),0);
-  assert.equal(await fmEditor.locator('select').first().inputValue(),'/presets/v4.25/sine-pair/0.fm.json');
+  assert.equal(await fmEditor.locator('select').first().inputValue(),'/presets/sequence/sine-pair/0.fm.json');
   await page.click('#seqFmGenerate summary');
   assert.equal(await page.inputValue('#seqFmFolder'),'/presets');
   assert.ok(await page.isChecked('#seqFmRecursive'));
   await page.click('#seqFmCreate');
-  assert.equal(await page.inputValue('#seqFmTable'),'/fm-tables/v4.25/presets.json');
+  assert.equal(await page.inputValue('#seqFmTable'),'/fm-tables/presets.json');
   assert.equal(await fmEditor.locator('select').count(),14);
   await fmEditor.locator('[aria-label="INSTR 0"]').selectOption('/presets/ch2.fm.json');
+  for(const version of ['2.00','3.50','5.00','5.02','4.25']){
+    await page.click('[data-driver="'+version+'"]');
+    assert.equal(await page.inputValue('#seqFmTable'),'/fm-tables/presets.json');
+    assert.equal(await fmEditor.locator('[aria-label="INSTR 0"]').inputValue(),'/presets/ch2.fm.json');
+    assert.ok(await page.isVisible('#seqFmCreate'));
+    assert.equal(await page.textContent('#seqFmResult'),'');
+  }
   await page.click('#seqFmExtend');
   assert.equal(await fmEditor.locator('select').count(),15);
   await section('Code');
@@ -772,12 +779,16 @@ try {
     await fillSequence(['TRACK FM1','INSTR 1','VOL 64','NOTE 13, 1','END'].join('\n'));
     await page.click('#seqStep');
     assert.match(await page.textContent('#seqTrace tbody'),/Voice 1 · Alg 4/);
-    assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-3)),[[96,28],[104,127],[112,81],[120,127]]);
+    assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-3)),[[96,16],[104,127],[112,84],[120,127]]);
   }
   await page.click('[data-driver="3.50"]');
   await section('Instruments');
   assert.ok(await page.locator('#seqFmBank').isVisible());
   await section('Code');
+  // Exercise V3.5 bias with a dedicated nonzero weight, independent of the shared examples.
+  await page.locator('#seqFmFile').setInputFiles({name:'bias.bin',mimeType:'application/octet-stream',
+    buffer:Buffer.from(demoFm350)});
+  await page.waitForFunction(()=>document.querySelector('#seqFmTable').value.endsWith('/bias.bin'));
   await fillSequence(['TRACK FM1','INSTR 0','OCTAVE 3','TL_BIAS 0','NOTE 13, 1','END'].join('\n'));
   await page.click('#seqStep');
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-3)),[[96,35],[104,127],[112,127],[120,127]]);
@@ -1584,7 +1595,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   await page.click('#exportCassette');
   const archive = await (await download).path();
   const fmArchive=await loadPlaygroundCassette(await readFile(archive));
-  const savedMap=JSON.parse(strFromU8(fmArchive.files.get('fm-tables/v4.25/presets.json')));
+  const savedMap=JSON.parse(strFromU8(fmArchive.files.get('fm-tables/presets.json')));
   assert.equal(savedMap.instruments[0],'/presets/ch2.fm.json');
   assert.equal(savedMap.instruments[14],'/presets/ch1.fm.json');
   const savedFm=JSON.parse(strFromU8(fmArchive.files.get('presets/v4.25/second-voice/0.fm.json')));
@@ -1688,12 +1699,12 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
     },text);
     else await page.fill('#seqText',text);
   }
-  for(const folder of ['/fm-tables','/fm-tables/v4.25'])
+  for(const folder of ['/fm-tables'])
     if(!await row(folder).evaluate(summary=>summary.parentElement.open))await row(folder).click();
-  await row('/fm-tables/v4.25/vibrato.json').click();
+  await row('/fm-tables/vibrato.json').click();
   assert.ok(await page.isVisible('#seqFmTable'));
   assert.equal(await page.inputValue('#seqFmTable'),await fmPath('vibrato'));
-  await row('/fm-tables/v4.25/sine-pair.json').click();
+  await row('/fm-tables/sine-pair.json').click();
   await row('/fm-tables').click();
   const seqText='TRACK FM1\n    INSTR 0\n    NOTE 8, 1\n    END';
   await fileAction('/','New sequence…','trial');
@@ -1976,7 +1987,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   const bankDownload=page.waitForEvent('download');
   await page.click('#synthMenuButton');await page.click('#exportCassette');
   const bankArchive=await loadPlaygroundCassette(await readFile(await (await bankDownload).path()));
-  assert.equal(JSON.parse(strFromU8(bankArchive.files.get('fm-tables/v4.25/sine-pair.json'))).instruments[1],'/presets/v4.25/sine-pair/1.fm.json');
+  assert.equal(JSON.parse(strFromU8(bankArchive.files.get('fm-tables/sine-pair.json'))).instruments[1],'/presets/sequence/sine-pair/1.fm.json');
   const exported=bankArchive.metadata.cps1.records.find(record=>record.names?.includes('replacement.wav'));
   assert.deepEqual(exported.names,['replacement.wav','two.wav','new.wav','','']);
   assert.deepEqual(exported.voiceSamples,[2,1,-1,-1]);
@@ -2009,7 +2020,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   await preset.selectOption({label:'brass.fm.json'});
   await page.waitForFunction(()=>document.querySelector('[data-chip-control="ym2151-feedback"]').value==='6');
   await page.click('#fmDriver summary');
-  const transpose=page.locator('#fmDriver [aria-label="V4.25 Transpose"]');
+  const transpose=page.locator('#fmDriver [aria-label="CPS1 Transpose"]');
   await transpose.locator('..').locator('.param-button').first().click();
   assert.equal(await transpose.textContent(),'-1');
   const driverDownload=page.waitForEvent('download');

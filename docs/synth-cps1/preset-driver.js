@@ -9,7 +9,8 @@ export function presetDriver(root,read,edit) {
   const table=document.createElement('table');
   const head=table.createTHead().insertRow();
   const body=table.createTBody();
-  const fields=[['TL base','tlBase',255],['Key scale','keyScale',15],['TL offset','tlOffset',15],['Bias weight','biasWeight',7]];
+  const fields=[['TL base','tlBase',255],['Key scale','keyScale',15],['TL offset','tlOffset',15],['Bias weight','biasWeight',7],
+    ['V3.5 falling scale','falling350',1],['V5.x fixed TL','fixed5',1]];
   function control(label,key,max,op,group='cps1') {
     const get=voice=>op===undefined?voice[group]:voice.cps1.operators[op];
     const view=createParamControl({
@@ -17,7 +18,7 @@ export function presetDriver(root,read,edit) {
       formatValue:v=>key==='waveform'?['Saw','Square','Triangle','Noise'][v]:String(v),
       onChange(value){edit(voice=>{get(voice)[key]=max===1?!!value:value;});}
     });
-    controls.push(voice=>view.updateVisual(Number(get(voice)[key])));
+    controls.push(voice=>view.updateVisual(Number(get(voice)[key]??0)));
     return view.element;
   }
   for(const [label,key,max,group] of [
@@ -25,7 +26,7 @@ export function presetDriver(root,read,edit) {
     ['Wave','waveform',3,'lfo'],['Rate','frequency',255,'lfo'],['PMD','pmDepth',127,'lfo'],['AMD','amDepth',127,'lfo']
   ]){
     const cell=document.createElement('div');
-    cell.append(label,control('V4.25 '+label,key,max,undefined,group));
+    cell.append(label,control('CPS1 '+label,key,max,undefined,group));
     grid.append(cell);
   }
   for(const label of ['OP',...fields.map(f=>f[0])]) {
