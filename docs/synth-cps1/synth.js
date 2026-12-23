@@ -34,17 +34,29 @@ liveLoop('round', async () => {
     await beat(0.5);
   }
 });`;
-const defaults=new Map([['/index.js',example]]);
-for(const option of Array.from($('codeFile').options).slice(1)){
-  const response=await fetch(new URL('.'+option.value,import.meta.url));
-  if(!response.ok)throw Error('Could not load '+option.value);
-  defaults.set(option.value,await response.text());
+const startupStatus=$('startupStatus');
+const scripts=Array.from($('codeFile').options).slice(1).map(option=>option.value);
+const scores=['duet','bass-and-drums','fm-bend','oki-hit','fm-hit','mixed-hit'];
+let loaded=0;
+function showLoadCount(){
+  startupStatus.textContent='Loading examples… '+loaded+' / '+(scripts.length+scores.length);
 }
-const sequences = new Map(await Promise.all(['duet','bass-and-drums','fm-bend','oki-hit','fm-hit','mixed-hit'].map(async name => {
-  const response = await fetch(new URL('./sequencer/'+name+'.seq', import.meta.url));
-  if (!response.ok) throw Error('Could not load '+name+'.seq');
-  return ['/sequences/'+name+'.seq', await response.text()];
-})));
+async function loadExample(url,path) {
+  const response=await fetch(new URL(url,import.meta.url));
+  if(!response.ok)throw Error('Could not load '+path);
+  const text=await response.text();
+  loaded++;
+  if(startupStatus.isConnected && $('startupMeter'))showLoadCount();
+  return [path,text];
+}
+showLoadCount();
+const [codeEntries,scoreEntries]=await Promise.all([
+  Promise.all(scripts.map(path=>loadExample('.'+path,path))),
+  Promise.all(scores.map(name=>loadExample('./sequencer/'+name+'.seq','/sequences/'+name+'.seq')))
+]);
+const defaults=new Map([['/index.js',example],...codeEntries]);
+const sequences=new Map(scoreEntries);
+startupStatus.textContent='Opening project…';
 let initialCode=new Map(defaults);
 try{
   const saved=localStorage.getItem('cps1.scripts.v2');
@@ -58,6 +70,7 @@ try{
 }catch{}
 const store=createSynthProjectStore({name:'tetorica-cps1-synth-files'});
 const draft=await store.read().catch(()=>null);
+startupStatus.textContent='Preparing instruments…';
 setupSynthMenu({document,window});
 $('chooseCassette').onclick = () => $('importCassette').click();
 const status = message => { $('status').textContent = message; };
@@ -101,10 +114,12 @@ function editVoice(method,args,before) {
     songNode.port.postMessage({fmEdit:{method,args}});
     dirty=true;return;
   }
-  const editsPatch=method==='setVoice'||method==='setOperator';
-  if(editsPatch)before??=files.voiceBeforeEdit(args[0]);
+  const editsPatch=method==='setVoice'||method==='setOperator'||method==='setLFO';
+  const target=method==='setLFO'?panel.getSelectedChannel():args[0];
+  if(editsPatch)before??=files.voiceBeforeEdit(target);
   const result=inspector.invoke(method,args);
-  if(editsPatch)files.recordEdit(args[0],before);
+  if(method==='setLFO')files.editLfo(target);
+  if(editsPatch)files.recordEdit(target,before);
   if (autoChannel && ['setVoice','setOperator'].includes(method)) {
     for (const ch of new Set(autoHeld.values())) if (ch!==args[0]) inspector.invoke(method,[ch,...args.slice(1)]);
   }
@@ -129,12 +144,12 @@ const panel = createPlaygroundYm2151VoicePanel({root:$('fm'),arrangeSections:sec
 },(ch,op,patch)=>editVoice('setOperator',[ch,op,patch]),page=>{
   voicePage=page;
   syncKeyChannels();
-}),onChannelChange:()=>{autoChannel=false;syncKeyChannels();},createOperatorControl:createParamControl,invoke(method,args) {
+}),onChannelChange:()=>{autoChannel=false;dirty=true;syncKeyChannels();},createOperatorControl:createParamControl,invoke(method,args) {
   if (method === 'auditionOn') startAudio().catch(fail);
   return editVoice(method,args);
 },onError:fail});
 panel.setConnected(true);
-$('opm-page-0').prepend($('fmPresetField'));
+$('opm-page-0').prepend($('fmPresetField'),$('fmDriver'));
 $('fm').querySelector('.chip-channel-list').after($('showAllFmField'),$('fmOverview'));
 for (let ch=0;ch<8;ch++) {
   opm.setPan(ch,true,true);
@@ -247,6 +262,7 @@ for(const input of showAllControls)input.onchange=()=>{
 const chipTabs=['fm','pcm'].map(id=>document.querySelector('[data-tab="'+id+'"]'));
 const meterSamples=new Float32Array(2048), litUntil=[0,0];
 let nextMeterRead=0;
+let files;
 function draw() {
   const now=performance.now();
   if(audio && now>=nextMeterRead){
@@ -265,6 +281,8 @@ function draw() {
       panel.update(state);
       if(!overview.hidden && !$('fm').hidden)renderOverview('ym2151',state);
     }
+    $('fmDriver').hidden=!!(seqView||observation);
+    files?.refreshDriver();
     syncKeyChannels();dirty=false;
   }
   if (!canvas.hidden) scope.draw(canvas,ctx,mode);
@@ -280,7 +298,6 @@ const main = document.querySelector('main');
 const tabs = [...document.querySelectorAll('[data-tab]')];
 const synthView = {source:'fm',performance:'keyboardPanel'};
 let codeView = 'code', lastCodeChip='fm';
-let files;
 let pcmKeyboard=false;
 function sequenceAudio(positions) {
   let seqFm, seqStarting, seqPcm, seqRom, seqEpoch = 0, clock;
@@ -955,7 +972,7 @@ Array.from(pcmKeys).forEach((key,voice)=>{
 });
 refreshFretboard();
 window.addEventListener('keydown',e => {
-  if (!$('sequence').hidden) return;
+  if (main.inert || !$('sequence').hidden) return;
   if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest('dialog,.monaco-editor,textarea,input:not([type=range]),select,[contenteditable=true]')) return;
   if(!pcmKeyboard && !e.target.closest('input,[role="tablist"],dialog') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
@@ -1239,14 +1256,21 @@ const romCreator=setupSampleRomCreator({
     files.addBank(bank.bytes,bank.names,/\.rom$/i.test(name)?name:name+'.rom');
   }
 });
-files = setupFiles({showSnippet:setupReference($),sequencer,sequences,onBanksChanged:sequencer.setBanks,resetCreator:romCreator.reset,inspector,panel,keyMasks,loadPreset({keyMask=15,...patch}){
+files = setupFiles({showSnippet:setupReference($),sequencer,sequences,onBanksChanged:sequencer.setBanks,resetCreator:romCreator.reset,inspector,panel,keyMasks,loadPreset(voice){
+  if(seqView)return;
+  const {keyMask=15,cps1,lfo,...patch}=voice;
   const ch=panel.getSelectedChannel();
   const before=files.voiceBeforeEdit(ch);
   if(observation){
     if(!observation.fm)return;
     observation.masks[ch]=keyMask;
     songNode.port.postMessage({keyMask:[ch,keyMask]});
-  }else keyMasks[ch]=keyMask;
+  }else {
+    keyMasks[ch]=keyMask;
+    files.rememberPreset(ch,voice);
+    if(cps1?.loadLfo)inspector.invoke('setLFO',[lfo]);
+  }
+  if(observation && cps1?.loadLfo)editVoice('setLFO',[lfo]);
   editVoice('setVoice',[ch,patch],before);
 },defaults,initialCode,store,draft,playSong,stopSong,openFiles:()=>setFilesOpen(true),
   defaultBank:{bytes:sampleRom,names:samples,name:'Original kit',voiceSamples:[0,1,2,3]},applyBank:installRom,stop:()=>{stopRun();status('Stopped');}});

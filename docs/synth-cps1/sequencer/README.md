@@ -19,10 +19,56 @@ All versions use the selected OKI sample bank for the actual ADPCM data.
 ### Sequencer tabs
 
 - **Code** — choose a sequence, edit it, play it or step through it. Open Track or Register here to follow execution.
-- **Instrument table** — select or load the FM table and, for V4.25, the OKI instrument table.
-- **Sample bank** — choose the OKI sample ROM and configure driver slots, audition voices and effects.
+- **FM Table** — choose the FM bank. In V4.25 assign a preset path to each INSTR.
+- **ADPCM Table** — choose a sample ROM and see which OKI commands trigger each waveform. Configure driver slots, audition voices and effects here.
 
 Switching tabs preserves the playback position. Changing a table, sample bank or driver slot mode resets playback.
+
+### Generate an FM table from presets (V4.25)
+
+In **FM Table**, open **Generate from folder…** and choose **Generate FM table**. The default folder is `/presets/` with **Include subfolders** enabled. Choose a child folder to limit the search, or clear the checkbox for that folder's immediate files only.
+
+The generated `/fm-tables/v4.25/presets.json` assigns INSTR numbers from 0 in numeric-aware path order. Each FM JSON file contributes one entry. Each OPM file contributes one entry per voice in file order, with a zero-based index. The cassette stores these references. For example:
+
+```json
+{
+  "driver": "4.25",
+  "instruments": {
+    "0": "/presets/ch1.fm.json",
+    "1": {"path": "/presets/brass/voices.opm", "index": 0}
+  }
+}
+```
+
+Change an INSTR dropdown to replace its assignment. **Add missing presets** appends new paths or OPM indices without renumbering earlier entries. **Generate FM table** always creates a separate file. The maximum is 128 entries. If a preset is missing, reassign that row before playing. Stop and restart playback to pick up edits to the linked voices. OPM entries load their shared LFO settings. V4.25 controls pan through the track.
+
+### Edit V4.25 presets
+
+**FM Table** assigns a preset path to each INSTR. The example tables are `sine-pair.json`, `vibrato.json` and `tremolo.json`. Choose a file in **Files → presets → v4.25** to edit its sound in **YM2151 → Voice**. Open **CPS1 V4.25** to edit the transpose, LFO settings and operator level corrections.
+
+Check **Edit target** before editing. With **Setting → Save FM edits to CH1–CH8 presets only** enabled, edits go to the active channel. Disable this option to edit the named preset directly, or assign the edited channel file to an INSTR.
+
+**Import .bin…** expands each active V4.25 instrument into a preset and retains the original binary. Changing an assignment on a binary creates a JSON mapping. Other revisions retain their own binary formats.
+
+New FM presets include two optional objects alongside the usual YM2151 fields.
+
+- `lfo` holds waveform, frequency, pmDepth and amDepth. Loading a preset changes the shared Synth LFO only when `cps1.loadLfo` is true.
+- `cps1` holds transpose, loadLfo, resetOnKey and four operators in logical order. Each operator has tlBase, keyScale, tlOffset and biasWeight. The driver applies these during sequence playback. Synth uses the separate YM2151 TL value, calculated on conversion with volume, master and bias at 127 and key at 0. Editing Synth TL moves the stored base by the same amount within 0–255.
+
+Older presets still load. When copying them into V4.25, transpose and level corrections default to zero and both LFO flags default to false. The converter fits TL at the reference settings. Carrier TL below 19 cannot be matched at those settings. Unknown bits stay with the destination table.
+
+- **Load LFO** enables the shared hardware LFO writes and the channel sensitivities. **Reset on key** controls a separate write on non-legato attacks.
+- **Key** enables an operator at key-on. Parameter rows follow OP1 through OP4 even though the byte order is OP1, OP3, OP2, OP4.
+- **TL base**, **Key scale**, **TL offset** and **Bias weight** are inputs to the driver's NOTE calculation. Carrier levels also depend on volume. The final TL appears in Register.
+- The reader treats a record with bytes 0, 1, 4 and 5 all zero as the end of the table. The sequencer reports the INSTR number and path if a preset would produce this marker.
+
+### Find an ADPCM sample
+
+Open **ADPCM Table** and choose **Sample ROM**. Each row shows a sample ID, its name when available and the waveform decoded from that ROM.
+
+- **V2 and V3.5** — write the displayed `INSTR` and trigger it with a `NOTE`. ID 0 is outside the supported range.
+- **V4.25** — choose an ID beside an `INSTR`, or use **+ INSTR** to assign an unused sample to the next number. For example, change INSTR 1 from ID 11 to ID 2 in the Duet bank and play bass-and-drums.seq. The kick changes to a closed hat. Empty entries indicate missing data in the selected ROM. Edits affect the sequence and reuse the original ROM. **Download mapping** saves the working mapping separately for **Load binary…**. Cassette export does not include the mapping.
+- **V5 and V5.02** — each example assumes the octave toggle starts off. For IDs 96–127, switch it on once. Toggle it off again before using the lower range. The second NOTE operand is a duration code.
 
 ### Inspect a sequence binary
 
@@ -105,7 +151,7 @@ await seq.play();
 
 ### Magic Sword 3.50 operator levels
 
-Choose driver 3.50 and the Sine / FM pair example. Step through the
+Choose driver 3.50 and `/fm-tables/v3.50/sine-pair.bin`. Step through the
 two attacks and compare register $60. The same pitch and patch give
 TL 35 then 8. Lower TL means louder output.
 
@@ -752,9 +798,7 @@ With a clear slot, `LOOP 0, 0, phrase` skips the destination in 2.00. In 4.25 it
 #### Try the hardware LFO
 
 Open **fm-bend.seq** for a sustained phrase, or **duet.seq** for repeated
-attacks. In 2.00 or 4.25 select **FM instrument table → Vibrato (example)**
-or **Tremolo (example)**, then press **Play**. Choose **Sine / FM pair**
-to hear the original. No external bank is needed. Both example banks
+attacks. Select `vibrato.json` or `tremolo.json` in 4.25, then press **Play**. Choose `sine-pair.json` to hear the original. In 2.00 use the corresponding `.bin` files. No external bank is needed. Both example banks
 use a triangle wave at rate $C8. Vibrato changes pitch with PMD 48
 and PMS 5. Tremolo changes level with AMD 24, AMS 3 and AM enabled
 on all four operators.
@@ -768,9 +812,9 @@ after a key write resets the shared LFO phase when requested by the record.
 
 #### Load an instrument table
 
-In driver **2.00**, use **FM instrument table → Load binary…** for a raw slice starting at instrument 0 (32 bytes per entry, up to 256 entries). The two example instruments are original. Step through `INSTR 1`, `VOL 100`, `PAN 192` and inspect the register monitor. Use 64, 128 or 192 to select output bits. Low PAN bits can change the algorithm and feedback. See [1941 FM records](VERIFICATION.md#1941-fm-records). Switching revisions resets an incompatible table selection.
+In driver **2.00**, use **FM Table → Import .bin…** for a raw slice starting at instrument 0 (32 bytes per entry, up to 256 entries). The two example instruments are original. Step through `INSTR 1`, `VOL 100`, `PAN 192` and inspect the register monitor. Use 64, 128 or 192 to select output bits. Low PAN bits can change the algorithm and feedback. See [1941 FM records](VERIFICATION.md#1941-fm-records). Switching revisions resets an incompatible table selection.
 
-For **5.00 and 5.02**, choose **FM instrument table → Sine / FM pair**
+For **5.00 and 5.02**, choose `sine-pair.bin`
 or load 1–256 consecutive 32-byte records starting at instrument 0.
 The [5.x layout](VERIFICATION.md#fm-instruments-and-levels-in-500-and-502)
 places TL in bytes 28–31. A 2.00 table has the same length but a different
@@ -794,7 +838,7 @@ TRACK FM1
     END
 ```
 
-In driver **4.25**, choose **FM instrument table**. The example bank has two original voices. **Load binary…** accepts an extracted table starting at instrument 0, with 1–128 complete 40-byte records. Expand an INSTR event to inspect Algorithm, Feedback and the patch writes. 3.50 and 5.x retain the single original audition instrument. To compare both V4.25 voices on the same note, step through:
+In driver **4.25**, choose **FM Table**. The example bank has two original voices. **Import .bin…** accepts an extracted table starting at instrument 0, with 1–128 complete 40-byte records. Expand an INSTR event to inspect Algorithm, Feedback and the patch writes. To compare both V4.25 voices on the same note, step through:
 
 ```text
 TRACK FM1

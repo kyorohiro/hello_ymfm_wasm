@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {assignSample,sampleCommand} from './sequencer/adpcm-table.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assembleSong} from './sequencer/assembler.js';
@@ -90,4 +91,29 @@ test('SF2CE OKI volume boundaries on original generated scores',()=>{
     for(const row of frame.instructions) if(row.mnemonic==='NOTE') levels.push(row.okiAttenuation);
   }
   assert.deepEqual(levels,cases.map(c=>c[2]));
+});
+
+
+test('ADPCM Table commands resolve to the displayed IDs on all direct and octave drivers',()=>{
+  for(const version of ['2.00','3.50','5.00','5.02']) {
+    const late=version.startsWith('5.');
+    for(let id=late?0:1;id<128;id++) {
+      const command=sampleCommand(version,id)+(late?'':'\nNOTE 1, 1');
+      assert.equal(note(version,command).phrase,id,version+' '+command);
+    }
+  }
+});
+
+test('4.25 mapping edits preserve imported flags and change the sequenced phrase',()=>{
+  const src=Uint8Array.of(131,11,4,8);
+  const changed=assignSample(src,0,2);
+  assert.deepEqual([...changed],[131,2,4,8]);
+  assert.equal(src[1],11);
+  const next=assignSample(changed,1,11);
+  assert.equal(note('4.25','INSTR 0\nNOTE 1, 1',next).phrase,2);
+  assert.equal(note('4.25','INSTR 1\nNOTE 1, 1',next).phrase,11);
+  const padded=Uint8Array.of(...src,0,0,0,0,255,255,255,255);
+  assert.deepEqual(readOkiInstrumentTable(assignSample(padded,1,2)),[11,2]);
+  assert.throws(()=>assignSample(src,0,0));
+  assert.throws(()=>assignSample(src,128,1));
 });

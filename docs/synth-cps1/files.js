@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {presetDriver} from './preset-driver.js';
+import {revisions} from './sequencer/encoding.js';
+import {demoFmBank,demoLfoBank,readFm32Table,readFm425Table} from './sequencer/fm-audition.js';
 import {readSongHeader} from './sequencer/song-header.js';
 import {parseAddress} from './sequencer/image.js';
 import {exportTrace} from './sequencer/export.js';
 import {createPlaygroundCassetteZip,loadPlaygroundCassette} from '../playground/playground_cassette.js';
+import {presetRefs,parseMap,compileMap,refPath} from './sequencer/fm-map.js';
+import {defaultDriver,validateExtras,fromRecord} from './sequencer/fm-preset.js';
 import {Ym2151VoiceInspector} from '../js/playground_ym2151_inspector.js';
 import {maybeDecodeVgmFile} from '../js/vgm_file.js';
 import {createSampleBank} from './kit.js';
@@ -32,7 +37,9 @@ async function loadSong(name,raw,onBank) {
 }
 function validateVoice(patch,validator) {
   if(!Array.isArray(patch?.operators)||patch.operators.length!==4)throw Error('Invalid YM2151 voice.');
-  const {keyMask=15,...voice}=patch;
+  const {keyMask=15,cps1,lfo,...voice}=patch;
+  validateExtras(patch);
+  if(lfo)validator.invoke('setLFO',[lfo]);
   if(!Number.isInteger(keyMask)||keyMask<0||keyMask>15)throw Error('Invalid operator mask.');
   validator.invoke('setVoice',[0,voice]);return patch;
 }
@@ -46,10 +53,26 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
   let sequence = '/sequences/duet.seq';
   const songBanks=new WeakMap();
   const initial=inspector.read(), history=[];
-  const currentVoice=ch=>({...voicePatch(inspector.read().channels[ch]),keyMask:keyMasks[ch]});
+  const stored=Array(8);
+  function currentVoice(ch) {
+    const state=inspector.read(),voice=voicePatch(state.channels[ch]);
+    const saved=stored[ch];
+    let cps1=defaultDriver(voice);
+    if(saved?.cps1) {
+      const operators=saved.cps1.operators.map((op,i)=>{
+        const delta=voice.operators[i].tl-(saved.operators[i].tl??voice.operators[i].tl);
+        return {...op,tlBase:Math.max(0,Math.min(255,op.tlBase+delta))};
+      });
+      cps1={...saved.cps1,operators};
+    }
+    return {...voice,keyMask:keyMasks[ch],lfo:saved?.lfo??state.lfo,cps1};
+  }
   const initialVoices=initial.channels.map((_,i)=>currentVoice(i));
-  function applyVoice(ch,{keyMask=15,...patch}) {
+  function applyVoice(ch,voice) {
+    const {keyMask=15,cps1,lfo,...patch}=voice;
     inspector.invoke('setVoice',[ch,patch]);keyMasks[ch]=keyMask;
+    stored[ch]=voice;
+    if(cps1?.loadLfo)inspector.invoke('setLFO',[lfo]);
   }
   const fm=()=>{
     document.querySelector('[data-tab="fm"]').click();
@@ -72,6 +95,10 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     const v=files.get(path);if(!v)return;
     selected=path;opmBank=null;
     if(['channel','voice','opm'].includes(v.kind)){editPath=path;presetChannel=null;}
+    if(v.kind==='fmTable') {
+      document.querySelector('[data-tab="sequence"]').click();
+      sequencer.openFmFile(path);
+    }
     if(isSequence(v)){
       sequence=path;
       document.querySelector('[data-tab="sequence"]').click();
@@ -116,7 +143,8 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     };
   }
   async function copyJs(path){
-    const js=sequencer.playbackJs(path);
+    let js;
+    try {js=sequencer.playbackJs(path);}catch(error){report(error.message);return;}
     try { await navigator.clipboard.writeText(js); }
     catch { showSnippet(js); return; }
     report('Copied JS for '+path);
@@ -146,7 +174,63 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
       editFile(sequence,{kind:'sequence',text});
     });
   }
+  function expandFm(docs,path,bytes,dirs=[]) {
+    const prefix='/presets/v4.25';
+    if(docs.has('/presets')||docs.has(prefix))throw Error('FM preset folder is occupied.');
+    const name=base(path).replace(/\.(bin|json)$/i,'');
+    let folder=prefix+'/'+name;
+    for(let n=1;dirs.includes(folder)||[...docs.keys()].some(p=>inside(p,folder));n++)folder=prefix+'/'+name+' '+n;
+    return readFm425Table(bytes).map((record,i)=>{
+      const ref=folder+'/'+i+'.fm.json';
+      docs.set(ref,{kind:'voice',voice:fromRecord(record)});
+      return ref;
+    });
+  }
+  function expandLegacy(docs,dirs){
+    for(const [path,file] of docs){
+      if(file.kind==='fmTable'&&file.version==='4.25'&&!file.refs)
+        docs.set(path,{...file,refs:expandFm(docs,path,file.bytes,dirs)});
+    }
+  }
+  function writeFm(version,bytes,name) {
+    const stem=name.replace(/\.bin$/i,'').replace(/[\x00-\x1f\\<>:"|?*\/]/g,'_')||'import';
+    const prefix='fm-tables/v'+version;
+    if(files.has('/fm-tables')||files.has('/'+prefix))throw Error('FM table folder is occupied.');
+    const path=nextPath(i=>prefix+'/'+stem+(i?' '+i:'')+'.bin');
+    const file={kind:'fmTable',version,bytes:bytes.slice()};
+    remember();
+    if(version==='4.25'){
+      const expanded=new Map(files);
+      file.refs=expandFm(expanded,path,bytes,folders);
+      for(const ref of file.refs)editFile(ref,expanded.get(ref));
+      renderPresets();
+    }
+    selected=path;
+    editFile(path,file);
+    sequencer.updateFmFile(path,file);
+    tree();
+    return path;
+  }
+  const fmPresets={
+    refs:folder=>presetRefs(files,folder),
+    compile:file=>compileMap(file.refs,files,currentVoice,file.bytes),
+    writeMap(path,refs,folder){
+      if(!path||files.get(path)?.bytes){
+        if(files.has('/fm-tables')||files.has('/fm-tables/v4.25'))throw Error('FM table folder is occupied.');
+        const stem=base(folder)||'presets';
+        path=nextPath(i=>'fm-tables/v4.25/'+stem+(i?' '+i:'')+'.json');
+      }
+      remember();
+      const file={kind:'fmTable',version:'4.25',refs};
+      selected=path;
+      editFile(path,file);
+      sequencer.updateFmFile(path,file);
+      tree();
+      return path;
+    },
+  };
   function render() {
+    sequencer.setFmFiles(items('fmTable'),writeFm,fmPresets);
     renderSequences();
     renderPresets();
     tree();
@@ -192,7 +276,7 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
   function rememberOption(key,value){
     try {localStorage.setItem(key,value);} catch {}
   }
-  protection.onchange=()=>rememberOption('cps1.protectFm',protection.checked);
+  protection.onchange=()=>{rememberOption('cps1.protectFm',protection.checked);refreshDriver();};
   let dirtyProject=false;
   storageMode.onchange=()=>{
     rememberOption('cps1.projectStorage',storageMode.value);
@@ -261,7 +345,7 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     }
   },true);
   function capture(){
-    return {sequence,sequenceVersion:1,liveExamplesVersion:3,starterBanksVersion:1,files:new Map(files),folders:[...folders],selected,editor,activeBank,presetChannel,editPath,pending:new Map(pending)};
+    return {sequence,sequenceVersion:1,fmTablesVersion:1,liveExamplesVersion:3,starterBanksVersion:1,files:new Map(files),folders:[...folders],selected,editor,activeBank,presetChannel,editPath,pending:new Map(pending)};
   }
   function remember(extra={}){history.push({...capture(),...extra});if(history.length>20)history.shift();}
   function nextPath(make,start=0,pendingFiles) {
@@ -298,6 +382,11 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     }
     const moved=path=>!copy&&inside(path,from)?(to?to+path.slice(from.length):null):path;
     if(!copy)for(const path of [...files.keys()])if(inside(path,from)){files.delete(path);pending.delete(path);}
+    if(!copy&&to)for(const [path,file] of items('fmTable')){
+      if(!file.refs?.some(ref=>inside(refPath(ref),from)))continue;
+      const refs=file.refs.map(ref=>typeof ref==='string'?moved(ref):{...ref,path:moved(ref.path)});
+      files.set(path,{...file,refs});
+    }
     folders=nextFolders;
     if(!to && !copy)stopSong();
     const bank=moved(activeBank);
@@ -307,7 +396,7 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     const nextEditor=moved(editor)??items('code')[0]?.[0]??null;
     if(nextEditor!==editor)script(nextEditor,false);
     editPath=moved(editPath);selected=to??nextEditor??'/';opmBank=null;
-    if(copy&&['code','voice','sequence','sequenceBinary'].includes(files.get(to)?.kind))open(to);else render();
+    if(copy&&['code','voice','sequence','sequenceBinary','fmTable'].includes(files.get(to)?.kind))open(to);else render();
     writeDraft();
     report((copy?'Duplicated ':to?'Moved ':'Deleted ')+from);
   }
@@ -482,10 +571,25 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
       docs.set(path,{kind:'sequence',text});
     }
   }
+  function addFmTables(docs) {
+    for(const version of revisions) {
+      if([...docs.values()].some(f=>f.kind==='fmTable' && f.version===version))continue;
+      const folder='/fm-tables/v'+version;
+      if(docs.has('/fm-tables')||docs.has(folder))continue;
+      for(const mode of ['sine-pair','vibrato','tremolo']) {
+        const path=folder+'/'+mode+(version==='4.25'?'.json':'.bin');
+        if(docs.has(path))continue;
+        const bytes=mode==='sine-pair'?demoFmBank(version).slice():demoLfoBank(version,mode);
+        if(version==='4.25')docs.set(path,{kind:'fmTable',version,refs:expandFm(docs,path,bytes)});
+        else docs.set(path,{kind:'fmTable',version,bytes,example:true});
+      }
+    }
+  }
   function factory(code=defaults) {
     const docs=new Map([...code].map(([path,text])=>[path,{kind:'code',text}]));
     refreshAlgorithmExample(docs);
     addSequences(docs,[]);
+    addFmTables(docs);
     initialVoices.forEach((_,ch)=>docs.set('/'+voicePath(ch),{kind:'channel',ch}));
     docs.set(defaultPath,{kind:'bank',...defaultBank});
     docs.set('/banks/1_sample.rom',createSampleBank());
@@ -514,13 +618,20 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
         case 'bank':record.names=v.names;record.name=v.name;record.voiceSamples=v.voiceSamples;data=v.bytes;break;
         case 'song':record.bankPaths=v.bankPaths;record.name=v.name;data=v.raw;break;
         case 'opm':data=v.source;break;
+        case 'fmTable':
+          record.version=v.version;
+          if(v.refs&&!v.bytes){
+            record.mappingVersion=1;
+            data=JSON.stringify({driver:v.version,instruments:{...v.refs}},null,2);
+          }else {if(v.refs)record.presetRefs=v.refs;record.example=!!v.example;data=v.bytes;}
+          break;
         case 'sequenceBinary':record.mapping=v.mapping;data=v.bytes;break;
         case 'sequence':
         case 'code':data=v.text;break;
       }
       entries.push({path,type:typeof data==='string'?'text':'binary',data});records.push(record);
     }
-    const cps1={version:2,sequence,sequenceVersion:1,records,active:activeBank,voices:state.channels.map((_,i)=>currentVoice(i)),lfo:state.lfo,noise:state.noise};
+    const cps1={version:2,sequence,sequenceVersion:1,fmTablesVersion:1,records,active:activeBank,voices:state.channels.map((_,i)=>currentVoice(i)),lfo:state.lfo,noise:state.noise};
     return createPlaygroundCassetteZip(entries,{directories:folders,metadata:{cps1}});
   }
   function presetZip(){
@@ -535,7 +646,7 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
       let text=file.source;
       if(file.kind!=='opm'){
         const voice=file.kind==='channel'?{...channels[file.ch],keyMask:keyMasks[file.ch]}:file.voice;
-        text=formatOpmVoice(stem,voice,lfo,{...noise,enabled:file.ch===7 && noise.enabled});
+        text=formatOpmVoice(stem,voice,voice.lfo??lfo,{...noise,enabled:file.ch===7 && noise.enabled});
       }
       entries[filename]=strToU8(text);
     }
@@ -603,6 +714,22 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
             if(!Number.isInteger(r.ch)||r.ch<0||r.ch>7)throw Error('Invalid channel.');
             value={ch:r.ch};break;
           case 'voice':value={voice:validateVoice(JSON.parse(decode(bytes)),validator)};break;
+          case 'fmTable': {
+            if(!revisions.includes(r.version))throw Error('Unknown FM table driver');
+            if(r.mappingVersion===1){
+              if(r.version!=='4.25')throw Error('Invalid mapped FM table driver.');
+              value={version:r.version,refs:parseMap(decode(bytes),checkPath)};
+              break;
+            }
+            if(['3.50','4.25'].includes(r.version))readFm425Table(bytes);
+            else readFm32Table(bytes);
+            value={version:r.version,example:!!r.example,bytes};
+            if(r.version==='4.25'&&r.presetRefs){
+              value.refs=parseMap(JSON.stringify({driver:r.version,instruments:r.presetRefs}),checkPath);
+              if(value.refs.length!==readFm425Table(bytes).length)throw Error('Invalid FM preset count.');
+            }
+            break;
+          }
           case 'sequenceBinary': {
             const {version,base,headerAddress}=r.mapping??{};
             if(!Number.isInteger(base)||!Number.isInteger(headerAddress))throw Error('Missing binary mapping.');
@@ -649,6 +776,8 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     if(active!==null&&docs.get(active)?.kind!=='bank')throw Error('Missing active ROM.');
     const dirs=archive.directories.filter(p=>p!=='/').map(checkPath);
     if(!m.sequenceVersion)addSequences(docs,dirs);
+    if(!m.fmTablesVersion)addFmTables(docs);
+    expandLegacy(docs,dirs);
     createVirtualFileSystem().replace(Array.from(docs.keys(),path=>({path,data:''})),dirs);
     validator.invoke('setLFO',[m.lfo]);validator.invoke('setNoise',[m.noise]);
     return {docs,dirs,active,voices,sequence:m.sequence,lfo:m.lfo,noise:m.noise};
@@ -688,6 +817,8 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     if(!draft.liveExamplesVersion)addLiveExamples();
     else if(draft.liveExamplesVersion===1)addLiveExamples(2);
     else if(draft.liveExamplesVersion===2)addLiveExamples(3);
+    if(!draft.fmTablesVersion)addFmTables(files);
+    expandLegacy(files,folders);
     if(!draft.sequenceVersion)addSequences(files,folders);
     sequence=draft.sequence??'/sequences/duet.seq';
     pending=draft.pending??new Map();restoreSound(draft);
@@ -748,7 +879,27 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     }
     return {presets,masks:[...keyMasks]};
   }
-  return {layoutCode,flush,codeVoiceState,readSequenceFile(path,kind){
+  function targetPath(ch){
+    if(!protection.checked&&ch===presetChannel&&files.get(editPath)?.kind==='voice')return editPath;
+    return items('channel').find(([,file])=>file.ch===ch)?.[0]??'Current channel';
+  }
+  const refreshDriver=presetDriver(el('fmDriver'),()=>{
+    const ch=panel.getSelectedChannel();
+    return {voice:currentVoice(ch),path:targetPath(ch)};
+  },change=>{
+    const ch=panel.getSelectedChannel(),before=currentVoice(ch);
+    const voice=structuredClone(before);
+    change(voice);
+    stored[ch]=voice;
+    recordEdit(ch,before);
+  });
+  function recordEdit(ch,before){
+    const path=targetPath(ch),file=files.get(path);
+    if(file){
+      editFile(path,{...file,voice:currentVoice(ch)},file.kind==='channel'?{...file,voice:before}:file);
+    }else persist();
+  }
+  return {refreshDriver,layoutCode,flush,codeVoiceState,readSequenceFile(path,kind){
     const file=files.get(path);
     if(!['sequence','bank'].includes(kind)||file?.kind!==kind)throw Error('Unknown '+kind+' file: '+path);
     return kind==='sequence'?file.text:file.bytes;
@@ -760,17 +911,7 @@ export function setupFiles({showSnippet,sequencer,sequences,onBanksChanged,reset
     }else if(index===0 && file?.kind==='channel') applyVoice(ch,currentVoice(file.ch));
     else if(index===0 && file?.kind==='voice') applyVoice(ch,file.voice);
     else throw Error('Unknown FM preset or voice index: '+path+' ['+index+']');
-  },keepSongBank,persist,addBank,assignSample,loadSampleFile,deleteSample(slot){updateSample(editableBank(),null,slot);},restoreKit(){restoreKit();render();persist();},voiceBeforeEdit(ch){return currentVoice(ch);},recordEdit(ch,before){
-    const voice=currentVoice(ch);
-    const target=files.get(editPath);
-    if(!protection.checked&&ch===presetChannel&&target?.kind==='voice'){
-      editFile(editPath,{...target,voice});
-      return;
-    }
-    const channel=items('channel').find(([,file])=>file.ch===ch);
-    if(channel){
-      const [path,file]=channel;
-      editFile(path,{...file,voice},{...file,voice:before});
-    }else persist();
-  },copySongVoice(ch,voice,mask){applyVoice(ch,{...voicePatch(voice),keyMask:mask});}};
+  },rememberPreset(ch,voice){stored[ch]=voice;},
+  editLfo(ch){stored[ch]={...stored[ch],lfo:inspector.read().lfo};},
+  keepSongBank,persist,addBank,assignSample,loadSampleFile,deleteSample(slot){updateSample(editableBank(),null,slot);},restoreKit(){restoreKit();render();persist();},voiceBeforeEdit(ch){return currentVoice(ch);},recordEdit,copySongVoice(ch,voice,mask){applyVoice(ch,{...voicePatch(voice),keyMask:mask});}};
 }

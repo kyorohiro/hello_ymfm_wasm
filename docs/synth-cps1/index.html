@@ -3,8 +3,31 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="describedby" href="./llms.txt" type="text/markdown">
 <title>Tetorica CPS1 Synth</title>
-<link rel="icon" href="../tetorica_cps1_synth.webp"><link rel="stylesheet" href="./synth.css">
-<main data-mode="synth">
+<link rel="icon" href="../tetorica_cps1_synth.webp">
+<link rel="modulepreload" href="./synth.js">
+<style>
+#startup {position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:#f3e6cc;color:#fff0cf;font:16px/1.45 system-ui,sans-serif}
+#startup section {box-sizing:border-box;width:min(24rem,90vw);padding:1.4rem;background:#191919;border:3px solid #ccad7a;border-radius:1rem}
+#startup strong {font-size:1.32rem;letter-spacing:-.03em}
+#startupStatus {margin:.6rem 0 0;font-size:.9rem;overflow-wrap:anywhere}
+#startupMeter {height:5px;margin-top:1rem;overflow:hidden;background:#46463f;border-radius:3px}
+#startupMeter::before {content:"";display:block;height:100%;width:40%;background:#a3da54;animation:boot 1.2s ease-in-out infinite alternate}
+@keyframes boot {to {transform:translateX(150%)}}
+@media(prefers-reduced-motion:reduce){#startupMeter::before{animation:none;width:100%}}
+#startup button {margin-top:1rem}
+main[aria-busy="true"] {visibility:hidden}
+</style>
+<div id="startup">
+<section aria-label="Tetorica CPS1 Synth">
+<strong>Tetorica CPS1 Synth</strong>
+<div id="startupMeter" aria-hidden="true"></div>
+<p id="startupStatus" role="status">Loading modules…</p>
+<button id="startupRetry" hidden>Reload</button>
+<noscript>Enable JavaScript to start the synth.</noscript>
+</section>
+</div>
+<link rel="stylesheet" href="./synth.css">
+<main data-mode="synth" inert aria-busy="true">
 <header><details id="synthMenu">
 <summary id="synthMenuButton" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="synthMenuPanel">☰</summary>
 <div id="synthMenuPanel" class="synth-menu-panel">
@@ -84,7 +107,7 @@
 <details><summary>Channel registers</summary><div class="seq-monitor" id="seqFmMonitor">
 <small id="seqLfo"></small>
 <table aria-label="YM2151 · FM channels"><thead><tr><th>CH</th><th>Gate</th><th>INSTR</th><th>KC / KF</th><th>VOL</th><th>Pan</th><th>Alg</th><th>PMS / AMS</th><th>AM · OP</th><th>TL · OP1 / 2 / 3 / 4</th></tr></thead><tbody></tbody></table></div>
-</details></div><label id="fmPresetField">Preset <select id="fmPreset" aria-label="Load YM2151 preset"></select></label><label id="showAllFmField"><input id="showAllFm" type="checkbox"> Show all</label><div id="fmOverview" hidden></div><div id="songVoice" hidden><label>Copy to <select id="songTarget"></select></label><button id="useSongVoice">Use voice</button></div></section>
+</details></div><details id="fmDriver"><summary>CPS1 V4.25</summary></details><label id="fmPresetField">Preset <select id="fmPreset" aria-label="Load YM2151 preset"></select></label><label id="showAllFmField"><input id="showAllFm" type="checkbox"> Show all</label><div id="fmOverview" hidden></div><div id="songVoice" hidden><label>Copy to <select id="songTarget"></select></label><button id="useSongVoice">Use voice</button></div></section>
 <section id="pcm" hidden><div id="seqPcmView" hidden><span class="seqChipLabel"></span>
 <div class="seq-monitor" id="seqPcmMonitor">
 <table aria-label="MSM6295 · ADPCM voices"><thead><tr><th>Voice</th><th>State</th><th>Phrase</th><th>Attenuation</th><th>Position / samples</th></tr></thead><tbody></tbody></table></div>
@@ -118,17 +141,24 @@
 </div>
 <div class="bar"><div class="voice-tabs" id="seqSections" role="group" aria-label="Sequencer workspace">
 <button aria-controls="seqCode" aria-pressed="true">Code</button>
-<button aria-controls="seqInstruments" aria-pressed="false">Instrument table</button>
-<button aria-controls="seqSamples" aria-pressed="false">Sample bank</button>
+<button aria-controls="seqInstruments" aria-pressed="false">FM Table</button>
+<button aria-controls="seqSamples" aria-pressed="false">ADPCM Table</button>
 </div><output id="seqStatus" role="status"></output></div>
 <div id="seqInstruments" hidden>
-<div class="bar"><label id="seqFmBank">FM instrument table <select id="seqFmTable"><option value="demo">Sine / FM pair (example)</option><option value="vibrato">Vibrato (example)</option><option value="tremolo">Tremolo (example)</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqFmFile">
-<label id="seqOkiBank">OKI instrument table <select id="seqOkiTable"><option value="duet">Duet (example)</option><option value="none">None</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqOkiFile">
+<div class="bar"><label id="seqFmBank">FM table file <select id="seqFmTable"></select></label><button id="seqFmImport">Import .bin…</button><input hidden type="file" id="seqFmFile">
 </div>
+<details id="seqFmGenerate" hidden><summary>Generate from folder…</summary><div class="bar">
+<label>Preset folder <select id="seqFmFolder"></select></label>
+<label><input type="checkbox" id="seqFmRecursive" checked> Include subfolders</label>
+<button id="seqFmCreate">Generate FM table</button><button id="seqFmExtend" hidden>Add missing presets</button>
+</div></details><output id="seqFmResult" role="status"></output>
+<div id="seqFmEditor"></div>
 </div>
 <div id="seqSamples" hidden>
-<div class="bar"><label>OKI sample bank <select id="seqSampleBank"><option value="">Duet (example)</option></select></label>
-<label id="seqDriverChoice"><input type="checkbox" id="seqDriverOki"> Driver slots</label>
+<div class="bar"><label>Sample ROM <select id="seqSampleBank"><option value="">Duet (example)</option></select></label>
+<label id="seqOkiBank">INSTR mapping <select id="seqOkiTable"><option value="duet">Duet (example)</option><option value="none">None</option><option value="load">Load binary…</option></select></label><button id="seqSaveMapping" hidden>Download mapping</button><input hidden type="file" id="seqOkiFile">
+</div>
+<div class="bar"><label id="seqDriverChoice"><input type="checkbox" id="seqDriverOki"> Driver slots</label>
 <label><span id="seqVoiceLabel">OKI audition voice</span> <select id="seqOkiVoice"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
 <label><span id="seqAttLabel">Attenuation</span> <select id="seqOkiAtt"></select></label><button id="seqOkiStop">Stop selected voice</button>
 <span id="seqEffects" hidden>
@@ -142,6 +172,7 @@
 <button id="seqTriggerSong" disabled>Trigger sequence</button></span>
 <small id="seqOwners"></small></span>
 </div>
+<div id="seqAdpcmRows"></div>
 </div>
 <div id="seqCode">
 <div class="bar"><select id="seqFile" aria-label="Sequence file"></select><button data-tree-action="sequence" aria-label="New sequence" title="New sequence…">+</button><span hidden><select id="seqVersion"><option>2.00</option><option>3.50</option><option selected>4.25</option><option>5.00</option><option>5.02</option></select></span>
@@ -181,4 +212,23 @@
 <textarea readonly spellcheck="false" aria-labelledby="refName"></textarea>
 <div class="bar"><button id="refCopy">Copy</button><button id="refSave">Download</button><output role="status"></output></div>
 </dialog>
-</div></div></main><script type="module" src="./synth.js"></script></html>
+</div></div></main><script type="module">
+const startup=document.getElementById('startup');
+const main=document.querySelector('main');
+const retry=document.getElementById('startupRetry');
+retry.onclick=()=>location.reload();
+const slow=setTimeout(()=>{retry.hidden=false;},15000);
+try {
+  await import('./synth.js');
+  main.inert=false;
+  main.removeAttribute('aria-busy');
+  startup.remove();
+} catch(error) {
+  console.error(error);
+  document.getElementById('startupMeter').remove();
+  document.getElementById('startupStatus').textContent='Could not start the synth. '+(error.message??error);
+  retry.hidden=false;
+} finally {
+  clearTimeout(slow);
+}
+</script></html>

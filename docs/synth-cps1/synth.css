@@ -468,3 +468,27 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
   .ref-panel {flex-basis:100%;max-width:none;margin-left:0}
 }
 .ref-panel h3 {font-size:.84rem;color:var(--deep-green);margin:.7rem .2rem .15rem}
+
+#seqFmEditor:not(:empty) {margin-top:.6rem;border-top:1px solid var(--line);padding-top:.55rem}
+#fmDriver .driver-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(6rem,1fr));gap:.25rem;margin:.5rem 0;font-size:.8rem;text-align:center}
+#fmDriver .param-control {min-width:3.7rem}
+#fmDriver th {font-size:.77rem;white-space:nowrap}
+#fmDriver .chip-opm-table-scroll {margin-bottom:.5rem}
+
+#seqAdpcmRows {margin-top:.6rem;overflow-x:auto}
+#seqAdpcmRows :is(th,td) {text-align:left;padding:.25rem;border-bottom:1px solid var(--line)}
+#seqAdpcmRows td:first-child {white-space:pre;font: .8rem monospace}
+#seqAdpcmRows td:nth-child(3) {overflow-wrap:anywhere}
+#seqAdpcmRows canvas {display:block;width:100%;min-width:5rem;max-width:22rem;height:2.25rem}
+#seqAdpcmRows td:last-child {width:35%}
+#seqAdpcmRows :is(button,select) {font-size:.8rem;padding:.2rem .4rem}
+
+#fmDriver, #seqFmGenerate {margin:.3rem 0;font-size:.86rem}
+#seqFmEditor label.bar {display:grid;grid-template-columns:6rem minmax(0,1fr);max-width:40rem;margin:.25rem 0}
+#seqFmEditor select {width:100%;min-width:0}
+#fmDriver:not([open]) {display:inline-block;margin:0 0 0 .45rem;vertical-align:middle}
+#fmDriver summary,#seqFmGenerate summary {cursor:pointer;color:var(--deep-green);font-weight:600}
+@media(max-width:600px) {
+  #fmPresetField {max-width:calc(100% - 7rem)}
+  #fmDriver summary {font-size:.77rem}
+}
