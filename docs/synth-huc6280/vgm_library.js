@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {captureSong, setupHesImport} from './hes_import.js?v=huc-hes-3';
-import {extractVgmInstruments, MAX_VGM_BYTES} from './vgm_import.js?v=huc-song-1';
+import {captureSong, setupHesImport} from './hes_import.js?v=huc-hes-4';
+import {extractVgmInstruments, MAX_VGM_BYTES} from './vgm_import.js?v=huc-hes-4';
 import {decodeDdaData} from './dda_pcm.js';
 import {mergeVgmVolumeVariants} from './vgm_pcm_variants.js';
 import {prepareHuc6280SongSource} from './song_source.js';
@@ -26,7 +26,7 @@ export function createVgmLibrary({root, onSelect, onSource, extract=extractVgmIn
     const {data, sampleRate, loop} = voice.preset.dda;
     const seconds = decodeDdaData(data).length / sampleRate;
     const origins = voice.origins ?? [voice.origin];
-    const names = [['stream','DAC stream'],['direct','Direct DAC']].filter(([origin]) => origins.includes(origin)).map(([,label]) => label);
+    const names = [['stream','DAC stream'],['direct','Direct DAC'],['hes','HES DDA capture']].filter(([origin]) => origins.includes(origin)).map(([,label]) => label);
     const source = names.length ? `${names.join(' + ')} · ` : '';
     const approximate = Number(sampleRate.toFixed(6)) !== sampleRate ? '≈' : '';
     const rate = sampleRate.toLocaleString('en-US', {maximumFractionDigits:6});
@@ -132,7 +132,7 @@ export function createVgmLibrary({root, onSelect, onSource, extract=extractVgmIn
       const bytes=trace?.buffer ?? await file.arrayBuffer();
       if (disposed || token !== request) return;
       if(bytes.byteLength>MAX_VGM_BYTES)throw new Error('VGM / VGZ files must be at most 64 MiB.');
-      const result = await extract(bytes, {signal:controller.signal,allowEmpty:true});
+      const result = await extract(bytes, {signal:controller.signal,allowEmpty:true,hesCapture:!!trace});
       if (disposed || token !== request) return;
       // Extraction can omit an incomplete Wave RAM or DAC snapshot. Without
       // any static sound, retain the file only if its complete song timeline
@@ -155,6 +155,7 @@ export function createVgmLibrary({root, onSelect, onSource, extract=extractVgmIn
           if(!path)throw Error('The source was not added to Files.');
           sourceMessage=` Reference song saved to ${path}; press Play in the song player.`;
           if(saved?.presetPaths?.length)sourceMessage+=` ${saved.presetPaths.length} preset(s) saved to ${saved.presetDirectory??'/presets/'} with loudest Wave / PCM volume variants.`;
+          if(saved?.skippedCaptures)sourceMessage+=` ${saved.skippedCaptures} HES DDA capture(s) available here only. Not enough space in Files. Try fewer seconds.`;
           if(saved?.persisted===false){sourceFailed=true;sourceMessage+=' Files are available in memory; local save unavailable. Export the project to keep them.';}
         }catch(error){
           if(!current()||error.name==='AbortError')return;

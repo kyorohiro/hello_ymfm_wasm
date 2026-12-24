@@ -473,9 +473,19 @@ The Cassette keeps the generated VGM. Keep the original HES separately.
 The current importer accepts version 0 images up to 4 MiB. The worker has
 a 30-second processing deadline, a 16 MiB trace limit and a Synth budget of
 4 million VGM commands including waits and End. Shorten the capture if it
-exceeds a limit. Timed DDA writes can play in a VGM even when irregular
-spacing prevents extraction as a standalone PCM preset. HES import omits CD-DA, CD ADPCM, M3U fades and loop
+exceeds a limit. HES import omits CD-DA, CD ADPCM, M3U fades and loop
 detection. See [implementation and credits](REFERENCES.md).
+
+### Audition HES DDA
+
+Choose **PCM → HES DDA capture** in the imported sounds and press C4 for
+recorded speed. The 44,100 Hz timeline holds each five-bit value until the
+next write, gate-off, DDA disable or capture end. This can include several
+hits or end mid-sample. No original sample rate or loop is inferred.
+Constant values and changing volume or balance are excluded. If Files lacks
+space, the VGM and regular presets take priority. Unsaved DDA captures remain
+in the current sound list. Retry with fewer seconds to reduce their size.
+Opening the resulting VGM separately uses the standard VGM rules below.
 
 ## Sounds from VGM
 
@@ -1072,7 +1082,13 @@ Play で開始し、Pause 後に CH を選んで試奏できます。別の番�
 元の HES は別途保管してください。変換中は Cancel import で中断できます。
 
 HES はバージョン0、4 MiB まで。処理時間30秒、記録量16 MiB、VGM 400万命令（待機・終了を含む）のいずれかを超える場合は秒数を短くしてください。
-DDA の書き込み間隔が一定でなく、単独の PCM 音色を抽出できない場合も、VGM には書き込み時刻が残ります。
+HES の取り込み後、**PCM** 一覧で **HES DDA capture** を選び、C4 を押すと記録時の速さで試奏できます。
+最初に確認できた5ビット値から DDA の停止または取り込み終了まで、次の書き込みを待つ間は直前の値を保持します。
+44,100 Hz は VGM の時間単位です。元のサンプル周波数やループ位置は推定しません。
+複数の音が連続している場合や末尾が途中で切れている場合があります。
+音量やパンが変化する区間、一定値だけの区間は抽出しません。
+Files の空きが足りない場合は VGM と通常のプリセットを優先し、保存できなかった DDA は一覧でのみ試奏できます。
+短い秒数で再度取り込むと保存に必要な容量を減らせます。
 CD-DA、CD ADPCM、M3U のフェード、ループ検出は未対応です。
 
 VGM／VGZ はハンバーガーメニューの Import → VGM / VGZ… から読み込みます。

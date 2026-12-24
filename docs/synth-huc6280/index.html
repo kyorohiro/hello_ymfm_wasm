@@ -10,7 +10,7 @@
   <title>Tetorica HuC6280 Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_huc6280_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_huc6280_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=huc-hes-3">
+  <link rel="stylesheet" href="./synth.css?v=huc-hes-4">
 </head>
 <body>
   <div id="hucStartup"><section>
@@ -335,7 +335,7 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./startup.js?v=huc-hes-3"></script>
+  <script type="module" src="./startup.js?v=huc-hes-4"></script>
   <dialog id="hesDialog" aria-labelledby="hesTitle">
     <form id="hesForm">
       <h2 id="hesTitle">Import HES · PC Engine</h2>
@@ -347,7 +347,7 @@
         <label>Song ID <input id="hesTrack" type="number" min="0" max="255" required></label>
         <label>Seconds <input id="hesSeconds" type="number" min="1" max="300" value="60" required></label>
       </div>
-      <p>Save the PSG performance as a VGM in Files and extract presets. CD audio and ADPCM are excluded.</p>
+      <p>Save the PSG performance as a VGM in Files and extract presets. Choose HES DDA capture to play recorded PCM at C4. CD audio and ADPCM are excluded.</p>
       <div class="huc-vgm-actions">
         <button id="hesCapture" type="submit" class="primary" disabled>Import as VGM</button>
         <button id="hesCancel" type="button">Cancel</button>

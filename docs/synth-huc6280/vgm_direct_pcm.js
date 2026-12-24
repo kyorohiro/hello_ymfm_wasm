@@ -15,8 +15,10 @@ const pause=async signal=>{abort(signal);await new Promise(resolve=>setTimeout(r
  * required. Long waits never imply a new sample boundary. Same-time writes are
  * ordered as hardware writes, then their last audible value is sampled only
  * when time advances. Loop and a sample's musical root are never inferred.
+ * HES captures have a user-defined end. Keep the final DAC value over each
+ * recorded wait, including the last wait, without guessing a sample boundary.
  */
-export async function extractVgmDirectPcm(bytes,{signal}={}) {
+export async function extractVgmDirectPcm(bytes,{signal,hesCapture=false}={}) {
   abort(signal);
   if(!(bytes instanceof Uint8Array)||bytes.length<64)throw new TypeError('Expected decoded VGM bytes');
   const parser=new Ym2612VGM(bytes,{logger:{warn:()=>{}}});
@@ -35,7 +37,7 @@ export async function extractVgmDirectPcm(bytes,{signal}={}) {
   }
   function open(channel,index) {
     if(++regions>MAX_REGIONS)throw new RangeError('Direct PCM import exceeds 100,000 DDA regions');
-    channel.region={channel:index+1,start:time,firstTime:null,lastTime:null,spacing:null,count:0,chunks:[],
+    channel.region={channel:index+1,start:time,firstTime:null,lastTime:null,spacing:null,writes:0,count:0,chunks:[],
       first:null,varied:false,attempted:false,invalid:null,mix:null,warnings:[]};
     channel.pending=null;
   }
@@ -43,8 +45,8 @@ export async function extractVgmDirectPcm(bytes,{signal}={}) {
     const job=channel.region;channel.region=null;channel.pending=null;
     if(!job||!job.attempted)return;
     if(job.invalid){warn(job.invalid);return;}
-    if(job.count<3||job.spacing===null){warn('at least three positive-duration DAC writes are required');return;}
-    if(time-job.lastTime!==job.spacing){warn('the explicit end does not follow the last DAC write by one recorded sample period');return;}
+    if(job.writes<3||job.spacing===null){warn('at least three positive-duration DAC writes are required');return;}
+    if(!hesCapture&&time-job.lastTime!==job.spacing){warn('the explicit end does not follow the last DAC write by one recorded sample period');return;}
     if(!job.varied){warn('constant DAC values contain no changing waveform');return;}
     const rate=44100/job.spacing;
     if(rate<1||rate>192000){warn('recorded rate is outside the supported 1–192,000 Hz range');return;}
@@ -60,10 +62,22 @@ export async function extractVgmDirectPcm(bytes,{signal}={}) {
     if(attenuation(0)>=31&&attenuation(4)>=31)return {reason:'the recorded channel is inaudible'};
     return {global,volume,balance:channel.balance};
   }
-  function flushSamples() {
+  function append(job,value,length) {
+    while(length>0){
+      const offset=job.count%CHUNK;
+      if(!offset)job.chunks.push(new Uint8Array(CHUNK));
+      const size=Math.min(length,CHUNK-offset);
+      if(size===1)job.chunks.at(-1)[offset]=value;
+      else job.chunks.at(-1).fill(value,offset,offset+size);
+      job.count+=size;
+      length-=size;
+    }
+  }
+  function flushSamples(samples) {
     for(let index=0;index<channels.length;index++) {
       const channel=channels[index],job=channel.region,pending=channel.pending;channel.pending=null;
       if(!job||job.invalid)continue;
+      if(hesCapture&&job.firstTime===null&&!pending)continue;
       const current=mix(channel,index);
       if(current.reason){invalidate(channel,current.reason);continue;}
       if(job.mix) {
@@ -76,6 +90,22 @@ export async function extractVgmDirectPcm(bytes,{signal}={}) {
         else if(globalBalance!==255)job.warnings.push('Recorded global balance is not applied; this audition retains channel level / balance and uses full global balance.');
         if(index<2&&lfoControl===undefined)job.warnings.push('LFO control was not recorded; this audition assumes the reset state, LFO off.');
         if(index>=4&&channel.noise===undefined)job.warnings.push('Noise control was not recorded; this audition assumes the reset state, Noise off.');
+      }
+      if(hesCapture){
+        if(pending){
+          if(job.firstTime===null){job.firstTime=time;job.first=pending.value;}
+          job.writes++;
+          job.held=pending.value;
+          job.varied ||= pending.value!==job.first;
+        }
+        if(sampleWork+samples>MAX_DDA_SAMPLES){
+          invalidate(channel,'HES PCM extraction budget exceeded, choose fewer seconds');
+          continue;
+        }
+        sampleWork+=samples;
+        job.spacing=1;
+        append(job,job.held,samples);
+        continue;
       }
       if(!pending) {
         if(job.firstTime===null)invalidate(channel,'the activation timestamp has no known initial direct DAC write');
@@ -90,8 +120,8 @@ export async function extractVgmDirectPcm(bytes,{signal}={}) {
         else if(spacing!==job.spacing){invalidate(channel,'direct DAC write spacing changes within the region');continue;}
       }
       if(++sampleWork>MAX_DDA_SAMPLES)throw new RangeError('Direct PCM import exceeds 16,777,216 DAC samples of extraction work');
-      if(job.count%CHUNK===0)job.chunks.push(new Uint8Array(CHUNK));
-      job.chunks.at(-1)[job.count%CHUNK]=pending.value;job.count++;
+      job.writes++;
+      append(job,pending.value,1);
       job.varied ||= pending.value!==job.first;job.lastTime=time;
     }
   }
@@ -119,7 +149,7 @@ export async function extractVgmDirectPcm(bytes,{signal}={}) {
   }
   function advance(samples) {
     if(!samples)return;
-    streamEffects();flushSamples();time+=samples;
+    streamEffects();flushSamples(samples);time+=samples;
     for(const stream of streams.values())if(stream.active&&!stream.loop&&stream.rate!==0&&time>=stream.endTime)stream.active=false;
   }
   function write(register,value) {
@@ -193,11 +223,13 @@ export async function extractVgmDirectPcm(bytes,{signal}={}) {
       const previous=definitions.get(key);
       if(previous){previous.occurrences++;previous.warnings=[...new Set([...previous.warnings,...job.warnings])];continue;}
       if(definitions.size>=MAX_VOICES)throw new RangeError('Direct PCM import exceeds 4,096 different assets');
-      const notes=['Direct DAC PCM: constant write spacing and an explicit end were recorded. C4 plays the captured timing; Loop and the original musical root are not inferred.',...job.warnings];
+      const notes=[hesCapture
+        ? 'HES DDA capture: C4 preserves the recorded waits on the 44,100 Hz grid. The capture can end mid-sample.'
+        : 'Direct DAC PCM: constant write spacing and an explicit end were recorded. C4 plays the captured timing; Loop and the original musical root are not inferred.',...job.warnings];
       const preset=createDefaultPreset();preset.source='dda';preset.envelope.enabled=false;preset.volume=job.mix.volume;
       preset.pan={left:job.mix.balance>>4,right:job.mix.balance&15};preset.name=`PCM CH${job.channel}`;
       preset.dda={name:preset.name,data,sampleRate:job.rate,rootNote:60,loop:false,speed:1};
-      const voice={kind:'pcm',origin:'direct',channel:job.channel,firstTime:job.firstTime,occurrences:1,preset:readPreset(preset),warnings:notes};
+      const voice={kind:'pcm',origin:hesCapture?'hes':'direct',channel:job.channel,firstTime:job.firstTime,occurrences:1,preset:readPreset(preset),warnings:notes};
       definitions.set(key,voice);
       for(const note of notes)warnings.add(note);
     }
@@ -223,7 +255,10 @@ export async function extractVgmDirectPcm(bytes,{signal}={}) {
     if(ready.length)await recordReady();
     if(count%4096===4095)await pause(signal);
   }
-  for(const channel of channels)if(channel.region?.attempted)warn('DDA region reaches the VGM end without an explicit gate-off / DDA-disable');
+  if(hesCapture){
+    for(const channel of channels)close(channel);
+    await recordReady();
+  } else for(const channel of channels)if(channel.region?.attempted)warn('DDA region reaches the VGM end without an explicit gate-off / DDA-disable');
   abort(signal);
   return {voices:[...definitions.values()],warnings:[...warnings]};
 }

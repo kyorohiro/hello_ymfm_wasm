@@ -161,3 +161,19 @@ test('DDA-region and unique-asset floods have explicit bounds',async()=>{
   const definitions=[];for(let spacing=1;spacing<=4097;spacing++)definitions.push(...region([0,31,8],spacing));
   await assert.rejects(run(definitions),/4,096 different assets/);
 });
+
+test('HES excludes unknown leading time, merges same-frame writes and respects gate-off',async()=>{
+  const bytes=vgm([...hardware(2),...wait(7),...w(6,3),...w(6,39),...wait(2),
+    ...w(6,8),...wait(3),...w(6,9),...wait(1),...w(4,0),...wait(30),0x66]);
+  const {voices}=await extractVgmDirectPcm(bytes,{hesCapture:true});
+  assert.equal(voices.length,1);
+  assert.equal(voices[0].firstTime,7);
+  assert.deepEqual(samples(voices[0]),[7,7,8,8,8,9]);
+});
+
+test('HES omits a changing mix or constant DAC level even at a known capture end',async()=>{
+  for(const writes of [[...w(5,255),...w(6,4)],[...w(6,3)]]){
+    const bytes=vgm([...hardware(2),...w(6,3),...wait(),...writes,...wait(),...w(6,3),...wait(),0x66]);
+    assert.equal((await extractVgmDirectPcm(bytes,{hesCapture:true})).voices.length,0);
+  }
+});

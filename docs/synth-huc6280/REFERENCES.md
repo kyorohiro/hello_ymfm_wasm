@@ -177,3 +177,14 @@ The HES host has a periodic display event, with no modeled video power-on phase.
 Synth と Analyzer の共通バスは、CR を設定した場合は bit 3 で割り込みを制御し、
 ステータス bit 5 を読み取ると解除する。CR を一度も書かない HES は従来どおり
 周期割り込みとハンドラー進入時の自動解除を使う。映像回路の起動過程は再現範囲外。
+
+### HES DDA capture / 鍵盤試奏（2026-12-25）
+
+- [HES timing tests](hes_timing.test.mjs) と [direct PCM tests](vgm_direct_pcm.test.mjs)。
+  自作 Timer 0 の1秒分を抽出し、6,992回の DAC 書き込みを保持した44,100フレームすべてを
+  タイマー周期から計算した5ビット値と照合した。同時刻の最後の値、開始前の空白、
+  明示的な停止、終了時の打ち切り、元の VGM が変化しないことも確認。
+- [抽出処理](vgm_direct_pcm.js) は HES の取り込み時のみ記録終了を区切りとして使う。
+  これは試奏用の処理で、実機の DAC レートの測定や元のサンプル境界の復元ではない。
+  [ブラウザーテスト](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_synth_browser.cjs)
+  は自作 HES を取り込み、PCM 選択、C4 の押下と解放による出力の変化を検査する。

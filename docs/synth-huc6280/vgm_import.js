@@ -5,7 +5,7 @@ import {parseVgmMetadata} from '../js/vgm_file.js';
 import {HUC6280_CLOCK} from '../js/huc6280synth.js';
 import {createDefaultPreset, readPreset} from './preset.js?v=wave-held-1';
 import {extractVgmDacStreams} from './vgm_dac.js?v=wave-held-1';
-import {extractVgmDirectPcm} from './vgm_direct_pcm.js?v=wave-held-1';
+import {extractVgmDirectPcm} from './vgm_direct_pcm.js?v=huc-hes-4';
 import {MAX_DDA_SAMPLES} from './dda_pcm.js';
 
 export const MAX_VGM_BYTES = 64 * 1024 * 1024;
@@ -43,7 +43,7 @@ async function decode(source, signal) {
  * firstTime is in VGM's 44,100-sample timebase; channels are one-based CH1–CH6.
  * Wave RAM is never guessed from reset defaults or an unknown playback index.
  */
-export async function extractVgmInstruments(source, {signal,allowEmpty=false} = {}) {
+export async function extractVgmInstruments(source, {signal,allowEmpty=false,hesCapture=false} = {}) {
   if(typeof allowEmpty!=='boolean')throw new TypeError('allowEmpty must be boolean');
   let bytes = await decode(source, signal); abort(signal);
   if (bytes.length < 0x40) throw new Error('Truncated VGM header');
@@ -51,7 +51,9 @@ export async function extractVgmInstruments(source, {signal,allowEmpty=false} = 
   const eof = view.getUint32(4, true);
   if (eof && (eof + 4 < 0x40 || eof + 4 > bytes.length)) throw new Error('Invalid or truncated VGM file size');
   if (eof) {bytes = bytes.subarray(0, eof + 4); view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);}
-  const warnings = new Set(['Static Wave / Noise / LFO settings, complete DAC-stream PCM and uniform bounded Direct DAC PCM only: elapsed waveform / modulator phase and later software envelopes / register automation are not replayed. Wave / Noise note pitch is not imported. Recorded LFO periods and PCM rate play at C4. Imported Software Envelope is Off.']);
+  const warnings = new Set([hesCapture
+    ? 'HES: static Wave / Noise / LFO settings and DDA captures. C4 uses the recorded PCM timing. Software Envelope is Off.'
+    : 'Static Wave / Noise / LFO settings, complete DAC-stream PCM and uniform bounded Direct DAC PCM only: elapsed waveform / modulator phase and later software envelopes / register automation are not replayed. Wave / Noise note pitch is not imported. Recorded LFO periods and PCM rate play at C4. Imported Software Envelope is Off.']);
   const parser = new Ym2612VGM(bytes, {logger:{warn:message => warnings.add(message)}});
   if (parser.header.dataOffset < 0x40 || parser.header.dataOffset >= bytes.length) throw new Error('Invalid VGM data offset');
   const rawClock = parser.header.huc6280Clock;
@@ -320,7 +322,7 @@ export async function extractVgmInstruments(source, {signal,allowEmpty=false} = 
       for (const voice of pcm.voices) voice.origin='stream';
       results.push(pcm);
     }
-    if (hasDirectPcm) results.push(await extractVgmDirectPcm(bytes,{signal}));
+    if (hasDirectPcm) results.push(await extractVgmDirectPcm(bytes,{signal,hesCapture}));
     const assets=new Map();let totalSamples=0;
     for (const result of results) {
       for (const message of result.warnings) warn(message);

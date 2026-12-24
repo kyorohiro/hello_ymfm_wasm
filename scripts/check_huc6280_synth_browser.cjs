@@ -821,6 +821,20 @@ async function checkEngine(name, engine, origin) {
     await page.waitForSelector('#hucSongPlayer[data-state="paused"]');
     await page.click('#hucSongStopButton');
     await page.waitForSelector('#hucSongPlayer[data-state="stopped"]');
+    check('HES timer DDA survives irregular waits and plays from the keyboard at C4');
+    await page.click('#synthMenuButton');await page.click('#loadHes');
+    await page.setInputFiles('#hesInput',{name:'timer.hes',mimeType:'application/octet-stream',buffer:Buffer.from(counter(0))});
+    await page.waitForFunction(()=>!document.querySelector('#hesCapture').disabled&&document.querySelector('#hesSeconds').value==='60');
+    await page.fill('#hesSeconds','1');
+    await page.click('#hesCapture');
+    await page.waitForFunction(()=>document.querySelector('#hucSongSelect').value==='/vgm/timer-hes-0-1s.vgm');
+    assert.match(await page.locator('[data-vgm-voice] small').textContent(),/HES DDA capture/);
+    await page.locator('[data-vgm-voice]').click();
+    state=await wait(s=>s.preset.source==='dda'&&s.preset.dda.sampleRate===44100);
+    assert.equal(state.dda.samples,44100);
+    assert.equal(state.preset.dda.loop,false);
+    await page.keyboard.down(c4);await wait(s=>s.voices.length===1);await sound();
+    await page.keyboard.up(c4);await silent();
     assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(external,[]);assert(await page.evaluate(()=>window.audit.mutes.every(mute=>mute.gain.value===0)));
     return {engine:name,ok:true,checks,heldWaveEdits,physicalOutputMuted:true,listeningPerformed:false,errors,failed,external,sample:await page.evaluate(()=>window.audit.sample())};
   }catch(error) {throw new Error(`${name} (${stage}): ${error.message}`,{cause:error});}

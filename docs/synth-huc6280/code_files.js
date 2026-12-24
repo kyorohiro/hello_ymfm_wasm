@@ -485,7 +485,7 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     if(!Array.isArray(voices))throw TypeError('Extracted VGM sounds must be an array.');
     const source=data instanceof ArrayBuffer?new Uint8Array(data):new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
     if(source.byteLength>16*1024*1024)throw Error('Reference song exceeds the 16 MiB project file limit. It can still be extracted directly with Import VGM.');
-    const bytes=source.slice(),sounds=mergeVgmVolumeVariants(voices).map(voice=>{
+    const bytes=source.slice(),merged=mergeVgmVolumeVariants(voices),sounds=merged.map(voice=>{
       const sound=readHuc6280ProjectSound(voice.preset);if(!sound)throw Error('Expected a HuC6280 instrument.');return sound;
     });
     await api.ready;if(disposed||busy||!isCurrent()||signal?.aborted)return null;
@@ -495,9 +495,24 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     const candidate=createHuc6280CodeProject({snapshot:project.snapshot()}),used=new Set([...candidate.listEntries().map(file=>file.path),...candidate.fs.listDirectories()].map(foldedPath));
     const songPath=importedSongPath(name,used),presetDirectory=sounds.length?importedPresetDirectory(name,used):null;
     const entries=[{path:songPath,type:'binary',data:bytes}],presetPaths=[];
-    for(const sound of sounds){
+    // Expanded HES DAC data can dwarf the source. Reserve space for the
+    // reference and regular presets before adding optional capture copies.
+    const copies=sounds.map((sound,i)=>({
+      sound,data:JSON.stringify(sound,null,2)+'\n',
+      capture:merged[i].origin==='hes'||merged[i].origins?.includes('hes')
+    }));
+    let remaining=HUC6280_PROJECT_FILE_BYTES-bytes.byteLength;
+    for(const file of candidate.listEntries())remaining-=file.size;
+    for(const copy of copies)if(!copy.capture)remaining-=encoder.encode(copy.data).length;
+    let skippedCaptures=0;
+    for(const {sound,data,capture} of copies){
+      if(capture){
+        const size=encoder.encode(data).length;
+        if(size>remaining){skippedCaptures++;continue;}
+        remaining-=size;
+      }
       const path=importedVoicePath(presetDirectory,sound,used);presetPaths.push(path);
-      entries.push({path,type:'text',data:JSON.stringify(sound,null,2)+'\n'});
+      entries.push({path,type:'text',data});
     }
     candidate.importFiles(entries);ensureCurrent();
     const previous=capture();
@@ -511,7 +526,8 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     // wins during durable storage. Its old paths must not be reported as the
     // result for the new workspace or overwrite that operation's status.
     ensureCurrent();
-    const result={songPath,presetPaths,presetDirectory,keepLoudestVolume:true,persisted};
+    const result={songPath,presetPaths,presetDirectory:presetPaths.length?presetDirectory:null,keepLoudestVolume:true,persisted};
+    if(skippedCaptures)result.skippedCaptures=skippedCaptures;
     if(announce&&current())say(`Reference song saved to ${songPath}; ${presetPaths.length} preset(s) saved${presetDirectory?' to '+presetDirectory:''}.${persisted===false?' Local save unavailable; export the project to keep these files.':''} Current instrument and Code are kept.`);
     return result;
   }

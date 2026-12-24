@@ -14,12 +14,12 @@ import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1'
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
 import {createEditor} from './editor.js?v=huc-wave-timing-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
-import {setupHuc6280CodeHost} from './code_host.js?v=huc-tremolo-1';
+import {setupHuc6280CodeHost} from './code_host.js?v=huc-hes-4';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
 import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_edit.js?v=huc-working-saved-1';
 import {setupSynthMenu} from '../synth/synth_menu.js';
 import {setupSynthExpandedTabs} from '../synth/synth_expanded_tabs.js?v=huc-code-workspace-1';
-import {createVgmLibrary} from './vgm_library.js?v=huc-hes-3';
+import {createVgmLibrary} from './vgm_library.js?v=huc-hes-4';
 import {channelPatch,channelPath} from './channel_files.js';
 import {createChannelOverview} from './channel_overview.js';
 import {gateMask,activityMask} from './activity.js';

@@ -91,6 +91,11 @@ test('VGM archive validation and cassette limits leave no source or partial pres
   f.project.importFiles([{path:'/padding.bin',type:'binary',data:new Uint8Array(HUC6280_PROJECT_FILE_BYTES-100)}]);const full=f.project.snapshot();
   await assert.rejects(f.files.importVgm({name:'full.vgm',bytes:Uint8Array.of(1),voices:[extractedVoice('wave','Sine')]}),/16 MiB/);
   assert.deepEqual(f.project.snapshot(),full);
+  const capture={...extractedVoice('pcm','DDA'),origin:'hes'};
+  const saved=await f.files.importVgm({name:'short.vgm',bytes:Uint8Array.of(1),voices:[capture]});
+  assert.equal(saved.skippedCaptures,1);
+  assert.deepEqual(saved.presetPaths,[]);
+  assert.deepEqual(f.project.fs.get(saved.songPath).data,Uint8Array.of(1));
 });
 
 test('VGM archive cancellation, replacement and disposal during Code flush cannot insert late files',async t=>{

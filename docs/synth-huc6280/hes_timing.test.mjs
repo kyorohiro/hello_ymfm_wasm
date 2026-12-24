@@ -109,3 +109,25 @@ test('a driver without VDC setup still receives periodic IRQs without reading st
   const {sourceHeader}=captureHes(image,{seconds:1});
   assert.equal(sourceHeader.psgWrites,5+59);
 });
+
+test('HES PCM holds the last five-bit DAC value for every recorded frame until capture end',async()=>{
+  const {extractVgmInstruments}=await import('./vgm_import.js');
+  const {decodeDdaData}=await import('./dda_pcm.js');
+  const {buffer}=captureHes(counter(0),{seconds:1});
+  const raw=new Uint8Array(buffer).slice();
+  const {voices}=await extractVgmInstruments(buffer,{hesCapture:true});
+  assert.equal(voices.length,1);
+  const [voice]=voices;
+  assert.equal(voice.origin,'hes');
+  assert.equal(voice.channel,3);
+  const {dda}=voice.preset;
+  assert.deepEqual([dda.sampleRate,dda.rootNote,dda.loop],[44100,60,false]);
+  const expected=new Uint8Array(44100);
+  for(let n=1;n<=6991;n++){
+    const frame=i=>Math.floor((1024*i+60)*44100/clock);
+    expected.fill(n&31,frame(n),frame(n+1));
+  }
+  assert.deepEqual(decodeDdaData(dda.data),expected);
+  assert.deepEqual(new Uint8Array(buffer),raw);
+  assert.equal((await extractVgmInstruments(buffer,{allowEmpty:true})).voices.length,0);
+});
