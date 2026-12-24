@@ -47,6 +47,13 @@ Run these from the repository root with the directory containing the ZIPs.
 - Chromium and WebKit checked the packaged Analyzer with Hill Climber,
   Hook and Mystic Riders. Checks cover output, channel controls, solo
   restore, overview, sample display, WAV container and FM-only handling.
+  The ZIP playlist test follows Hill Climber tracks 03 through 06 by
+  automatic advance and checks that only one parser URL was loaded.
+- Hill Climber 04 and 05 both declare 3,579,545 Hz. Simulating a stale
+  unversioned parser without GA20 clock support reproduced an invalid
+  zero clock during monitor initialization. The Analyzer import map now
+  resolves both parser imports to the same versioned module. This is a
+  confirmed failure mode, though the original browser cache was unavailable.
 - [Mixer reference](analyzer_arcade_levels_10.json) uses a calibrated
   test signal. GA20 gain 0.540439 leaves other strip defaults unchanged.
 

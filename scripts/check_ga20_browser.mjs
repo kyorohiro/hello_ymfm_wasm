@@ -91,6 +91,27 @@ try{
         }));
         console.log(engine.name(),name,'OK');
       }
+      // Exercise the ZIP loader and natural end transition, not manual track changes.
+      await page.reload();
+      await page.locator('#fileInput').setInputFiles(join(process.argv[2],'Hill_Climber_(Irem_M102).zip'));
+      await page.waitForFunction(()=>document.querySelector('#playlistSummary').innerText.includes('7 tracks') &&
+        !document.querySelector('#playButton').disabled);
+      await page.locator('#playlistList button').nth(2).click();
+      await page.locator('#operatorInfoTab').click();
+      for(const track of ['03 BGM 02.vgz','04 BGM 03.vgz','05 BGM 04.vgz','06 BGM 05.vgz']){
+        const result=await page.waitForFunction(name=>{
+          const error=document.querySelector('#playbackError');
+          if(!error.hidden && error.textContent)return error.textContent;
+          return document.querySelector('#playlistList [aria-current=true]')?.textContent===name &&
+            Number(document.querySelector('#playbackSeek').value)>0;
+        },track,{timeout:30000});
+        assert.equal(await result.jsonValue(),true,track);
+      }
+      // Playback and PCM monitors must not load differently cached VGM parsers.
+      const parsers=await page.evaluate(()=>performance.getEntriesByType('resource')
+        .map(r=>r.name).filter(name=>new URL(name).pathname.endsWith('/ym2612vgm.js')));
+      assert.equal(new Set(parsers).size,1,parsers.join(', '));
+      console.log(engine.name(),'Hill Climber playlist 03 → 06 OK');
       assert.deepEqual(errors,[]);
     }finally{await browser.close();}
   }

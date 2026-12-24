@@ -1,11 +1,27 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {renderSource} from '../../tetorica_src/cli/render.js';
 import {createGa20Playback} from './ga20_playback.js';
 import {createGa20Cursor,scanGa20Instruments} from './ga20_monitor.js';
 import {selectPlaybackConfiguration} from './playback_core.js';
 import {Ym2612VGM} from '../js/ym2612vgm.js';
+
+test('PCM monitor and player resolve the same versioned VGM header parser',()=>{
+  const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+  const {imports}=JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+  function parserUrl(file){
+    const source=readFileSync(new URL(file,import.meta.url),'utf8');
+    const specifier=source.match(/from ['"]([^'"]*ym2612vgm\.js[^'"]*)['"]/)[1];
+    const key='../js/'+specifier.split('/').pop();
+    return imports[key]??key;
+  }
+  const monitor=parserUrl('./pcm_monitor_cursor.js');
+  assert.match(monitor,/ym2612vgm\.js\?v=.+/);
+  assert.equal(parserUrl('../js/vgmplayer.js'),monitor);
+  assert.equal(parserUrl('./vgm_analyzer.js'),monitor);
+});
 
 const clock=3528000;
 function fixture({dual=false,fm=false,romOnly=false,partial=false}={}){
