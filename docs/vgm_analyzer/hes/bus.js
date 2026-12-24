@@ -30,6 +30,10 @@ class HESBus {
   timerRunning = false;
   /** Clocks accumulated towards the next tick of the prescaler. */
   timerClocks = 0;
+  // HES drivers can assume their host already set up the display.
+  // null retains the original periodic IRQ and acknowledge-on-entry fallback.
+  vdcRegister = 0;
+  vblankEnabled = null;
   // --- interrupt controller ---
   /** 1 = that source is masked off. */
   irqDisable = 0;
@@ -58,6 +62,8 @@ class HESBus {
     this.timerValue = 0;
     this.timerRunning = false;
     this.timerClocks = 0;
+    this.vdcRegister = 0;
+    this.vblankEnabled = null;
     this.irqDisable = 0;
     this.irqPending = 0;
   }
@@ -69,8 +75,10 @@ class HESBus {
     for (let i = 0; i < 8; i++) if (mask & 1 << i) return this.mpr[i];
     return 0;
   }
-  /** ST0/ST1/ST2 talk to the video controller, which a music rip has none of. */
-  writeVdc() {
+  // Only model CR low bit 3 and the VBlank status bit, not display timing registers.
+  writeVdc(port, value) {
+    if (port === 0) this.vdcRegister = value & 31;
+    if (port === 2 && this.vdcRegister === 5) this.vblankEnabled = !!(value & 8);
   }
   read(addr) {
     const bank = this.mpr[addr >> 13 & 7];
@@ -100,6 +108,11 @@ class HESBus {
    * $0000 video, $0800 PSG, $0C00 timer, $1000 pad, $1400 interrupt controller.
    */
   readHardware(offset) {
+    if (offset < 1024 && (offset & 3) === 0) {
+      const status = this.irqPending & IRQ_VDC ? 0x20 : 0;
+      this.acknowledge(IRQ_VDC);
+      return status;
+    }
     switch (offset & 7168) {
       case 3072:
         return this.timerValue & 127;
@@ -119,6 +132,7 @@ class HESBus {
     }
   }
   writeHardware(offset, value) {
+    if (offset < 1024) return this.writeVdc(offset & 3, value);
     switch (offset & 7168) {
       case 2048:
         this.writePsg(offset & 15, value);
@@ -170,14 +184,6 @@ class HESBus {
   raise(source) {
     this.irqPending |= source;
   }
-  /**
-   * Clear a source once its handler has been entered.
-   *
-   * On the real machine the display's request goes away when the driver reads
-   * the video controller's status register. There is no video controller in a
-   * music rip, so the handler would never be able to clear it and the machine
-   * would take the same interrupt forever; taking it is treated as clearing it.
-   */
   acknowledge(source) {
     this.irqPending &= ~source;
   }

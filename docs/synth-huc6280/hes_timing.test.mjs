@@ -80,3 +80,32 @@ test('reference player delivers all DAC values in order despite alternating wait
   assert.equal(count,6992);
   assert.deepEqual(gaps,new Set([6,7]));
 });
+
+test('explicit VDC CR writes gate VBlank via mapped I/O and ST0/ST1',()=>{
+  for(const enabled of [false,true]){
+    const cr=enabled?8:0;
+    for(const setup of [
+      [0xa9,5,0x8d,0,0,0xa9,cr,0x8d,2,0],
+      [0x03,5,0x13,cr,0x23,cr^8] // ST2 high byte must not affect enable
+    ]){
+      const image=counter(null);
+      image.set([...setup,0xa9,0,0x60],32+40);
+      // Write the status twice per IRQ. Only the first read returns VBlank.
+      image.set([0xad,0,0,0x8d,6,8,0xad,0,0,0x8d,6,8,0x40],32+64);
+      const {buffer}=captureHes(image,{seconds:0.05});
+      const parser=new Ym2612VGM(new Uint8Array(buffer),{logger:null});
+      const dac=[];
+      const targets={huc6280:{writeRegister(reg,value){if(reg===6)dac.push(value);}}};
+      while(parser.playStep(targets).type!=='end'){}
+      assert.deepEqual(dac,enabled?[0,32,0,32,0]:[0]);
+    }
+  }
+});
+
+test('a driver without VDC setup still receives periodic IRQs without reading status',()=>{
+  const image=counter(null);
+  image.set([0xa9,0,0x60],32+40);
+  image[32+68]=0x40; // RTI without a status read
+  const {sourceHeader}=captureHes(image,{seconds:1});
+  assert.equal(sourceHeader.psgWrites,5+59);
+});

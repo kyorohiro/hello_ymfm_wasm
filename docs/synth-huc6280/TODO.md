@@ -126,4 +126,4 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] M3U の曲名・番号・秒数から取り込む曲を選択。単体ファイルの同時選択と ZIP 内の相対パスに対応。
 - [x] 自作 HES でタイマー・VBlank、DDA 書き込み順序、300秒の記録量と上限超過時の復帰を検証。[測定記録](REFERENCES.md)。
 - [x] MAME 0.289 で同じテストを実行し、割り込みに伴う DAC 書き込み時刻・値を比較。[結果と再現手順](REFERENCES.md)。
-- [ ] VBlank 初回の729フレーム差を、VDC 割り込みの有効化時刻と初期状態を変えて切り分ける。
+- [x] VBlank 初回の729フレーム差を MAME 6条件で切り分け、CR とステータス読み取りを反映。映像の起動位相は未再現。[記録](REFERENCES.md)

@@ -38,13 +38,13 @@ export function createHesMachine(input, track, onWrite) {
         elapsed = Math.min(nextBlank - cycles, bus.timerEventIn());
       } else {
         elapsed = cpu.step() * (cpu.fast ? 1 : 4);
-        if (cpu.irqTaken && cpu.irqVector === 0xfff8) bus.acknowledge(IRQ_VDC);
+        if (cpu.irqTaken && cpu.irqVector === 0xfff8 && bus.vblankEnabled === null) bus.acknowledge(IRQ_VDC);
       }
       bus.advanceTimer(elapsed);
       cycles += elapsed;
       while (cycles >= nextBlank) {
         nextBlank += vblankPeriod;
-        bus.raise(IRQ_VDC);
+        if (bus.vblankEnabled !== false) bus.raise(IRQ_VDC);
       }
     }
   }

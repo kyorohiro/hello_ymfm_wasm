@@ -147,3 +147,33 @@ VBlank の初回は Synth が約16.5 ms 遅い。MAME はリセットからカ�
 待機ループを実行し、HES はリクエスト関数から始まり、復帰後は次のイベントまで進む。
 起動時の VDC 位相を同一とみなせないため、初回の差を固定補正していない。
 実機の割り込み線や音声波形の比較は未実施。
+
+### VBlank startup / 初回割り込みの切り分け（2026-12-25）
+
+Run the MAME comparison above. Each startup probe changes only the timing of
+the VDC control write or status read. Counts include the initial DAC write.
+The HES host has a periodic display event, with no modeled video power-on phase.
+
+同じ MAME 0.289 の [PC Engine メモリーマップ](https://github.com/mamedev/mame/blob/f34f02505e32c1993c6a782b6814232cbfc74e36/src/mame/nec/pce.cpp)
+に従い、Lua で CR 下位書き込み（$1FE002）、ステータス読み取り（$1FE000）と DAC を記録。
+初期化中は CPU の割り込みを禁止し、遅延には NOP 1,000回を使用。
+時刻は MAME の起動から 7,159,090 Hz 換算。初期 DAC は86、早い CR 書き込みは127、
+遅い書き込みは2,127。件数は1秒の実行終了までの初期値を含む DAC 書き込み。
+
+| 条件 | MAME 初回 IRQ 内の DAC 時刻 | MAME 件数 | HES 件数 |
+| --- | ---: | ---: | ---: |
+| 早く有効化 | 1,312 | 61 | 60 |
+| 有効化直後にステータスを読む（$00） | 1,314 | 61 | 60 |
+| 遅く有効化 | 237,528 | 60 | 60 |
+| 有効化後、割り込み許可を遅らせる | 2,152 | 61 | 60 |
+| 上記の待機後、許可前にステータスを読む（$20） | 237,526 | 60 | 60 |
+| 明示的に無効化 | なし | 1 | 1 |
+
+早い有効化では起動直後の VBlank が保留され、時刻2,133の読み取りで解除できた。
+最初の729フレーム差はこの初期イベントの有無に依存する。後続の割り込みは
+約237,526クロックから通常周期に入る。HES では最初から一定周期を使うため、
+件数が同じ条件でも初回時刻までは一致しない。固定オフセット補正は行っていない。
+
+Synth と Analyzer の共通バスは、CR を設定した場合は bit 3 で割り込みを制御し、
+ステータス bit 5 を読み取ると解除する。CR を一度も書かない HES は従来どおり
+周期割り込みとハンドラー進入時の自動解除を使う。映像回路の起動過程は再現範囲外。

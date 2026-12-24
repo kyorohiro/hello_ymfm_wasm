@@ -15,6 +15,13 @@ console.log(run('-version').trim());
 const lua=`
 local cpu=manager.machine.devices[":maincpu"]
 local file=assert(io.open("dac.csv","w"))
+local status=assert(io.open("vdc.csv","w"))
+local function log(addr,data)
+  status:write(manager.machine.time:as_ticks(7159090),",",addr,",",data,"\\n")
+  status:flush()
+end
+cr=cpu.spaces["program"]:install_write_tap(0x1fe002,0x1fe002,"control",log)
+sr=cpu.spaces["program"]:install_read_tap(0x1fe000,0x1fe000,"status",log)
 tap=cpu.spaces["program"]:install_write_tap(0x1fe806,0x1fe806,"dac",function(addr,data)
   file:write(manager.machine.time:as_ticks(7159090),",",data,"\\n")
   file:flush()
@@ -30,12 +37,16 @@ function cartridge(image) {
   rom.set([0,0xe1],0x1ffe);
   return rom;
 }
-for(const reload of [0,1,127,null]){
-  const image=counter(reload);
+function measure(image,seconds){
   writeFileSync(join(cwd,'probe.pce'),cartridge(image));
   writeFileSync(join(cwd,'dac.csv'),'');
-  run('pce','-cart','probe.pce','-noreadconfig','-skip_gameinfo','-video','none','-sound','none','-nothrottle','-seconds_to_run','2','-autoboot_delay','0','-autoboot_script','trace.lua');
+  run('pce','-cart','probe.pce','-noreadconfig','-skip_gameinfo','-video','none','-sound','none','-nothrottle','-seconds_to_run',String(seconds),'-autoboot_delay','0','-autoboot_script','trace.lua');
   const rows=readFileSync(join(cwd,'dac.csv'),'utf8').trim().split('\n').map(line=>line.split(',').map(Number));
+  return rows;
+}
+for(const reload of [0,1,127,null]){
+  const image=counter(reload);
+  const rows=measure(image,2);
   const label=reload===null?'VBlank':'Timer '+reload;
   const period=reload===null?119665:(reload+1)*1024;
   const {buffer}=captureHes(image,{seconds:2});
@@ -76,4 +87,40 @@ for(const reload of [0,1,127,null]){
   if(reload!==null)assert(Math.abs(startupFrames)<=1,label+' first timer IRQ');
   assert(phase<=4,label+' accumulated clock error');
   assert(frameError<=1,label+' VGM frame error');
+}
+
+// Keep interrupts masked until RTS. Vary only the VDC control write and
+// status read around the first display event, with an identical handler.
+function startup(mode){
+  const image=counter(null);
+  image.set([0x4c,0,0x42],32+40); // JMP $4200
+  const delay=new Array(1000).fill(0xea);
+  const read=[0xad,0,0];
+  image.set([
+    ...(mode==='late'?delay:[]),
+    0xa9,5,0x8d,0,0,0xa9,mode==='disabled'?0:8,0x8d,2,0,
+    ...(mode==='earlyRead'?read:[]),
+    ...(['pending','clear'].includes(mode)?delay:[]),
+    ...(mode==='clear'?read:[]),
+    0xa9,0,0x60
+  ],32+0x200);
+  return image;
+}
+for(const mode of ['early','earlyRead','late','pending','clear','disabled']){
+  const image=startup(mode);
+  const rows=measure(image,1);
+  const log=readFileSync(join(cwd,'vdc.csv'),'utf8').trim().split('\n').map(line=>line.split(',').map(Number));
+  const enabled=mode!=='disabled';
+  const early=['early','earlyRead','pending'].includes(mode);
+  assert.equal(log[0][2],enabled?8:0,mode+' CR');
+  assert.equal(rows.length,enabled?(early?61:60):1,mode+' MAME count');
+  if(mode==='clear'||mode==='earlyRead')assert.equal(log[1][2],mode==='clear'?32:0);
+  if(enabled){
+    assert.equal(rows[1][0]<3000,early,mode+' first IRQ');
+    assert.equal(log.at(-1)[2],32,mode+' VBlank status');
+  }
+  const {sourceHeader}=captureHes(image,{seconds:1});
+  const synthWrites=sourceHeader.psgWrites-4; // exclude channel, balances and DDA enable
+  assert.equal(synthWrites,enabled?60:1,mode+' HES count');
+  console.log(mode,{mameWrites:rows.length,synthWrites,firstIrq:rows[1]?.[0]});
 }
