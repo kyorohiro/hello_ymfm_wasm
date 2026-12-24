@@ -16,7 +16,6 @@ export function createSynthInputController({
   activePointers,
   activeKeys,
   voices,
-  getAudioReadyPromise,
   getSynth,
   getPitchBend = () => 0,
   isInputEnabled = () => true,
@@ -102,24 +101,6 @@ export function createSynthInputController({
       !entry ||
       activeKeys.has(key)
     ) {
-      return;
-    }
-
-    if (!getSynth()) {
-      if (!getAudioReadyPromise()) {
-        void ensureAudioReady().catch(
-          (error) => {
-            console.error(error);
-            setStatus(
-              `Error: ${error.message}`
-            );
-          }
-        );
-      }
-
-      setStatus(
-        "Preparing audio... press again when ready."
-      );
       return;
     }
 

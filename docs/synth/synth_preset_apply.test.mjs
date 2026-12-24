@@ -11,7 +11,7 @@ import {createSynthProject} from './synth_project.js';
 const source=await readFile(new URL('./synth.js',import.meta.url),'utf8');
 const builtinMap=source.match(/const PCM_BUILTIN_SHAPES=Object.freeze\([\s\S]*?\);/)[0];
 const routes=source.slice(source.indexOf('function applyPresetState('),source.indexOf('function buildCurrentPresetState()'));
-const prepare=source.slice(source.indexOf('async function ensureAudioReady('),source.indexOf('function buildKeyboard()'));
+const prepare=source.slice(source.indexOf('function ensureAudioReady('),source.indexOf('function buildKeyboard()'));
 const localGuard=source.slice(source.indexOf('function isLocalChannelTarget()'),source.indexOf('function localChannel()'));
 const applyPcm=source.slice(source.indexOf('function applyPcmAuthorPreset('),source.indexOf('function applySavedAuthors('));
 async function until(check){for(let i=0;i<100;i++){if(check())return;await new Promise(resolve=>setImmediate(resolve));}assert.fail('PCM did not finish installing');}
@@ -27,7 +27,7 @@ function harness({code=false,playback='stopped',chip='pcm',target='pcm:7',source
   const scope=vm.createContext({
     isPcmPreset,normalizePcmPreset,isPsgPreset,normalizePsgPreset,createPcmBuiltinPreset,
     createPsgPreset(){throw Error('unexpected PSG default');},FM_PRESETS:{},
-    synthProject:project,
+    synthProject:project,withLoading:(_label,prepare)=>prepare(),
     codeActive:code,codeAudio:{pcmSourceChanged(){notifications.push('PCM source');},syncPcmSettings(){}},
     activeInstrumentKind:'pcm',editorChip:chip,songTargetState:{source:origin,chip,target,playback},
     songControls:{

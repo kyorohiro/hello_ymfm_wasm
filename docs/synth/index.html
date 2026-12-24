@@ -48,14 +48,14 @@
       main {
         max-width: 1240px;
         margin: 0 auto;
-        padding: 28px 16px 40px;
+        padding: 6px;
       }
 
       .panel {
         background: linear-gradient(145deg, #282d2e, var(--panel) 35%, #151a1b);
         border: 1px solid var(--line);
-        border-radius: 24px;
-        padding: 22px;
+        border-radius: 18px;
+        padding: 12px;
         box-shadow: inset 0 1px 0 #64706c, inset 0 0 0 5px #191e1f, 0 18px 40px #0008;
       }
 
@@ -122,7 +122,7 @@
       .synth-menu-actions .toolbar-button { text-align: left; padding: 8px 10px; min-height: 32px; }
       #synthBrowserAudioHint { margin: 0; font-size: 0.75rem; color: #a8bfba; }
       body.synth-files-open main { max-width: 1510px; }
-      .synth-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+      .synth-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }
       .synth-workspace.has-files { grid-template-columns: 250px minmax(0, 1fr); }
       .synth-editor { min-width: 0; }
       #synthMainColumn { min-width:0; }
@@ -136,12 +136,12 @@
       .synth-workspace-switch .toolbar-button:first-child { border-radius:999px 0 0 999px; }
       .synth-workspace-switch .toolbar-button:last-child { border-radius:0 999px 999px 0; margin-left:-1px; }
       .synth-workspace-switch [aria-pressed="true"] { color:#7be0d6; background:#234c46; }
-      .synth-expanded-heading { display:flex; align-items:flex-start; gap:8px; margin-bottom:12px; }
+      .synth-expanded-heading { display:flex; align-items:flex-start; gap:8px; margin-bottom:6px; }
       .synth-expanded-heading > .synth-chip-tabs { flex:1; min-width:0; }
       .is-code-expanded .synth-input-heading { display:none; }
       #synthExpandedCodeSlot { min-width:0; }
       #synthExpandedCodeSlot[hidden] { display:none; }
-      .synth-files-panel { min-width: 0; border: 1px solid #41615b; border-radius: 14px; padding: 12px; background: #172423; }
+      .synth-files-panel { min-width: 0; border: 1px solid #41615b; border-radius: 14px; padding: 8px; background: #172423; }
       .synth-files-panel[hidden], .synth-file-editor-heading[hidden] { display: none; }
       .synth-files-heading, .synth-file-editor-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
       .synth-files-heading h2 { margin: 0; letter-spacing: .15em; font-size: .8rem; }
@@ -1109,6 +1109,10 @@
       #synthExpandedCodeSlot #synthCodePanel:not([hidden]) {
         flex:1; min-height:0; display:flex; flex-direction:column;
       }
+      #synthExpandedCodeSlot #synthInputSection:has(#synthCodePanel:not([hidden])) {
+        padding:0; border:0; background:transparent;
+      }
+      #synthExpandedCodeSlot .synth-code-note { margin:4px 0 0; }
       #synthExpandedCodeSlot .synth-code-editor-wrap { flex:1; min-height:0; }
       #synthExpandedCodeSlot #synthCodeEditor, #synthExpandedCodeSlot #synthCodeEditorHost {
         height:100%; min-height:0; resize:none;
@@ -1462,8 +1466,8 @@
       /* The enclosure and lettering follow the Synth application icon. */
       #pageTitle {
         align-items: center;
-        margin-bottom: 14px;
-        padding: 0 0 14px;
+        margin-bottom: 8px;
+        padding: 0 0 8px;
         border-bottom: 3px solid transparent;
         border-image: linear-gradient(90deg, #69cec0 0 68%, #ed975b 68% 85%, #3b4848 85%) 1;
       }
@@ -1494,16 +1498,50 @@
       .key { box-shadow: inset 0 1px 0 #fff7, 0 3px 0 #080c0d; }
       .key.is-active { box-shadow: inset 0 2px 5px #123c3855; }
       @media (max-width: 600px) {
-        main { padding: 12px 8px 24px; }
-        .panel { padding: 14px 10px; border-radius: 16px; }
+        main { padding: 3px; }
+        .panel { padding: 8px; border-radius: 14px; }
         #pageTitle { gap: 8px; }
         .synth-brand { gap: 10px; }
         .synth-brand-caption { font-size: 0.6rem; }
       }
+      #startup, #loadingNotice {
+        position: fixed;
+        z-index: 10000;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      #startup:not([hidden]) { inset: 0; display: grid; place-items: center; }
+      #startup section, #loadingNotice {
+        background: var(--panel);
+        border: 1px solid var(--accent);
+        border-radius: 12px;
+        box-shadow: 0 6px 24px #0006;
+      }
+      #startup section { width: min(22rem, 90vw); padding: 1.25rem; overflow-wrap: anywhere; }
+      #startup strong { font-size: 1.25rem; }
+      #startup progress { width: 100%; accent-color: var(--accent); }
+      #loadingNotice {
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        pointer-events: none;
+        padding: .5rem 1rem;
+        width: max-content;
+        max-width: 92vw;
+      }
     </style>
   </head>
   <body>
-    <main>
+    <div id="startup">
+      <section>
+        <strong>Tetorica FM2612 Synth</strong>
+        <p id="startupStatus" role="status">Loading synth modules…</p>
+        <progress aria-label="Starting synth"></progress>
+        <button type="button" class="toolbar-button" hidden>Reload</button>
+      </section>
+    </div>
+    <div id="loadingNotice" role="status" hidden></div>
+    <main inert>
       <section class="panel">
         <div class="topline" id="pageTitle">
           <div class="synth-title-group">
@@ -2030,7 +2068,21 @@
     </div>
 
     <script type="module">
-      import "./synth.js?v=chip-pitch-bend-1";
+      const startup = document.getElementById('startup');
+      try {
+        const app = await import(new URL('./synth.js?v=loading-1', document.baseURI).href);
+        document.getElementById('startupStatus').textContent = 'Loading project and presets…';
+        await app.startupReady;
+        document.querySelector('main').inert = false;
+        startup.remove();
+      } catch (error) {
+        console.error(error);
+        document.getElementById('startupStatus').textContent = 'Could not start the synth. ' + error.message;
+        startup.querySelector('progress').remove();
+        const retry = startup.querySelector('button');
+        retry.hidden = false;
+        retry.onclick = () => location.reload();
+      }
     </script>
   </body>
 </html>

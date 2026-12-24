@@ -179,10 +179,37 @@ async function check(browser,name,origin){
   await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.hostname==='cdnjs.cloudflare.com'){expectedCdn.push(u.href);return route.abort();}if(u.origin!==origin&&!['blob:','data:'].includes(u.protocol)){external.push(u.href);return route.abort();}return route.continue();});
   await page.addInitScript(installAudit);const step=label=>{stage=label;checks.push(label);console.log(`CHECK ${name}: ${label}`);};
   try{
-    await page.goto(origin+config.entry);await ready(page);
+    step('Startup and delayed audio preparation keep the first held key');
+    const entryUrl = new URL('synth.js', origin+config.entry).pathname;
+    let releaseModules, releaseAudio;
+    const modules = new Promise(resolve=>{ releaseModules=resolve; });
+    const audio = new Promise(resolve=>{ releaseAudio=resolve; });
+    await page.route(url=>url.pathname===entryUrl, async route=>{
+      await modules;
+      await route.fallback();
+    });
+    await page.route('**/ym2612_wasm.wasm*', async route=>{
+      await audio;
+      await route.fallback();
+    });
+    const navigation=page.goto(origin+config.entry);
+    try {
+      await page.waitForSelector('#startupStatus');
+      assert(await page.locator('main').evaluate(el=>el.inert));
+    } finally { releaseModules(); }
+    await navigation;await ready(page);
+    await page.waitForSelector('#startup',{state:'detached'});
+    await keyboard(page);await page.keyboard.down('a');
+    try {
+      await page.waitForSelector('#loadingNotice');
+      assert.match(await page.locator('#loadingNotice').textContent(),/Loading audio/);
+      await page.keyboard.press('s');
+    } finally { releaseAudio(); }
+    await page.waitForSelector('#loadingNotice',{state:'hidden'});
+    await page.waitForSelector('#keyboard .key[data-key="a"].is-active');
+    assert.equal(await page.locator('#keyboard .key[data-key="s"].is-active').count(),0);
+    await key(page,'a',false);
     step('Released RF5C164 voices do not bend FM channels after switching to PWM or YM2612');
-    await keyboard(page);await page.keyboard.press('a');
-    await until(()=>page.locator('#status').textContent().then(v=>/Audio ready/.test(v)),'audio ready');
     await chip(page,'pcm');await keyboard(page);
     for(let i=0;i<8;i++){await key(page);await key(page,'a',false);}
     for(const id of ['Pwm','Ym2612']){

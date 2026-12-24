@@ -80,7 +80,7 @@ import {
 } from "./synth_runtime.js?v=channel-mixer-1";
 import {
   createSynthInputController,
-} from "./synth_input.js?v=fm-keyboard-tremolo-2";
+} from "./synth_input.js?v=fm-keyboard-tremolo-3";
 
 const status = document.getElementById("status");
 
@@ -1112,7 +1112,11 @@ async function ensureCodeChip(name) {
   }
 }
 
-async function ensureCodeReady() {
+function ensureCodeReady() {
+  return withLoading('Loading Code audio modules…', prepareCodeAudio);
+}
+
+async function prepareCodeAudio() {
   const generation=codeGeneration;
   const check=()=>{if(generation!==codeGeneration||switchingAudioOutput)throw new DOMException('Code preparation cancelled','AbortError');};
   await ensureAudioReady({announce:false});check();
@@ -1492,6 +1496,10 @@ function setSongTargetState(next) {
   const signature = JSON.stringify([next.chip,channelTarget ? next.target : 'synth', next.playback, next.manualReady,next.psgManualReady,next.pcmManualReady,
     audition?.snapshot.revision, audition?.snapshot.frame,
     audition?.chip==='psg'&&describeSynthPsgSongVoice(audition.snapshot,audition.channel).playable]);
+  if (songTargetState.playback !== next.playback) {
+    setLoading('song', next.playback === 'loading' ? 'Loading VGM playback…' :
+      next.playback === 'seeking' ? 'Seeking VGM…' : null);
+  }
   songTargetState = next;
   if(startingSeek||!wasPlaying&&['loading','playing'].includes(next.playback)||leavingEditor)void stopRecordingForReference();
   if(recordingStateChanged){updateLooperUi();updateEventRecordUi();}
@@ -4048,9 +4056,7 @@ async function initializeDirectAudio() {
   outputVisualizer.connect(audioContext, [finalOutputBus]);
 
   applyPatchToVoices();
-  // A first CD-DA key is waiting for this AudioContext, before its transport
-  // starts. Do not cancel that pending key while initializing the FM endpoint.
-  if(editorChip!=='cdda')stopAllNotes();
+  // Keys held during startup are still waiting for this endpoint.
   ensureVisualLoop();
   updateKeyboardAvailability();
 
@@ -4061,7 +4067,46 @@ async function initializeDirectAudio() {
   updateEventRecordUi();
 }
 
-async function ensureAudioReady({announce=true}={}) {
+// Keep the controls usable during lazy imports. Overlapping operations can
+// finish out of order. Skip the banner for fast, already-cached operations.
+const loadingNotice = document.getElementById('loadingNotice');
+const pendingLoads = new Map();
+let loadingTimer;
+function setLoading(id, label) {
+  if (label) pendingLoads.set(id, label);
+  else pendingLoads.delete(id);
+  if (!pendingLoads.size) {
+    clearTimeout(loadingTimer);
+    loadingTimer = undefined;
+    loadingNotice.hidden = true;
+    loadingNotice.textContent = '';
+  } else if (!loadingNotice.hidden) {
+    loadingNotice.textContent = pendingLoads.values().next().value;
+  } else if (loadingTimer === undefined) {
+    loadingTimer = setTimeout(() => {
+      loadingNotice.textContent = pendingLoads.values().next().value;
+      loadingNotice.hidden = false;
+    }, 120);
+  }
+}
+
+async function withLoading(label, prepare) {
+  const id = Symbol();
+  setLoading(id, label);
+  try { return await prepare(); }
+  finally { setLoading(id, null); }
+}
+
+function ensureAudioReady(options) {
+  if (!audioReadyPromise || audioContext?.state !== 'running' ||
+      (editorChip === 'psg' && !psgAudio.getPsg()) ||
+      (editorChip === 'pcm' && !pcmPlaybackVoice.isReady())) {
+    return withLoading('Loading audio engine…', () => prepareAudio(options));
+  }
+  return prepareAudio(options);
+}
+
+async function prepareAudio({announce=true}={}) {
   if (!audioContext) {
     audioContext =
       new AudioContext({
@@ -4282,8 +4327,6 @@ inputController =
     activePointers,
     activeKeys,
     voices,
-    getAudioReadyPromise:
-      () => editorChip==='pcm'?pcmAudio.isPreparing():editorChip === 'psg' ? psgAudio.isPreparing() : audioReadyPromise,
     getPitchBend: () => isReferenceKeyboard()?0:pitchBendSemitones,
     isInputEnabled: isPerformanceInputEnabled,
     getSynth: () =>
@@ -4559,7 +4602,7 @@ synthFiles = setupSynthFiles({
   stopAllNotes:()=>{if(!editorSwitchPending&&!codeActive&&!isFmSongPlaying()&&!isPsgSongPlaying()&&!isPcmSongPlaying())stopAllNotes();},
   setStatus,
 });
-void synthFiles.ready.then(()=>applySavedAuthors({initial:true})).catch(error=>setStatus(`Saved sounds: ${error.message}`));
+export const startupReady = synthFiles.ready.then(()=>applySavedAuthors({initial:true})).catch(error=>setStatus(`Saved sounds: ${error.message}`));
 songControls = setupSynthSongControls({
   useNukedEngine,
   getLocalState:getLocalChannelState,
