@@ -281,7 +281,9 @@ export function setupHuc6280SongControls({project,getAudio,beforePlay,
     getPausedSelection,getCapturePayload,capture:captureCurrent,setView,cancelPendingCapture,setChannelEnabled,setChannelMuteMask,
     getManualSelection,applyEdit,noteOn,noteOff,setPitch,releaseKeyboard,
     isActive:()=>Boolean(choosing||read().loading||read().seeking||read().seekPreparing||read().seekCancelling||['starting','seeking','playing','paused'].includes(read().playback)),
-    async selectPath(path){if(disposed||!isHuc6280SongPath(path)||!project.fs.has(path))return false;attempted='';const result=choose(path);project.select(path);return result;},
+    async selectPath(path){if(disposed||!isHuc6280SongPath(path)||!project.fs.has(path))return false;attempted='';const result=choose(path);
+      if(project.selectedPath&&isHuc6280SongPath(project.selectedPath))project.select(path);
+      return result;},
     setSourceMix(value){if(disposed)return false;return preview.setSourceMix(value);},
     setLiveEnabled(value){if(disposed)return false;return decorate(preview.setLiveEnabled(value));},
     stop:stopCurrent,seek:seekTo,cancelSeek:cancelCurrentSeek,setCacheEnabled,clearSeekCache,whenIdle:()=>preview.whenIdle?.()??Promise.resolve(),

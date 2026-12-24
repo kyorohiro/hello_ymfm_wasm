@@ -61,13 +61,16 @@ PC Engine の白・グレー・オレンジの配色と音源固有の操作を�
 
 ## 4. Preset・サンプル管理
 
-- [ ] Auto と物理 CH の編集先を Files に表示する。候補は `/presets/auto.huc6280.json` と `/presets/ch1.huc6280.json`〜`ch6.huc6280.json`。既存形式との互換性を先に確認する。
-- [ ] 保護設定 On では選んだプリセットを専用ファイルにコピーして編集する。Off で元ファイルを編集する場合も保存先を明示する。
-- [ ] 手動保存、Auto apply、破棄、再起動、旧 Cassette の読み込みと再出力で、音色や未保存の変更が失われないことをテストする。
-- [ ] Menu からインポートした VGM を再生対象に選択する。既存の原本保存、音色抽出、重複回避と Files からの通常追加の違いを保持する。
-- [ ] MSM5205 の素材を Files と音源タブの両方から選べるようにする。CD-DA のセッション限定素材は保存対象と区別する。
+- [x] Auto と物理 CH の編集先を Files に表示する。保存先は `/presets/auto.huc6280.json` と `/presets/ch1.huc6280.json`〜`ch6.huc6280.json`。既存形式との互換性を先に確認する。
+- [x] 保護設定 On では選んだプリセットを専用ファイルにコピーして編集する。Off で元ファイルを編集する場合も保存先を明示する。
+- [x] 手動保存、Auto apply、破棄、再起動、旧 Cassette の読み込みと再出力で、音色や未保存の変更が失われないことをテストする。
+- [x] Menu からインポートした VGM を再生対象に選択する。既存の原本保存、音色抽出、重複回避と Files からの通常追加の違いを保持する。
+- [x] MSM5205 の素材を Files と音源タブの両方から選べるようにする。CD-DA のセッション限定素材は保存対象と区別する。
 
 **完了条件**　別の CH に切り替えて戻しても編集内容が残り、保護対象のファイルが変更されないこと。
+
+検証　`code_files.test.mjs` で保護 On／Off と CH1〜6 の Cassette 再読込を確認。
+Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、synth_manual、synth_msm5205、synth_cdda）で、CH 切替、Save／Discard、Menu の VGM 選択、素材の読み込みを確認。
 
 ## 5. Keyboard・リアルタイム編集
 

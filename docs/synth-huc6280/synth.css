@@ -342,3 +342,5 @@ button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px
 .huc-overview-trace path { fill:none; stroke:#ffb36f; stroke-width:1.5; vector-effect:non-scaling-stroke; }
 .huc-overview-trace small { position:absolute; top:2px; left:4px; background:#252e33dd; }
 @container (max-width: 335px) { .huc-overview-cell span { display:block; float:none; min-height:1.5em; } }
+
+.huc-edit-target { font-size:.72rem; color:var(--muted); overflow-wrap:anywhere; margin-top:5px; }

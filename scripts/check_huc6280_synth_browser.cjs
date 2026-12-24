@@ -626,6 +626,7 @@ async function checkEngine(name, engine, origin) {
     assert.match(await page.locator('#vgmStatus').textContent(),/6 preset\(s\) saved to \/presets\/volume-variants/);
     assert.equal(await page.locator('[data-vgm-voice]').count(),6);
     assert.deepEqual((await read()).preset,beforeImportPreset);assert.equal(await page.locator('#hucFilesSelected').textContent(),originalSelection);assert.equal(await page.locator('#synthInputSection').getAttribute('data-input-mode'),originalMode);
+    assert.equal(await page.locator('#hucSongSelect').inputValue(),'/vgm/volume-variants.vgm');
     const groupedProject=await exportProject(page),added=presetEntries(groupedProject.project).filter(([file])=>!priorPaths.has(file));
     assert.equal(added.length,6);assert(added.every(([file])=>file.startsWith('presets/volume-variants/')));
     assert.deepEqual(Buffer.from(groupedProject.project.files.get('vgm/volume-variants.vgm')),importBytes);

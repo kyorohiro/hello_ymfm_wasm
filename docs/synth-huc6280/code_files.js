@@ -1,4 +1,5 @@
 // Compact HuC6280 Files adapter for the shared Synth Code editor.
+import {channelPath} from './channel_files.js';
 import {renderFileTree} from '../playground/playground_file_tree.js';
 import {transferVirtualFiles,isCheckpointPath} from '../js/tetorica_virtual_files/filesystem.js';
 import {normalizeVirtualPath} from '../js/tetorica_virtual_files/path.js';
@@ -106,7 +107,8 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
   const projectInput=make('input','hucProjectFileInput');projectInput.type='file';projectInput.accept='.zip,application/zip';projectInput.hidden=true;
   const dialog=make('dialog','hucFileNameDialog'),form=make('form'),label=make('label','hucFileNameLabel','File path'),nameInput=make('input','hucFileNameInput');
   label.htmlFor=nameInput.id;const confirm=make('button','hucFileNameConfirm','Create'),cancel=make('button','hucFileNameCancel','Cancel');confirm.type='submit';cancel.type='button';form.append(label,nameInput,confirm,cancel);dialog.append(form);
-  panel.append(heading,saving,tree,actions,selected,info,fileInput,projectInput,dialog);
+  const editTarget=make('div','hucFilesEditTarget');editTarget.className='huc-edit-target';
+  panel.append(heading,saving,editTarget,tree,actions,selected,info,fileInput,projectInput,dialog);
 	const newCassetteDialog = make('dialog', 'hucNewCassetteDialog'),
 		newCassetteTitle = make('h2', 'hucNewCassetteTitle', 'Create a new Cassette?'),
 		newCassetteDescription = make('p', null,
@@ -179,17 +181,54 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     project.setActiveSoundPath(null);project.setSettings(sound);project.setSavedSettings(sound);appliedPreset=null;
     render();schedule();return sound;
   }
+  const protectedEdits=()=>Boolean(doc.getElementById('hucProtectPresets')?.checked);
+  function targetPath(target){
+    if(target!=='synth'||protectedEdits())return channelPath(target);
+    return soundPath();
+  }
+  function checkDestination(path){
+    if(disposed||busy||restoring)throw Error('Wait for Files to finish.');
+    if(project.fs.has(path)&&!soundFromFile(path))throw Error('Keep the existing file. Rename '+path+' before editing.');
+    if(!project.fs.has(path)&&project.savedFs.has(path))throw Error('Save or discard the pending removal of '+path+' first.');
+  }
+  let lastDraft;
+  function readChannel(target,saved=false){
+    const path=channelPath(target),fs=saved?project.savedFs:project.fs;
+    if(saved)return soundFromFile(path,fs);
+    const data=fs.get(path)?.data;
+    if(lastDraft?.data!==data||!lastDraft)lastDraft={data,sound:soundFromFile(path,fs)};
+    return lastDraft.sound;
+  }
+  function recordChannelEdit(target,value){
+    if(target==='synth')throw Error('Use the Auto editor for this preset.');
+    const path=channelPath(target);
+    checkDestination(path);
+    const sound=readHuc6280ProjectSound(value);
+    if(!sound)throw Error('Expected a HuC6280 instrument.');
+    const data=JSON.stringify(sound,null,2)+'\n';
+    if(project.fs.has(path))project.writeEditorText(path,data);
+    else project.importFiles([{path,type:'text',data}]);
+    if(soundPath()===path)project.setActiveSoundPath(null);
+    project.select(path);reveal(path);
+    if(code?.activePath===path)code.reloadFile?.(path);
+    render();schedule();return path;
+  }
   function recordSoundEdit(value=getSettings(),{allowExternal=false}={}){
     canEditSound();const sound=readHuc6280ProjectSound(value);if(!sound)throw Error('Expected a HuC6280 instrument.');
-    const active=soundPath(),path=active??newSoundPath(project,sound.name),source=JSON.stringify(sound,null,2)+'\n';
+    const active=soundPath(),path=targetPath('synth')??newSoundPath(project,sound.name),source=JSON.stringify(sound,null,2)+'\n';
     const bytes=encoder.encode(source).byteLength+project.listEntries().reduce((total,file)=>total+(file.path===path?0:file.size),0);
     if(bytes>HUC6280_PROJECT_FILE_BYTES){
       if(!project.autoApply)throw Error('This instrument exceeds the 16 MiB Project file limit. Its controls were not changed. Use a smaller Project preset, or enable Auto apply for live editing and Export preset to keep the sound.');
       if(active&&!allowExternal)throw Error('This instrument exceeds the 16 MiB Project file limit. Its linked JSON was kept. Export preset to keep a larger standalone instrument.');
       adoptExternalSound(sound);say('This standalone instrument is outside the 16 MiB Project file limit. The previous files were kept. Use Export preset to keep this sound.');return null;
     }
-    if(!active){project.importFiles([{path,type:'text',data:source}]);project.setActiveSoundPath(path);}
+    if(path!==active){
+      checkDestination(path);
+      if(project.isFileModified(path))throw Error('Save or discard the pending edits to '+path+' first.');
+    }
+    if(!project.fs.has(path))project.importFiles([{path,type:'text',data:source}]);
     else project.writeEditorText(path,source);
+    if(path!==active)project.setActiveSoundPath(path);
     soundEditOperation++;soundApplicationPending=false;
     editRevision++;project.setSettings(sound);if(project.autoApply)project.setSavedSettings(sound);
     project.select(path);appliedPreset={kind:'json',path,data:project.fs.get(path).data};reveal(path);
@@ -235,6 +274,7 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     if(accepted)await applySettings(accepted,{record:false,source,load,applyAudio:true,displayPreset:displaySound(),isCurrent});
     return error;
   }
+  let onChannelCommit=async()=>{};
   async function saveCurrent(all=false){
     await api.ready;if(disposed||busy)return false;
     if(await code?.flush?.({persist:false})===false)return false;await pendingSoundEdit;if(disposed||busy)return false;
@@ -245,6 +285,7 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
       if(soundPath()&&!project.fs.has(soundPath())&&!project.savedFs.has(soundPath()))project.setActiveSoundPath(null);
       const active=soundPath(),changesSound=Boolean(active&&(all||targets.some(target=>inside(active,target))));
       const invalid=changesSound?await applyAccepted():null;
+      await onChannelCommit(targets);
       await code?.flush?.({persist:false});protectSound();const durable=await persistCode();render();
       say(`Saved ${all?'all files':path}.${invalid?` JSON not applied; current sound kept. ${invalid.message}`:''}${durable===false?' Local draft unavailable; Export Cassette to keep both versions.':''}`);return true;
     }finally{if(!disposed)setBusy(false);}
@@ -264,8 +305,12 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
         const target=all?activeOriginal:original+active.slice(path.length);project.setActiveSoundPath(project.fs.has(target)?target:null);
         if(project.activeSoundPath){const sound=soundFromFile(target);if(sound)project.setSettings(sound);}
         else project.setSettings(project.savedSettings);
-        await applySettings(project.savedSettings,{record:false,source:'discard',load:false,applyAudio:false,displayPreset:displaySound()});
+        // A protected copy may have replaced an older Auto file while a
+        // different named preset was audible. Restore that file's sound too.
+        if(project.activeSoundPath===channelPath('synth')&&soundFromFile(target))await applyAccepted({source:'discard'});
+        else await applySettings(project.savedSettings,{record:false,source:'discard',load:false,applyAudio:false,displayPreset:displaySound()});
       }
+      await onChannelCommit(targets);
       project.select(hasPath(project.fs,original)?original:null);await code?.reloadFile?.();protectSound();render();await persistCode();say(all?'Discarded all unsaved file changes.':`Discarded changes to ${path}.`);return true;
     }finally{if(!disposed)setBusy(false);}
   }
@@ -275,7 +320,7 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     const before=capture();setBusy(true,{lockMain:false});
     try{
       project.setAutoApply(enabled);pushHistory(before);let invalid=null;
-      if(enabled)invalid=await applyAccepted({source:'auto'});
+      if(enabled){invalid=await applyAccepted({source:'auto'});await onChannelCommit(null);}
       await code?.flush?.({persist:false});protectSound();render();const durable=await persistCode();
       say(`${enabled?'Auto apply on. Edits save automatically.':'Auto apply off. Edit files, then Save to apply changes.'}${invalid?` JSON not applied; current sound kept. ${invalid.message}`:''}${durable===false?' Local draft unavailable; Export Cassette to keep both versions.':''}`);return true;
     }finally{if(!disposed)setBusy(false);}
@@ -392,7 +437,7 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     project.select(path);render();schedule();
     if(file.type==='text')await openInCurrentMode(path);
     if(disposed||token!==operation)return false;
-    say(sound?(project.autoApply?'HuC6280 sound loaded. Controls and valid JSON edits update this file automatically.':'Sound draft selected. Saved sound plays; Save applies your edits.'):soundError?`JSON was not applied; current sound kept. Edit it in Code: ${soundError.message}`:isHuc6280SongPath(path)?'VGM reference song selected. Press Play in the song player; current instrument and Code are kept.':file.type==='text'?'Text edits save to Files from Code; valid edits to the active sound follow Auto apply.':`Binary file · ${file.data.byteLength} bytes. Export it to use it elsewhere.`);return true;
+    say(sound&&protectedEdits()?'Preset loaded. Auto controls edit '+channelPath('synth')+'.':sound?(project.autoApply?'HuC6280 sound loaded. Controls and valid JSON edits update this file automatically.':'Sound draft selected. Saved sound plays; Save applies your edits.'):soundError?`JSON was not applied; current sound kept. Edit it in Code: ${soundError.message}`:isHuc6280SongPath(path)?'VGM reference song selected. Press Play in the song player; current instrument and Code are kept.':file.type==='text'?'Text edits save to Files from Code; valid edits to the active sound follow Auto apply.':`Binary file · ${file.data.byteLength} bytes. Export it to use it elsewhere.`);return true;
   }
   async function importFiles(files,{isCurrent=()=>true,announce=true}={}){
     if(disposed||!isCurrent())return[];
@@ -722,7 +767,8 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
   const unwatch=project.onDidChange(()=>{render();schedule();});
   const api={project,get workspaceId(){return identity;},setVisible,setCodeControls(value){code=value;render();},
     rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,selectFile,importFiles,importSong,importVgm,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,addExamples,
-    recordSoundEdit,adoptExternalSound,canEditSound,codeEdited,recoverCodeState,isAutoApply:()=>project.autoApply,getSavedEditorPreset:()=>project.savedSettings,
+    setChannelCommit(fn){onChannelCommit=fn;},
+    targetPath,readChannel,recordChannelEdit,recordSoundEdit,adoptExternalSound,canEditSound,codeEdited,recoverCodeState,isAutoApply:()=>project.autoApply,getSavedEditorPreset:()=>project.savedSettings,
     saveCurrent,saveAll:()=>saveCurrent(true),discardCurrent,discardAll:()=>discardCurrent(true),setAutoApply,undo,
     markSoundDirty(value=getSettings()){
       if(disposed)return false;

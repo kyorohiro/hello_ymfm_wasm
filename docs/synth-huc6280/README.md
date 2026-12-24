@@ -303,7 +303,7 @@ In normal mode a physical CH has independent settings and keyboard ownership.
 Selecting CH or Auto alone does not copy or unify settings. Stop / blur releases
 manual notes while retaining these channel settings. Shared Auto edits broadcast
 only changed sound fields; explicit sound loads, source / routing / PCM changes
-replace the normal channel setup. The six-channel arrangement is session state;
+replace the normal channel setup. Selecting a physical CH restores its saved file if present.
 **Save to presets** stores one selected sound, not the whole channel arrangement.
 Starting and stopping Code restores the common
 instrument. Selecting a physical CH before audio is enabled is passive; enable
@@ -369,9 +369,21 @@ version. Files marks changed paths with **●**. **Save** or **Ctrl/Cmd+S** acce
 the selected file; **Save all** accepts every working change; **Discard** restores
 the selected file from its saved version. **Undo files** restores the previous
 file/project operation. Accepting a sound keeps Code loops, context, FX and
-unrelated live register fields running; physical CH controls remain immediate.
+unrelated live register fields running.
 
-Knobs, Main/LFO drawings and the selected sound JSON edit the same working
+**Setting → Save Synth edits to Auto and CH1–CH6 presets only** defaults to On.
+Choosing a named preset loads it into Auto. The first control edit writes a copy
+to `/presets/auto.huc6280.json`. Turn protection Off to edit the selected Auto
+file directly. Physical Synth edits always target `/presets/ch1.huc6280.json`
+through `ch6.huc6280.json`. These seven paths are working slots and can be
+replaced. Files and Synth show the destination. Direct JSON edits always
+target the open file. Physical edits during Code or VGM stay temporary.
+DDA sample data is shared and CH1 controls the LFO pair.
+
+Importing VGM from the menu selects the new track without playing it.
+Adding a file in Files does not extract instruments.
+
+Knobs, Main/LFO drawings and the Auto destination JSON edit the same working
 document. A valid JSON edit refreshes the controls; an incomplete JSON remains
 editable and keeps the last playable sound. Knob edits are blocked until that
 document is valid, so they cannot erase unfinished text. Saving invalid JSON
@@ -915,8 +927,13 @@ Synthまたは復元ボタンで通常配置へ戻します。表示変更だけ
 CH1–CH6の表示・編集と自動更新、Files・Cassetteの保存／読込、型補完・実装への移動に対応します。
 FilesのAuto applyは初期Onで、編集を保存し、有効な音色変更を反映します。Offではworkingとsavedを分け、未保存のパスへ●を表示します。
 Save／Ctrl・Cmd+Sは選択ファイル、Save allは全変更を保存し、Discardは選択ファイルをsavedへ戻します。Undo filesでファイル／Project操作を戻せます。
-つまみ・波形と選択中の音色JSONは同じ文書を編集します。書きかけのJSONは消さず、最後の有効な音を保持し、つまみで上書きしません。
-手動保存時の音色はSaveで反映し、Codeのloop・context・FX・無関係なレジスタ値を維持します。物理CHの編集は直接反映するsession操作です。
+Setting の「Save Synth edits to Auto and CH1–CH6 presets only」は初期 On です。
+名前付き音色を選ぶと Auto に読み込み、つまみや波形の初回編集で `/presets/auto.huc6280.json` にコピーします。
+Off では選択中の Auto の元ファイルに書き込みます。通常の物理 CH は常に `/presets/ch1.huc6280.json`〜`ch6.huc6280.json` を使い、CH を選び直すと保存した設定を復元します。
+この7ファイルは上書きされる作業用です。Files と Synth に編集先を表示します。JSON を直接編集するときは開いたファイルが対象です。
+DDA 素材は共通で、LFO は CH1 から復元します。Menu の VGM 取り込みで再生対象を切り替えます。自動再生はしません。
+書きかけのJSONは消さず、最後の有効な音を保持し、つまみで上書きしません。
+手動保存時の音色はSaveで反映し、Codeのloop・context・FX・無関係なレジスタ値を維持します。Code・VGM 中の物理 CH 編集はセッション限定です。
 SaveだけではJavaScriptを実行しません。明示的なRun／ApplyはsavedのCode・module・素材を使います。
 両状態・保存mode・選択音色をlocal recovery／Cassetteへ残し、ZIP内の通常ファイルはsaved、差分はmetadataへ収めます。変更していないbinaryは重複しません。
 ブラウザー保存に失敗してもメモリ内の両状態は保ちます。Export projectで退避してください。session WAVは引き続き保存対象外です。

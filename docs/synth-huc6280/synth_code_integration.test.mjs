@@ -32,7 +32,7 @@ function harness({ready=Promise.resolve(),channel=2,running=true,session=1}={}){
       if(engine.readFailure){const error=engine.readFailure;engine.readFailure=null;throw error;}
       return structuredClone(engine.state);},
   };
-  const host={running,mode:false,phase:{busy:false,stopping:false},files:{isAutoApply:()=>true,canEditSound(){},recordSoundEdit(){calls.push(['dirty']);}},getState(){return this.phase;},isRunning(){return this.running;},isCodeMode(){return this.mode;},markSoundDirty(){calls.push(['dirty']);}};
+  const host={project:{autoApply:true},running,mode:false,phase:{busy:false,stopping:false},files:{recordChannelEdit(ch,next){calls.push(['channelFile',ch,next.volume]);},isAutoApply:()=>true,canEditSound(){},recordSoundEdit(){calls.push(['dirty']);}},getState(){return this.phase;},isRunning(){return this.running;},isCodeMode(){return this.mode;},markSoundDirty(){calls.push(['dirty']);}};
   const audition={active:false,async noteOn(id,midi,options){calls.push(['auditionOn',id,midi]);audition.lastGuard=options.isCurrent;
       if(audition.pendingOn)await audition.pendingOn;return options.isCurrent();},
     async noteOff(id){calls.push(['auditionOff',id]);},async setPitch(value){calls.push(['auditionPitch',value]);},
@@ -123,6 +123,7 @@ test('physical Code edits keep the working author document independent',async()=
 test('normal physical edits use the idle channel endpoint without changing or persisting the common sound',async()=>{
   const h=harness({running:false,channel:4,session:null}),common=readPreset(h.scope.preset),next=readPreset(h.scope.displayedPreset);next.volume=9;
   await h.scope.editVisiblePreset(next);
+  assert.deepEqual(h.calls.find(call=>call[0]==='channelFile'),['channelFile',4,9]);
   assert.deepEqual(h.calls.find(call=>call[0]==='editorEdit'),['editorEdit',{channel:4,changes:{volume:9}}]);
   assert.deepEqual(h.scope.preset,common);assert(!h.calls.some(call=>['dirty','edit','preset'].includes(call[0])));assert(h.calls.some(call=>call[0]==='editorRefresh'));
 });

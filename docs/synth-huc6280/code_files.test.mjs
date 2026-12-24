@@ -690,3 +690,60 @@ test('＋ Instrument names a new current-sound preset; cancelling leaves the pro
   const path='/presets/My tone.huc6280.json';assert.equal(f.project.selectedPath,path);
   assert.equal(JSON.parse(f.project.savedFs.get(path).data).name,'My tone');
 });
+
+test('protected Auto edits copy a named legacy sound only on edit, and opt-out writes the selected file',async t=>{
+  const f=fixture(t);await f.files.ready;
+  const toggle=f.doc.createElement('input');toggle.id='hucProtectPresets';toggle.checked=true;f.doc.append(toggle);
+  const original=await f.files.saveSound(),before=f.project.fs.get(original).data;
+  const path='/presets/auto.huc6280.json';
+  assert.equal(f.files.targetPath('synth'),path);
+  assert(!f.project.fs.has(path));
+  const sound={...createDefaultPreset(),volume:8};
+  assert.equal(f.files.recordSoundEdit(sound),path);
+  assert.equal(f.project.fs.get(original).data,before);
+  assert.equal(f.files.readChannel('synth',true).volume,8);
+  await f.files.selectFile(original);
+  await f.files.setAutoApply(false);
+  f.files.recordSoundEdit({...sound,volume:3});
+  await f.files.discardCurrent();
+  assert.equal(f.project.savedSettings.volume,8);
+  assert.equal(f.project.settings.volume,8);
+  await f.files.setAutoApply(true);
+  await f.files.selectFile(original);toggle.checked=false;
+  assert.equal(f.files.recordSoundEdit({...sound,volume:11}),original);
+  assert.equal(JSON.parse(f.project.savedFs.get(original).data).volume,11);
+  assert.equal(f.files.readChannel('synth',true).volume,8);
+});
+
+test('CH1–6 keep independent saved and draft sounds through Cassette, Discard and Save',async t=>{
+  const f=fixture(t);await f.files.ready;
+  const preset=volume=>({...createDefaultPreset(),volume});
+  for(let ch=0;ch<6;ch++)assert.equal(f.files.recordChannelEdit(ch,preset(ch+1)),`/presets/ch${ch+1}.huc6280.json`);
+  await f.files.setAutoApply(false);
+  f.files.recordChannelEdit(0,preset(20));
+  assert.equal(f.files.readChannel(0,true).volume,1);
+  const bytes=await f.files.exportProject(),copy=createHuc6280CodeProject();
+  copy.restore(await copy.prepareImport(bytes));
+  assert.equal(JSON.parse(copy.fs.get('/presets/ch1.huc6280.json').data).volume,20);
+  assert.equal(JSON.parse(copy.savedFs.get('/presets/ch1.huc6280.json').data).volume,1);
+  await f.files.discardCurrent();
+  assert.equal(f.files.readChannel(0).volume,1);
+  f.files.recordChannelEdit(0,preset(19));await f.files.saveCurrent();
+  assert.equal(f.files.readChannel(0,true).volume,19);
+  assert.equal(f.files.readChannel(5,true).volume,6);
+  f.project.writeEditorText('/presets/ch1.huc6280.json','{');
+  assert.throws(()=>f.files.recordChannelEdit(0,preset(4)));
+  assert.equal(f.project.fs.get('/presets/ch1.huc6280.json').data,'{');
+});
+
+test('channel restore leaves shared sample bytes and other channels’ LFO settings alone',async()=>{
+  const {channelPatch,channelPath}=await import('./channel_files.js');
+  const before=createDefaultPreset(),after=createDefaultPreset();
+  after.dda.data='AQID';after.dda.name='test';after.lfo.frequency=before.lfo.frequency+1;
+  assert.equal(channelPatch(before,after,1),null);
+  assert.deepEqual(channelPatch(before,after,0).changes,{'lfo.frequency':after.lfo.frequency});
+  after.source='noise';
+  assert.throws(()=>channelPatch(before,after,3),/CH5/);
+  assert.equal(channelPatch(before,after,4).changes.source,'noise');
+  assert.throws(()=>channelPath(6),RangeError);
+});

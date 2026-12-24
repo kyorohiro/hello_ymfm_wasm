@@ -166,6 +166,21 @@ async function check(browser,name,origin,fixture){
     step('Explicit Stop fences old Code clients and fits Code/manual controls at1240/390 without new audio routes');
     await page.locator('#synthInputCodeTab').click();await stop(page);assert.equal(await observe(page),null);
     assert.equal(await page.evaluate(async()=>{try{await __hucManual.pce.noteOn(0,'C5');return'allowed';}catch(e){return e.name;}}),'AbortError');
+    step('Normal CH1 uses a dedicated file and manual drafts wait for Save across channel switches');
+    await page.locator('#synthInputKeyboardTab').click();await channel(page,0);
+    const level=()=>page.locator('#volume').evaluate(node=>Number(node.textContent));
+    const change=async delta=>page.locator(`[data-stepper-for="volume"][data-stepper-delta="${delta}"]`).click();
+    await until(()=>page.locator('#hucEditTarget').textContent().then(text=>text.endsWith('/presets/ch1.huc6280.json')),'CH1 path');
+    const initial=await level(),delta=initial>15?-1:1;
+    await change(delta);await until(async()=>await level()===initial+delta,'CH1 edit');
+    await channel(page,1);await channel(page,0);
+    await until(async()=>await level()===initial+delta,'CH1 restored');
+    await files(page);await page.locator('#hucAutoApplyToggle').uncheck();
+    await change(delta);await until(async()=>await level()===initial+2*delta,'draft');
+    await page.locator('#hucFileDiscardButton').click();
+    await until(async()=>await level()===initial+delta,'discard draft');
+    await change(delta);await page.locator('#hucFileSaveButton').click();
+    await until(async()=>((await read(page,'observeEditor')).registers[0][4]&31)===initial+2*delta,'saved CH1 volume');
     for(const width of [1240,390]){await page.setViewportSize({width,height:1050});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await fs.mkdir(config.screenshots,{recursive:true});await page.screenshot({path:path.join(config.screenshots,name+'-'+width+'.png'),fullPage:true});}
     measurements.graph=await graph(page);assert.deepEqual(measurements.graph,{contexts:1,editorWorklets:1,destinationConnections:1,muted:true});assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);
     return{browser:name,passed:true,checks,measurements,graph:measurements.graph,pageErrors:errors,consoleErrors};

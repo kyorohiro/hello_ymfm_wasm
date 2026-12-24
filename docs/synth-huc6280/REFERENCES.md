@@ -44,6 +44,11 @@ The paths below start at the root of the downloadable source ZIP. The reading li
 - 履歴32件は表示上の選択。VGM は再生位置までに確定した各フレームの最終値を使い、先読み中の値を除外する。シーク用チェックポイントからの復元時には表示履歴を空にする。レジスター値と設定波形を観察する機能で、実機の出力測定は行っていない。
 - `channel_overview.test.mjs`、`instrument.test.mjs`、`song_state.test.mjs`、`song_preview.test.mjs` に、単一 CH との一致、DDA の履歴上限、先読みの除外、停止・自然終了の検証を記録した。
 
+## 2026-12-24 · Synth の CH 別保存
+
+- [instrument.js](instrument.js) の `applyEditorEdit` と `_restoreAuthor`、[channel_files.js](channel_files.js) を照合。DDA データを共有し、CH2〜6 の復元では共有 LFO を上書きしない。Auto／CH 別ファイルは Tetorica の保存機能。
+- [code_files.test.mjs](code_files.test.mjs) と `scripts/check_huc6280_synth_manual_browser.cjs` でファイルと Worklet の反映を確認。今回の変更で新たな外部資料や実機測定は使用していない。
+
 ## 追記方法 / How to add evidence
 
 ブログ、掲示板、個人の実験記録も、判断に使った時点で以下を追記する。URL だけでなく、どこを読めば何が分かるかを残す。

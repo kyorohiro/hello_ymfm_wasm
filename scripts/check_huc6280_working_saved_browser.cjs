@@ -295,7 +295,10 @@ async function check(browser,name,origin,fixture){
     }
     if(config.scope==='files'){await finalAudit();return{browser:name,editor:config.editor,passed:true,checks,measurements,errors,consoleErrors,rawConsoleErrors,expectedConsoleErrors,cdnFailures};}
 
-    await importFixture();await auto(false);await select(TONE);await edit(A,hold);await save(A);await run();await select(TONE);await selectHucChannel(page,'synth');
+    await importFixture();
+    assert(await page.isChecked('#hucProtectPresets'));
+    await page.locator('#hucProtectPresets').evaluate(node=>node.click());
+    await auto(false);await select(TONE);await edit(A,hold);await save(A);await run();await select(TONE);await selectHucChannel(page,'synth');
     await page.evaluate(async()=>{const p=__hucWorkingProbe.pce;await p.noteOn(0,'A3');await p.setFrequency(0,329.63);await p.setPan(0,13,14);globalThis.__hucWorkingIdentity=__hucWorkingProbe;});
     measurements.beforeSave=await stablePitch(329.63);const beforeHardware=await read('observeCode');assert.equal(beforeHardware.registers[0][4]&31,fixture.preset.volume);
     await level(12);await dot(TONE,true);await running();measurements.manual=await audio();const manualHardware=await read('observeCode');

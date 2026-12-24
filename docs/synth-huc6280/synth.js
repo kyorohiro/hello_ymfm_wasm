@@ -14,12 +14,13 @@ import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1'
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
 import {createEditor} from './editor.js?v=huc-live-highlight-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
-import {setupHuc6280CodeHost} from './code_host.js?v=huc-instrument-create-1';
+import {setupHuc6280CodeHost} from './code_host.js?v=huc-targets-1';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
 import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_edit.js?v=huc-working-saved-1';
 import {setupSynthMenu} from '../synth/synth_menu.js';
 import {setupSynthExpandedTabs} from '../synth/synth_expanded_tabs.js?v=huc-code-workspace-1';
 import {createVgmLibrary} from './vgm_library.js?v=huc-capture-1';
+import {channelPatch,channelPath} from './channel_files.js';
 import {createChannelOverview} from './channel_overview.js';
 import {gateMask,activityMask} from './activity.js';
 import {setupHuc6280SongControls} from './song_controls.js?v=huc-overview-1';
@@ -95,6 +96,7 @@ function displayOverview(snapshot){
 let channelMaskTarget=0,lastActivity=-1,activityEnabled=true;
 const preferenceKey=name=>'tetorica-huc6280-synth-'+name;
 try{
+  $('hucProtectPresets').checked=localStorage.getItem(preferenceKey('protect-presets'))!=='off';
   showAll=localStorage.getItem(preferenceKey('show-all'))==='on';
   activityEnabled=localStorage.getItem(preferenceKey('activity'))!=='off';
   autoUpdate=localStorage.getItem(preferenceKey('auto-update'))!=='off';
@@ -241,6 +243,7 @@ async function ensureAudio() {
         if (disposed) throw new Error('HuC6280 Synth is closed');
         engine.setVolume(Number($('masterVolume').value));
         engine.setSourceMix(sourceMix.read());
+        try{await restoreChannel(engine,channelTarget);}catch(error){report(error);}
         audio = engine;
         syncChannelObservers();
         visualizer.connect(engine.context, engine.outputNode);
@@ -372,7 +375,11 @@ $('hucSettingHighlight').onchange=event=>{
 const refreshLiveHighlight=()=>renderCodeLive();
 $('voiceEditor').addEventListener('toggle',refreshLiveHighlight,true);
 document.addEventListener('visibilitychange',refreshLiveHighlight);
-vgmLibrary = createVgmLibrary({root:$('vgmImport'),onSource:(source,options)=>codeHost.files.importVgm(source,{...options,announce:false}), onSelect:value => applyPreset(value, {
+vgmLibrary = createVgmLibrary({root:$('vgmImport'),onSource:async(source,options)=>{
+  const saved=await codeHost.files.importVgm(source,{...options,announce:false});
+  if(saved?.songPath&&options.isCurrent())await songControls.selectPath(saved.songPath);
+  return saved;
+}, onSelect:value => applyPreset(value, {
   load:true, fromVgm:true, message:`${value.name} loaded from VGM · Software Envelope off · play the keyboard.`,
 })});
 
@@ -670,7 +677,7 @@ window.addEventListener('pagehide',event=>{
   songControls?.stop();
   if(event.persisted){stopNotes();void codeHost?.stop();void msmSource?.stop().catch(()=>{});void cddaSource?.stop().catch(()=>{});return;}
   document.removeEventListener('visibilitychange',refreshActivity);liveHighlighter?.dispose();liveHighlightToggle.removeEventListener('change',setLiveHighlight);$('voiceEditor').removeEventListener('toggle',refreshLiveHighlight,true);document.removeEventListener('visibilitychange',refreshLiveHighlight);
-  disposed=true;expandedTabs?.dispose();for(const controls of testPcmControls)controls.dispose();const mediaDisposing=Object.values(mediaKeyboards??{}).map(controller=>controller.dispose());mediaPressedKeys.clear();channelTabs?.dispose();msmControls?.dispose();cddaControls?.dispose();cddaSession.dispose();sourceMixerUi.dispose();unsubscribeSourceMix();channelMixerUi.dispose();unsubscribeChannelMix();channelMix.dispose();epoch++;notes.clear();auditionNotes.clear();songControls?.dispose();codeLive?.dispose();editorLive?.dispose();monitorResize.disconnect();visualizer.dispose();editor.dispose();vgmLibrary.dispose();const closing=audio;audio=null;void Promise.allSettled([...mediaDisposing,codeHost?.dispose(),audition?.dispose(),msmSource?.dispose(),cddaSource?.dispose()]).finally(()=>closing?.dispose()).catch(()=>{});
+  disposed=true;unsubscribeTargets();expandedTabs?.dispose();for(const controls of testPcmControls)controls.dispose();const mediaDisposing=Object.values(mediaKeyboards??{}).map(controller=>controller.dispose());mediaPressedKeys.clear();channelTabs?.dispose();msmControls?.dispose();cddaControls?.dispose();cddaSession.dispose();sourceMixerUi.dispose();unsubscribeSourceMix();channelMixerUi.dispose();unsubscribeChannelMix();channelMix.dispose();epoch++;notes.clear();auditionNotes.clear();songControls?.dispose();codeLive?.dispose();editorLive?.dispose();monitorResize.disconnect();visualizer.dispose();editor.dispose();vgmLibrary.dispose();const closing=audio;audio=null;void Promise.allSettled([...mediaDisposing,codeHost?.dispose(),audition?.dispose(),msmSource?.dispose(),cddaSource?.dispose()]).finally(()=>closing?.dispose()).catch(()=>{});
 });
 function selectedPresetFor(context,snapshot){
   const key=channelTarget==='synth'?`auto:${revision}`:JSON.stringify([context,channelTarget,snapshot?.clock,snapshot?.positionFrames,snapshot?.revision,snapshot?.registers,snapshot?.globals,snapshot?.waveforms,snapshot?.envelopes]);
@@ -681,11 +688,25 @@ function selectedPresetFor(context,snapshot){
   }
   return selectedPresetResult;
 }
+function updateEditTarget(){
+  if(!codeHost)return;
+  const physical=channelTarget!=='synth',context=channelContext();
+  const path=codeHost.files.targetPath(channelTarget);
+  const label=physical&&context!=='synth'?context==='vgm'?'VGM · temporary edits':'Code · temporary edits':
+    path?'Edit target · '+path:'Edit target · new preset';
+  for(const id of ['hucEditTarget','hucFilesEditTarget']){
+    const node=$(id);if(node.textContent!==label)node.textContent=label;
+  }
+}
+$('hucProtectPresets').onchange=event=>{
+  savePreference('protect-presets',event.target.checked);event.target.blur();updateEditTarget();
+};
 function renderCodeLive() {
   if(disposed)return;
   const context=channelContext(),physical=channelTarget!=='synth',observer=context==='code'?codeLive:editorLive;
   const observed=context==='vgm'?songState:observer?.read(),snapshot=observed?.liveState;
   displayOverview(snapshot);
+  updateEditTarget();
   const songEditable=physical&&context==='vgm'&&(songState?.playing||songState?.paused)&&songState?.manualReady;
   const readOnly=physical&&context==='vgm'&&!songEditable,waiting=physical&&!snapshot;
   const tools=$('hucCodeLiveTools');tools.hidden=chipView!=='huc6280';tools.dataset.origin=context;tools.dataset.context=context;tools.dataset.channel=String(channelTarget);
@@ -702,6 +723,9 @@ function renderCodeLive() {
   saveSelected.title=saved.reason||'Save this configured sound to presets/ without changing the channel, Code or song playback.';
   let value=preset,readout='',shown=null;
   if(physical&&snapshot){try{shown=context==='vgm'?huc6280SongLiveView(snapshot,channelTarget,preset):huc6280CodeLiveView(snapshot,channelTarget,preset);value=shown.preset;readout=shown.readout;}catch(error){readout=error.message;}}
+  if(physical&&context==='synth'&&codeHost&&!codeHost.project.autoApply&&codeHost.project.isFileModified(channelPath(channelTarget))){
+    try{value=codeHost.files.readChannel(channelTarget)??value;}catch{} // Keep partial JSON in Files.
+  }
   const meta={physical,readOnly:readOnly||waiting,origin:context==='vgm'?'VGM':context==='code'?'Code':'Synth',channel:physical?channelTarget:null,
     waveKnown:waiting?false:shown?.waveKnown??true,lfoWaveKnown:waiting?false:shown?.lfoWaveKnown??true,ddaValue:shown?.ddaValue,
     unknownFields:waiting?['source','volume','pan.left','pan.right','noise.frequency','lfo.enabled','lfo.frequency','lfo.depth','lfo.carrierPeriod','lfo.modulatorPeriod']:shown?.unknownFields??[]};
@@ -752,10 +776,15 @@ async function editVisiblePreset(value) {
   }
   if(!audio)throw Error('Enable audio to edit a physical channel. Synth editing remains available without audio.');
   const edit=createHuc6280CodeEdit(displayedPreset??preset,next,channelTarget);if(!edit)return;
+  if(context==='synth'&&!codeHost.project.autoApply){
+    try{codeHost.files.recordChannelEdit(channelTarget,next);}
+    finally{liveSignature=null;renderCodeLive();}
+    return;
+  }
   const engine=audio,session=engine?.codeSession,token=epoch;
   const current=()=>!disposed&&audio===engine&&engine?.codeSession===session&&token===epoch&&channelContext()===context;
   try{await enqueue(async()=>{if(!current())return;const state=await engine[context==='code'?'applyCodeEdit':'applyEditorEdit'](edit,{isCurrent:current});if(!current())return;
-    // Physical edits are session state, not edits to the selected author file.
+    if(context==='synth')codeHost.files.recordChannelEdit(edit.channel,next);
     liveSignature=null;await(context==='code'?codeLive:editorLive).refresh();visualizer.wake();});}
   catch(error){liveSignature=null;renderCodeLive();throw error;}
 }
@@ -767,6 +796,16 @@ function syncChannelObservers(){
     if(audio&&!observer?.read().liveState)void observer?.refresh().catch(report);
   }
 }
+async function restoreChannel(engine,ch){
+  if(!codeHost||ch==='synth'||channelContext()!=='synth')return;
+  const saved=codeHost.files.readChannel(ch,true);
+  if(!saved)return;
+  const snapshot=await engine.command('observeEditor');
+  if(!snapshot||ch!==channelTarget||channelContext()!=='synth')return;
+  const previous=huc6280CodeLiveView(snapshot,ch,playbackPreset).preset;
+  const edit=channelPatch(previous,saved,ch);
+  if(edit)await engine.applyEditorEdit(edit);
+}
 async function setChannelTarget(value,{fromSong=false}={}){
   const target=value==='synth'?'synth':Number(value);
   if(target!=='synth'&&(!Number.isInteger(target)||target<0||target>5))throw Error('Choose Auto or CH1–CH6.');
@@ -774,6 +813,10 @@ async function setChannelTarget(value,{fromSong=false}={}){
   if(!fromSong)songControls?.setView(target,{notify:false});
   syncAuditionSelection();liveSignature=null;syncChannelObservers();renderCodeLive();
   await stopNotes();if(request!==channelSelection||disposed)return false;
+  if(target!=='synth'&&audio&&channelContext()==='synth'){
+    await enqueue(()=>restoreChannel(audio,target));
+    if(request!==channelSelection||disposed)return false;
+  }
   if(target!=='synth'){codeLive.setVoice(target);editorLive.setVoice(target);}
   syncChannelObservers();renderCodeLive();return true;
 }
@@ -948,4 +991,16 @@ if (window.top === window && localDesktop && window.__TAURI_INTERNALS__) {
   window.dispatchEvent(new Event('tetorica-synth-ready'));
 }
 
+// Manual Save and Discard may be invoked from Files or by the keyboard.
+const unsubscribeTargets=codeHost.project.onDidChange(updateEditTarget);
+codeHost.files.setChannelCommit(async targets=>{
+  const target=channelTarget;
+  if(disposed||target==='synth'||channelContext()!=='synth'||(targets&&!targets.includes(channelPath(target))))return;
+  liveSignature=null;renderCodeLive();
+  if(audio)await enqueue(async()=>{
+    if(target!==channelTarget||!audio)return;
+    await restoreChannel(audio,target);
+    await editorLive.refresh();
+  });
+});
 export const projectReady = codeHost.files.ready;
