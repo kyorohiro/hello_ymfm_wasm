@@ -100,7 +100,7 @@ export async function createAudio({volume = .7, sourceMix, onError = () => {}} =
         if (!response.ok) throw new Error(`HuC6280 WASM could not load (HTTP ${response.status})`);
         return response.arrayBuffer();
       }),
-      context.audioWorklet.addModule(new URL('./processor.js?v=huc-shared-channels-1', import.meta.url)),
+      context.audioWorklet.addModule(new URL('./processor.js?v=huc-overview-1', import.meta.url)),
       resumed,
     ]));
     assertOpen();

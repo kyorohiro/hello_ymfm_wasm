@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {createAudio} from './audio.js?v=huc-shared-channels-1';
+import {createAudio} from './audio.js?v=huc-overview-1';
 import {createMsm5205Source} from './msm5205_source.js?v=huc-media-live-1';
 import {setupMsm5205Controls} from './msm5205_controls.js';
 import {createCddaSource} from './cdda_source.js?v=huc-media-live-1';
@@ -20,8 +20,9 @@ import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_e
 import {setupSynthMenu} from '../synth/synth_menu.js';
 import {setupSynthExpandedTabs} from '../synth/synth_expanded_tabs.js?v=huc-code-workspace-1';
 import {createVgmLibrary} from './vgm_library.js?v=huc-capture-1';
+import {createChannelOverview} from './channel_overview.js';
 import {gateMask,activityMask} from './activity.js';
-import {setupHuc6280SongControls} from './song_controls.js?v=huc-activity-1';
+import {setupHuc6280SongControls} from './song_controls.js?v=huc-overview-1';
 import {huc6280SongLiveView} from './song_live.js?v=huc-live-1';
 import {createHuc6280SongAudition} from './song_audition.js?v=huc-shared-channels-1';
 import {createDefaultPreset, readPreset, presetToCode, isWaveOnlyEdit} from './preset.js?v=wave-held-1';
@@ -72,9 +73,29 @@ const enqueue = action => {
   queue = task.catch(report);
   return task;
 };
+let showAll=false,reviewLast=false;
+const drawOverview=createChannelOverview($('hucOverviewGrid'));
+function overviewVisible(){
+  return !disposed&&!document.hidden&&chipView==='huc6280'&&!$('hucSynthEditor').hidden;
+}
+function displayOverview(snapshot){
+  const last=channelContext()==='synth'&&songState?.lastVgm;
+  $('hucLastVgm').hidden=!last;
+  $('hucLastVgm').setAttribute('aria-pressed',String(Boolean(last&&reviewLast)));
+  const root=$('hucOverview');
+  root.hidden=!showAll&&!(last&&reviewLast);
+  if(root.hidden||!overviewVisible())return;
+  if(last&&reviewLast)snapshot=last;
+  const title=last&&reviewLast?'Last VGM · read-only':channelContext()==='vgm'?'VGM':channelContext()==='code'?'Code':'Synth';
+  const label=title+(snapshot?'':' · waiting for channel data');
+  if($('hucOverviewTitle').textContent!==label)$('hucOverviewTitle').textContent=label;
+  root.dataset.positionFrames=String(snapshot?.positionFrames??'');
+  drawOverview(snapshot,channelTarget);
+}
 let channelMaskTarget=0,lastActivity=-1,activityEnabled=true;
 const preferenceKey=name=>'tetorica-huc6280-synth-'+name;
 try{
+  showAll=localStorage.getItem(preferenceKey('show-all'))==='on';
   activityEnabled=localStorage.getItem(preferenceKey('activity'))!=='off';
   autoUpdate=localStorage.getItem(preferenceKey('auto-update'))!=='off';
 }catch{}
@@ -133,7 +154,10 @@ function updateKeys() {
   }
   const trial=audition?.read();
   visualizer.setRunning(notes.size > 0 || auditionNotes.size>0 || Boolean(trial?.soundingCount) || trial?.state==='preparing' || trial?.state==='stopping' || Boolean(codeHost?.isRunning()) || Boolean(songState?.playing) || msmSource?.read().state==='playing' || cddaSource?.read().state==='playing');
-  if(channelTarget==='synth'&&activityEnabled)editorLive?.sync(false);
+  if(channelTarget==='synth'){
+    editorLive?.sync(false);
+    if(channelContext()==='code')codeLive?.sync(false);
+  }
   renderActivity();
   updateCapacity();
 }
@@ -661,6 +685,7 @@ function renderCodeLive() {
   if(disposed)return;
   const context=channelContext(),physical=channelTarget!=='synth',observer=context==='code'?codeLive:editorLive;
   const observed=context==='vgm'?songState:observer?.read(),snapshot=observed?.liveState;
+  displayOverview(snapshot);
   const songEditable=physical&&context==='vgm'&&(songState?.playing||songState?.paused)&&songState?.manualReady;
   const readOnly=physical&&context==='vgm'&&!songEditable,waiting=physical&&!snapshot;
   const tools=$('hucCodeLiveTools');tools.hidden=chipView!=='huc6280';tools.dataset.origin=context;tools.dataset.context=context;tools.dataset.channel=String(channelTarget);
@@ -767,7 +792,7 @@ codeHost=setupHuc6280CodeHost({msm5205Source:msmSource,cddaSource,
   stopSong:async()=>{songControls?.stop();await stopAudition();},
   onViewChange:mode=>{expandedTabs?.showInput(mode);renderCodeLive();},
   onExpandedChange:value=>{expandedTabs?.setExpanded(value);renderCodeLive();},
-  onActivity(){loading('code', codeHost?.getState().state==='preparing' ? 'Preparing Code…' : undefined);const running=Boolean(codeHost?.isRunning());if(running!==codeWasRunning){if(!running){msmControls?.cancelPlay();cddaControls?.cancelPlay();}epoch++;notes.clear();setPitchUi(0);codeWasRunning=running;updateKeys();}syncChannelObservers();renderCodeLive();msmControls?.refresh();cddaControls?.refresh();visualizer.wake();},setStatus:status});
+  onActivity(){loading('code', codeHost?.getState().state==='preparing' ? 'Preparing Code…' : undefined);const running=Boolean(codeHost?.isRunning());if(running!==codeWasRunning){if(!running){msmControls?.cancelPlay();cddaControls?.cancelPlay();}epoch++;notes.clear();setPitchUi(0);if(running)reviewLast=false;codeWasRunning=running;updateKeys();}syncChannelObservers();renderCodeLive();msmControls?.refresh();cddaControls?.refresh();visualizer.wake();},setStatus:status});
 cddaReader=createCddaInputReader({project:codeHost.project,session:cddaSession});
 msmControls=setupMsm5205Controls({root:$('msm5205Controls'),source:msmSource,project:codeHost.project,
   addFiles:()=>{$('hucFileImportButton').click();},onStatus:status,onOutput:()=>{updateKeys();visualizer.wake();},
@@ -807,11 +832,16 @@ void codeHost.files.ready.then(()=>{
   return widget.initialize();
 }).catch(error=>{if(!disposed&&error?.name!=='AbortError')report(error);});
 }
+const followOverview=()=>showAll&&!reviewLast&&overviewVisible();
 const observeAuto=()=>activityEnabled&&!document.hidden;
-const onObservation=()=>channelTarget==='synth'?renderActivity():renderCodeLive();
-codeLive=createHuc6280CodeLive({getAudio:()=>audio,isRunning:()=>channelContext()==='code'&&(channelTarget!=='synth'||observeAuto()),onUpdate:onObservation});
+function onObservation(observation){
+  if(channelTarget!=='synth')return renderCodeLive();
+  renderActivity();
+  if(followOverview()&&channelContext()!=='vgm')displayOverview(observation.liveState);
+}
+codeLive=createHuc6280CodeLive({getAudio:()=>audio,isRunning:()=>channelContext()==='code'&&(channelTarget!=='synth'||observeAuto()||followOverview()),onUpdate:onObservation});
 editorLive=createHuc6280CodeLive({getAudio:()=>audio,isRunning:()=>Boolean(audio)&&(
-  channelTarget==='synth'?channelContext()!=='code'&&observeAuto()&&notes.size>0:channelContext()==='synth'
+  channelTarget==='synth'?channelContext()!=='code'&&(observeAuto()&&notes.size>0||channelContext()==='synth'&&followOverview()):channelContext()==='synth'
 ),method:'observeEditor',onUpdate:onObservation});
 audition=createHuc6280SongAudition({ensureAudio:()=>enqueue(ensureAudio),getAudio:()=>audio,getSelection:pausedSelection,
   onUpdate(){if(!disposed){renderCodeLive();visualizer.wake();}}});
@@ -819,6 +849,7 @@ songControls=setupHuc6280SongControls({project:codeHost.project,getAudio:()=>enq
   onCapture:capturePausedVoice,onViewChange:(target)=>{void setChannelTarget(target,{fromSong:true}).catch(report);},
   beforePlay:async({isCurrent=()=>true}={})=>{if(!isCurrent())return;msmControls?.cancelPlay();cddaControls?.cancelPlay();await codeHost.stop();if(!isCurrent())return;await Promise.all([msmSource.stop(),cddaSource.stop()]);if(!isCurrent())return;setPitchUi(0);await stopNotes();},
   onState(state){const previousState=songState,previous=songState?.playback;songState=state;
+    if(state.lastVgm!==previousState?.lastVgm)reviewLast=Boolean(state.lastVgm&&showAll);
     loading('vgm',state.seeking?'Seeking VGM…':state.loading||state.playback==='starting'?'Loading VGM…':undefined);
     syncSongManualState(previousState);syncAuditionSelection();syncChannelObservers();renderCodeLive();if(state.playing)visualizer.wake();
     if(state.playback!==previous){
@@ -880,7 +911,18 @@ $('hucSettingLive').checked=autoUpdate;
 $('hucSettingLive').onchange=$('hucLiveEnabled').onchange=changeLive;
 if(!autoUpdate)songControls.setLiveEnabled(false);
 $('hucActivityEnabled').checked=activityEnabled;
-function refreshActivity(){syncChannelObservers();renderActivity();}
+function refreshActivity(){syncChannelObservers();renderCodeLive();}
+function syncOverviewSwitches(){
+  $('hucShowAll').checked=$('hucSettingShowAll').checked=showAll;
+}
+syncOverviewSwitches();
+$('hucShowAll').onchange=$('hucSettingShowAll').onchange=event=>{
+  showAll=event.target.checked;reviewLast=false;event.target.blur();
+  savePreference('show-all',showAll);syncOverviewSwitches();refreshActivity();
+};
+$('hucLastVgm').onclick=event=>{
+  reviewLast=!reviewLast;event.currentTarget.blur();refreshActivity();
+};
 $('hucActivityEnabled').onchange=event=>{
   activityEnabled=event.target.checked;savePreference('activity',activityEnabled);refreshActivity();
 };

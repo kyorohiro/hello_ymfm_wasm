@@ -98,3 +98,18 @@ test('passive timeline leaves real native Wave/Noise/LFO/directDAC/DACstream PCM
       const final=timeline.read(timeline.generatedFrames);if(name==='stream'||name==='direct'){assert(final.ddaWrites[0]>0);assert.notEqual(final.ddaValues[0],null);}}
     finally{timeline.dispose();observed.dispose();plain.dispose();}}
 });
+
+test('DDA history tracks heard frames, retains repeated codes and clears on reset and restore',()=>{
+  const engine=core(),timeline=createHuc6280SongTimeline(engine);
+  engine.writeHuc6280(0,2);engine.writeHuc6280(4,223);
+  for(const value of [3,3,21]){
+    engine.writeHuc6280(6,value);engine.processFrames(10);
+  }
+  assert.equal(timeline.dacHistory(),undefined);
+  timeline.read(11);assert.deepEqual(timeline.dacHistory()[2],[3,3]);
+  const saved=timeline.saveState();
+  timeline.read(21);assert.deepEqual(timeline.dacHistory()[2],[3,3,21]);
+  timeline.loadState(saved);assert.equal(timeline.dacHistory(),undefined);
+  timeline.read(21);assert.deepEqual(timeline.dacHistory()[2],[21]);
+  engine.reset();assert.equal(timeline.dacHistory(),undefined);timeline.dispose();
+});

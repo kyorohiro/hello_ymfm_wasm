@@ -5,11 +5,11 @@ import {HUC6280_CLOCK} from '../js/huc6280synth.js';
 import {createHuc6280SongEngine,readHuc6280SongMix,huc6280SongMixKey,HUC6280_MSM5205_STATE_REASON} from './song_engine.js?v=huc-activity-1';
 import {HUC6280_APPLICATION_OUTPUT_GAIN} from './source_mix.js?v=huc-media-live-1';
 import {prepareHuc6280SongSource} from './song_source.js?v=huc-cdrom2-1';
-import {createHuc6280SongTimeline} from './song_state.js?v=huc-vgm-manual-1';
+import {createHuc6280SongTimeline} from './song_state.js?v=huc-overview-1';
 import {createHuc6280SongCache} from './song_cache.js';
 import {captureHuc6280SongCheckpoint,restoreHuc6280SongCheckpoint} from './song_checkpoint.js';
 import {createHuc6280SongManual} from './song_manual.js?v=huc-channel-ui-1';
-import {projectHuc6280PausedEdit} from './song_paused_edit.js?v=huc-channel-ui-1';
+import {projectHuc6280PausedEdit} from './song_paused_edit.js?v=huc-overview-1';
 
 const CHUNK = 256, LOOKAHEAD = .05, START_DELAY = .01, INTERVAL = 8;
 const scheduleTask = globalThis.setTimeout.bind(globalThis);
@@ -34,7 +34,7 @@ export function createHuc6280SongPreview({getAudio, beforePlay = async () => {},
   let source = null, name = '', active = null, generation = 0, loadGeneration = 0;
   let loadController = null, loading = false, disposed = false, playback = 'stopped';
   let errorMessage = '', positionFrames = 0, sampleRate = 44100;
-  let liveEnabled = true, liveState = null, liveMessage = '';
+  let liveEnabled = true, liveState = null, lastVgm = null, liveMessage = '';
   let channelMuteMask=0,manualEpoch=0,sourceMix=readHuc6280SongMix(initialSourceMix);
   let seeking=null,seekCleanup=Promise.resolve(),seekPreparing=0,seekMessage='';
   const seekCache=createHuc6280SongCache({enabled:cacheEnabled,maxBytes:cacheMaxBytes,maxCount:cacheMaxCount,intervalSeconds:cacheIntervalSeconds});
@@ -152,7 +152,7 @@ export function createHuc6280SongPreview({getAudio, beforePlay = async () => {},
       manualReady:manualReady(active,manual),manualEpoch,manualTainted:Boolean(active?.manualTainted),
       manualHeldCount:manual.voices?.length??0,manualLastFrame:active?.manualLastFrame??null,manualReason:manual.reason??'',
       channelEnabled:Array.from({length:6},(_,channel)=>!(channelMuteMask&(1<<channel))),channelMuteMask,
-      liveKind:'song',liveEnabled,liveState,liveError:Boolean(liveMessage),liveMessage,
+      lastVgm,liveKind:'song',liveEnabled,liveState,liveError:Boolean(liveMessage),liveMessage,
       liveActive:Boolean(liveState&&!liveMessage&&['playing','paused','ended'].includes(playback))};
   }
   function emit() {try {onState(getState());} catch {}}
@@ -174,6 +174,10 @@ export function createHuc6280SongPreview({getAudio, beforePlay = async () => {},
     manualEpoch++;
     seeking?.controller.abort();seeking=null;seekMessage='';
     generation++; loadGeneration++; loadController?.abort(); loadController = null; loading = false;
+    if(active&&['playing','paused'].includes(playback)){
+      publishLive(active,position(active),true);
+      lastVgm=liveState;
+    }
     const old = active; active = null; release(old);
     positionFrames = 0; playback = 'stopped'; errorMessage = '';liveState=null;liveMessage=''; emit(); return true;
   }
@@ -189,7 +193,7 @@ export function createHuc6280SongPreview({getAudio, beforePlay = async () => {},
       const prepared = await prepareHuc6280SongSource(bytes, {signal:controller.signal, yieldTask});
       if (disposed || ticket !== loadGeneration || controller.signal.aborted) throw aborted();
       generation++; const old = active; active = null; release(old);
-      source = prepared; name = String(nextName); positionFrames = 0; sampleRate = 44100;
+      lastVgm=null;source = prepared; name = String(nextName); positionFrames = 0; sampleRate = 44100;
       seekCache.reset(source,channelMuteMask);cacheGeneration++;
       playback = 'stopped'; errorMessage = '';liveState=null;liveMessage='';seekMessage=''; return true;
     } catch (error) {
@@ -200,7 +204,7 @@ export function createHuc6280SongPreview({getAudio, beforePlay = async () => {},
       if (ticket === loadGeneration) {loadController = null; loading = false; emit();}
     }
   }
-  function clear() {open(); stop(); source = null; name = ''; sampleRate = 44100;seekCache.reset(null,channelMuteMask);cacheGeneration++; emit();}
+  function clear() {open(); stop(); lastVgm=null;source = null; name = ''; sampleRate = 44100;seekCache.reset(null,channelMuteMask);cacheGeneration++; emit();}
   function fail(error, run = active) {
     if (run && active !== run) return;
     manualEpoch++;
@@ -251,7 +255,7 @@ export function createHuc6280SongPreview({getAudio, beforePlay = async () => {},
         if (!frames) break;
       }
       if (run.eof && position(run) >= run.renderedFrames) {
-        positionFrames = run.renderedFrames;publishLive(run,positionFrames,true);manualEpoch++; active = null; playback = 'ended'; release(run); emit(); return;
+        positionFrames = run.renderedFrames;publishLive(run,positionFrames,true);lastVgm=liveState;manualEpoch++; active = null; playback = 'ended'; release(run); emit(); return;
       }
       if (forceEmit || run.lastEmitTime === null || run.context.currentTime - run.lastEmitTime >= .05) {
         run.lastEmitTime = run.context.currentTime;publishLive(run,position(run),forceEmit&&!liveState); emit();
@@ -267,7 +271,10 @@ export function createHuc6280SongPreview({getAudio, beforePlay = async () => {},
     const snapshot=run.timeline.read(frame);
     liveMessage=run.timeline.error;
     if(liveMessage)liveState=null;
-    else if(liveEnabled||force)liveState=snapshot;
+    else if(liveEnabled||force){
+      const dacHistory=run.timeline.dacHistory();
+      liveState=dacHistory&&snapshot?Object.freeze({...snapshot,dacHistory}):snapshot;
+    }
   }
   function setLiveEnabled(value) {
     if(typeof value!=='boolean')throw TypeError('HuC6280 song Live enabled must be boolean');
@@ -356,7 +363,7 @@ export function createHuc6280SongPreview({getAudio, beforePlay = async () => {},
     if (playback === 'paused') return resume();
     if (playback === 'playing') return true;
     const ticket = ++generation, selected = source;manualEpoch++;
-    release(active); active = null; positionFrames = 0; playback = 'starting'; errorMessage = '';liveState=null;liveMessage='';seekMessage=''; emit();
+    release(active); active = null; positionFrames = 0; lastVgm=null;playback = 'starting'; errorMessage = '';liveState=null;liveMessage='';seekMessage=''; emit();
     let engine = null, gain = null,timeline=null;
     try {
       const host = await prepareHost(ticket); if (!current(ticket)) return false;

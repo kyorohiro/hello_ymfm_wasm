@@ -25,6 +25,6 @@ export function projectHuc6280PausedEdit(snapshot,edit) {
   const engine={get selectedChannel(){return state.selectedChannel;},writeHuc6280:(register,value)=>state.write(register,value,snapshot.positionFrames)};
   const timeline={engine,peek:()=>state.snapshot(snapshot.positionFrames),generatedFrames:snapshot.positionFrames,onWrite:()=>()=>{}};
   const manual=createHuc6280SongManual({engine,timeline});
-  try{manual.applyEdit(edit);return Object.freeze({...state.snapshot(snapshot.positionFrames),revision:snapshot.revision+1});}
+  try{manual.applyEdit(edit);return Object.freeze({...state.snapshot(snapshot.positionFrames),...(snapshot.dacHistory?{dacHistory:snapshot.dacHistory}:{}),revision:snapshot.revision+1});}
   finally{manual.dispose();}
 }

@@ -182,6 +182,28 @@ async function check(browser,name,origin,fixture){
       await choose('huc6280ChipTab');await page.check(original);
       await choose('settingChipTab');assert(await page.isChecked(setting));
     }
+    assert(!await page.isChecked('#hucSettingShowAll'));
+    await page.check('#hucSettingShowAll');await choose('huc6280ChipTab');
+    assert(await page.isChecked('#hucShowAll'));
+    assert.equal(await page.locator('.huc-overview-cell').count(),6);
+    async function sampleOverview(){
+      return page.evaluate(async()=>{
+        const start=performance.now(),root=document.querySelector('#hucOverviewGrid');
+        let frames=0,quiet=0,mutations=0;
+        const observer=new MutationObserver(records=>mutations+=records.length);
+        observer.observe(root,{subtree:true,attributes:true,childList:true,characterData:true});
+        while(performance.now()-start<600){
+          await new Promise(requestAnimationFrame);frames++;
+          if(!(__hucWorkspaceAudit.output()?.acRms>1e-5))quiet++;
+        }
+        observer.disconnect();return {frames,quiet,mutations};
+      });
+    }
+    measurements.overviewOn=await sampleOverview();
+    await page.uncheck('#hucShowAll');measurements.overviewOff=await sampleOverview();
+    assert.equal(measurements.overviewOff.mutations,0);
+    for(const stats of [measurements.overviewOn,measurements.overviewOff])assert.equal(stats.quiet,0);
+    await page.check('#hucShowAll');await choose('settingChipTab');assert(await page.isChecked('#hucSettingShowAll'));
     measurements.initialOutput=await page.evaluate(()=>__hucWorkspaceAudit.output());assert(measurements.initialOutput?.finite&&measurements.initialOutput.muted&&measurements.initialOutput.acRms>1e-5);
     for(const id of TAB_IDS){await choose(id);await assertTabs(id);await running();assert.equal(await page.locator('#hucChannelSelect').inputValue(),channel);
       const current=await read('observeCode');assert.deepEqual(current.registers,state.registers);assert.deepEqual(current.waveforms,state.waveforms);await expectSameGraph(graph);}
@@ -213,7 +235,11 @@ async function check(browser,name,origin,fixture){
 
     // All views are measured after the editor has settled, both with and without Files.
     for(const width of [1280,850,390])for(const files of [true,false]){await openFiles(files);
-      for(const id of TAB_IDS){await choose(id);await snapshotLayout('expanded-'+id+'-files-'+files,width);await running();}
+      for(const id of TAB_IDS){await choose(id);await snapshotLayout('expanded-'+id+'-files-'+files,width);await running();
+        if(id==='huc6280ChipTab'){
+          const columns=await page.locator('#hucOverviewGrid').evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length);
+          if(width===1280||width===390)assert.equal(columns,width===1280?2:1);
+        }}
       await page.locator('#synthWorkspaceSynthButton').click();assert.equal(await expanded(),false);await snapshotLayout('restored-files-'+files,width);
       await page.locator('#synthWorkspaceCodeButton').click();await assertTabs('synthInputCodeTab');
     }
@@ -236,8 +262,16 @@ async function check(browser,name,origin,fixture){
     await choose('huc6280ChipTab');await page.locator('#hucSongPlayButton').click();await until(()=>page.locator('#hucSongPlayer').getAttribute('data-state').then(value=>value==='paused'),'VGM paused');
     assert.equal(await page.locator('.is-sounding').count(),0);
     const frame=await page.locator('#hucSongPlayer').getAttribute('data-position-frames');await selectHucChannel(page,1);
+    assert.equal(await page.getAttribute('#hucOverview','data-position-frames'),frame);
+    assert.equal(await page.getAttribute('#voiceEditor','data-position-frames'),frame);
+    assert.match(await page.textContent('.huc-overview-cell.selected'),/Period 254/);
+    const held=await page.textContent('#hucOverviewGrid');
     for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#hucSongPlayer').getAttribute('data-state'),'paused');assert.equal(await page.locator('#hucSongPlayer').getAttribute('data-position-frames'),frame);assert.equal(await page.locator('#hucChannelSelect').inputValue(),'1');}
     await page.locator('#synthWorkspaceSynthButton').click();assert.equal(await page.locator('#hucSongPlayer').getAttribute('data-state'),'paused');await page.locator('#hucSongStopButton').click();
+    await page.click('#huc6280ChipTab');
+    assert.match(await page.textContent('#hucOverviewTitle'),/Last VGM/);
+    assert.equal(await page.textContent('#hucOverviewGrid'),held);
+    await page.click('#hucLastVgm');assert.equal(await page.textContent('#hucOverviewTitle'),'Synth');
     step('Opening Code and switching every workspace tab preserves VGM Play/Pause, paused frame and selected channel; layout changes never start Code');
     classifyErrors();measurements.audit=await audit();assert(measurements.audit.physicallyMuted);assert.deepEqual(measurements.audit.rejections,[]);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);
     if(config.editor==='monaco'){assert.deepEqual(rawConsoleErrors,[]);assert.deepEqual(cdnFailures,[]);}

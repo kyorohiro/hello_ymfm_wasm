@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {DacHistory} from "./dac_history.js";
 // Copyright (c) 2026 kyorohiro.
 import {Huc6280Synth, Huc6280DirectTransport, HUC6280_CLOCK} from '../js/huc6280synth.js';
 import {createDefaultPreset, readPreset, isWaveOnlyEdit} from './preset.js?v=wave-held-1';
@@ -7,6 +8,21 @@ import {noteToHz} from '../js/soundchip_pitch.js';
 import {validateHuc6280CodeCall,huc6280CodeCancelled} from './code_endpoint.js';
 import {readHuc6280CodeEdit,applyHuc6280CodeEdit,createHuc6280CodeChanges,copyHuc6280CodeValue,readHuc6280AuthorFields} from './code_parameter_edit.js?v=huc-shared-channels-1';
 import {huc6280CodeLiveView} from './code_state.js';
+
+class ObservedTransport extends Huc6280DirectTransport {
+  history=new DacHistory();
+  controls=new Uint8Array(8);
+  reset(){
+    super.reset();this.controls.fill(0);this.history.clear();
+  }
+  writeRegister(register,value,ch){
+    super.writeRegister(register,value);
+    if(register===4){
+      this.controls[ch]=value;
+      this.history.control(ch,value);
+    }else if(register===6&&(this.controls[ch]&64))this.history.push(ch,value);
+  }
+}
 
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const hasLfo = preset => preset.source === 'wave' && preset.lfo.enabled;
@@ -32,7 +48,8 @@ export class Huc6280Instrument {
     // Listening state belongs to this app instance, never an instrument preset.
     this.channelMuteMask = core.channelMask ?? 0;
     this.channelMuteMaskDirty = false;
-    this.synth = new Huc6280Synth({transport:new Huc6280DirectTransport(core)});
+    this.transport=new ObservedTransport(core);
+    this.synth = new Huc6280Synth({transport:this.transport});
     this.synth.initialize();
     this.rate = core.sampleRate(); this.preset = createDefaultPreset();
     this.pitch = 0; this.cursor = 0; this.sequence = 0; this.frame = 0;
@@ -355,7 +372,7 @@ export class Huc6280Instrument {
   observeCode(...args) {
     this._open();if(args.length)throw TypeError('HuC6280 Code observation takes no arguments');
     if(!this.codeActive)return null;
-    return {...this.synth._getState(),editorSource:this.preset.source,editorLfoEnabled:hasLfo(this.preset),editorLfoMode:this.preset.lfo.mode,
+    return {...this.synth._getState(),dacHistory:this.transport.history.read(),editorSource:this.preset.source,editorLfoEnabled:hasLfo(this.preset),editorLfoMode:this.preset.lfo.mode,
       positionFrames:this.codeFrames,dda:{samples:this.ddaSamples.length,sampleRate:this.preset.dda.sampleRate,rootNote:this.preset.dda.rootNote,
         loop:this.preset.dda.loop,speed:this.preset.dda.speed},ddaVoices:this.slots.map(voice=>voice?.dda?{channel:voice.channel,position:voice.position,ended:voice.ended,
           sampleRate:voice.ddaSettings.sampleRate,rootNote:voice.ddaSettings.rootNote,loop:voice.ddaSettings.loop,speed:voice.ddaSettings.speed}:null),
@@ -365,7 +382,7 @@ export class Huc6280Instrument {
     this._open();if(args.length)throw TypeError('HuC6280 editor observation takes no arguments');
     if(this.codeActive)return null;
     const metadata=settings=>({samples:this.ddaSamples.length,sampleRate:settings.dda.sampleRate,rootNote:settings.dda.rootNote,loop:settings.dda.loop,speed:settings.dda.speed});
-    return {...this.synth._getState(),editorSource:this.preset.source,editorLfoEnabled:Boolean(this.synth._getState().globals[9]&3),editorLfoMode:this.editorPresets[0].lfo.mode,
+    return {...this.synth._getState(),dacHistory:this.transport.history.read(),editorSource:this.preset.source,editorLfoEnabled:Boolean(this.synth._getState().globals[9]&3),editorLfoMode:this.editorPresets[0].lfo.mode,
       positionFrames:this.frame,dda:metadata(this.preset),ddaVoices:this.editorPresets.map((settings,ch)=>({channel:ch,...metadata(settings),position:this.slots[ch]?.dda?this.slots[ch].position:0,ended:Boolean(this.slots[ch]?.ended)})),
       envelopes:this.editorPresets.map(settings=>({...settings.envelope})),observation:{kind:'editor',registers:'sent',waveforms:'configured',softwareEnvelope:true}};
   }

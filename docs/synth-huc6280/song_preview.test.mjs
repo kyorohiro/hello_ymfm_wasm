@@ -114,6 +114,7 @@ test('EOF waits until final scheduled PCM is consumed; one pass retains source a
   assert.equal(f.buffers.reduce((sum,buffer)=>sum+buffer.length,0),1000);
   assert.match(f.preview.read().warnings[0],/once/);
   f.context.currentTime=1;f.tick(0);assert.equal(f.preview.read().playback,'ended');
+  assert.equal(f.preview.read().lastVgm.positionFrames,1000);
   assert.equal(f.preview.read().positionFrames,1000);assert.equal(f.preview.read().bufferedFrames,0);assert.equal(f.engines[0].disposals,1);
   assert.equal(f.preview.read().canPlay,true);await f.preview.play();assert.equal(f.engines.length,2);
   assert.equal(f.preview.read().positionFrames,0);assert.equal(f.sources().at(-1).offset,0);f.preview.dispose();
@@ -286,4 +287,15 @@ test('real native streamed bytes match equivalent direct DAC timing, including r
   for(const{bytes,values}of cases) {
     const a=await nativeEngine(),b=await nativeEngine();try {assert.deepEqual(render(a,bytes),render(b,equivalent(values)));}finally{a.dispose();b.dispose();}
   }
+});
+
+test('Stop retains heard settings even between updates and never borrows lookahead or a different VGM',async()=>{
+  const f=setup();
+  await f.preview.load(vgm([...write(0,0),...write(2,84),...wait(600),...write(2,63),...wait(4000)]));
+  await f.preview.play();f.context.currentTime=f.sources()[0].at+300/44100;
+  f.preview.stop();
+  const last=f.preview.read().lastVgm;
+  assert.equal(last.registers[0][2],84);assert(last.positionFrames>0&&last.positionFrames<600);
+  assert.equal(f.preview.read().positionFrames,0);assert.equal(f.preview.read().liveActive,false);
+  await f.preview.load(song());assert.equal(f.preview.read().lastVgm,null);f.preview.dispose();
 });

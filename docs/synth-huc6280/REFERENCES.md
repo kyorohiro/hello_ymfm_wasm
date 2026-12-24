@@ -38,6 +38,12 @@ The paths below start at the root of the downloadable source ZIP. The reading li
 - [activity.js](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/activity.js) では CH ごとのレジスター 4 の bit 7 と下位 5 bit を見る。CH2 が LFO の変調だけを担当して出力が無効なら消灯する。タブ選択や波形書き換えだけでは点灯しない。ソース音量ゼロとミュートは除外し、Master は判定に含めない。無音波形や左右バランスまで解析して可聴性を判定する機能ではない。
 - [song_preview.js](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/song_preview.js) は MSM5205 の非ゼロ出力を先読み区間に記録し、再生位置がその区間に達したときだけ表示に使う。[activity.test.mjs](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/activity.test.mjs) と [song_engine.test.mjs](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/song_engine.test.mjs) でゲート、ミュート、再生区間を確認する。瞬間的な発音は表示周期の間に終わることがある。
 
+## 2026-12-24　Show all と停止時の状態
+
+- Tetorica の [PSG 書き込み処理](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/js/huc6280synth.js) と [VGM の状態モデル](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/song_state.js) を照合した。CH ごとのレジスター 4 の bit 6 が立っている間、レジスター 6 の下位5ビットを DDA 履歴として扱う。Wave RAM や元のサンプルとは区別する。
+- 履歴32件は表示上の選択。VGM は再生位置までに確定した各フレームの最終値を使い、先読み中の値を除外する。シーク用チェックポイントからの復元時には表示履歴を空にする。レジスター値と設定波形を観察する機能で、実機の出力測定は行っていない。
+- `channel_overview.test.mjs`、`instrument.test.mjs`、`song_state.test.mjs`、`song_preview.test.mjs` に、単一 CH との一致、DDA の履歴上限、先読みの除外、停止・自然終了の検証を記録した。
+
 ## 追記方法 / How to add evidence
 
 ブログ、掲示板、個人の実験記録も、判断に使った時点で以下を追記する。URL だけでなく、どこを読めば何が分かるかを残す。

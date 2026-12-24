@@ -307,3 +307,13 @@ test('copied recorded LFO JavaScript reproduces the paired instrument PCM throug
     pce.keyOff(0);pce.keyOff(1);assert.equal(peak(core.processFrames(128).left),0);
   }
 });
+
+test('Overview preserves 32 actual DDA writes per channel, independent of wave RAM',async t=>{
+  const {instrument}=await setup(t);
+  instrument.synth.setDda(1,true);
+  for(let i=0;i<40;i++)instrument.synth.writeDda(1,i&31);
+  const snapshot=instrument.observeEditor();
+  assert.deepEqual(snapshot.dacHistory[1],Array.from({length:32},(_,i)=>(8+i)&31));
+  assert.deepEqual(snapshot.dacHistory[2],[]);
+  instrument.synth.setDda(1,false);assert.equal(instrument.observeEditor().dacHistory,undefined);
+});

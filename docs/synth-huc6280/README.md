@@ -226,12 +226,13 @@ demand. A small notice appears after 120 ms during audio setup, Code preparation
 or VGM loading and seeking. You can release keys or stop while it is visible.
 Click **Output** to collapse the graph.
 
-**Setting** is next to Mixer in both layouts. The three switches default to On.
+**Setting** is next to Mixer in both layouts. Show all defaults to Off. The other three switches default to On.
 They persist in this browser's localStorage with the prefix
 `tetorica-huc6280-synth-` and values `on` or `off`. They stay outside the Cassette.
 
 | Switch | Key suffix | Effect |
 | --- | --- | --- |
+| Show all channel states | `show-all` | View six channels together in the HuC6280 tab. |
 | Show chip and channel activity | `activity` | Orange dots identify active outputs. Off stops extra Auto polling. |
 | Auto update | `auto-update` | Follow live PSG registers. Off freezes the editor and suppresses register-based lights. |
 | Live highlight | `live-highlight` | Briefly mark parameters that changed in the editor. |
@@ -242,6 +243,23 @@ switches. CH2 modulation alone does not light CH2. Paused auditions use the
 trial voice. MSM5205 and CD-DA follow their media players. VGM MSM5205 uses
 nonzero ADPCM output in the currently scheduled audio segment. These are
 activity hints, not peak meters. Short pulses can fall between observations.
+
+### Show all and Last VGM
+
+Check **Show all** next to Auto update to compare CH1–CH6. Each card shows
+the last gate, mode, period, volume and left/right balance. LFO labels identify
+CH1 as carrier and CH2 as modulator. Rate, depth and Noise frequency are
+register codes. Period is the tone register even in DDA and Noise modes.
+Wave draws all 32 configured levels. DDA plots up to 32 recent DAC values
+in write order. VGM keeps the final code per output frame. Neither the spacing
+between writes nor the original sample can be recovered from this display.
+A seek checkpoint does not include the display history.
+
+After Stop or the end of a VGM, **Last VGM** lets you inspect the final
+settings until you restart or load another song. If Show all was on, this
+read-only view opens automatically. Click Last VGM again to return to the
+live view. The controls below and the keyboard return to your own instrument.
+To edit or audition the song itself, pause before stopping it.
 
 The header **Code / Synth** buttons beside Files choose the workspace layout.
 **Code** expands the same editor beside Files, with one tab row:
@@ -919,6 +937,11 @@ liveFxやDDAのデータ供給もソフト側の機能です。復元したCode�
 同名ファイルは上書きせず、音量だけが異なるWave／PCMは最大音量のものを残します。
 keep loudestは初期Onです。Offにすると一覧の全音量バリエーションを表示しますが、保存済み音色は変えません。
 一般のAdd filesはVGMの元ファイルだけを保存するので、音色の抽出・保存はMenuのVGM Importを使います。
+**Show all** は初期 Off。Setting と HuC6280 タブで切り替えられます。
+Wave は32個の設定値、DDA は直近最大32個の DAC 書き込み値を表示します。横軸は書き込み順です。
+Stop／自然終了後は **Last VGM** で最後の6CHを参照できます。Show all が On なら自動で表示します。
+下の編集欄と鍵盤は自分の音色に戻ります。曲の音色を編集・試奏する場合は Pause を使ってください。
+
 Auto／CH1–CH6とAuto update／Captureは、音源タブ直下で通常時・Code・VGMに共通です。
 Channelの詳細説明・レジスタ表示とSounds from VGMの長い説明は、初期状態で閉じた?へまとめています。
 VGM再生中は選択CHのhardware設定・鍵盤を同じ参照音源へ送れます。後のVGM命令が優先され、

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {DacHistory} from "./dac_history.js";
 // Passive sent-register/configured-RAM observation. No native phase is read.
 import {HUC6280_CLOCK} from '../js/huc6280synth.js';
 const integer=(value,max,label)=>{if(!Number.isInteger(value)||value<0||value>max)throw RangeError(`${label} must be an integer 0..${max}`);return value;};
@@ -127,7 +128,8 @@ export function createHuc6280SongTimeline(engine,clock=HUC6280_CLOCK,{maxPending
   let generated=0,readFrame=0,events=[],head=0,changes=0,error='',disposed=false,nativeWrites=0;
   const writeListeners=new Set();
   function notifyWrite(event){for(const listener of writeListeners)try{listener(event);}catch{}}
-  const committed=model(clock),ahead=model(clock,record);
+  const committed=model(clock),ahead=model(clock,record),history=new DacHistory();
+  const lastDac=Array(8).fill(null);
   function record(change,frame) {
     let event=events.at(-1);
     if(!event||event.frame!==frame){event={frame,changes:new Map()};events.push(event);}
@@ -163,7 +165,7 @@ export function createHuc6280SongTimeline(engine,clock=HUC6280_CLOCK,{maxPending
     observe(()=>ahead.advance(frames,generated+Math.min(1,frames)));generated+=frames;return pcm;
   }
   function reset(...args) {
-    const result=original.reset.apply(this,args);generated=readFrame=0;events=[];head=changes=0;error='';ahead.reset();committed.reset();if(writeListeners.size)notifyWrite({reset:true,frame:0});return result;
+    const result=original.reset.apply(this,args);generated=readFrame=0;events=[];head=changes=0;error='';ahead.reset();committed.reset();history.clear();lastDac.fill(null);if(writeListeners.size)notifyWrite({reset:true,frame:0});return result;
   }
   engine.writeHuc6280=write;engine.writeHuc6280Stream=stream;engine.processFrames=process;engine.reset=reset;
   function prepareSavedState(state){
@@ -189,9 +191,11 @@ export function createHuc6280SongTimeline(engine,clock=HUC6280_CLOCK,{maxPending
   function commitSavedState(data){
     if(disposed)throw Error('HuC6280 song timeline is disposed');
     modelInternals.get(ahead).load(data.ahead);modelInternals.get(committed).load(data.committed);
+    history.clear();lastDac.splice(0,8,...data.committed.ddaValues);
     generated=data.generated;readFrame=data.readFrame;nativeWrites=data.nativeWrites;error=data.error;events=data.events;head=0;changes=data.changes;
   }
   return {
+    dacHistory:()=>history.read(),
     peek(){if(disposed)throw Error('HuC6280 song timeline is disposed');return error?null:ahead.snapshot(generated);},
     onWrite(listener){if(disposed)throw Error('HuC6280 song timeline is disposed');if(typeof listener!=='function')throw TypeError('Expected a HuC6280 write listener');writeListeners.add(listener);return()=>writeListeners.delete(listener);},
     read(frame) {
@@ -199,7 +203,20 @@ export function createHuc6280SongTimeline(engine,clock=HUC6280_CLOCK,{maxPending
       const next=Math.max(0,Math.min(generated,Math.floor(frame)));
       if(!Number.isFinite(next)||next<readFrame)throw RangeError('HuC6280 song observation cannot move backwards without reset');
       readFrame=next;if(error)return null;
-      while(head<events.length&&events[head].frame<=next){for(const change of events[head].changes.values())committed.apply(change);changes-=events[head].changes.size;head++;}
+      while(head<events.length&&events[head].frame<=next){
+        const event=events[head++];
+        let writes=0;
+        for(const change of event.changes.values()){
+          committed.apply(change);
+          const {kind,ch,index,value}=change;
+          if(kind==='r'&&index===4)history.control(ch,value);
+          if(kind==='d')lastDac[ch]=value;
+          if(kind==='n')writes|=1<<ch;
+        }
+        // A stream can overwrite its DAC several times at the same frame.
+        for(let ch=0;writes;ch++,writes>>>=1)if(writes&1)history.push(ch,lastDac[ch]);
+        changes-=event.changes.size;
+      }
       if(head===events.length){events=[];head=0;}else if(head>256){events=events.slice(head);head=0;}
       return committed.snapshot(next);
     },
