@@ -106,14 +106,15 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] Keyboard／Code／VGM の切り替え、Pause 中の試奏、シーク、Files 復元、MSM5205／CD-DA の連携を通しで確認する。
 - [x] README の日本語・英語、操作ヘルプ、Code の型定義と実際の挙動を照合する。
 - [x] Web 配布 ZIP とソースを検証し、同じ Web 版を `w/tetorica-huc6280-synth-tauri` に取り込む。
-- [ ] Windows・Linux のビルドを確認する。Mac は Intel／Apple Silicon ともに DMG とアプリの Developer ID 署名、アプリの公証を確認する。
-- [ ] 公開時に itch.io の対象チャンネルとバージョンを照合し、一括更新後に反映を確認する。
+- [x] Windows・Linux のビルドを確認する。Mac は Intel／Apple Silicon ともに DMG とアプリの Developer ID 署名、アプリの公証を確認する。
+- [x] 公開時に itch.io の対象チャンネルとバージョンを照合し、一括更新後に反映を確認する。
 
-### 2026-12-24　0.100.2 公開前の確認
+### 2026-12-24　0.100.2 公開記録
 
 - Web では `node --test docs/synth-huc6280/*.test.mjs scripts/package_itch_huc6280_synth.test.mjs scripts/measure_huc6280_synth_levels.test.mjs` の749件を確認。Code の宣言は初期コード、6CH の制約、Wave／Noise／LFO／DDA、メディア API の型と定義位置を検査した。Setting の保存先保護と初期値を日英で補足した。
 - Chromium／WebKit の確認は `scripts/check_huc6280_*_browser.cjs` のうち今回15本、フェーズ6の Mixer／CD-ROM² 3本。Keyboard・Code・VGM の切替、手動操作、Pause 試奏、Seek とキャッシュ、Files 復元、Live highlight、時刻指定、MSM5205／CD-DA のタイムアウト回復を確認した。
 - Capture の再読込テストでは、保存メッセージのパスが直前のプロジェクトに含まれていないことを確認する。保存直後のデータが同じ Auto 枠や直前に保存した CH を誤選択せず、Auto 編集後に名前付き音色を復元できることを検査した。
 - `sh scripts/package_itch_huc6280_synth.sh 0.100.2` で作成した ZIP の SHA-256 は `16364f9bd1ea2765962b0208192c6baf0d658912a44465510cb51e851071bfad`。同梱したブラウザー用ソース180件を照合し、Web ZIP の全219件と Tauri の dist がバイト単位で一致した。配布版の Monaco は Chromium で確認。
 - Tauri `5d493f8`。旧版の直接起動と新版の startup.js 経由の起動に対応。ヘッダー変更後の Pin／出力先、メニューからの VGZ／WAV 読み込みを Chromium と WebKit で確認。Python 38件、Node 42件、Rust 24件が通過。デスクトップ IPC は模擬し、実出力機器を開く Rust テスト2件は除外した。
-- Windows／Linux の CI、Intel／Apple Silicon の署名・公証、itch.io 公開は未実施。
+- [Actions 51592080296](https://github.com/kyorohiro/tetorica-huc6280-synth-tauri/actions/runs/51592080296) から Windows x64 の NSIS、Linux x64／ARM64 の AppImage・deb を取得。Mac は手元で作成した Intel／Apple Silicon 版の DMG とアプリの Developer ID 署名、アプリの公証チケット、識別子、版、CPU を確認。
+- [itch.io](https://kyorohiro.itch.io/tetorica-huc6280-synth) で全9チャンネルが 0.100.2 として処理完了。butler status のビルド番号は html 2859401、source 2859402、win-x64 2859403、linux-x64-deb 2859410、linux-x64 2859413、linux-arm64-deb 2859416、linux-arm64 2859418、mac-arm64 2859419、mac-x64 2859422。
