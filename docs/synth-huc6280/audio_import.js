@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 kyorohiro.
-import {MAX_AUDIO_FILE_BYTES, MAX_DECODED_SECONDS, createDefaultDda, quantizeAudio, encodeDdaDataAsync} from './dda_pcm.js';
+import {MAX_AUDIO_FILE_BYTES, MAX_DECODED_SECONDS, createDefaultDda, quantizeAudio, encodeDdaDataAsync} from './dda_pcm.js?v=source-rate-1';
+import {readSamplePCM} from '../js/adpcm_b_sample.js';
 
 const abort = signal => {if (signal?.aborted) throw new DOMException('Audio import cancelled', 'AbortError');};
 const cleanName = value => (typeof value === 'string' ? value : 'Audio sample').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').trim().slice(0,120) || 'Audio sample';
@@ -35,4 +36,18 @@ export async function prepareDdaAudio(file, {sampleRate = 11025, signal} = {}) {
   const samples = await quantizeAudio(channels, buffer.sampleRate, sampleRate, {signal});
   const data = await encodeDdaDataAsync(samples, {signal}); abort(signal);
   return {...createDefaultDda(), name:cleanName(file.name), data, sampleRate};
+}
+
+// Project WAVs already carry playback speed in the header. Decode directly
+// to avoid OfflineAudioContext resampling before five-bit quantization.
+export async function prepareProjectWav(file,{signal}={}){
+  abort(signal);
+  if(!(file.data instanceof Uint8Array)||!file.data.length||file.data.length>MAX_AUDIO_FILE_BYTES)
+    throw new RangeError('Choose a nonempty WAV up to 32 MiB');
+  const {channels,sampleRate}=await readSamplePCM(file.data,{signal});
+  const samples=await quantizeAudio(channels,sampleRate,'source',{signal});
+  const data=await encodeDdaDataAsync(samples,{signal});
+  abort(signal);
+  const speed=sampleRate>384000?4:sampleRate>192000?2:1;
+  return {...createDefaultDda(),name:cleanName(file.name),data,sampleRate:sampleRate/speed,speed};
 }

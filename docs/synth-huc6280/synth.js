@@ -13,7 +13,7 @@ import {createHuc6280ChannelMix,applyHuc6280ChannelMask,setupHuc6280ChannelMix} 
 import {createTestWaveFiles} from './test_pcm.js?v=huc-media-tools-1';
 import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1';
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
-import {createEditor} from './editor.js?v=huc-pcm-wav-1';
+import {createEditor} from './editor.js?v=huc-samples-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
 import {setupHuc6280CodeHost} from './code_host.js?v=huc-wav-1';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
@@ -28,7 +28,7 @@ import {setupHuc6280SongControls} from './song_controls.js?v=huc-overview-1';
 import {huc6280SongLiveView} from './song_live.js?v=huc-live-1';
 import {createHuc6280SongAudition} from './song_audition.js?v=huc-shared-channels-1';
 import {createDefaultPreset, readPreset, presetToCode, isWaveOnlyEdit} from './preset.js?v=wave-held-1';
-import {prepareDdaAudio} from './audio_import.js';
+import {prepareDdaAudio,prepareProjectWav} from './audio_import.js?v=source-rate-1';
 import {prepareHuc6280SelectedPreset} from './selected_preset.js?v=huc-channel-ui-1';
 import {setupHuc6280ChannelTabs} from './channel_tabs.js';
 import {MAX_PRESET_BYTES} from './dda_pcm.js';
@@ -346,14 +346,14 @@ function applyPreset(value, {load=false,message,fromVgm=false,keepSongPaused=fal
     }
   });
 }
-async function loadDdaAudio(file,{sampleRate,signal,onCommit}) {
+async function loadDdaAudio(file,{sampleRate,signal,onCommit,projectWav}) {
   if(channelTarget!=='synth')throw Error('Choose Auto to load the shared DDA sample; channel controls keep using the current sample.');
   const token=++importSequence, draftRevision=revision;
-  const prepared=await prepareDdaAudio(file,{sampleRate,signal});
+  const prepared=projectWav?await prepareProjectWav(file,{signal}):await prepareDdaAudio(file,{sampleRate,signal});
   if (signal?.aborted) throw new DOMException('Audio import cancelled','AbortError');
-  if (disposed||token!==importSequence||draftRevision!==revision) return 'Import discarded · instrument changed. Previous sound kept.';
+  if (disposed||channelTarget!=='synth'||token!==importSequence||draftRevision!==revision) return 'Import discarded · instrument changed. Previous sound kept.';
   const next=readPreset({...preset, source:'dda', name:prepared.name.slice(0,80),
-    dda:{...prepared,rootNote:preset.dda.rootNote,loop:preset.dda.loop,speed:preset.dda.speed}});
+    dda:{...prepared,rootNote:preset.dda.rootNote,loop:preset.dda.loop,speed:projectWav?prepared.speed:preset.dda.speed}});
   // Conversion can be cancelled; committing the validated preset is atomic.
   // End the UI's cancellable stage before changing its authored instrument.
   onCommit?.();
@@ -891,12 +891,13 @@ async function capturePausedVoice(payload,{isCurrent=()=>true}={}){
 }
 codeHost=setupHuc6280CodeHost({msm5205Source:msmSource,cddaSource,
   readCddaFile:(...args)=>cddaReader(...args),getExportNotice:()=>cddaSession.list().length?'Session WAVs are not included; keep the original WAVs and reopen them after restoring the Project.':'',
-  onBeforeWorkspaceReplace:()=>{for(const controls of testPcmControls)controls.cancel({reset:true});testWaveFiles?.clear();cddaSession.clear();},ensureAudio:()=>enqueue(ensureAudio),getAudio:()=>audio,
+  onBeforeWorkspaceReplace:()=>{editor.cancelDdaLoad();for(const controls of testPcmControls)controls.cancel({reset:true});testWaveFiles?.clear();cddaSession.clear();},ensureAudio:()=>enqueue(ensureAudio),getAudio:()=>audio,
   getSettings:()=>readPreset(preset),getAcceptedSettings:()=>readPreset(playbackPreset),applySettings:(value,options={})=>applyPreset(value,{load:true,...options}),stopKeyboard:()=>stopNotes(),
   stopSong:async()=>{songControls?.stop();await stopAudition();},
   onViewChange:mode=>{expandedTabs?.showInput(mode);renderCodeLive();},
   onExpandedChange:value=>{expandedTabs?.setExpanded(value);renderCodeLive();},
   onActivity(){loading('code', codeHost?.getState().state==='preparing' ? 'Preparing Code…' : undefined);const running=Boolean(codeHost?.isRunning());if(running!==codeWasRunning){if(!running){msmControls?.cancelPlay();cddaControls?.cancelPlay();}epoch++;notes.clear();setPitchUi(0);if(running)reviewLast=false;codeWasRunning=running;updateKeys();}syncChannelObservers();renderCodeLive();msmControls?.refresh();cddaControls?.refresh();visualizer.wake();},setStatus:status});
+editor.connectSamples(codeHost.project);
 cddaReader=createCddaInputReader({project:codeHost.project,session:cddaSession});
 msmControls=setupMsm5205Controls({root:$('msm5205Controls'),source:msmSource,project:codeHost.project,
   addFiles:()=>{$('hucFileImportButton').click();},onStatus:status,onOutput:()=>{updateKeys();visualizer.wake();},

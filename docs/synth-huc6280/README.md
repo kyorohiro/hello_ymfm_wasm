@@ -830,6 +830,13 @@ to Start. **Stop preview** releases only the preview channel. Preview skips
 keyboard ADSR and tremolo and leaves the preset PCM and Loop setting intact.
 Save any pending PCM replacement first when Files Auto apply is off.
 
+In **Auto → DDA**, choose a WAV under `samples/` (including subfolders) and
+press **Load WAV**. Selecting a path alone keeps the current sound. The editor
+copies the samples into the preset, mixes stereo to mono and preserves the WAV
+rate at the root note. Speed resets to 100% for rates up to 192,000 Hz. Higher
+rates use 200% or 400% with a lower DAC rate. **Load audio…** still uses the
+external file picker and the selected conversion rate.
+
 **Save WAV** adds the selection to `samples/` without trimming the preset.
 Existing names get a numbered suffix. In **MSM5205**, select that WAV and
 load it to convert it to ADPCM within the 64 KiB limit. **Download WAV** saves
@@ -1164,6 +1171,12 @@ Auto の **Range** で波形の左右端をドラッグし、− / ＋ で1サ�
 再生位置が新しい範囲から外れた場合だけ Start に戻ります。**Stop preview** で試奏だけを止めます。
 試奏では鍵盤の ADSR とトレモロを使いません。プリセットの PCM と Loop 設定は変わりません。
 Files の Auto apply がオフで PCM を差し替えた場合は先に保存してください。
+
+**Auto → DDA** で `samples/` 配下（サブフォルダーを含む）の WAV を選び、**Load WAV** を
+押すとプリセットにコピーします。選択しただけでは音は変わりません。ステレオはモノラルに
+まとめ、ルート音で元の再生レートを保ちます。192,000 Hz 以下では Speed は 100% に戻り、
+それを超える場合は DAC rate と 200% または 400% の Speed を組み合わせます。
+外部ファイルには従来どおり **Load audio…** と変換レートの設定を使えます。
 
 **Save WAV** で選択範囲だけを `samples/` に追加できます。同名ファイルがあれば連番を付けます。
 **MSM5205** でその WAV を選んで読み込むと、64 KiB の範囲内で ADPCM に変換できます。

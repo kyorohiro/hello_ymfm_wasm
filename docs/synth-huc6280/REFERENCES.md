@@ -250,3 +250,20 @@ Tetorica のファイル変換機能。[DDA の量子化](dda_pcm.js) に合わ�
 [配布版テスト](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_synth_browser.cjs)
 は自作 HES の15,033サンプルの両端を除き、全15,031個の値と元データの保持を確認する。
 直接保存した WAV と Cassette 内の WAV をバイト比較し、Files から MSM5205 に読み込む。
+
+### Files の WAV を DDA に読み戻す
+
+Tetorica の編集機能。[読み込み処理](audio_import.js) では既存の
+[RIFF WAV デコーダー](../js/adpcm_b_sample.js) と [5bit 量子化](dda_pcm.js) を使用。
+外部ファイル用のブラウザーのデコーダーを通すと途中で 44,100 Hz に変換されるため、
+Files の PCM / float WAV は元のサンプル間隔で処理する。保存時に整数 Hz に丸めた
+端数は復元できない。追加の外部資料は使用していない。
+
+[変換テスト](audio_import.test.mjs) で 5,513〜768,000 Hz の6条件について32段階の
+値とルート音のレートを確認。ステレオの平均、壊れた WAV と中断も検査。
+[エディターテスト](editor.test.mjs) ではサブフォルダー、同名ファイルの更新による
+読み込み中断、物理 CH での操作制限を確認。
+[配布版テスト](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_synth_browser.cjs)
+では Chromium と WebKit で自作 HES から切り出して保存した WAV を読み戻した。
+Speed を変更してから Load WAV を押し、44,100 Hz、Speed 100%、15,031サンプルの
+全値が切り出し結果と一致することを確認した。

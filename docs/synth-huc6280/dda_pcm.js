@@ -128,7 +128,12 @@ function rate(value, minimum, maximum, label) {
  * Input channel arrays are borrowed and must stay unchanged until completion. */
 export async function quantizeAudio(channels, sourceRate, targetRate, {signal} = {}) {
   abort(signal);
-  rate(sourceRate, 8000, 384000, 'Source rate'); rate(targetRate, 8000, 44100, 'Conversion rate');
+  if(targetRate==='source'){
+    rate(sourceRate,1,192000*4,'WAV rate');
+    targetRate=sourceRate;
+  }else{
+    rate(sourceRate, 8000, 384000, 'Source rate'); rate(targetRate, 8000, 44100, 'Conversion rate');
+  }
   if (!Array.isArray(channels) || channels.length < 1 || channels.length > 32 || channels.some(channel => !(channel instanceof Float32Array))) {
     throw new TypeError('Audio requires 1–32 Float32Array channels');
   }

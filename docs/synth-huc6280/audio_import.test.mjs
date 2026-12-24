@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareDdaAudio} from './audio_import.js';
+import {prepareDdaAudio,prepareProjectWav} from './audio_import.js';
 import {MAX_AUDIO_FILE_BYTES, decodeDdaData} from './dda_pcm.js';
 
 function buffer(channels=[Float32Array.of(0,1,0,-1,0,1,0,-1)],sampleRate=44100) {
@@ -72,4 +72,26 @@ test('cancellation before read and during non-cancellable decoding discards resu
     const task=prepareDdaAudio(file(),{signal:later.signal});await Promise.resolve();await Promise.resolve();
     later.abort();release(buffer());await assert.rejects(task,{name:'AbortError'});
   });
+});
+
+test('project WAVs keep every DAC code and root rate without an offline resampling pass',async()=>{
+  const {encodeDdaSelection}=await import('./dda_wav.js');
+  const {encodeDdaData}=await import('./dda_pcm.js');
+  const codes=Uint8Array.from({length:32},(_,i)=>i);
+  for(const [sampleRate,speed] of [[5513,1],[44100,1],[48000,1],[192000,1],[96001,2],[192000,4]]){
+    const {bytes}=encodeDdaSelection({data:encodeDdaData(codes),sampleRate,speed},{start:0,end:32});
+    const dda=await prepareProjectWav({name:'Test.wav',data:bytes});
+    assert.equal(dda.name,'Test.wav');assert.equal(dda.sampleRate*dda.speed,sampleRate*speed);
+    assert(dda.sampleRate<=192000);assert.deepEqual(decodeDdaData(dda.data),codes);
+  }
+});
+
+test('project WAV import mixes stereo, rejects malformed files and honors cancellation',async()=>{
+  const {encodeWav}=await import('../js/wav.js');
+  const data=encodeWav({sampleRate:22050,left:Float32Array.of(-1,0),right:Float32Array.of(1,-1)});
+  const dda=await prepareProjectWav({data});
+  assert.deepEqual([...decodeDdaData(dda.data)],[16,8]);
+  await assert.rejects(prepareProjectWav({data:data.slice(0,12)}),/WAV/);
+  const controller=new AbortController();controller.abort();
+  await assert.rejects(prepareProjectWav({data},{signal:controller.signal}),{name:'AbortError'});
 });

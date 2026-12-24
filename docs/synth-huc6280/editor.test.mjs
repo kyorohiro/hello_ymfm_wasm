@@ -11,6 +11,7 @@ class Element {
     const classes=new Set();this.classList={add:(...v)=>v.forEach(x=>classes.add(x)),remove:(...v)=>v.forEach(x=>classes.delete(x)),contains:x=>classes.has(x)};
   }
   append(...nodes){for(const node of nodes){node.parentElement=this;this.children.push(node);}}
+  replaceChildren(...nodes){this.children=[];this.append(...nodes);this.value=nodes[0]?.value??'';}
   prepend(...nodes){for(const node of nodes)node.parentElement=this;this.children.unshift(...nodes);}
   remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(node=>node!==this);this.parentElement=null;}
   setAttribute(key,value){this.attributes[key]=String(value);}removeAttribute(key){delete this.attributes[key];}getAttribute(key){return this.attributes[key]??null;}
@@ -26,10 +27,10 @@ class Element {
   getContext(){return null;}getBoundingClientRect(){return{left:0,top:0,width:320,height:180};}
 }
 const walk=node=>[node,...node.children.flatMap(walk)];
-function fixture(t){
+function fixture(t,options={}){
   const doc={activeElement:null},root=new Element(doc),changes=[],errors=[];
   doc.defaultView=new Element(doc);doc.createElement=tag=>new Element(doc,tag);doc.getElementById=id=>walk(root).find(node=>node.id===id);
-  const editor=createEditor({root,onChange:value=>changes.push(value),onError:error=>errors.push(error)});t.after(()=>editor.dispose());
+  const editor=createEditor({root,...options,onChange:value=>changes.push(value),onError:error=>errors.push(error)});t.after(()=>editor.dispose());
   return{editor,root,changes,errors,get:id=>doc.getElementById(id),choice:(id,value)=>walk(root).find(node=>node.dataset.choiceFor===id&&node.dataset.choiceValue===value),step:(id,delta)=>walk(root).find(node=>node.dataset.stepperFor===id&&node.dataset.stepperDelta===String(delta))};
 }
 const live=(channel=0,extra={})=>({physical:true,readOnly:false,origin:'VGM',channel,waveKnown:true,lfoWaveKnown:true,unknownFields:[],...extra});
@@ -227,4 +228,30 @@ test('DDA zoom keeps absolute sample positions, clips drawing and restores the v
   await click('ddaTrim');assert.equal(visible(),'0–6 / 7');
   await click('ddaUndo');assert.equal(visible(),'1–7 / 8');
   assert.deepEqual(f.changes.at(-1),p);
+});
+
+test('DDA sample picker follows nested WAV changes and cancels a replaced source',async t=>{
+  let refresh,signal,finish;
+  const f=fixture(t,{onLoadAudio(file,options){
+    assert.equal(file.name,'Test.WAV');assert.equal(options.projectWav,true);
+    signal=options.signal;return new Promise(resolve=>{finish=resolve;});
+  }});
+  const preset=createDefaultPreset();preset.source='dda';f.editor.update(preset);
+  const entries=['/other.wav','/samples/x.bin'].map(path=>({path,fileType:'binary'}));
+  f.editor.connectSamples({
+    listEntries:()=>entries,onDidChange(fn){refresh=fn;return ()=>{};},
+    fs:{get:()=>({type:'binary',revision:1,data:Uint8Array.of(1)})}
+  });
+  const select=f.get('ddaSampleSelect'),button=f.get('ddaLoadSample');
+  assert(button.disabled);
+  entries.push({path:'/samples/nested/Test.WAV',fileType:'binary',revision:1});refresh();
+  assert.equal(select.value,entries[2].path);assert(!button.disabled);
+  const pending=button.fire('click');
+  assert(!signal.aborted);
+  entries[2].revision++;refresh();assert(signal.aborted);
+  finish();await pending;
+  assert.match(f.get('ddaLoadStatus').textContent,/Sample changed/);
+  f.editor.update(preset,live(2));assert(button.disabled);assert(select.disabled);
+  entries.pop();refresh();assert.equal(select.value,'');
+  assert.deepEqual(f.changes,[]);
 });

@@ -922,6 +922,14 @@ async function checkEngine(name, engine, origin) {
     assert.deepEqual(await saveEditedPcm(),originalPcm);
     const savedWav=await exportProject(page);
     assert.deepEqual(Buffer.from(savedWav.project.files.get(wavPath)),wav);
+    check('DDA reloads a saved WAV at source rate without applying Speed twice');
+    await page.click('[data-stepper-for="ddaSpeed"][data-stepper-delta="1"]');
+    await wait(s=>s.preset.dda.speed!==1);
+    await page.selectOption('#ddaSampleSelect','/'+wavPath);
+    assert.deepEqual(await saveEditedPcm(),originalPcm);
+    await page.click('#ddaLoadSample');
+    await wait(s=>s.dda.samples===15031&&s.preset.dda.sampleRate===44100&&s.preset.dda.speed===1);
+    assert.deepEqual(await saveEditedPcm(),trimmed);
     await page.click('#msm5205ChipTab');
     await page.selectOption('#msmSampleSelect','/'+wavPath);
     await page.click('#msmLoadSample');

@@ -265,14 +265,54 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   const ddaAudioFileInput = make('input', 'file-input'); ddaAudioFileInput.type = 'file'; ddaAudioFileInput.id = 'ddaAudioFileInput';
   ddaAudioFileInput.accept = 'audio/*,.wav'; ddaAudioFileInput.setAttribute('aria-label', 'Choose audio to convert to five-bit DDA PCM');
   const cancelDdaAudio = make('button', '', 'Cancel conversion'); cancelDdaAudio.type = 'button'; cancelDdaAudio.id = 'cancelDdaAudio'; cancelDdaAudio.hidden = true;
-  loadActions.append(loadDdaAudio, ddaAudioFileInput, cancelDdaAudio);
+  const sampleSelect=make('select'),loadSample=make('button','','Load WAV');
+  sampleSelect.id='ddaSampleSelect';sampleSelect.setAttribute('aria-label','WAV from samples/ at original rate');
+  sampleSelect.style.maxWidth='min(100%, 22rem)';
+  loadSample.id='ddaLoadSample';loadSample.type='button';
+  loadSample.title='Load at the WAV file’s original rate';
+  loadActions.append(sampleSelect,loadSample,loadDdaAudio,ddaAudioFileInput,cancelDdaAudio);
+  let project=null,pendingSample=null;
+  function updateSampleControls(){
+    sampleSelect.disabled=Boolean(view.readOnly||view.physical||!sampleSelect.value);
+    loadSample.disabled=sampleSelect.disabled;
+  }
+  function connectSamples(files){
+    project=files;
+    let signature;
+    function refresh(){
+      const entries=project.listEntries().filter(entry=>entry.fileType==='binary'&&/^\/samples\/.+\.wav$/i.test(entry.path));
+      if(pendingSample&&!entries.some(entry=>entry.path===pendingSample.path&&entry.revision===pendingSample.revision))
+        cancelDdaLoad('Sample changed. Current PCM kept.');
+      const paths=entries.map(entry=>entry.path),key=JSON.stringify(paths);
+      if(key===signature)return;
+      signature=key;
+      const previous=sampleSelect.value;
+      const options=paths.map(path=>{
+        const option=make('option','',path.slice(1));option.value=path;return option;
+      });
+      if(!options.length){
+        const empty=make('option','','No WAV in samples/');empty.value='';options.push(empty);
+      }
+      sampleSelect.replaceChildren(...options);
+      if(paths.includes(previous))sampleSelect.value=previous;
+      updateSampleControls();
+    }
+    cleanups.push(project.onDidChange(refresh));refresh();
+  }
+  listen(sampleSelect,'change',()=>{sampleSelect.blur();if(pendingSample)cancelDdaLoad('Selection changed. Current PCM kept.');});
+  listen(loadSample,'click',()=>{
+    loadSample.blur();
+    const path=sampleSelect.value,file=project?.fs.get(path);
+    if(!file||file.type!=='binary'||view.physical||view.readOnly)return;
+    return importAudio({name:path.split('/').pop(),size:file.data.length,data:file.data},{path,revision:file.revision});
+  });
   const ddaLoadStatus = make('p', 'huc-help', 'Load audio to play it through the five-bit DAC.'); ddaLoadStatus.id = 'ddaLoadStatus';
   ddaLoadStatus.setAttribute('role', 'status'); ddaLoadStatus.setAttribute('aria-live', 'polite'); dda.append(ddaLoadStatus);
   const importFields = group(dda);
   const conversionRate = select(importFields, 'Convert audio at · Hz', 'ddaImportRate', [
     [8000, '8,000'], [11025, '11,025'], [16000, '16,000'], [22050, '22,050'], [32000, '32,000'], [44100, '44,100'],
   ], () => importRate, (_value, rate) => {importRate = Number(rate);}, {local:true});
-  help(dda, 'Choose a conversion rate before loading. Audio channels are combined to mono, resampled and quantized to 0–31. Loading replaces the current PCM; changing the conversion choice alone keeps the current sound. WAV is portable; other audio formats depend on the browser’s decoder.');
+  help(dda, 'Load WAV reads samples/ at the original rate. The conversion rate applies only to external files. Channels are mixed to mono and quantized to 0–31. Loading replaces the current PCM; changing the conversion choice alone keeps the current sound. WAV is portable; other audio formats depend on the browser’s decoder.');
   const ddaInfo = make('p', 'huc-dda-info'); ddaInfo.id = 'ddaInfo'; dda.append(ddaInfo);
   const ddaTools=make('div','huc-dda-actions');ddaTools.id='ddaTools';dda.append(ddaTools);
   const ddaCanvas = make('canvas'); ddaCanvas.id = 'ddaCanvas'; ddaCanvas.width = 900; ddaCanvas.height = 180;
@@ -295,7 +335,7 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
     ddaLoadStatus.textContent = message; ddaLoadStatus.dataset.error = String(error);
   };
   function cancelDdaLoad(message) {
-    loadRequest++; loadController?.abort(); loadController = null;
+    loadRequest++; loadController?.abort(); loadController = null;pendingSample=null;
     cancelDdaAudio.hidden = true; conversionRate.setDisabled(false);
     if (message) setLoadStatus(message);
   }
@@ -303,14 +343,17 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   listen(ddaAudioFileInput, 'cancel', () => {ddaAudioFileInput.blur();if (!loadController) setLoadStatus('File selection cancelled. Current PCM kept.');});
   listen(ddaAudioFileInput, 'change', async () => {
     const file = ddaAudioFileInput.files?.[0]; ddaAudioFileInput.value = ''; ddaAudioFileInput.blur();
+    return importAudio(file);
+  });
+  async function importAudio(file,entry=null){
     if (!file || disposed) return;
-    cancelDdaLoad(); const token = loadRequest, controller = new AbortController(); loadController = controller;
+    cancelDdaLoad();pendingSample=entry; const token = loadRequest, controller = new AbortController(); loadController = controller;
     cancelDdaAudio.hidden = false; conversionRate.setDisabled(true); setLoadStatus(`Reading and converting ${file.name}…`);
     try {
       if (file.size > MAX_AUDIO_FILE_BYTES) throw new Error('Choose an audio file no larger than 32 MiB');
-      const message = await onLoadAudio(file, {sampleRate:importRate, signal:controller.signal, onCommit() {
+      const message = await onLoadAudio(file, {projectWav:Boolean(entry),sampleRate:importRate, signal:controller.signal, onCommit() {
         if (disposed || token !== loadRequest || controller.signal.aborted) return;
-        loadController = null;
+        loadController = null;pendingSample=null;
         cancelDdaAudio.hidden = true;
         setLoadStatus(`Applying ${file.name}…`);
       }});
@@ -321,9 +364,9 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
       if (error?.name === 'AbortError') setLoadStatus('Conversion cancelled. Current PCM kept.');
       else {setLoadStatus(`Audio import failed: ${error?.message ?? String(error)} Current PCM kept.`, true);report(error);}
     } finally {
-      if (token === loadRequest) {loadController = null;cancelDdaAudio.hidden = true;conversionRate.setDisabled(false);}
+      if (token === loadRequest) {loadController = null;pendingSample=null;cancelDdaAudio.hidden = true;conversionRate.setDisabled(false);}
     }
-  });
+  }
   listen(cancelDdaAudio, 'click', () => {cancelDdaAudio.blur();cancelDdaLoad('Conversion cancelled. Current PCM kept.');});
 
   function prepareDdaPreview() {
@@ -564,6 +607,7 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
       ? `${preset.dda.name || 'Loaded PCM'} · ${count.toLocaleString('en-US')} samples · ${preset.dda.sampleRate.toLocaleString('en-US')} Hz · ${(count / preset.dda.sampleRate / preset.dda.speed).toFixed(2)} s at Root / ${preset.dda.speed * 100}%`
       : 'No PCM loaded · choose Load audio, then play the keyboard.';
     loadActions.hidden=hardwareOnly;importFields.hidden=hardwareOnly;playback.hidden=hardwareOnly;ddaLoadStatus.hidden=hardwareOnly;
+    updateSampleControls();
     loadDdaAudio.disabled=Boolean(view.readOnly||view.physical);ddaAudioFileInput.disabled=Boolean(view.readOnly||view.physical);
     for(const button of shapes.querySelectorAll('button'))button.disabled=Boolean(view.readOnly);
     pcmEditor.sync(data,count,Boolean(isDda&&count&&!view.readOnly&&!view.physical));
@@ -591,6 +635,7 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   }
   render();
   return {
+    connectSamples,cancelDdaLoad,
     setDdaPreview:pcmEditor.setPreview,
     showDdaPositions:pcmEditor.showPositions,
     resetDrawing(){
