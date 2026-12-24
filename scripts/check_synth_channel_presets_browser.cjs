@@ -180,6 +180,24 @@ async function check(browser,name,origin){
   await page.addInitScript(installAudit);const step=label=>{stage=label;checks.push(label);console.log(`CHECK ${name}: ${label}`);};
   try{
     await page.goto(origin+config.entry);await ready(page);
+    step('Released RF5C164 voices do not bend FM channels after switching to PWM or YM2612');
+    await keyboard(page);await page.keyboard.press('a');
+    await until(()=>page.locator('#status').textContent().then(v=>/Audio ready/.test(v)),'audio ready');
+    await chip(page,'pcm');await keyboard(page);
+    for(let i=0;i<8;i++){await key(page);await key(page,'a',false);}
+    for(const id of ['Pwm','Ym2612']){
+      await page.locator('#synthChipTab'+id).click();
+      await page.waitForSelector('#synthChipTab'+id+'[aria-selected="true"]');
+      await page.evaluate(()=>{
+        const wheel=document.querySelector('#pitchBendWheel');
+        wheel.value='500';
+        wheel.dispatchEvent(new Event('input'));
+        window.dispatchEvent(new Event('blur'));
+      });
+      assert.equal(await page.locator('#pitchBendWheel').inputValue(),'0');
+      assert.deepEqual(errors,[]);
+    }
+    await page.reload();await ready(page);
     step('Normal physical FM Copy saves uniquely named Files presets without applying them or releasing a held manual key');
     assert(await page.locator('#synthSongCopyButton').isDisabled(),'Auto has no physical-channel capture');
     await keyboard(page);await page.keyboard.press('a');await until(()=>page.locator('#status').textContent().then(v=>/Audio ready/.test(v)),'audio ready');await page.keyboard.up('a');

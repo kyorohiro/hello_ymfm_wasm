@@ -392,9 +392,14 @@ function updatePitchBend(value) {
     songControls.setFmPitch(pitchBendSemitones);
   } else if (synth) {
     const target=getPlayableSynth();
-    if(target)applyPitchBend(target,voices,pitchBendSemitones);
+    const count=editorChip==='pcm'?voices.length:editorChip==='psg'?4:VOICE_COUNT;
+    if(target)applyPitchBend(target,voices.slice(0,count),pitchBendSemitones);
   }
 }
+// Both wheels share a pitch. Restore it only once when leaving the frame.
+window.addEventListener('blur', () => {
+  if (pitchBendSemitones !== 0) updatePitchBend(0);
+});
 for (const wheel of pitchBendWheels) {
   let pointerInteraction = false;
   let pointerId = null;
@@ -409,7 +414,7 @@ for (const wheel of pitchBendWheels) {
   };
   window.addEventListener('pointerup', release);
   window.addEventListener('pointercancel', release);
-  window.addEventListener('blur', () => {pointerInteraction = false; updatePitchBend(0);});
+  window.addEventListener('blur', () => {pointerInteraction = false; pointerId = null;});
   wheel.addEventListener('input', () => updatePitchBend(Number(wheel.value)));
   wheel.addEventListener('keydown', event => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(event.key)) {
@@ -595,6 +600,9 @@ function selectEditorChip(button) {
   if (changed) {
     ++pcmLoadGeneration;
     releaseTabInput();
+    // Key-up retains the original pitch for release tails on this chip only.
+    // The next chip reuses the keyboard slots, including PCM CH7 and CH8.
+    for (const voice of voices) voice.basePitch = null;
     if(hasActiveRecordingPerformance())void stopRecordingForReference({keepCode:codeActive});
   }
   editorChip = button.dataset.synthChip;
