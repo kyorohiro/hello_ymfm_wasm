@@ -1,0 +1,7 @@
+Tetorica µPD7759 by kyorohiro. BSD-3-Clause.
+ADPCM step magnitudes and timing reference from libvgm upd7759.c (BSD-3-Clause)
+Copyright Juergen Buchmueller, Mike Balfour, Howie Cohen, Olivier Galibert, Aaron Giles
+https://github.com/ValleyBell/libvgm/blob/faa326bbf6818a435eddf328ca1f9e5cc34d1a42/emu/cores/upd7759.c
+VGM register and data block conventions
+https://github.com/ValleyBell/libvgm/blob/faa326bbf6818a435eddf328ca1f9e5cc34d1a42/player/vgmplayer_cmdhandler.cpp
+The BSD-3-Clause terms in LICENSE also apply to the attributed data.

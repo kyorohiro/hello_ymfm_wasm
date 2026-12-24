@@ -11,6 +11,7 @@ const routes = [
   ['c140',{c140Clock:12288000,c140Banking:0},'0xd4'],
   ['c219',{c140Clock:25056500,c140Banking:2},'0xd4'],
   ['mikey',{mikeyClock:16000000},'0x40'],
+  ['upd7759',{upd7759Clock:640000},'0xb6'],
   ['k007232',{k007232Clock:3579545},'0x41'],
   ['ga20',{ga20Clock:3579545},'0xbf'],
   ['multipcm',{multipcmClock:9878400},'0xb5'],
@@ -60,6 +61,19 @@ function program(id, header, targets, hz) {
   if (id==='mikey') {
     const period=Math.round(header.mikeyClock/(16*2*16*hz))-1;
     write(0x20,127);write(0x21,1);write(0x24,period);write(0x26,period);write(0x25,0x1c);
+    return;
+  }
+  if (id==='upd7759') {
+    // Decoder index 14, then steps of ±29. Alternate slopes every 16 nibbles.
+    const divider=Math.round(header.upd7759Clock/(4*32*hz));
+    const data=[0,0,0,0,0,0,4,0,0,0x80+divider-1,4,0x77,0x77,0xe0];
+    for(let b=0;b<80;b++){
+      data.push(0x40+divider-1);
+      for(let j=0;j<128;j++)data.push((j+4)%16<8?0x22:0xaa);
+    }
+    data.push(0);
+    target.loadSampleMemory(data,0,data.length);
+    write(2,0);write(1,0);write(1,1);
     return;
   }
   if (id==='k007232') {
@@ -118,6 +132,8 @@ const targetAmplitude=baseline.calibration.targetAmplitude;
 const rows=[], defaults={};
 for (const [id,header,command] of routes) {
   for(const frequencyHz of [220,440,880]) {
+    // Keep the period integral for the ADPCM triangle calibration probe.
+    if(id==='upd7759')header.upd7759Clock=frequencyHz*128*Math.round(640000/(128*frequencyHz));
     const vgm={header,analyzeCommandUsage:()=>new Map([[command,1],['0xb0',1]])};
     const engine=await createPlaybackEngine(vgm,{getFactory:getNodePlaybackFactory,masterVolume:1});
     try {
@@ -139,12 +155,13 @@ for (const [id,header,command] of routes) {
 const sources={};
 for(const path of ['scripts/measure_analyzer_arcade_levels.mjs','docs/vgm_analyzer/playback_core.js',
   'docs/vgm_analyzer/playback_mixer.js','docs/js/soundchip_mixer.js','docs/js/vgmplayer.js',
+  'docs/vgm_analyzer/upd7759_wasm.js','src/upd7759/upd7759.c',
   'docs/vgm_analyzer/multipcm_wasm.js','src/multipcm/multipcm.c',
-  ...['mikey','k007232','ga20','multipcm','x1_010','c352','rf5c68','c140','c219','k053260','k054539'].map(id=>'docs/vgm_analyzer/'+id+'_playback.js'),
+  ...['mikey','upd7759','k007232','ga20','multipcm','x1_010','c352','rf5c68','c140','c219','k053260','k054539'].map(id=>'docs/vgm_analyzer/'+id+'_playback.js'),
   ...['rf5c164','ym3438'].flatMap(id=>['docs/js/'+id+'.js','docs/generated/'+id+'_wasm.js','docs/generated/'+id+'_wasm.wasm'])]) {
   sources[path]=createHash('sha256').update(await readFile(new URL(path,root))).digest('hex');
 }
 const report={schemaVersion:1,passed:true,sampleRate:44100,targetAmplitude,
-  method:'One centered sustained PCM sine, Mikey square or YM3438 carrier at full channel level, unity strip and master, 200 ms warmup and 400 ms capture. Stereo mean half peak-to-peak at 440 Hz sets the gain.',defaults,rows,sources};
+  method:'One centered sustained PCM sine, Mikey square, µPD7759 ADPCM triangle or YM3438 carrier at full channel level, unity strip and master, 200 ms warmup and 400 ms capture. Stereo mean half peak-to-peak at 440 Hz sets the gain.',defaults,rows,sources};
 if(process.argv[2]) await writeFile(process.argv[2],JSON.stringify(report,null,2)+'\n');
 console.log(defaults);

@@ -167,6 +167,9 @@ mikey_playback.js
 mikey_monitor.js
 k007232_playback.js
 k007232_monitor.js
+upd7759_wasm.js
+upd7759_playback.js
+upd7759_monitor.js
 ga20_playback.js
 ga20_monitor.js
 multipcm_playback.js

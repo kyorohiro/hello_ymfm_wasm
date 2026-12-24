@@ -293,6 +293,7 @@ export class Ym2612VGM {
     const k054539Flags = k054539Clock ? this.bytes[0x95] : 0;
     const x1010Clock = version >= 0x171 ? extendedClock(0xd8) : 0;
     const ymz280bClock = version >= 0x151 ? extendedClock(0x68) : 0;
+    const upd7759Clock = version >= 0x161 ? extendedClock(0x8c) : 0;
     const k007232Clock = version >= 0x172 ? extendedClock(0xe8) : 0;
     const mikeyClock = version >= 0x172 ? extendedClock(0xe4) : 0;
     const ga20Clock = version >= 0x171 ? extendedClock(0xe0) : 0;
@@ -318,7 +319,7 @@ export class Ym2612VGM {
       ym2612Clock,
       ym2413Clock, ym2151Clock, ym3526Clock, ym3812Clock, ymf262Clock, ymf278bClock, segaPcmClock,
       segaPcmBankShift, segaPcmBankMask,
-      ay8910Clock, ay8910Type, ay8910Flags, y8950Clock, k051649Clock, huc6280Clock, c352Clock, c352Divider, c140Clock, c140Banking, k054539Clock, k054539Flags, x1010Clock, ymz280bClock, multipcmClock, k007232Clock, mikeyClock, ga20Clock, k053260Clock, qsoundClock, pokeyClock, wonderswanClock, msm5205Clock, msm5205Flags, nesApuClock, gameBoyDmgClock, okim6295Clock, okim6258Clock, okim6258Flags,
+      ay8910Clock, ay8910Type, ay8910Flags, y8950Clock, k051649Clock, huc6280Clock, c352Clock, c352Divider, c140Clock, c140Banking, k054539Clock, k054539Flags, x1010Clock, ymz280bClock, multipcmClock, upd7759Clock, k007232Clock, mikeyClock, ga20Clock, k053260Clock, qsoundClock, pokeyClock, wonderswanClock, msm5205Clock, msm5205Flags, nesApuClock, gameBoyDmgClock, okim6295Clock, okim6258Clock, okim6258Flags,
       ym2203Clock,
       ym2608Clock,
       ym2610Clock,
@@ -726,6 +727,13 @@ export class Ym2612VGM {
         this.position+=4;
         return {type:'multipcm-bank',mask:select&3,page,chipIndex:select>>>7};
       }
+      case 0xb6: {
+        if (!this.header.upd7759Clock) break;
+        this.#ensureAvailable(3);
+        const reg=this.bytes[this.position+1],value=this.bytes[this.position+2];
+        this.position+=3;
+        return {type:'upd7759-write',register:reg&127,value,chipIndex:reg>>>7};
+      }
       case 0x41: {
         if (!this.header.k007232Clock) break;
         this.#ensureAvailable(3);
@@ -865,8 +873,8 @@ export class Ym2612VGM {
           this.position += 7+size;
           return { type:'ym2610-rom-data', romType:dataType-0x82, data, offset, memorySize, chipIndex:rawSize >>> 31 };
         }
-        if ((dataType === 0x94 && this.header.k007232Clock) || dataType === 0x93 || dataType === 0x89 || dataType === 0x91 || dataType === 0x86 || dataType === 0x92 || dataType === 0x8d || dataType === 0x8e || dataType === 0x8c) {
-          const chip = dataType === 0x94 ? 'k007232' : dataType === 0x93 ? 'ga20' : dataType === 0x89 ? 'multipcm' : dataType === 0x91 ? 'x1010' : dataType === 0x86 ? 'ymz280b' : dataType === 0x92 ? 'c352' : dataType === 0x8d ? 'c140' : dataType === 0x8c ? 'k054539' : 'k053260';
+        if ((dataType === 0x8a && this.header.upd7759Clock) || (dataType === 0x94 && this.header.k007232Clock) || dataType === 0x93 || dataType === 0x89 || dataType === 0x91 || dataType === 0x86 || dataType === 0x92 || dataType === 0x8d || dataType === 0x8e || dataType === 0x8c) {
+          const chip = dataType === 0x8a ? 'upd7759' : dataType === 0x94 ? 'k007232' : dataType === 0x93 ? 'ga20' : dataType === 0x89 ? 'multipcm' : dataType === 0x91 ? 'x1010' : dataType === 0x86 ? 'ymz280b' : dataType === 0x92 ? 'c352' : dataType === 0x8d ? 'c140' : dataType === 0x8c ? 'k054539' : 'k053260';
           if (size < 8) throw new Error('Invalid '+chip.toUpperCase()+' ROM block header');
           const memorySize = readUint32LE(this.view,this.position+7);
           const offset = readUint32LE(this.view,this.position+11);
@@ -1164,12 +1172,13 @@ export class Ym2612VGM {
       else targets.huc6280.writeRegister(event.register,event.value);
       return event;
     }
-    if (event.type.startsWith('k007232-') || event.type==='mikey-write' || event.type.startsWith('ga20-') || event.type.startsWith('multipcm-') || event.type.startsWith('x1010-') || event.type.startsWith('ymz280b-') || event.type.startsWith('c352-') || event.type.startsWith('c140-') || event.type.startsWith('k053260-') || event.type.startsWith('k054539-')) {
+    if (event.type.startsWith('upd7759-') || event.type.startsWith('k007232-') || event.type==='mikey-write' || event.type.startsWith('ga20-') || event.type.startsWith('multipcm-') || event.type.startsWith('x1010-') || event.type.startsWith('ymz280b-') || event.type.startsWith('c352-') || event.type.startsWith('c140-') || event.type.startsWith('k053260-') || event.type.startsWith('k054539-')) {
       const chip = event.type.split('-',1)[0];
-      const target = targets.resolveChip ? targets.resolveChip(chip,event.chipIndex)
+      // ROM-only logs may have no active chip in a mixed configuration.
+      const optionalRom=['upd7759-rom-data','k007232-rom-data','ga20-rom-data'].includes(event.type);
+      const target = targets.resolveChip ? targets.resolveChip(chip,event.chipIndex,optionalRom)
         : !event.chipIndex && targets[chip];
-      // Some FM-only logs retain the board ROM without issuing GA20 commands.
-      if (!target && (event.type==='k007232-rom-data' || event.type==='ga20-rom-data')) return event;
+      if (!target && optionalRom) return event;
       if (!target) throw new Error(chip.toUpperCase()+' playback target unavailable');
       if (event.type==='multipcm-bank') target.setBank(event.mask,event.page);
       else if (event.type.endsWith('-write')) target.writeRegister(event.register,event.value);

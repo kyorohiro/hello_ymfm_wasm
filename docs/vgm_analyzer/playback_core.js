@@ -6,6 +6,7 @@ import {createX1010Playback} from './x1_010_playback.js';
 import {createYmz280bPlayback} from './ymz280b_playback.js';
 import {createMikeyPlayback} from './mikey_playback.js';
 import {createK007232Playback} from './k007232_playback.js';
+import {createUpd7759Playback} from './upd7759_playback.js';
 import {createGa20Playback} from './ga20_playback.js';
 import {createMultipcmPlayback} from './multipcm_playback.js';
 import {createK053260Playback} from './k053260_playback.js';
@@ -135,6 +136,7 @@ const composition = {
   ymz280b:['ymz280b'],
   mikey:['mikey'],
   k007232:['k007232'],
+  upd7759:['upd7759'],
   ga20:['ga20'],
   multipcm:['multipcm'],
   k053260:['k053260'],
@@ -149,13 +151,13 @@ const composition = {
   ym3812: ['ym3812','psg','okim6295'], ymf262: ['ymf262','psg'],
   huc6280: ['huc6280','msm5205'], msm5205:['msm5205'], segapcm: ['segaPcm','psg'], nes: ['nesApu'], gameboy: ['gameBoyDmg'], wonderswan: ['wonderswan'], pokey:['pokey'], okim6258: ['okim6258'], okim6295: ['okim6295'],
 };
-const dualKinds = new Set(['x1010','ymz280b','c352','c140','k054539','multipcm','mikey','k007232','ga20','k053260','ym2612','ym2608','ym2610','gameBoyDmg','psg','okim6258']);
+const dualKinds = new Set(['x1010','ymz280b','c352','c140','k054539','multipcm','mikey','k007232','upd7759','ga20','k053260','ym2612','ym2608','ym2610','gameBoyDmg','psg','okim6258']);
 export function selectPlaybackConfiguration(vgm) {
   const header = {...vgm.header};
   const usage=vgm.analyzeCommandUsage();
   // Preserve the Browser's legacy reserved-header-noise workaround.
   const ignoredClocks=[];
-  for (const [key,command] of [['gameBoyDmgClock','0xb3'],['segaPcmClock','0xc0'],['mikeyClock','0x40'],['k007232Clock','0x41'],['ga20Clock','0xbf'],['multipcmClock','0xb5'],['k053260Clock','0xba'],['k054539Clock','0xd3'],['c140Clock','0xd4'],['c352Clock','0xe1']]) {
+  for (const [key,command] of [['gameBoyDmgClock','0xb3'],['segaPcmClock','0xc0'],['mikeyClock','0x40'],['k007232Clock','0x41'],['upd7759Clock','0xb6'],['ga20Clock','0xbf'],['multipcmClock','0xb5'],['k053260Clock','0xba'],['k054539Clock','0xd3'],['c140Clock','0xd4'],['c352Clock','0xe1']]) {
     if (header[key] && !usage.has(command)) { ignoredClocks.push(key); header[key]=0; }
   }
   let kind = detectPlaybackChipKind(header);
@@ -169,7 +171,7 @@ export function selectPlaybackConfiguration(vgm) {
     if (unsupported.length) throw new Error(`Unsupported sound chip: ${unsupported.map(c=>c.id).join(', ')}`);
     for (const {id,rawClock} of chips) {
       const allowDual = id === 'pokey' || dualKinds.has(id);
-      const allowVariant = (id==='ym2612' && !(rawClock & 0x40000000)) || ['c352','ym2610','ym2151','k051649','nesApu','okim6295'].includes(id);
+      const allowVariant = (id==='ym2612' && !(rawClock & 0x40000000)) || ['upd7759','c352','ym2610','ym2151','k051649','nesApu','okim6295'].includes(id);
       if ((!allowDual && (rawClock & 0x40000000)) || (!allowVariant && (rawClock & 0x80000000))) {
         throw new Error('Dual/variant configuration is not supported');
       }
@@ -184,7 +186,7 @@ export function selectPlaybackConfiguration(vgm) {
     if (header.ay8910Clock) validateAyPlaybackHeader({ay8910Clock:header.ay8910Clock,ay8910Type:header.ay8910Type,ay8910Flags:header.ay8910Flags});
     // These are compatibility paths (monitors and snapshots), not an allowlist.
     // Any other combination of supported chips is assembled by the mixer.
-    if (chips.some(c=>dualKinds.has(c.id) && (c.rawClock & 0x40000000) && !(c.id==='okim6258' && kind==='ym2151')) || (header.ym2612Clock & 0x80000000) || header.x1010Clock || header.ymz280bClock || header.rf5c68Clock || header.mikeyClock || header.k007232Clock || header.ga20Clock || header.multipcmClock || header.k053260Clock || header.k054539Clock || header.c140Clock || header.c352Clock || kind==='msm5205' || !chips.every(c=>composition[kind].includes(c.id) || c.id==='okim6258')) kind='mixed';
+    if (chips.some(c=>dualKinds.has(c.id) && (c.rawClock & 0x40000000) && !(c.id==='okim6258' && kind==='ym2151')) || (header.ym2612Clock & 0x80000000) || header.x1010Clock || header.ymz280bClock || header.rf5c68Clock || header.mikeyClock || header.k007232Clock || header.upd7759Clock || header.ga20Clock || header.multipcmClock || header.k053260Clock || header.k054539Clock || header.c140Clock || header.c352Clock || kind==='msm5205' || !chips.every(c=>composition[kind].includes(c.id) || c.id==='okim6258')) kind='mixed';
   } catch (error) { throw new PlaybackError('UNSUPPORTED_CONFIGURATION', error.message, {kind,header}); }
   const sources = chips.flatMap(chip => {
     if (chip.id === 'c140' && header.c140Banking===2) {
@@ -340,10 +342,10 @@ class HeaderMixedAudioEngine extends MultiChipAudioEngine {
   setInstanceSsgChannelMuted(index,ch,muted) {
     this.fmInstances[index].engine.setSsgChannelMuted(ch,muted);
   }
-  getVgmTarget(type,index=0) {
+  getVgmTarget(type,index=0,optional=false) {
     const resolve = this.targetResolvers.get(type+':'+index) ?? this.targetResolvers.get(type);
     const target = resolve?.(index);
-    if (!target) throw new Error(`No playback instance for ${type}:${index}`);
+    if (!target && !optional) throw new Error(`No playback instance for ${type}:${index}`);
     return target;
   }
   supportsState(){return false;}
@@ -377,6 +379,7 @@ const recipes = {
   ymz280b:async(vgm) => createYmz280bPlayback(vgm.header.ymz280bClock),
   mikey:async vgm=>createMikeyPlayback(vgm.header.mikeyClock),
   k007232:async vgm=>createK007232Playback(vgm.header.k007232Clock),
+  upd7759:async vgm=>createUpd7759Playback(vgm.header.upd7759Clock),
   ga20:async vgm=>createGa20Playback(vgm.header.ga20Clock),
   multipcm:async vgm=>createMultipcmPlayback(vgm.header.multipcmClock),
   k053260:async(vgm) => createK053260Playback(vgm.header.k053260Clock),
@@ -569,8 +572,8 @@ export function createPlaybackPlayer(engine, source, {onWarning=()=>{}, loop=fal
 // Existing Browser mute controls, described once for headless callers.
 export {arcadePartChannels as konamiPartChannels};
 export function arcadePartChannels(part, header) {
-  if (!header.x1010Clock && !header.ymz280bClock && !header.mikeyClock && !header.k007232Clock && !header.ga20Clock && !header.multipcmClock && !header.k053260Clock && !header.k054539Clock && !header.c140Clock && !header.c352Clock) return 0;
-  return {x1010:16, ymz280b:8, c352:32, c219:16, c140:24, k054539:8, mikey:4, k007232:2, ga20:4, multipcm:28, k053260:4, ym2151:8, ym3812:9}[part.kind] ?? 0;
+  if (!header.x1010Clock && !header.ymz280bClock && !header.mikeyClock && !header.k007232Clock && !header.upd7759Clock && !header.ga20Clock && !header.multipcmClock && !header.k053260Clock && !header.k054539Clock && !header.c140Clock && !header.c352Clock) return 0;
+  return {x1010:16, ymz280b:8, c352:32, c219:16, c140:24, k054539:8, mikey:4, k007232:2, upd7759:1, ga20:4, multipcm:28, k053260:4, ym2151:8, ym3812:9}[part.kind] ?? 0;
 }
 
 export function playbackMuteControls(configuration) {

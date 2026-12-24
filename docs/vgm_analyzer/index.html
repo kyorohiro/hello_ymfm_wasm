@@ -643,6 +643,7 @@
                   <tr><th scope="row">X1-010</th><td>SETA PCM and wavetable</td><td>16 channel mutes per chip and chip Mixer</td><td>16 voice states, selected PCM range or 128-sample wave, stereo level or envelope. Optional used PCM list with audition, live channels and L/R levels, plus active wave envelopes</td><td>—</td><td>Instrument list, first-use jump, PCM samples and stereo wave/envelope previews, WAV</td></tr>
                   <tr><th scope="row">YMZ280B</th><td>4-bit ADPCM, 8-bit and 16-bit PCM</td><td>8 channel mutes per chip and chip Mixer</td><td>8 voices with format, level and pan. Selected sample waveform with ROM and loop addresses. Optional used ADPCM4, PCM8 and PCM16 waveforms with inline audition, playing channels, level, pan and shaded loop ranges.</td><td>—</td><td>Instrument samples at first use, audition, one-pass sample WAV and stereo mix WAV</td></tr>
                   <tr><th scope="row">Atari Lynx Mikey</th><td>4 channels per chip</td><td>Mute and solo</td><td>Timers, shift registers, output and stereo levels</td></tr>
+                  <tr><th scope="row">NEC µPD7759</th><td>Mono ADPCM · ROM or FIFO stream</td><td>Mute and Mixer</td><td>Sample ID, bank, address, FIFO level, block, rate and decoded waveform</td><td>—</td><td>—</td></tr>
                   <tr><th scope="row">Konami K007232</th><td>2-channel PCM7</td><td>2 CH, solo and Mixer</td><td>ROM addresses, rate, stereo, bank, loop, waveforms and playback position</td><td>—</td><td>First use, audition and WAV export. Bit 7 marks the sample end.</td></tr>
                   <tr><th scope="row">Irem GA20</th><td>4-channel PCM8</td><td>4 CH, solo and Mixer</td><td>ROM addresses, rate, volume, gain, waveforms and playback position</td><td>—</td><td>First use, audition and WAV export. Zero terminator. Address 2 is shown without assuming a loop.</td></tr>
                   <tr><th scope="row">MultiPCM</th><td>Yamaha YMW-258-F</td><td>28 channels per chip</td><td>8/12-bit PCM, loop, rate, level, pan, sample waveform and WAV export</td><td>—</td><td>VGM ROM blocks and Sega banking. DSP send is not rendered.</td></tr>
@@ -1270,19 +1271,19 @@
 
     <script type="importmap">
       {"imports":{
-        "../js/ym2612vgm.js":"../js/ym2612vgm.js?v=k007232-1",
-        "../js/ym2612vgm.js?v=pokey-vgm-1":"../js/ym2612vgm.js?v=k007232-1",
-        "./mixer_calibration_data.js":"./mixer_calibration_data.js?v=k007232-1",
-        "../js/vgmplayer.js?v=pokey-vgm-1":"../js/vgmplayer.js?v=k007232-1",
+        "../js/ym2612vgm.js":"../js/ym2612vgm.js?v=upd7759-1",
+        "../js/ym2612vgm.js?v=pokey-vgm-1":"../js/ym2612vgm.js?v=upd7759-1",
+        "./mixer_calibration_data.js":"./mixer_calibration_data.js?v=upd7759-1",
+        "../js/vgmplayer.js?v=pokey-vgm-1":"../js/vgmplayer.js?v=upd7759-1",
         "./playback_mixer.js?v=console-songs-1":"./playback_mixer.js?v=dual-opn-2",
-        "./mixer_defaults.js":"./mixer_defaults.js?v=k007232-1",
-        "./mixer_ui.js?v=pokey-vgm-1&mix=console-songs-1":"./mixer_ui.js?v=k007232-1",
+        "./mixer_defaults.js":"./mixer_defaults.js?v=upd7759-1",
+        "./mixer_ui.js?v=pokey-vgm-1&mix=console-songs-1":"./mixer_ui.js?v=upd7759-1",
         "./ym2608_source_mix.js?v=console-songs-1":"./ym2608_source_mix.js?v=dual-opn-2",
         "../playground/playground_vgm_presets.js":"../playground/playground_vgm_presets.js?v=dual-opn-2",
-        "./playback_core.js?v=pokey-vgm-1&mix=console-songs-1":"./playback_core.js?v=k007232-1"
+        "./playback_core.js?v=pokey-vgm-1&mix=console-songs-1":"./playback_core.js?v=upd7759-1"
       }}
     </script>
-    <script type="module" src="./vgm_analyzer.js?v=pokey-vgm-1&amp;mix=k007232-1"></script>
+    <script type="module" src="./vgm_analyzer.js?v=pokey-vgm-1&amp;mix=upd7759-1"></script>
   <dialog id="scoreGroupDialog"><form method="dialog">
 <h2>Channel Groups</h2><p>Combine notes for scores and the Song timeline. Playback and live physical CH monitors are unchanged. Settings last for this loaded track only.</p>
 <button type="button" data-all>Merge all channels</button> <button type="button" data-clear>Clear groups</button>
