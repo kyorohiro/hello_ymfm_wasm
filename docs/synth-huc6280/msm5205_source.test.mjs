@@ -406,3 +406,32 @@ test('revoking Code at fade start cancels only its imports and leaves current MS
     uiGate.resolve(new Uint8Array([0x11,0x22]));await loading;await f.source.stopCode();assert.equal(f.source.read().asset.name,'UI');
   }finally{uiGate.resolve();await f.source.dispose();}
 });
+
+test('RAM trim preserves high-first codes, odd length, and one undo without opening audio',async()=>{
+  const source=createMsm5205Source({
+    ensureAudio:async()=>assert.fail('unexpected audio startup'),getAudio:()=>null,
+    prepareAsset:(src,opt)=>prepareMsm5205Asset(src,{...opt,wasmBinary,yieldTask:async()=>{}}),
+  });
+  await source.loadMemory(Uint8Array.of(0x12,0x34,0x56),{path:'/samples/test.adpcm'});
+  const original=source.read().asset;
+  await assert.rejects(source.trim(0,7),RangeError);
+  await assert.rejects(source.trim(2,2),RangeError);
+  assert.equal(source.canUndoTrim(),false);
+  await source.trim(1,4);
+  const clipped=source.read().asset;
+  assert.equal(clipped.info.frames,3);
+  assert.equal(clipped.info.paddedFrames,4);
+  assert.equal(clipped.info.path,null);
+  const expected=await prepareMsm5205Asset(Uint8Array.of(0x23,0x40),{format:'adpcm',packedFrames:3,rate:clipped.info.rate,wasmBinary});
+  assert.deepEqual(clipped.wave,expected.wave);
+  source.setDefaults({rate:9});
+  await source.undoTrim();
+  assert.equal(source.read().asset.wave,original.wave);
+  assert.equal(source.read().defaults.rate,9);
+  assert.equal(source.canUndoTrim(),false);
+  await source.trim(2,3);
+  assert.equal(source.read().asset.info.frames,1);
+  await source.loadMemory(Uint8Array.of(0x12));
+  assert.equal(source.canUndoTrim(),false);
+  await source.dispose();
+});

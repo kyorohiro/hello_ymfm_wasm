@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {msmRangeBins,hasMsmInput} from './msm5205_asset.js?v=range-1';
 // The authored ADPCM sample, independent of the VGM reference decoder.
 const hostTimeout=globalThis.setTimeout.bind(globalThis),hostClearTimeout=globalThis.clearTimeout.bind(globalThis);
 const rateHz=rate=>1536000/(48*(16-rate));
@@ -30,6 +31,62 @@ export function setupMsm5205Controls({root,source,project,addFiles,onStatus=()=>
     selected=files.some(file=>file.path===project.selectedPath)?project.selectedPath:files.some(file=>file.path===selected)?selected:files[0]?.path??null;
     select.value=selected??'';if(previous!==selected)format.value=selected&&wavPath(selected)?'wav':'adpcm';render();
   }
+  let first=0,end=0,low=0,high=0,total=0,stroke=null,overlay=false;
+  const range=$('msmRangeInfo'),compare=$('msmCompare');
+  function updateRange(){
+    const value=source.read(),partial=first!==0||end!==total,span=high-low;
+    range.dataset.start=String(first);range.dataset.end=String(end);
+    range.textContent=total?`[${first}, ${end}) · ${end-first} samples · ${Math.ceil((end-first)/2)} bytes · ×${(total/span).toFixed(1)}`:'';
+    play.textContent=(value.state==='playing'?'Replay':'Play')+(partial?' selection':'');
+    compare.hidden=!hasMsmInput(value.asset?.wave);
+    compare.setAttribute('aria-pressed',String(overlay));
+    const disabled={ZoomIn:span<=1,ZoomOut:span===total,Fit:span===total,Earlier:low===0,Later:high===total,
+      Full:!partial,Focus:low===first&&high===end,Trim:!partial,Undo:!source.canUndoTrim()};
+    for(const [id,off] of Object.entries(disabled))$('msm'+id).disabled=value.busy||off;
+  }
+  function view(start,size){
+    size=Math.min(total,Math.max(1,Math.round(size)));
+    low=Math.max(0,Math.min(total-size,Math.round(start)));high=low+size;
+  }
+  function zoom(scale){
+    const size=Math.max(1,Math.round((high-low)*scale));
+    view((low+high-size)/2,size);
+  }
+  const actions={
+    ZoomIn:()=>zoom(.5),ZoomOut:()=>zoom(2),Fit:()=>view(0,total),
+    Earlier:()=>view(low-Math.ceil((high-low)/2),high-low),Later:()=>view(low+Math.ceil((high-low)/2),high-low),
+    Focus:()=>view(first,end-first),Full:()=>{first=0;end=total;},Compare:()=>{overlay=!overlay;},
+    Trim:()=>{cancelPlay();return source.trim(first,end);},Undo:()=>{cancelPlay();return source.undoTrim();}
+  };
+  for(const [id,action] of Object.entries(actions)){
+    const button=$('msm'+id);
+    listen(button,'pointerdown',event=>event.preventDefault());
+    listen(button,'click',()=>{button.blur();Promise.resolve(action()).catch(report);updateRange();draw();});
+  }
+  function sampleAt(event){
+    const rect=canvas.getBoundingClientRect(),width=Math.max(280,rect.width);
+    const fraction=((event.clientX-rect.left)*width/rect.width-12)/(width-24);
+    return Math.round(low+Math.min(1,Math.max(0,fraction))*(high-low));
+  }
+  function selectRange(event){
+    if(stroke?.id!==event.pointerId)return;
+    const point=sampleAt(event);
+    first=Math.min(stroke.anchor,point,high-1);end=Math.max(first+1,stroke.anchor,point);
+    updateRange();draw();
+  }
+  listen(canvas,'pointerdown',event=>{
+    if(event.button!==0||stroke||!total||source.read().busy)return;
+    event.preventDefault();doc.activeElement?.blur?.();
+    stroke={id:event.pointerId,anchor:sampleAt(event)};
+    canvas.setPointerCapture(stroke.id);selectRange(event);
+  });
+  listen(canvas,'pointermove',selectRange);
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(canvas,type,event=>{
+    if(stroke?.id!==event.pointerId)return;
+    if(type==='pointerup')selectRange(event);
+    stroke=null;
+  });
+  listen(win,'blur',()=>{stroke=null;});
   function draw(){
     if(!ctx||disposed)return;const value=source.read(),wave=value.asset?.wave;
     const width=Math.max(280,Math.round(canvas.getBoundingClientRect().width||900)),height=180,dpr=Math.min(2,win.devicePixelRatio||1);
@@ -38,12 +95,28 @@ export function setupMsm5205Controls({root,source,project,addFiles,onStatus=()=>
     for(const y of [16,height/2,height-16]){ctx.beginPath();ctx.moveTo(12,y);ctx.lineTo(width-12,y);ctx.stroke();}
     canvas.dataset.binCount=String(wave?.bins.length??0);canvas.dataset.peak=String(wave?.peak??0);
     if(!wave){ctx.fillStyle='#aebdc7';ctx.font='13px sans-serif';ctx.fillText('Load a sample to view decoded ADPCM.',18,height/2-12);return;}
-    ctx.strokeStyle='#78c9ed';ctx.lineWidth=1.5;ctx.beginPath();
-    wave.bins.forEach((bin,index)=>{const x=12+(index+.5)/wave.bins.length*(width-24),scale=(height-32)/2;ctx.moveTo(x,height/2-bin.max*scale);ctx.lineTo(x,height/2-bin.min*scale);});ctx.stroke();
+    const x=point=>12+(point-low)*(width-24)/(high-low);
+    function plot(input,color){
+      const bins=msmRangeBins(wave,low,high,width-24,input);
+      const step=(width-24)/bins.length,y=v=>height/2-v*(height-32)/2;
+      ctx.strokeStyle=color;ctx.lineWidth=input?1:1.5;ctx.beginPath();
+      bins.forEach(({min,max},i)=>{
+        const left=12+i*step;
+        if(min===max){ctx.moveTo(left,y(min));ctx.lineTo(left+step,y(min));}
+        else{ctx.moveTo(left+step/2,y(max));ctx.lineTo(left+step/2,y(min));}
+      });ctx.stroke();
+    }
+    plot(false,'#78c9ed');
+    if(overlay)plot(true,'#ffc27faa');
+    ctx.fillStyle='#0008';
+    ctx.fillRect(12,0,x(Math.min(high,Math.max(low,first)))-12,height);
+    ctx.fillRect(width-12,0,x(Math.max(low,Math.min(high,end)))-(width-12),height);
+    ctx.fillStyle='#ffcb87';
+    for(const point of [first,end])if(point>=low&&point<=high)ctx.fillRect(x(point)-1,0,2,height);
   }
   function render(){
     if(disposed)return;const value=source.read(),asset=value.asset,actual=value.actual;
-    if(lastRevision!==value.revision){lastRevision=value.revision;localError='';}
+    if(lastRevision!==value.revision){lastRevision=value.revision;localError='';stroke=null;overlay=false;first=low=0;high=end=total=asset?.info.frames??0;}
     const dataset={sourceId:value.sourceId,revision:value.revision,sourceState:value.state,busy:value.busy,playPending,assetBytes:asset?.info.bytes??0,assetFrames:asset?.info.frames??0,assetPath:asset?.path??asset?.info.path??'',defaultRate:value.defaults.rate,defaultLoop:value.defaults.loop,activeRate:actual?.rate??'',activeLoop:actual?.loop??''};
     for(const node of [root,stateNode])for(const[key,item]of Object.entries(dataset))node.dataset[key]=String(item);
     rate.textContent=String(value.defaults.rate);rate.setAttribute('aria-valuenow',String(value.defaults.rate));
@@ -53,12 +126,12 @@ export function setupMsm5205Controls({root,source,project,addFiles,onStatus=()=>
     root.querySelector('[data-msm-rate-delta="1"]').disabled=value.defaults.rate===15;
     load.disabled=!selected||value.busy;cancel.hidden=!value.busy;
     play.disabled=!asset||value.busy||playPending;stop.disabled=!(playPending||value.busy||value.state==='playing');
-    play.textContent=value.state==='playing'?'Replay':'Play';
+    updateRange();
     capacity.value=asset?.info.bytes??0;
     info.textContent=asset?`${asset.name??asset.info.name} · ${asset.info.bytes.toLocaleString()} / 65,536 bytes · ${asset.info.frames.toLocaleString()} samples${asset.info.paddedFrames!==asset.info.frames?` (${asset.info.paddedFrames.toLocaleString()} packed)`:''} · ${(asset.info.frames/rateHz(value.defaults.rate)).toFixed(3)} s at the selected Rate`:'No sample loaded · choose a WAV or packed ADPCM file from Files.';
     stateNode.textContent=playPending?'Starting…':value.busy?'Preparing sample…':value.state==='playing'?`Playing${actual?.mode==='raw'?' · raw register input':''}`:value.state==='ended'?'Finished':asset?'Ready':'Empty';
     status.textContent=localError||value.error||'';status.dataset.error=String(Boolean(localError||value.error));
-    hint.textContent='Rate and Loop apply on the next Play. Replay starts from the beginning.'+(value.state==='playing'&&actual?` Playing: Rate ${actual.rate} · ${rateHz(actual.rate).toLocaleString('en-US',{maximumFractionDigits:1})} Hz · Loop ${actual.loop?'On':'Off'}.`:'');
+    hint.textContent='Drag to select. Range, Rate and Loop apply on the next Play. Trim changes RAM only.'+(value.state==='playing'&&actual?` Playing: Rate ${actual.rate} · ${rateHz(actual.rate).toLocaleString('en-US',{maximumFractionDigits:1})} Hz · Loop ${actual.loop?'On':'Off'}.`:'');
     const waveKey=asset?`${value.sourceId}:${value.revision}`:'empty';
     if(lastWave!==waveKey){lastWave=waveKey;draw();}
     schedulePoll();
@@ -86,13 +159,14 @@ export function setupMsm5205Controls({root,source,project,addFiles,onStatus=()=>
   listen(cancel,'click',()=>{cancel.blur();cancelPending({all:true});localError='';render();onStatus('MSM5205 load cancelled · previous sample kept.');});
   listen($('msmAddFiles'),'click',()=>{doc.activeElement?.blur?.();addFiles();});
   listen(play,'click',()=>{
-    play.blur();localError='';const serial=++playSerial;playPending=true;render();
+    const revision=lastRevision,offset=first,length=end-first;play.blur();localError='';const serial=++playSerial;playPending=true;render();
     void(async()=>{
       // Synchronous gesture guards must not defer capturing the source's
       // operation token beyond a later Stop in this same event turn.
       const readiness=beforePlay();if(readiness&&typeof readiness.then==='function')await readiness;
       if(disposed||serial!==playSerial)return;
-      await source.play();if(disposed||serial!==playSerial)return;
+      if(revision!==lastRevision)return;
+      await source.play({offset,length});if(disposed||serial!==playSerial)return;
       await afterPlay();onOutput();
     })().catch(error=>{if(serial===playSerial)report(error);}).finally(()=>{if(!disposed&&serial===playSerial){playPending=false;render();}});
   });

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {encodeDdaSelection} from './dda_wav.js';
 import {createAudio} from './audio.js?v=huc-preview-1';
-import {createMsm5205Source} from './msm5205_source.js?v=huc-media-live-1';
-import {setupMsm5205Controls} from './msm5205_controls.js';
+import {createMsm5205Source} from './msm5205_source.js?v=range-1';
+import {setupMsm5205Controls} from './msm5205_controls.js?v=range-1';
 import {createCddaSource} from './cdda_source.js?v=huc-media-live-1';
 import {createPceMediaKeyboard} from './media_keyboard.js?v=huc-media-live-1';
 import {createCddaSessionFiles} from './cdda_session_files.js';

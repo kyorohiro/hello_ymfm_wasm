@@ -134,3 +134,9 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] DDA の選択範囲を Trim 前に試奏。試奏用ループと再生中の境界変更に対応。[検証記録](REFERENCES.md)
 - [x] DDA 選択範囲を samples/ に保存、または WAV として直接ダウンロード。Cassette 内のデータと MSM5205 での読み込みを確認。[検証記録](REFERENCES.md)
 - [x] Auto の DDA から samples/ 以下の WAV を選択して等速で読み込み。保存した選択範囲の全サンプル、ファイル差し替え時の取り消しを確認。[検証記録](REFERENCES.md)
+
+- [x] [itch.io](https://kyorohiro.itch.io/tetorica-huc6280-synth) 0.100.3 公開。Web 0da308f6、Tauri 46a9939。butler status で html 2866226、source 2866227、mac-arm64 2866229、mac-x64 2866235、win-x64 2866239、linux-x64-deb 2866242、linux-x64 2866244、linux-arm64-deb 2866246、linux-arm64 2866248 の処理完了を確認。
+
+## 9. MSM5205 波形編集（未公開）
+
+- [x] 波形拡大・移動、範囲試奏、選択バイト数と64 KiB使用量、RAM の Trim と1段階 Undo、WAV 変換前後の波形比較。[検証記録](REFERENCES.md)

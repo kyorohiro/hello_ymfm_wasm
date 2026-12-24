@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Passive sample preparation and actual shared-core waveform observation.
 // No AudioContext, AudioBuffer allocation, clock, worklet or speaker route.
-import {prepareMSM5205Sample,MSM5205_MAX_SAMPLE_BYTES} from '../js/msm5205_sample.js';
+import {prepareMSM5205Sample,MSM5205_MAX_SAMPLE_BYTES} from '../js/msm5205_sample.js?v=range-1';
 import {createMSM5205PCM,MSM5205_PCM_DEFAULT_CLOCK} from '../js/msm5205_pcm.js';
 import {MSM5205_WASM_URL} from '../generated/msm5205_wasm.js';
 
@@ -28,6 +28,22 @@ async function rawBytes(source,signal) {
   return source instanceof Uint8Array?new Uint8Array(source):new Uint8Array(source.slice(0));
 }
 
+// Keep the decoder points out of public state snapshots.
+const decoded=new WeakMap(),inputs=new WeakMap();
+export const hasMsmInput=wave=>inputs.has(wave);
+export function msmRangeBins(wave,first,end,width,input=false){
+  const points=(input?inputs:decoded).get(wave);
+  if(!points)return wave.bins;
+  const size=end-first,count=Math.min(width,size);
+  return Array.from({length:count},(_,i)=>{
+    let min=1,max=-1;
+    for(let j=first+Math.floor(i*size/count);j<first+Math.floor((i+1)*size/count);j++){
+      min=Math.min(min,points[j]);max=Math.max(max,points[j]);
+    }
+    return {min,max};
+  });
+}
+
 /** Observe every decoded nibble with the same C/WASM renderer as live playback.
  * At 32 kHz, the fixed 1.536 MHz PCE clock makes each nibble last exactly
  * (16-rate) output samples. Thus even rate 15 retains every decoded point.
@@ -38,6 +54,7 @@ async function waveform(data,frames,rate,{signal,wasmBinary,yieldTask}) {
   if(!Number.isSafeInteger(outputFrames)||outputFrames<1||outputFrames>MSM5205_ASSET_MAX_WAVE_FRAMES)throw new RangeError('MSM5205 waveform exceeds its bounded sample count');
   const bins=Array.from({length:Math.min(MSM5205_ASSET_WAVE_BINS,outputFrames)},()=>({min:Infinity,max:-Infinity}));
   const left=new Float32Array(Math.min(CHUNK,outputFrames)),right=new Float32Array(left.length);
+  const points=new Float32Array(frames);
   let core,peak=0;
   try {
     if(!wasmBinary) {
@@ -54,6 +71,7 @@ async function waveform(data,frames,rate,{signal,wasmBinary,yieldTask}) {
       for(let i=0;i<count;i++) {
         const value=left[i];
         if(!Number.isFinite(value)||value<-1||value>1)throw new Error('MSM5205 decoder returned an invalid sample');
+        if((offset+i+1)%(16-rate)===0)points[(offset+i+1)/(16-rate)-1]=value;
         const bin=bins[Math.floor((offset+i)*bins.length/outputFrames)];
         if(value<bin.min)bin.min=value;if(value>bin.max)bin.max=value;
         peak=Math.max(peak,Math.abs(value));
@@ -62,8 +80,10 @@ async function waveform(data,frames,rate,{signal,wasmBinary,yieldTask}) {
     }
     const state=core.readState();
     if(state.state!=='ended'||state.positionNibbles!==frames)throw new Error('MSM5205 waveform did not reach the requested sample end');
-    return Object.freeze({sampleRate:MSM5205_ASSET_WAVE_SAMPLE_RATE,frames:outputFrames,
+    const wave=Object.freeze({sampleRate:MSM5205_ASSET_WAVE_SAMPLE_RATE,frames:outputFrames,
       bins:Object.freeze(bins.map(bin=>Object.freeze(bin))),peak});
+    decoded.set(wave,points);
+    return wave;
   } finally {core?.dispose();}
 }
 
@@ -74,9 +94,9 @@ async function waveform(data,frames,rate,{signal,wasmBinary,yieldTask}) {
  * `yieldTask` is an inert scheduling seam for cancellation tests.
  * @param {unknown} source WAV/PCM or raw packed ADPCM, according to format.
  * @param {{format?:'wav'|'adpcm',rate?:number,name?:string,path?:string|null,
- * signal?:AbortSignal,wasmBinary?:ArrayBuffer|Uint8Array,decodeAudio?:(bytes:ArrayBuffer)=>Promise<unknown>,yieldTask?:()=>Promise<unknown>}} [options]
+ * packedFrames?:number,signal?:AbortSignal,wasmBinary?:ArrayBuffer|Uint8Array,decodeAudio?:(bytes:ArrayBuffer)=>Promise<unknown>,yieldTask?:()=>Promise<unknown>}} [options]
  */
-export async function prepareMsm5205Asset(source,{format='wav',rate=12,name='MSM5205 sample',path=null,signal,wasmBinary,decodeAudio,yieldTask=yieldToHost}={}) {
+export async function prepareMsm5205Asset(source,{format='wav',rate=12,name='MSM5205 sample',path=null,packedFrames,signal,wasmBinary,decodeAudio,yieldTask=yieldToHost}={}) {
   signal?.throwIfAborted();
   if(format!=='wav'&&format!=='adpcm')throw new TypeError('MSM5205 format must be wav or adpcm');
   if(!Number.isInteger(rate)||rate<0||rate>15)throw new RangeError('MSM5205 rate must be 0..15');
@@ -84,12 +104,13 @@ export async function prepareMsm5205Asset(source,{format='wav',rate=12,name='MSM
   let prepared;
   if(format==='adpcm') {
     const data=await rawBytes(source,signal),frames=data.length*2;
-    prepared={data,rate,frames,paddedFrames:frames,sampleRate:MSM5205_PCM_DEFAULT_CLOCK/(48*(16-rate))};
+    if(packedFrames!==undefined&&packedFrames!==frames&&packedFrames!==frames-1)throw RangeError('Invalid packed ADPCM length');
+    prepared={data,rate,frames:packedFrames??frames,paddedFrames:frames,sampleRate:MSM5205_PCM_DEFAULT_CLOCK/(48*(16-rate))};
   } else {
     // UI supplies no decoder: malformed or unsupported bytes remain WAV
     // errors. Code may explicitly inject its existing offline decoder.
     await yieldTask();signal?.throwIfAborted();
-    prepared=await prepareMSM5205Sample(source,{rate,clock:MSM5205_PCM_DEFAULT_CLOCK,signal,decodeAudio});
+    prepared=await prepareMSM5205Sample(source,{rate,clock:MSM5205_PCM_DEFAULT_CLOCK,signal,decodeAudio,captureInput:true});
   }
   signal?.throwIfAborted();
   const data=new Uint8Array(prepared.data),{frames,paddedFrames,sampleRate}=prepared;
@@ -97,5 +118,6 @@ export async function prepareMsm5205Asset(source,{format='wav',rate=12,name='MSM
     duration:frames/sampleRate,paddedDuration:paddedFrames/sampleRate});
   await yieldTask();signal?.throwIfAborted();
   const wave=await waveform(data,frames,rate,{signal,wasmBinary,yieldTask});signal?.throwIfAborted();
+  if(prepared.input)inputs.set(wave,prepared.input);
   return Object.freeze({data,info,wave});
 }

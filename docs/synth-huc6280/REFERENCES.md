@@ -267,3 +267,14 @@ Files の PCM / float WAV は元のサンプル間隔で処理する。保存時
 では Chromium と WebKit で自作 HES から切り出して保存した WAV を読み戻した。
 Speed を変更してから Load WAV を押し、44,100 Hz、Speed 100%、15,031サンプルの
 全値が切り出し結果と一致することを確認した。
+
+### MSM5205 波形編集
+
+今回の編集操作は Tetorica 独自。新しい外部資料の参照はなし。
+[既存エンコーダー](../js/msm5205_sample.js)のモノラル化・リサンプリング後の量子化目標を橙、
+[既存の復号コア](../js/msm5205_pcm.js)を 32 kHz で動かし各符号の最終フレームから得た値を青で表示する。
+実機のアナログ出力との比較はしていない。
+
+- [asset テスト](msm5205_asset.test.mjs) は奇数長 WAV の表示範囲から末尾のパディングを除外することを確認。
+- [source テスト](msm5205_source.test.mjs) は 12 34 56（16進）の [1,4) を 23 40 の先頭3符号として復号し、Undo 後の元波形と Rate を確認。
+- [配布版ブラウザーテスト](../../scripts/check_huc6280_synth_browser.cjs) は Chromium と WebKit で WAV 読込、重ね表示、拡大、範囲再生、Trim 後の RAM 使用量と Undo を確認。物理出力はミュート。

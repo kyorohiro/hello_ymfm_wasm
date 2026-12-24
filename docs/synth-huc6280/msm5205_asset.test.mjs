@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createMSM5205PCM} from '../js/msm5205_pcm.js';
 import {prepareMSM5205Sample} from '../js/msm5205_sample.js';
-import {prepareMsm5205Asset,MSM5205_ASSET_WAVE_SAMPLE_RATE,MSM5205_ASSET_WAVE_BINS,
+import {msmRangeBins,hasMsmInput,prepareMsm5205Asset,MSM5205_ASSET_WAVE_SAMPLE_RATE,MSM5205_ASSET_WAVE_BINS,
   MSM5205_ASSET_MAX_WAVE_FRAMES} from './msm5205_asset.js';
 
 const wasmBinary=await readFile(new URL('../generated/msm5205_wasm.wasm',import.meta.url));
@@ -133,4 +133,13 @@ test('trusted fixed decoder fetch survives Code network guards without accepting
     await assert.rejects(trusted('https://example.test/sample.adpcm',{format:'adpcm'}),/ADPCM/);
     assert.equal(requests.length,1,'source metadata never becomes a fetch URL');
   }finally{globalThis.fetch=previous;}
+});
+
+test('zoom aligns encoder input with decoded nibbles, excluding the padding nibble',async()=>{
+  const {wave}=await prepareMsm5205Asset(wav([[0,.5,-.5]]),{...options,rate:12});
+  assert(hasMsmInput(wave));
+  assert.deepEqual(msmRangeBins(wave,1,3,1,true),[{min:-1023/2048,max:.5}]);
+  assert.deepEqual(msmRangeBins(wave,0,3,100),[3,7,11].map(i=>wave.bins[i]));
+  const raw=await prepareMsm5205Asset(Uint8Array.of(0x12),{...options,format:'adpcm'});
+  assert(!hasMsmInput(raw.wave));
 });

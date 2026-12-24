@@ -934,6 +934,30 @@ async function checkEngine(name, engine, origin) {
     await page.selectOption('#msmSampleSelect','/'+wavPath);
     await page.click('#msmLoadSample');
     await page.waitForFunction(name=>document.querySelector('#msmSampleInfo').textContent.includes(name),wavDownload.suggestedFilename());
+    {
+      check('MSM5205 WAV overlay, zoom, range playback, RAM trim and undo');
+      await page.click('#msmCompare');
+      assert.equal(await page.getAttribute('#msmCompare','aria-pressed'),'true');
+      const msmFrames=Number(await page.getAttribute('#msmRangeInfo','data-end'));
+      await page.click('#msmZoomIn');
+      await page.locator('#msmSampleWave').scrollIntoViewIfNeeded();
+      const box=await page.locator('#msmSampleWave').boundingBox();
+      await page.mouse.move(box.x+box.width*.3,box.y+60);await page.mouse.down();
+      await page.mouse.move(box.x+box.width*.7,box.y+60);await page.mouse.up();
+      const bounds=await page.locator('#msmRangeInfo').evaluate(node=>[Number(node.dataset.start),Number(node.dataset.end)]);
+      const length=bounds[1]-bounds[0];
+      assert(bounds[0]>0&&length>0&&length<msmFrames/2);
+      await page.click('#msmFocus');
+      await page.click('#msmPlay');
+      await page.waitForFunction(()=>['playing','ended'].includes(document.querySelector('#msmSourceState').dataset.sourceState));
+      await page.click('#msmTrim');
+      await page.waitForFunction(n=>Number(document.querySelector('#msmSourceState').dataset.assetFrames)===n,length);
+      assert.equal(await page.getAttribute('#msmSourceState','data-asset-bytes'),String(Math.ceil(length/2)));
+      await page.click('#msmUndo');
+      await page.waitForFunction(n=>Number(document.querySelector('#msmSourceState').dataset.assetFrames)===n,msmFrames);
+      assert(await page.isVisible('#msmCompare'));
+    }
+
     assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(external,[]);assert(await page.evaluate(()=>window.audit.mutes.every(mute=>mute.gain.value===0)));
     return {engine:name,ok:true,checks,heldWaveEdits,physicalOutputMuted:true,listeningPerformed:false,errors,failed,external,sample:await page.evaluate(()=>window.audit.sample())};
   }catch(error) {throw new Error(`${name} (${stage}): ${error.message}`,{cause:error});}

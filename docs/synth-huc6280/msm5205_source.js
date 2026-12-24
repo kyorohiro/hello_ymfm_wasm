@@ -3,7 +3,7 @@
 // Loading is passive; only Play/raw register writes borrow the Synth clock.
 import {createMsm5205Audio} from '../js/msm5205_audio.js';
 import {createMsm5205Player} from '../js/msm5205_player.js';
-import {prepareMsm5205Asset} from './msm5205_asset.js';
+import {prepareMsm5205Asset} from './msm5205_asset.js?v=range-1';
 import {createPceMediaOutput,readMediaReleaseSeconds} from './media_output.js?v=huc-media-live-1';
 
 let nextSource=0;
@@ -116,7 +116,19 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
     effectiveSampleRate:1536000/(48*(16-defaults.rate)),volume:mix?.volume??1,pan:0,mute:mix?.effectiveMuted??mix?.muted??false,
     ...actual,
     sourceId,revision,playbackGeneration,sample:asset?.info??null,defaults:{...defaults}};}
-  async function load(source,options,format,lease){
+  let undo=null;
+  async function trim(start,end){
+    if(!asset||!Number.isInteger(start)||!Number.isInteger(end)||start<0||start>=end||end>asset.info.frames)
+      throw RangeError('Invalid ADPCM selection');
+    const previous=asset,bytes=new Uint8Array(Math.ceil((end-start)/2));
+    // High nibble first, including odd boundaries. Never re-encode a clip.
+    for(let i=start;i<end;i++){
+      const code=(previous.data[i>>1]>>(i%2?0:4))&15;
+      bytes[(i-start)>>1]|=code<<((i-start)%2?0:4);
+    }
+    return load(bytes,{name:previous.info.name,packedFrames:end-start},'adpcm',undefined,{previous});
+  }
+  async function load(source,options,format,lease,edit){
     checkLease(lease);authority++;cancelPreview();cancelLoad();error=null;
     const controller=new AbortController(),signal=options.signal?AbortSignal.any([controller.signal,options.signal]):controller.signal;
     const item={serial:++loadSerial,controller,signal,lease,rateRevision};pendingLoad=item;emit();
@@ -126,14 +138,14 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
         const reader=lease?.readFile??readFile;if(!reader)throw Error('MSM5205 file loading requires readFile');
         source=await reader(source);checkLoad(item);
       }
-      const prepared=await prepareAsset(source,{...options,format,rate:options.rate??defaults.rate,path,signal});checkLoad(item);
+      const prepared=edit?.restore??await prepareAsset(source,{...options,format,rate:options.rate??defaults.rate,path,signal});checkLoad(item);
       const commit=async token=>{
         checkLoad(item);const physical=existing();
         cancelRelease();
         playbackGeneration++;
         if(physical)await install(physical,prepared,token,lease,item);
-        checkLoad(item);asset=prepared;revision++;
-        if(rateRevision===item.rateRevision)defaults={...defaults,rate:prepared.info.rate};
+        checkLoad(item);asset=prepared;undo=edit?.previous??null;revision++;
+        if(!edit&&rateRevision===item.rateRevision)defaults={...defaults,rate:prepared.info.rate};
         actual=null;error=null;
         pendingLoad=null;emit();return asset.info;
       };
@@ -266,7 +278,7 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
           if(before.state==='playing'){await rpc(physical,token,()=>physical.player.play({offset:0,length:prepared.info.frames,rate:before.rate,loop:before.loop}));valid();}
           state=await rpc(physical,token,()=>physical.player.getState());valid();
         }
-        valid();asset=prepared;revision++;actual=state?{...state,sample:prepared.info}:null;error=null;
+        valid();asset=prepared;undo=null;revision++;actual=state?{...state,sample:prepared.info}:null;error=null;
         if(physical&&before?.state==='playing')physical.output.open();
         previewing=null;emit();return asset.info;
       });
@@ -289,10 +301,12 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
     for(const key of ['id','chip','sourceId'])Object.defineProperty(client,key,{writable:false});
     return Object.seal(client);
   }
-  return{read,subscribe(listener){if(typeof listener!=='function')throw TypeError('Expected an MSM5205 source listener');listeners.add(listener);return()=>listeners.delete(listener);},
+  return{read,trim,canUndoTrim:()=>Boolean(undo),
+    undoTrim:()=>undo?load(null,{},'adpcm',undefined,{restore:undo}):false,
+    subscribe(listener){if(typeof listener!=='function')throw TypeError('Expected an MSM5205 source listener');listeners.add(listener);return()=>listeners.delete(listener);},
     loadMemory:(source,options={})=>load(source,options,'adpcm'),loadSample:(source,options={})=>load(source,options,'wav'),previewSample,
     setDefaults,play,stop,stopIfPlaybackGeneration,reset,writeRegister,getState,useCodeClient,revokeCode,stopCode,cancelLoad,
-    async clear(){checkLease();const ticket=++authority;cancelLoad();try{await stopCode();}finally{if(authority===ticket){retire(endpoint);asset=null;revision++;actual=null;error=null;emit();}}return authority===ticket;},
-    async dispose(){if(dead)return;cancelLoad();try{await stopCode();}finally{dead=true;retire(starting);retire(endpoint);listeners.clear();}},
+    async clear(){checkLease();const ticket=++authority;cancelLoad();try{await stopCode();}finally{if(authority===ticket){retire(endpoint);asset=null;undo=null;revision++;actual=null;error=null;emit();}}return authority===ticket;},
+    async dispose(){if(dead)return;cancelLoad();try{await stopCode();}finally{dead=true;undo=null;retire(starting);retire(endpoint);listeners.clear();}},
   };
 }

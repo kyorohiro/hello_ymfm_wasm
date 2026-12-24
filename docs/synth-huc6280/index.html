@@ -10,7 +10,7 @@
   <title>Tetorica HuC6280 Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_huc6280_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_huc6280_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=huc-samples-1">
+  <link rel="stylesheet" href="./synth.css?v=huc-msm-range-1">
 </head>
 <body>
   <div id="hucStartup"><section>
@@ -212,8 +212,20 @@
           </div>
           <p id="msmSampleInfo" class="subtext">No sample loaded · choose a WAV or packed ADPCM file from Files.</p>
           <progress id="msmSampleCapacity" value="0" max="65536" aria-label="ADPCM sample memory used, maximum 64 KiB"></progress>
-          <p class="huc-help">Decoded ADPCM · mono</p>
-          <canvas id="msmSampleWave" width="900" height="180" role="img" aria-label="Actual decoded ADPCM sample waveform"></canvas>
+          <div class="huc-dda-actions" id="msmRange">
+            <button id="msmZoomOut" type="button" aria-label="Zoom out">−</button>
+            <button id="msmFit" type="button">Fit</button>
+            <button id="msmZoomIn" type="button" aria-label="Zoom in">+</button>
+            <button id="msmEarlier" type="button" aria-label="Earlier samples">‹</button>
+            <button id="msmLater" type="button" aria-label="Later samples">›</button>
+            <button id="msmFocus" type="button">Zoom selection</button>
+            <button id="msmFull" type="button">Full range</button>
+            <button id="msmTrim" type="button">Trim</button>
+            <button id="msmUndo" type="button">Undo</button>
+            <button id="msmCompare" type="button" aria-pressed="false" hidden>Overlay WAV</button>
+            <output id="msmRangeInfo"></output>
+          </div>
+          <canvas id="msmSampleWave" title="Drag to select decoded samples. Play starts the ADPCM decoder at the selection. Trim edits RAM only." width="900" height="180" role="img" aria-label="Actual decoded ADPCM sample waveform"></canvas>
           <div class="huc-msm-transport">
             <button id="msmPlay" class="primary" type="button" disabled>Play</button>
             <button id="msmStop" type="button" disabled>Stop</button>
@@ -335,7 +347,7 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./startup.js?v=huc-samples-1"></script>
+  <script type="module" src="./startup.js?v=huc-msm-range-1"></script>
   <dialog id="hesDialog" aria-labelledby="hesTitle">
     <form id="hesForm">
       <h2 id="hesTitle">Import HES · PC Engine</h2>

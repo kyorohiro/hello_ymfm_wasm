@@ -72,9 +72,9 @@ function preflightWav(bytes, outputRate) {
  * Channels are averaged, linearly resampled and greedily encoded high nibble
  * first. An odd final frame is padded by one encoded zero-target frame.
  * @param {unknown} source PCM, AudioBuffer, WAV bytes or Blob; other byte formats require decodeAudio.
- * @param {{rate?:number,clock?:number,decodeAudio?:(bytes:ArrayBuffer)=>Promise<unknown>,signal?:AbortSignal}} [options]
+ * @param {{rate?:number,clock?:number,decodeAudio?:(bytes:ArrayBuffer)=>Promise<unknown>,signal?:AbortSignal,captureInput?:boolean}} [options]
  */
-export async function prepareMSM5205Sample(source, {rate = 12, clock = 1536000, decodeAudio, signal} = {}) {
+export async function prepareMSM5205Sample(source, {rate = 12, clock = 1536000, decodeAudio, signal, captureInput = false} = {}) {
   signal?.throwIfAborted();
   if (!Number.isInteger(rate) || rate < 0 || rate > 15) throw new RangeError('MSM5205 rate must be 0..15');
   if (!Number.isInteger(clock) || clock < 1 || clock > 0x3fffffff) throw new RangeError('Invalid MSM5205 clock');
@@ -106,6 +106,7 @@ export async function prepareMSM5205Sample(source, {rate = 12, clock = 1536000, 
     if (!Number.isFinite(channel[i])) throw new TypeError('Nonfinite MSM5205 PCM');
   }
   const data = new Uint8Array(Math.ceil(frames / 2));
+  const input = captureInput ? new Float32Array(frames) : null;
   const mono = index => channels.reduce((value, channel) => value + Math.max(-1, Math.min(1, channel[index])) / channels.length, 0);
   let predictor = 0, step = 0;
   for (let i = 0; i < data.length * 2; i++) {
@@ -116,6 +117,7 @@ export async function prepareMSM5205Sample(source, {rate = 12, clock = 1536000, 
       const first = Math.floor(position), fraction = position - first;
       target = Math.round((mono(first) * (1 - fraction) + mono(Math.min(first + 1, length - 1)) * fraction) * 2047);
     }
+    if (input && i < frames) input[i] = target / 2048;
     let best = 0, bestValue = 0, error = Infinity;
     const size = steps[step];
     for (let nibble = 0; nibble < 16; nibble++) {
@@ -128,5 +130,5 @@ export async function prepareMSM5205Sample(source, {rate = 12, clock = 1536000, 
     predictor = bestValue;
     step = Math.max(0, Math.min(48, step + shifts[best & 7]));
   }
-  return {data, rate, sampleRate, frames, paddedFrames: data.length * 2, duration: frames / sampleRate};
+  return {...(input ? {input} : {}), data, rate, sampleRate, frames, paddedFrames: data.length * 2, duration: frames / sampleRate};
 }

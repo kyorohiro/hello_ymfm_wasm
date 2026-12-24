@@ -129,7 +129,7 @@ Open the **MSM5205** tab, then:
    PCM/float WAV data; **Packed ADPCM** uses the file bytes unchanged.
 3. Press **Load selected sample**. Loading is silent; press **Play** to start.
    During playback the same button becomes **Replay**, which starts again from
-   the beginning. **Stop** stops only this authored ADPCM source.
+   the selection start. **Stop** stops only this authored ADPCM source.
 
 WAV conversion is software: channels are averaged to mono, resampled at the
 selected Rate and encoded as four-bit ADPCM using the shared sample helper.
@@ -142,8 +142,13 @@ playback and the waveform use the original source count.
 
 The waveform comes from the **actual shared offline WASM decoder**, summarized
 into compact min/max intervals. Viewing it does not create an AudioContext or
-an extra speaker connection. It shows the complete decoded authored sample,
-without waveform drawing or trimming controls.
+an extra speaker connection. Drag to select samples [start, end). **Zoom selection** magnifies the range.
+**Fit** resets the view and **Full range** resets the selection. **Overlay WAV**
+compares the resampled mono encoder input (orange) with decoded ADPCM (blue).
+**Play selection** starts a fresh decoder at the first selected nibble, so the
+result can differ from the corresponding part of the continuous waveform.
+**Trim** copies the selected codes into RAM without re-encoding or editing Files.
+**Undo** restores the last trim until another sample replaces it.
 
 **Rate** uses the hardware code **0–15**, with its effective frequency displayed:
 `1,536,000 / (48 × (16 − Rate))` Hz, from 2,000 to 32,000 Hz. Buttons and horizontal
@@ -1050,6 +1055,10 @@ MSM5205はFilesのWAV／packed ADPCMを読み込み、実際の復号波形・64
 Add samples to Files…で素材を追加し、Sample in FilesとLoad asを選んでLoad selected sampleを押します。読込だけでは音を出しません。
 WAVは選択Rateでmonoへ変換してADPCMへ符号化し、packed ADPCMはhigh nibble firstで元のbytesを保持します。
 波形は共有WASMの実復号結果で、表示のためのAudioContextやspeaker接続は追加しません。
+ドラッグで開始以上・終了未満を選択し、Zoom selection で拡大します。Fit は表示を、Full range は選択を全体に戻します。
+Overlay WAV は変換直前のモノラル波形（橙）と ADPCM 復号結果（青）を重ねます。
+Play selection では範囲の先頭で復号を開始するため、全体を通して復号した波形とは異なる場合があります。
+Trim は選択した4ビット符号だけを RAM に残します。Files の原本は変更しません。別の素材を読み込むまでは直前の Trim を Undo できます。
 Rateは0–15と実効Hzを表示し、Loopとともに次のPlayから反映します。再生中の値をその場で変更しません。
 Codeと画面は同じ編集用MSM5205を共有し、UIのPlayやサンプル変更でCode／HuC6280を止めません。
 Code Stop後もMSM5205素材を保持します。CD-DAも画面とCodeで同じsource／track／cursorを共有し、Code Stop後は音声を保って先頭へ戻します。
