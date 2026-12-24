@@ -112,7 +112,7 @@ test('historical PSG measurements and OPN balance remain intact beneath shared l
 });
 
 test('second Analyzer chips start at the same factory level as the first',()=>{
-  for(const id of ['pokey','psg','gameBoyDmg','ym2612','ym2608','ym2610','ymz280b','x1010','c352','c140','c219','mikey','ga20','multipcm','k053260','k054539']){
+  for(const id of ['pokey','psg','gameBoyDmg','ym2612','ym2608','ym2610','ymz280b','x1010','c352','c140','c219','mikey','k007232','ga20','multipcm','k053260','k054539']){
     assert.deepEqual(mixerDefaults(id+':2'),mixerDefaults(id),id);
   }
 });

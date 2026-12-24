@@ -11,6 +11,7 @@ const routes = [
   ['c140',{c140Clock:12288000,c140Banking:0},'0xd4'],
   ['c219',{c140Clock:25056500,c140Banking:2},'0xd4'],
   ['mikey',{mikeyClock:16000000},'0x40'],
+  ['k007232',{k007232Clock:3579545},'0x41'],
   ['ga20',{ga20Clock:3579545},'0xbf'],
   ['multipcm',{multipcmClock:9878400},'0xb5'],
   ['k053260',{k053260Clock:3579545},'0xba'],
@@ -59,6 +60,13 @@ function program(id, header, targets, hz) {
   if (id==='mikey') {
     const period=Math.round(header.mikeyClock/(16*2*16*hz))-1;
     write(0x20,127);write(0x21,1);write(0x24,period);write(0x26,period);write(0x25,0x1c);
+    return;
+  }
+  if (id==='k007232') {
+    const data=Uint8Array.from({length:33},(_,i)=>i===32?128:64+Math.round(63*Math.sin(i*Math.PI/16)));
+    target.loadSampleMemory(data,0,data.length);
+    const code=4096-Math.round(Math.floor(header.k007232Clock/128)/hz);
+    write(0,code&255);write(1,code>>8);write(17,255);write(13,1);write(5,0);
     return;
   }
   if (id==='ga20') {
@@ -132,7 +140,7 @@ const sources={};
 for(const path of ['scripts/measure_analyzer_arcade_levels.mjs','docs/vgm_analyzer/playback_core.js',
   'docs/vgm_analyzer/playback_mixer.js','docs/js/soundchip_mixer.js','docs/js/vgmplayer.js',
   'docs/vgm_analyzer/multipcm_wasm.js','src/multipcm/multipcm.c',
-  ...['mikey','ga20','multipcm','x1_010','c352','rf5c68','c140','c219','k053260','k054539'].map(id=>'docs/vgm_analyzer/'+id+'_playback.js'),
+  ...['mikey','k007232','ga20','multipcm','x1_010','c352','rf5c68','c140','c219','k053260','k054539'].map(id=>'docs/vgm_analyzer/'+id+'_playback.js'),
   ...['rf5c164','ym3438'].flatMap(id=>['docs/js/'+id+'.js','docs/generated/'+id+'_wasm.js','docs/generated/'+id+'_wasm.wasm'])]) {
   sources[path]=createHash('sha256').update(await readFile(new URL(path,root))).digest('hex');
 }

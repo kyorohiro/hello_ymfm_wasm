@@ -647,6 +647,7 @@ export function createVgmTargets(engine) {
     x1010: engine.x1010Target,
     ymz280b: engine.ymz280bTarget,
     mikey: engine.mikeyTarget,
+    k007232: engine.k007232Target,
     ga20: engine.ga20Target,
     multipcm: engine.multipcmTarget,
     k053260: engine.k053260Target,

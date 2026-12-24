@@ -1,4 +1,5 @@
 import {mountMikeyMonitor} from './mikey_monitor.js';
+import {mountK007232Monitor,mountK007232Instruments} from './k007232_monitor.js';
 import {mountGa20Monitor,mountGa20Instruments} from './ga20_monitor.js';
 import {useContinuousDriver,registerContinuousDriver} from './continuous_driver.js';
 import {createGbsDriver,readGbsHeader} from './gbs/driver.js';
@@ -1058,7 +1059,7 @@ const pcmSolos = new Map();
 function toggleArcadeChannel(id,ch,solo=false) {
   const mutes = arcadeChannelMutes.get(id);
   if (!mutes) return;
-  if(solo && (id.startsWith('multipcm') || id.startsWith('ga20') || id.startsWith('mikey'))){
+  if(solo && (id.startsWith('multipcm') || id.startsWith('k007232') || id.startsWith('ga20') || id.startsWith('mikey'))){
     const prior=pcmSolos.get(id);
     const restore=prior?.ch===ch;
     if(restore)pcmSolos.delete(id);
@@ -1136,7 +1137,7 @@ function renderMonitorToggles() {
           toggle.dataset.monitorToggleKind = kind;
           toggle.dataset.chipIndex = (dmg || psg) ? index : fmIndex;
           if (kind === 'arcade-channel') toggle.dataset.partId = part.id;
-          if(part.kind==='multipcm' || part.kind==='ga20' || part.kind==='mikey'){
+          if(part.kind==='multipcm' || part.kind==='k007232' || part.kind==='ga20' || part.kind==='mikey'){
             toggle.title='Click to mute or unmute. Shift-click to solo or restore this chip.';
             if(pcmSolos.get(part.id)?.ch===ch)toggle.textContent+=' · Solo';
           }
@@ -2712,6 +2713,7 @@ const HEADER_CHIP_FIELDS = [
   ['x1010Clock','X1-010'],
   ['ymz280bClock','YMZ280B'],
   ['mikeyClock','Atari Lynx Mikey'],
+  ['k007232Clock','Konami K007232'],
   ['ga20Clock','Irem GA20'],
   ['multipcmClock','MultiPCM'],
   ['k053260Clock','K053260'],
@@ -2740,7 +2742,7 @@ const HEADER_CHIP_FIELDS = [
 function detectHeaderChips(header) {
   return HEADER_CHIP_FIELDS
     .map(([key,label]) => [key, key==='c140Clock' && header.c140Banking===2 ? 'C219' : label])
-    .map(([key, label]) => [key==='psgClock' && isPocketClock(header[key]) ? 'T6W28' : ['mikeyClock','ga20Clock','multipcmClock','psgClock','pokeyClock','ym2612Clock','ym2608Clock','ym2610Clock','gameBoyDmgClock'].includes(key) && (header[key] & 0x40000000) ? (key === 'ym2610Clock' ? (header[key] & 0x80000000 ? 'YM2610B' : 'YM2610') : label) + ' × 2' : key === 'ym2151Clock' && (header[key] & 0x80000000) ? 'YM2164 (OPP)' : key === 'nesApuClock' && (header[key] & 0x80000000) ? 'NES APU + FDS' : key === 'k051649Clock' && (header[key] & 0x80000000) ? 'K052539 (SCC+)' : label, header[key] & 0x3fffffff])
+    .map(([key, label]) => [key==='psgClock' && isPocketClock(header[key]) ? 'T6W28' : ['mikeyClock','k007232Clock','ga20Clock','multipcmClock','psgClock','pokeyClock','ym2612Clock','ym2608Clock','ym2610Clock','gameBoyDmgClock'].includes(key) && (header[key] & 0x40000000) ? (key === 'ym2610Clock' ? (header[key] & 0x80000000 ? 'YM2610B' : 'YM2610') : label) + ' × 2' : key === 'ym2151Clock' && (header[key] & 0x80000000) ? 'YM2164 (OPP)' : key === 'nesApuClock' && (header[key] & 0x80000000) ? 'NES APU + FDS' : key === 'k051649Clock' && (header[key] & 0x80000000) ? 'K052539 (SCC+)' : label, header[key] & 0x3fffffff])
     .filter(([, hz]) => hz > 0)
     .map(([label, hz]) => `${label} (${formatClockHz(hz)})`);
 }
@@ -3228,7 +3230,7 @@ function usesSelectableYm2612(header) {
 
 async function ensurePlaybackReady(vgm) {
   const nextChipKind = selectPlaybackConfiguration(vgm).kind;
-  const nextClockKey = JSON.stringify([nextChipKind, usesSelectableYm2612(vgm.header) ? selectedYm2612Engine : null, vgm.header.x1010Clock, vgm.header.ymz280bClock, vgm.header.c352Clock, vgm.header.c352Divider, vgm.header.c140Clock, vgm.header.c140Banking, vgm.header.k054539Clock, vgm.header.k054539Flags, vgm.header.mikeyClock, vgm.header.ga20Clock, vgm.header.multipcmClock, vgm.header.k053260Clock, vgm.header.rf5c68Clock, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
+  const nextClockKey = JSON.stringify([nextChipKind, usesSelectableYm2612(vgm.header) ? selectedYm2612Engine : null, vgm.header.x1010Clock, vgm.header.ymz280bClock, vgm.header.c352Clock, vgm.header.c352Divider, vgm.header.c140Clock, vgm.header.c140Banking, vgm.header.k054539Clock, vgm.header.k054539Flags, vgm.header.mikeyClock, vgm.header.k007232Clock, vgm.header.ga20Clock, vgm.header.multipcmClock, vgm.header.k053260Clock, vgm.header.rf5c68Clock, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
     vgm.header.ymf278bClock, vgm.header.ym3526Clock, vgm.header.ym3812Clock, vgm.header.ymf262Clock, vgm.header.segaPcmClock, vgm.header.segaPcmBankShift, vgm.header.segaPcmBankMask, vgm.header.nesApuClock, vgm.header.gameBoyDmgClock, vgm.header.ym2151Clock, vgm.header.ay8910Clock, vgm.header.ay8910Type, vgm.header.ay8910Flags, vgm.header.y8950Clock, vgm.header.k051649Clock, vgm.header.ym2413Clock, vgm.header.rf5c164Clock, vgm.header.ym2203Clock, vgm.header.ym2608Clock, vgm.header.ym2610Clock]);
 
   if (engine && (currentChipKind !== nextChipKind || engineClockKey !== nextClockKey)) {
@@ -5635,7 +5637,7 @@ function configureChipMonitorTabs(vgm) {
     cursorMonitors.push(monitor);
     add(noteishHeader.ymz280bClock & 0x40000000 ? 'YMZ280B '+((part.chipIndex ?? 0)+1) : 'YMZ280B',root);
   }
-  for (const [key,mount] of [['c352',mountC352Monitor],['mikey',mountMikeyMonitor],['ga20',mountGa20Monitor],['multipcm',mountMultipcmMonitor],['k053260',mountK053260Monitor],['k054539',mountK054539Monitor]]) {
+  for (const [key,mount] of [['c352',mountC352Monitor],['mikey',mountMikeyMonitor],['k007232',mountK007232Monitor],['ga20',mountGa20Monitor],['multipcm',mountMultipcmMonitor],['k053260',mountK053260Monitor],['k054539',mountK054539Monitor]]) {
     if (kind !== 'mixed' || !has(key) || !mixedPlaybackParts.some(part=>part.kind===key)) continue;
     const count = noteishHeader[key+'Clock'] & 0x40000000 ? 2 : 1;
     for (let i=0;i<count;i++) {
@@ -5710,6 +5712,7 @@ const c140Instruments=[0,1].map(i=>mountNamcoPcmInstruments(document.getElementB
 const c352Instruments=[0,1].map(i=>mountNamcoPcmInstruments(document.getElementById('c352Instrument'+i),jumpToSampleUse,i,scanC352Instruments));
 const x1010Instruments=[0,1].map(i=>mountX1010Instruments(document.getElementById('x1010Instrument'+i),jumpToSampleUse,i));
 const ymz280bInstruments=[0,1].map(i=>mountYmz280bInstruments(document.getElementById('ymz280bInstrument'+i),jumpToSampleUse,i));
+const k007232Instruments=[0,1].map(i=>mountK007232Instruments(document.getElementById('k007232Instrument'+i),jumpToSampleUse,i));
 const ga20Instruments=[0,1].map(i=>mountGa20Instruments(document.getElementById('ga20Instrument'+i),jumpToSampleUse,i));
 
 const multipcmInstruments=[0,1].map(i=>mountMultipcmInstruments(document.getElementById('multipcmInstrument'+i),jumpToSampleUse,i));
@@ -5718,7 +5721,7 @@ const k054539Instruments=[0,1].map(i=>mountK054539Instruments(document.getElemen
 const hucInstruments=mountHuc6280Instruments(document.getElementById('hucInstrumentPanel'),jumpToSampleUse);
 const gbInstrumentViews = [];
 function resetInstrumentTabs() {
-  for(const view of [...c140Instruments,...c352Instruments,...x1010Instruments,...ymz280bInstruments,...ga20Instruments,...multipcmInstruments,...k053260Instruments,...k054539Instruments])view.reset();
+  for(const view of [...c140Instruments,...c352Instruments,...x1010Instruments,...ymz280bInstruments,...k007232Instruments,...ga20Instruments,...multipcmInstruments,...k053260Instruments,...k054539Instruments])view.reset();
   hucInstruments.reset();qsoundInstruments.reset();okiInstruments.reset();
   for (const view of gbInstrumentViews) view.reset();
   gbInstrumentViews.length = 0;
@@ -5760,6 +5763,10 @@ function configureInstrumentTabs(vgm, buffer, filename) {
   if(header.ymz280bClock & 0x3fffffff){
     const count=header.ymz280bClock & 0x40000000 ? 2 : 1;
     for(let i=0;i<count;i++)entries.push({kind:'ymz280b-'+i,label:count===1?'YMZ280B':'YMZ280B '+(i+1),panel:'ymz280bInstrument'+i});
+  }
+  if(mixedPlaybackParts.some(p=>p.kind==='k007232')){
+    const count=header.k007232Clock & 0x40000000 ? 2 : 1;
+    for(let i=0;i<count;i++)entries.push({kind:'k007232-'+i,label:count===1?'K007232':'K007232 '+(i+1),panel:'k007232Instrument'+i});
   }
   if(mixedPlaybackParts.some(p=>p.kind==='ga20')){
     const count=header.ga20Clock & 0x40000000 ? 2 : 1;
@@ -5903,6 +5910,8 @@ function setOutputTab(tabName) {
     x1010Instruments.forEach((view,i)=>view.show(instrument && kind==='x1010-'+i,currentBuffer));
   if(noteishHeader.ymz280bClock)
     ymz280bInstruments.forEach((view,i)=>view.show(instrument && kind==='ymz280b-'+i,currentBuffer));
+  if(noteishHeader.k007232Clock)
+    k007232Instruments.forEach((view,i)=>view.show(instrument && kind==='k007232-'+i,currentBuffer));
   if(noteishHeader.ga20Clock)
     ga20Instruments.forEach((view,i)=>view.show(instrument && kind==='ga20-'+i,currentBuffer));
   if(noteishHeader.multipcmClock)
@@ -5911,7 +5920,7 @@ function setOutputTab(tabName) {
     k053260Instruments.forEach((view,i)=>view.show(instrument && kind==='k053260-'+i,currentBuffer));
   if(noteishHeader.k054539Clock)
     k054539Instruments.forEach((view,i)=>view.show(instrument && kind==='k054539-'+i,currentBuffer));
-  tfiInfo.setVisible(instrument && !kind?.startsWith('x1010-') && !kind?.startsWith('ymz280b-') && kind!=='huc6280' && kind!=='k054539-0' && kind!=='k054539-1' && !kind?.startsWith('ga20-') && !kind?.startsWith('multipcm-') && kind!=='k053260-0' && kind!=='k053260-1' && kind!=='c352-0' && kind!=='c352-1' && kind!=='c140-0' && kind!=='c140-1' && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
+  tfiInfo.setVisible(instrument && !kind?.startsWith('x1010-') && !kind?.startsWith('ymz280b-') && kind!=='huc6280' && kind!=='k054539-0' && kind!=='k054539-1' && !kind?.startsWith('k007232-') && !kind?.startsWith('ga20-') && !kind?.startsWith('multipcm-') && kind!=='k053260-0' && kind!=='k053260-1' && kind!=='c352-0' && kind!=='c352-1' && kind!=='c140-0' && kind!=='c140-1' && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
   opmInfo.setVisible(instrument && kind === 'ym2151');
   sbiInfo.setVisible(instrument && oplInstrument);
   document.getElementById('instrumentPanel').hidden = !instrument;

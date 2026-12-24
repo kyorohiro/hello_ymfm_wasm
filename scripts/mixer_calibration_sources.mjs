@@ -407,10 +407,11 @@ export function assertMixerCalibrationSourceFreshness({path,bytes,record,report,
   if (path === 'js/soundchip_pitch.js' && record?.bytes === 2854 &&
       record.sha256 === 'c8bcce0f27c2500d6090b5e56660e697b8b03d7ec011cee4deba05664038bae9' &&
       sha(bytes) === '60de3152819bfbbecea5dc5f750374034afbf9b9d16615136e875e5cfebb64be') return 'opm-pitch-steps';
-  // MultiPCM, GA20 and Mikey add VGM decoding outside the direct-register probes.
+  // MultiPCM, GA20, Mikey and K007232 add VGM decoding outside the direct-register probes.
   if (path === 'js/ym2612vgm.js' && record?.bytes === 128644 &&
       record.sha256 === 'cd5f7b92c3edaab1261f8a3a5dc9e3f82788a030dc17f859af2ac3cba65242f6' &&
       ['f0e4d6339b02150a580bc991b940c4241bf25e2427d0aa3833839c9ac3829d1a',
+       '41d332735c981dad8c4b785aa6ffd167744f6bf2651f1dae01dd581430f679f2',
        'f97ca4beee389c9390b881de08c67a6dfd4286212b21e0ddb1998bc4c54a728a',
        'cf51fcd71c65e821cc4f2e787a10ad87b68d2a171868f52f2f4dce7b03a6fdb2'].includes(sha(bytes))) return 'multipcm-vgm-routing';
   // MP2K's Code editor opts into top-level return diagnostics separately.
