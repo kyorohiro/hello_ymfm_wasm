@@ -182,8 +182,28 @@ async function checkEngine(name, engine, origin) {
     const sound = () => page.waitForFunction(() => {const s=window.audit.sample();return s.finite&&s.rms>.0001;});
     const silent = () => page.waitForFunction(() => window.audit.sample().rms<.000001);
     const radio = (id,value) => page.locator(`#${id} [role="radio"][data-choice-value="${value}"]`);
-    await page.goto(origin+config.entry);
+    let finishBoot;
+    const boot=new Promise(resolve=>{finishBoot=resolve;});
+    await page.route('**/synth.js?*',async route=>{await boot;await route.fallback();});
+    const navigation=page.goto(origin+config.entry);
+    try {
+      await page.waitForSelector('#hucStartup');
+      assert(await page.locator('main').evaluate(node=>node.inert));
+    } finally { finishBoot(); }
+    await navigation;
+    await page.waitForSelector('#hucStartup',{state:'detached'});
+    await page.locator('.huc-monitor summary').click();
+    assert(await page.locator('.huc-monitor').evaluate(el=>el.offsetHeight<55));
+    await page.locator('.huc-monitor summary').click();
     await page.waitForFunction(() => document.querySelector('#voiceEditor canvas'));
+    check('Setting restores preferences without opening audio');
+    const preferences=['#hucActivityEnabled','#hucSettingLive','#hucSettingHighlight'];
+    await page.click('#settingChipTab');
+    for(const id of preferences){assert(await page.isChecked(id));await page.uncheck(id);}
+    await page.reload();await page.waitForSelector('#hucStartup',{state:'detached'});
+    await page.click('#settingChipTab');
+    for(const id of preferences){assert(!await page.isChecked(id));await page.check(id);}
+    await page.click('#huc6280ChipTab');
     check('local assets, lazy audio and selected white icon');
     assert.match(await page.title(),/Tetorica HuC6280 Synth/);
     assert.equal(await page.evaluate(() => window.audit.contexts.length),0);
@@ -207,14 +227,29 @@ async function checkEngine(name, engine, origin) {
     assert((await page.locator('#ddaInfo').textContent()).includes('dac-test.wav'));
     await page.locator('#resetPreset').click();await page.waitForFunction(()=>document.querySelector('#source [data-choice-value="wave"]').getAttribute('aria-checked')==='true');
     check('real AudioWorklet and six physical wave voices');
-    await page.locator('#startAudio').click();
-    await page.waitForFunction(() => document.querySelector('#startAudio').textContent.includes('ready'));
-    let state=await read();assert.equal(state.capacity,6);
     // Derive actual performance keys rather than depending on one fret layout.
     const keys=await page.locator('#keyboard .key:not([disabled])').evaluateAll(nodes=>[...new Set(nodes.map(node=>node.dataset.key))].slice(0,7));
     assert.equal(keys.length,7);
+    let finishAudio;
+    const gate=new Promise(resolve=>{finishAudio=resolve;});
+    await page.route('**/huc6280_wasm.wasm',async route=>{await gate;await route.fallback();});
+    await page.evaluate(()=>document.activeElement?.blur());
+    await page.keyboard.down(keys[0]);
+    try {
+      await page.waitForSelector('#hucLoading');
+      await page.keyboard.press(keys[1]);
+    } finally {finishAudio();}
+    await page.waitForSelector('#hucLoading',{state:'hidden'});
+    let state=await wait(s=>s.voices.length===1);
+    await page.waitForSelector('#huc6280ChipTab.is-sounding');
+    assert.equal(await page.locator('#hucChannelTabs .is-sounding').count(),1);
+    assert.equal(state.capacity,6);
+    await sound();
+    await page.keyboard.up(keys[0]);
+    await wait(s=>s.voices.length===0);
     for(const key of keys.slice(0,6)) await page.keyboard.down(key);
     state=await wait(s=>s.voices.length===6);
+    await page.waitForFunction(()=>document.querySelectorAll('#hucChannelTabs .is-sounding').length===6);
     assert.equal(new Set(state.voices.map(v=>v.channel)).size,6);await sound();
     const oldest=state.voices[0].id;
     await page.keyboard.down(keys[6]);state=await wait(s=>s.voices.length===6&&!s.voices.some(v=>v.id===oldest));

@@ -10,41 +10,41 @@
   <title>Tetorica HuC6280 Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_huc6280_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_huc6280_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=huc-files-design-1">
+  <link rel="stylesheet" href="./synth.css?v=huc-workspace-2">
 </head>
 <body>
-  <main>
-    <header class="masthead">
-      <a class="laboratory-link" href="../index.html">Tetorica <span>Sound Laboratory</span></a>
-      <nav aria-label="Sound Laboratory">
-        <a href="../synth/index.html">FM2612 Synth</a>
-        <a href="../synth-spu/index.html">SPU Synth</a>
-        <a href="../playground/index.html?mode=huc6280">Playground</a>
-      </nav>
-    </header>
+  <div id="hucStartup"><section>
+    <strong>Tetorica HuC6280 Synth</strong>
+    <p role="status">Loading synth modules…</p>
+    <progress aria-label="Starting synth"></progress>
+    <button type="button" hidden>Reload</button>
+  </section></div>
+  <div id="hucLoading" role="status" hidden></div>
+  <main inert>
     <article class="synth-shell" aria-labelledby="synthTitle">
       <header class="synth-heading">
-        <div class="title-row">
-          <div class="product-identity">
-            <img class="product-icon" src="../tetorica_huc6280_synth.webp" width="112" height="112" alt="" decoding="async">
-            <div class="product-copy">
-              <p class="eyebrow">WAVETABLE · NOISE · LFO · DDA</p>
-              <h1 id="synthTitle">Tetorica <span class="product-name">HuC6280 Synth</span></h1>
-              <p class="description">PC Engine · 6-channel wavetable · Draw a wave. Take the code.</p>
-            </div>
-          </div>
-          <span class="engine-badge">HuC6280 <span>6 HARDWARE CHANNELS</span></span>
-        </div>
-        <div class="audio-toolbar">
-          <div class="transport-actions">
             <details id="synthMenu" class="synth-menu">
               <summary id="synthMenuButton" class="synth-icon-button" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="synthMenuPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary>
               <div id="synthMenuPanel" class="synth-menu-panel">
                 <section class="synth-menu-section"><h2>New</h2><div id="hucMenuProjectNew" class="synth-menu-actions"></div></section>
                 <section class="synth-menu-section"><h2>Import</h2><div class="synth-menu-actions"><button id="loadVgm" type="button" data-close-synth-menu>VGM / VGZ…</button><input id="vgmFileInput" class="file-input" type="file" accept=".vgm,.vgz,application/gzip,application/octet-stream" aria-label="Choose a VGM or VGZ file with HuC6280 sound"><div id="hucMenuProjectImport"></div><div id="hucMenuFilesImport"></div></div></section>
                 <section class="synth-menu-section"><h2>Export</h2><div class="synth-menu-actions"><div id="hucMenuProjectExport"></div><div id="hucMenuFileExport"></div></div></section>
+    <div class="masthead">
+      <a class="laboratory-link" href="../index.html">Tetorica <span>Sound Laboratory</span></a>
+      <nav aria-label="Sound Laboratory">
+        <a href="../synth/index.html">FM2612 Synth</a>
+        <a href="../synth-spu/index.html">SPU Synth</a>
+        <a href="../playground/index.html?mode=huc6280">Playground</a>
+      </nav>
+    </div>
               </div>
             </details>
+        <div class="product-identity">
+          <img class="product-icon" src="../tetorica_huc6280_synth.webp" width="36" height="36" alt="">
+          <h1 id="synthTitle">Tetorica <span class="product-name">HuC6280</span> Synth</h1>
+        </div>
+        <div class="audio-toolbar">
+          <div class="transport-actions">
             <button id="startAudio" class="primary" type="button">Enable audio</button>
             <button id="stopAudio" type="button">Stop all sound</button>
             <button id="hucFilesToggle" type="button" aria-expanded="false" aria-controls="hucFilesPanel">Files</button>
@@ -120,6 +120,7 @@
         <button id="msm5205ChipTab" type="button" role="tab" data-huc-chip-tab="msm5205" aria-controls="msm5205ChipPanel" aria-selected="false" tabindex="-1">MSM5205</button>
         <button id="cddaChipTab" type="button" role="tab" data-huc-chip-tab="cdda" aria-controls="cddaChipPanel" aria-selected="false" tabindex="-1">CD-DA</button>
         <button id="mixerChipTab" type="button" role="tab" data-huc-chip-tab="mixer" aria-controls="mixerChipPanel" aria-selected="false" tabindex="-1">Mixer</button>
+        <button id="settingChipTab" type="button" role="tab" data-huc-chip-tab="setting" aria-controls="settingChipPanel" aria-selected="false" tabindex="-1">Setting</button>
       </div>
 
       <section id="hucCodeLiveTools" class="spu-code-live-tools huc-channel-controls" aria-label="HuC6280 channel controls">
@@ -150,12 +151,13 @@
         <div class="huc-channel-tabs" role="tablist" aria-label="CD-DA output"><button id="cddaChannelTab" type="button" role="tab" aria-selected="true" aria-controls="cddaControls" data-huc-single-channel>Stereo</button></div>
       </div>
 
-      <section class="spu-monitor huc-monitor" aria-label="Instrument display">
+      <details open class="spu-monitor huc-monitor" aria-label="Instrument display">
+        <summary>Output</summary>
         <div class="visual-mode-controls" role="group" aria-label="Audio visualization">
           <button type="button" data-visual-mode="waveform" aria-pressed="true">Waveform</button>
           <button type="button" data-visual-mode="spectrum" aria-pressed="false">Spectrum</button>
         </div>
-        <p id="visualizerDescription">Live output after Master volume.</p>
+        <p class="spu-sr-only" id="visualizerDescription">Live output after Master volume.</p>
         <div class="monitor-body">
           <div class="monitor-plot">
             <canvas id="outputCanvas" width="900" height="220" role="img" aria-label="Live PC Engine mixed audio visualization"></canvas>
@@ -166,7 +168,7 @@
             <output id="pitchValue" for="pitchBend">0.00</output>
           </label>
         </div>
-      </section>
+      </details>
 
       <div id="huc6280ChipPanel" role="tabpanel" aria-labelledby="huc6280ChipTab" data-huc-chip-panel="huc6280">
       <section class="instrument-workspace huc-workspace" aria-label="Instrument editor">
@@ -265,6 +267,12 @@
         <details class="spu-code-help"><summary aria-label="About source mixer">?</summary><p>One session mix for Keyboard, Code and VGM. Levels use the same calibrated source gains as Playground; Reset returns those defaults. Master controls the final combined output. VGM changes follow already-rendered audio and invalidate affected Seek checkpoints. CD-DA is a separate authored audio-track source, shared by its UI and Code.</p></details>
       </section>
 
+      <section id="settingChipPanel" class="huc-source-mixer" role="tabpanel" aria-labelledby="settingChipTab" data-huc-chip-panel="setting" hidden>
+        <h2>Setting</h2>
+        <label><input type="checkbox" id="hucActivityEnabled" checked> Show chip and channel activity</label>
+        <label><input type="checkbox" id="hucSettingLive" checked> Auto update · follow HuC6280 registers and channel lights</label>
+        <label><input type="checkbox" id="hucSettingHighlight" checked> Live highlight · mark changed values</label>
+      </section>
           </div>
       <section id="synthInputSection" class="keyboard-section spu-input-section" aria-labelledby="keyboardHeading" data-input-mode="keyboard">
         <h2 id="keyboardHeading" class="spu-sr-only">Performance input</h2>
@@ -318,6 +326,6 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./synth.js?v=huc-instrument-create-1"></script>
+  <script type="module" src="./startup.js?v=huc-workspace-2"></script>
 </body>
 </html>

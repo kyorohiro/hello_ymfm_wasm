@@ -178,3 +178,16 @@ test('only VGM source mix changes clear clean checkpoints; muted new Seek PCM is
     const first=graph.buffers.length;await preview.seek(.1);assert(graph.buffers.slice(first).every(b=>b.data.every(side=>side.every(value=>value===0))));
   }finally{preview.dispose();await preview.whenIdle();}
 });
+
+test('MSM5205 lamp follows scheduled output, not preload or ended playback',async()=>{
+  const graph=fakeAudio(),preview=createHuc6280SongPreview({getAudio:()=>graph.audio,schedule:graph.schedule,cancel:graph.cancel,nowMs:()=>0,createEngine:create});
+  try{
+    await preview.load(mixed());assert.equal(preview.read().msmActive,false);
+    assert(await preview.play());
+    let lit=false;
+    for(let i=0;i<100&&preview.read().playing;i++){
+      graph.tick(.004);lit ||= preview.read().msmActive;
+    }
+    assert(lit);assert.equal(preview.read().playback,'ended');assert.equal(preview.read().msmActive,false);
+  }finally{await preview.dispose();}
+});

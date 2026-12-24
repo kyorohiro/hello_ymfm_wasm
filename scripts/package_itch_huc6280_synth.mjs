@@ -48,7 +48,7 @@ export async function packageHuc6280Synth({version='dev',releaseDir=join(root,'r
   try{await readFile(archive);throw new Error(`Archive already exists: ${archive}`);}catch(error){if(error.code!=='ENOENT') throw error;}
   const stage=await mkdtemp(join(releaseDir,`itch_huc6280_synth_${version}-`));
   const browser=await copyReadableModules({root,stage,
-    entries:['docs/synth-huc6280/synth.js','docs/synth-huc6280/processor.js','docs/synth-huc6280/synth.css','docs/js/native-fx-worklet.js',
+    entries:['docs/synth-huc6280/startup.js','docs/synth-huc6280/processor.js','docs/synth-huc6280/synth.css','docs/js/native-fx-worklet.js',
       'docs/js/msm5205_worklet.js','docs/js/cdda_worklet.js'],
     factories:chipIds.map(id=>`docs/generated/${id}_wasm.js`)});
   const inputs=new Set(browser.inputs),bundles=browser.entries;
@@ -94,7 +94,7 @@ An explicit output directory keeps this rebuild independent of artifact-sync too
     return `href="${new URL(path,home+'synth-huc6280/').href}"`;
   });
   await writeFile(join(stage,'synth-huc6280/index.html'),html);
-  await writeFile(join(stage,'index.html'),html.replaceAll('../tetorica_huc6280_synth.webp','./tetorica_huc6280_synth.webp').replace(/\b(href|src)="\.\/(synth\.(?:css|js))([?#][^"]*)?"/g,'$1="./synth-huc6280/$2$3"'));
+  await writeFile(join(stage,'index.html'),html.replaceAll('../tetorica_huc6280_synth.webp','./tetorica_huc6280_synth.webp').replace(/\b(href|src)="\.\/((?:synth\.css|startup\.js))([?#][^"]*)?"/g,'$1="./synth-huc6280/$2$3"'));
   const runtime=await copyRuntimeArtifacts({root,destination:join(stage,'generated'),ids:chipIds,includeMetadata:false});
   const sourceCheck=await copyHuc6280Sources(stage);
   await copyMsm5205Sources(stage);

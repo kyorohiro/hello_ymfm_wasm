@@ -20,7 +20,8 @@ import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_e
 import {setupSynthMenu} from '../synth/synth_menu.js';
 import {setupSynthExpandedTabs} from '../synth/synth_expanded_tabs.js?v=huc-code-workspace-1';
 import {createVgmLibrary} from './vgm_library.js?v=huc-capture-1';
-import {setupHuc6280SongControls} from './song_controls.js?v=huc-shared-channels-1';
+import {gateMask,activityMask} from './activity.js';
+import {setupHuc6280SongControls} from './song_controls.js?v=huc-activity-1';
 import {huc6280SongLiveView} from './song_live.js?v=huc-live-1';
 import {createHuc6280SongAudition} from './song_audition.js?v=huc-shared-channels-1';
 import {createDefaultPreset, readPreset, presetToCode, isWaveOnlyEdit} from './preset.js?v=wave-held-1';
@@ -53,7 +54,7 @@ let liveHighlighter=null;
 const sourceMix=createPcEngineSourceMix();
 const sourceMixerUi=setupPcEngineSourceMix({root:$('hucSourceMixer'),mix:sourceMix});
 const unsubscribeSourceMix=sourceMix.onChange(value=>{
-  try{audio?.setSourceMix(value);songControls?.setSourceMix(value);visualizer.wake();}catch(error){report(error);}
+  try{audio?.setSourceMix(value);songControls?.setSourceMix(value);renderActivity();visualizer.wake();}catch(error){report(error);}
 });
 let audition=null,auditionSelectionKey=null,channelSelection=0;
 let selectedPresetKey='',selectedPresetResult=null,savingSelectedPreset=false;
@@ -71,11 +72,48 @@ const enqueue = action => {
   queue = task.catch(report);
   return task;
 };
-let channelMaskTarget=0;
+let channelMaskTarget=0,lastActivity=-1,activityEnabled=true;
+const preferenceKey=name=>'tetorica-huc6280-synth-'+name;
+try{
+  activityEnabled=localStorage.getItem(preferenceKey('activity'))!=='off';
+  autoUpdate=localStorage.getItem(preferenceKey('auto-update'))!=='off';
+}catch{}
+function savePreference(name,value){
+  try{localStorage.setItem(preferenceKey(name),value?'on':'off');}catch{}
+}
+function renderActivity(){
+  if(disposed)return;
+  let mask=0;
+  if(activityEnabled&&!document.hidden){
+    const context=channelContext();
+    let channels=0;
+    if(autoUpdate){
+      const state=context==='vgm'?songState:(context==='code'?codeLive:editorLive)?.read();
+      if(state?.playing&&!state.liveError)channels=gateMask(state.liveState);
+      // Auto uses a separate editor chip alongside a playing or paused VGM.
+      if(context==='vgm'&&channelTarget==='synth'&&notes.size){
+        const hand=editorLive?.read();
+        if(hand?.liveActive)channels|=gateMask(hand.liveState);
+      }
+    }
+    if(audition?.read().soundingCount&&channelTarget!=='synth')channels|=1<<channelTarget;
+    mask=activityMask({mix:sourceMix.read(),channels,muted:channelMaskTarget,
+      msm:songState?.msmActive||msmSource?.read().state==='playing',cdda:cddaSource?.read().state==='playing'});
+  }
+  if(mask===lastActivity)return;
+  lastActivity=mask;
+  const light=(id,bits)=>$(id).classList.toggle('is-sounding',Boolean(mask&bits));
+  light('huc6280ChipTab',63);
+  for(let ch=1;ch<=6;ch++)light('hucChannel'+ch+'Tab',1<<(ch-1));
+  for(const suffix of ['ChipTab','ChannelTab']){
+    light('msm5205'+suffix,64);
+    light('cdda'+suffix,128);
+  }
+}
 const channelMix=createHuc6280ChannelMix({applyMask:(mask,previous)=>applyHuc6280ChannelMask(mask,previous,{
   // Do not hold the author queue while awaiting a private trial: preparing
   // that trial may itself be waiting for ensureAudio on the author queue.
-  author:{setChannelMuteMask(value){channelMaskTarget=value;return enqueue(()=>audio?.setChannelMuteMask(value));}},
+  author:{setChannelMuteMask(value){channelMaskTarget=value;renderActivity();return enqueue(()=>audio?.setChannelMuteMask(value));}},
   audition,song:songControls,onRollbackError:audioFailed,
 })});
 const channelMixerUi=setupHuc6280ChannelMix({mix:channelMix,onError:report});
@@ -95,6 +133,8 @@ function updateKeys() {
   }
   const trial=audition?.read();
   visualizer.setRunning(notes.size > 0 || auditionNotes.size>0 || Boolean(trial?.soundingCount) || trial?.state==='preparing' || trial?.state==='stopping' || Boolean(codeHost?.isRunning()) || Boolean(songState?.playing) || msmSource?.read().state==='playing' || cddaSource?.read().state==='playing');
+  if(channelTarget==='synth'&&activityEnabled)editorLive?.sync(false);
+  renderActivity();
   updateCapacity();
 }
 function readVoices(state) {
@@ -138,10 +178,30 @@ function audioFailed(error) {
   $('startAudio').textContent = 'Enable audio';
   report(error);
 }
+// Show slow operations without moving controls or intercepting Stop.
+const pendingLoads = new Map();
+let loadingTimer;
+function loading(id, message) {
+  if (pendingLoads.get(id) === message) return;
+  if (message) pendingLoads.set(id,message);
+  else pendingLoads.delete(id);
+  const notice = $('hucLoading');
+  function render() {
+    loadingTimer = null;
+    notice.textContent = pendingLoads.values().next().value ?? '';
+    notice.hidden = !pendingLoads.size;
+  }
+  if (!pendingLoads.size || !notice.hidden) {
+    clearTimeout(loadingTimer);
+    render();
+  } else if (!loadingTimer) loadingTimer = setTimeout(render,120);
+}
+
 async function ensureAudio() {
   if (disposed) throw new Error('HuC6280 Synth is closed');
   if (!audio && !opening) {
     $('startAudio').disabled = true;
+    loading('audio','Loading HuC6280 audio…');
     status('Preparing HuC6280 audio…');
     opening = (async () => {
       const engine = await createAudio({volume: Number($('masterVolume').value),sourceMix:sourceMix.read(), onError: audioFailed});
@@ -164,7 +224,7 @@ async function ensureAudio() {
         status('Audio ready · play the keyboard. Explore Wave, Noise, Hardware LFO or DDA PCM.');
         return engine;
       } catch (error) {await engine.dispose(); throw error;}
-    })().finally(() => {opening = null; $('startAudio').disabled = false;});
+    })().finally(() => {opening = null; loading('audio'); $('startAudio').disabled = false;});
   }
   const engine = audio ?? await opening;
   await engine.resume();
@@ -274,10 +334,15 @@ try{liveHighlightToggle.checked=localStorage.getItem(liveHighlightPreference)!==
 liveHighlighter=createHuc6280LiveHighlighter({controls:editor.getLiveHighlightControls(),enabled:liveHighlightToggle.checked});
 function setLiveHighlight(){
   const enabled=liveHighlightToggle.checked;
+  $('hucSettingHighlight').checked=enabled;
   try{localStorage.setItem(liveHighlightPreference,enabled?'on':'off');}catch{}
   liveHighlighter.setEnabled(enabled);liveHighlightToggle.blur();renderCodeLive();
 }
 liveHighlightToggle.addEventListener('change',setLiveHighlight);
+$('hucSettingHighlight').checked=liveHighlightToggle.checked;
+$('hucSettingHighlight').onchange=event=>{
+  liveHighlightToggle.checked=event.target.checked;setLiveHighlight();
+};
 // Native details/visibility changes can cancel animationend. Reconcile cached
 // display state so hidden cards/views cannot retain an old pulse.
 const refreshLiveHighlight=()=>renderCodeLive();
@@ -580,7 +645,7 @@ $('copyCode').addEventListener('click',async()=>{
 window.addEventListener('pagehide',event=>{
   songControls?.stop();
   if(event.persisted){stopNotes();void codeHost?.stop();void msmSource?.stop().catch(()=>{});void cddaSource?.stop().catch(()=>{});return;}
-  liveHighlighter?.dispose();liveHighlightToggle.removeEventListener('change',setLiveHighlight);$('voiceEditor').removeEventListener('toggle',refreshLiveHighlight,true);document.removeEventListener('visibilitychange',refreshLiveHighlight);
+  document.removeEventListener('visibilitychange',refreshActivity);liveHighlighter?.dispose();liveHighlightToggle.removeEventListener('change',setLiveHighlight);$('voiceEditor').removeEventListener('toggle',refreshLiveHighlight,true);document.removeEventListener('visibilitychange',refreshLiveHighlight);
   disposed=true;expandedTabs?.dispose();for(const controls of testPcmControls)controls.dispose();const mediaDisposing=Object.values(mediaKeyboards??{}).map(controller=>controller.dispose());mediaPressedKeys.clear();channelTabs?.dispose();msmControls?.dispose();cddaControls?.dispose();cddaSession.dispose();sourceMixerUi.dispose();unsubscribeSourceMix();channelMixerUi.dispose();unsubscribeChannelMix();channelMix.dispose();epoch++;notes.clear();auditionNotes.clear();songControls?.dispose();codeLive?.dispose();editorLive?.dispose();monitorResize.disconnect();visualizer.dispose();editor.dispose();vgmLibrary.dispose();const closing=audio;audio=null;void Promise.allSettled([...mediaDisposing,codeHost?.dispose(),audition?.dispose(),msmSource?.dispose(),cddaSource?.dispose()]).finally(()=>closing?.dispose()).catch(()=>{});
 });
 function selectedPresetFor(context,snapshot){
@@ -702,7 +767,7 @@ codeHost=setupHuc6280CodeHost({msm5205Source:msmSource,cddaSource,
   stopSong:async()=>{songControls?.stop();await stopAudition();},
   onViewChange:mode=>{expandedTabs?.showInput(mode);renderCodeLive();},
   onExpandedChange:value=>{expandedTabs?.setExpanded(value);renderCodeLive();},
-  onActivity(){const running=Boolean(codeHost?.isRunning());if(running!==codeWasRunning){if(!running){msmControls?.cancelPlay();cddaControls?.cancelPlay();}epoch++;notes.clear();setPitchUi(0);codeWasRunning=running;updateKeys();}syncChannelObservers();renderCodeLive();msmControls?.refresh();cddaControls?.refresh();visualizer.wake();},setStatus:status});
+  onActivity(){loading('code', codeHost?.getState().state==='preparing' ? 'Preparing Code…' : undefined);const running=Boolean(codeHost?.isRunning());if(running!==codeWasRunning){if(!running){msmControls?.cancelPlay();cddaControls?.cancelPlay();}epoch++;notes.clear();setPitchUi(0);codeWasRunning=running;updateKeys();}syncChannelObservers();renderCodeLive();msmControls?.refresh();cddaControls?.refresh();visualizer.wake();},setStatus:status});
 cddaReader=createCddaInputReader({project:codeHost.project,session:cddaSession});
 msmControls=setupMsm5205Controls({root:$('msm5205Controls'),source:msmSource,project:codeHost.project,
   addFiles:()=>{$('hucFileImportButton').click();},onStatus:status,onOutput:()=>{updateKeys();visualizer.wake();},
@@ -742,14 +807,20 @@ void codeHost.files.ready.then(()=>{
   return widget.initialize();
 }).catch(error=>{if(!disposed&&error?.name!=='AbortError')report(error);});
 }
-codeLive=createHuc6280CodeLive({getAudio:()=>audio,isRunning:()=>channelContext()==='code'&&channelTarget!=='synth',onUpdate:()=>renderCodeLive()});
-editorLive=createHuc6280CodeLive({getAudio:()=>audio,isRunning:()=>Boolean(audio)&&channelContext()==='synth'&&channelTarget!=='synth',method:'observeEditor',onUpdate:()=>renderCodeLive()});
+const observeAuto=()=>activityEnabled&&!document.hidden;
+const onObservation=()=>channelTarget==='synth'?renderActivity():renderCodeLive();
+codeLive=createHuc6280CodeLive({getAudio:()=>audio,isRunning:()=>channelContext()==='code'&&(channelTarget!=='synth'||observeAuto()),onUpdate:onObservation});
+editorLive=createHuc6280CodeLive({getAudio:()=>audio,isRunning:()=>Boolean(audio)&&(
+  channelTarget==='synth'?channelContext()!=='code'&&observeAuto()&&notes.size>0:channelContext()==='synth'
+),method:'observeEditor',onUpdate:onObservation});
 audition=createHuc6280SongAudition({ensureAudio:()=>enqueue(ensureAudio),getAudio:()=>audio,getSelection:pausedSelection,
   onUpdate(){if(!disposed){renderCodeLive();visualizer.wake();}}});
 songControls=setupHuc6280SongControls({project:codeHost.project,getAudio:()=>enqueue(ensureAudio),manageChannelOutputs:false,
   onCapture:capturePausedVoice,onViewChange:(target)=>{void setChannelTarget(target,{fromSong:true}).catch(report);},
   beforePlay:async({isCurrent=()=>true}={})=>{if(!isCurrent())return;msmControls?.cancelPlay();cddaControls?.cancelPlay();await codeHost.stop();if(!isCurrent())return;await Promise.all([msmSource.stop(),cddaSource.stop()]);if(!isCurrent())return;setPitchUi(0);await stopNotes();},
-  onState(state){const previousState=songState,previous=songState?.playback;songState=state;syncSongManualState(previousState);syncAuditionSelection();syncChannelObservers();renderCodeLive();if(state.playing)visualizer.wake();
+  onState(state){const previousState=songState,previous=songState?.playback;songState=state;
+    loading('vgm',state.seeking?'Seeking VGM…':state.loading||state.playback==='starting'?'Loading VGM…':undefined);
+    syncSongManualState(previousState);syncAuditionSelection();syncChannelObservers();renderCodeLive();if(state.playing)visualizer.wake();
     if(state.playback!==previous){
       if(state.seeking)status('Seeking VGM · Cancel keeps the previous position.');
       else if(state.playing)status('VGM playing · edit a CH or play your own Synth instrument.');
@@ -799,7 +870,21 @@ for(const tab of document.querySelectorAll('[data-huc-single-channel]')){
   tab.addEventListener('click',()=>tab.blur());
   tab.addEventListener('keydown',event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();tab.focus();}});
 }
-$('hucLiveEnabled').addEventListener('change',()=>{autoUpdate=$('hucLiveEnabled').checked;$('hucLiveEnabled').blur();songControls.setLiveEnabled(autoUpdate);syncChannelObservers();liveSignature=null;renderCodeLive();});
+function changeLive(event){
+  autoUpdate=event.target.checked;event.target.blur();
+  $('hucSettingLive').checked=autoUpdate;
+  savePreference('auto-update',autoUpdate);
+  songControls.setLiveEnabled(autoUpdate);syncChannelObservers();liveSignature=null;renderCodeLive();
+}
+$('hucSettingLive').checked=autoUpdate;
+$('hucSettingLive').onchange=$('hucLiveEnabled').onchange=changeLive;
+if(!autoUpdate)songControls.setLiveEnabled(false);
+$('hucActivityEnabled').checked=activityEnabled;
+function refreshActivity(){syncChannelObservers();renderActivity();}
+$('hucActivityEnabled').onchange=event=>{
+  activityEnabled=event.target.checked;savePreference('activity',activityEnabled);refreshActivity();
+};
+document.addEventListener('visibilitychange',refreshActivity);
 setupSynthMenu({document,window});
 updatePresetUi();setVolume();setPitchUi(0);
 
@@ -820,3 +905,5 @@ if (window.top === window && localDesktop && window.__TAURI_INTERNALS__) {
   })});
   window.dispatchEvent(new Event('tetorica-synth-ready'));
 }
+
+export const projectReady = codeHost.files.ready;

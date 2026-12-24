@@ -219,9 +219,33 @@ normal keyboard input. A later Code note can take over the same channel without
 being cut by an older hand-key release. Code frequency changes also survive
 returning the manual Pitch wheel to center.
 
+### Setting and activity lights
+
+The startup screen waits for the modules and project restore. Audio opens on
+demand. A small notice appears after 120 ms during audio setup, Code preparation
+or VGM loading and seeking. You can release keys or stop while it is visible.
+Click **Output** to collapse the graph.
+
+**Setting** is next to Mixer in both layouts. The three switches default to On.
+They persist in this browser's localStorage with the prefix
+`tetorica-huc6280-synth-` and values `on` or `off`. They stay outside the Cassette.
+
+| Switch | Key suffix | Effect |
+| --- | --- | --- |
+| Show chip and channel activity | `activity` | Orange dots identify active outputs. Off stops extra Auto polling. |
+| Auto update | `auto-update` | Follow live PSG registers. Off freezes the editor and suppresses register-based lights. |
+| Live highlight | `live-highlight` | Briefly mark parameters that changed in the editor. |
+
+A selected tab is an edit target. **Auto** itself never lights. CH1–CH6 use
+the channel enable bit and nonzero level, before Master and after Mixer mute
+switches. CH2 modulation alone does not light CH2. Paused auditions use the
+trial voice. MSM5205 and CD-DA follow their media players. VGM MSM5205 uses
+nonzero ADPCM output in the currently scheduled audio segment. These are
+activity hints, not peak meters. Short pulses can fall between observations.
+
 The header **Code / Synth** buttons beside Files choose the workspace layout.
 **Code** expands the same editor beside Files, with one tab row:
-**Code / HuC6280 / MSM5205 / CD-DA / Mixer / Keyboard**. Switch among those views
+**Code / HuC6280 / MSM5205 / CD-DA / Mixer / Setting / Keyboard**. Switch among those views
 without collapsing the workspace or restarting the performance. The transport
 stays above every expanded view, and the original header **Master** remains
 available, including its orange boost indication above 100%. **Synth** or the
@@ -560,7 +584,7 @@ not the recorded chip. DDA level and balance remain editable, but its changing
 DAC code is not a keyboard-playable PCM asset. CH2 stays the LFO modulator;
 choose CH1 for carrier keys, leaving the recorded CH2 period in place.
 
-**Auto update** starts On and publishes at up to 20 Hz. Off retains a full-chip
+**Auto update** defaults to On and publishes at up to 20 Hz. Off retains a full-chip
 snapshot, so changing CH views uses the same observation time. On catches up to
 the heard position. Pause publishes one exact consumed-position snapshot even
 when automatic updates are Off; Resume continues playback. A deliberate manual
@@ -866,7 +890,7 @@ Code実行中も鍵盤・つまみ・波形編集・音色の読込を使えま�
 Keyboard／Codeを切り替えてもloop・context・接続は維持します。Code表示中も、
 つまみや背景へFocusを移すと鍵盤演奏ができます。編集欄・文字入力・select・dialog内は演奏しません。
 Files横のCode／Synthは画面配置の切り替えです。Codeで同じエディターをFiles横へ拡大し、
-Code／HuC6280／MSM5205／CD-DA／Mixer／Keyboardを拡大状態のまま切り替えられます。
+Code／HuC6280／MSM5205／CD-DA／Mixer／Setting／Keyboardを拡大状態のまま切り替えられます。
 Run／Apply／StopとヘッダーのMasterは各表示から操作でき、100%超のオレンジ表示も維持します。
 Synthまたは復元ボタンで通常配置へ戻します。表示変更だけでは演奏・選択CH・素材・未保存ファイルを変更しません。
 古い手動離鍵やPitch解除で新しいCodeの発音・周波数を巻き戻さず、Octave／CH変更は手動Releaseも解放します。

@@ -245,3 +245,84 @@ footer div { display:flex; flex-wrap:wrap; align-items:baseline; gap:5px; }
 .huc-test-pcm-parameters output { font-variant-numeric:tabular-nums; }
 .huc-test-pcm .is-pcm-pending { outline:2px solid #e3ad68; outline-offset:1px; }
 .huc-test-pcm [data-error="true"] { color:#ff9c86; }
+
+/* The header stays outside both scroll panes in the Code workspace. */
+main { padding:6px; }
+.synth-shell { padding:12px; border-radius:16px; }
+.synth-heading { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:0 0 8px; }
+.synth-heading .product-identity { gap:8px; }
+.synth-heading .product-icon { width:36px; height:36px; border-radius:8px; }
+.synth-heading h1 { font-size:clamp(1.15rem,2.25vw,1.75rem); }
+.synth-heading .audio-toolbar { flex:1 1 auto; margin:0; gap:6px 12px; justify-content:flex-end; }
+.synth-heading .transport-actions { gap:6px; }
+.synth-heading .transport-actions button { font-size:.75rem; padding:5px 9px; min-height:30px; }
+.synth-heading .audio-status { flex-basis:100%; margin:0; font-size:.72rem; min-height:0; }
+.synth-menu-panel .masthead { margin:8px 0 0; flex-wrap:wrap; gap:5px; }
+.synth-menu-panel .masthead nav { flex-flow:row wrap; gap:10px; }
+.huc-code-workspace { gap:10px; }
+.huc-files-panel { padding:8px; }
+.huc-song-player { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:0 0 6px; padding:5px 8px; }
+.huc-song-row { flex:1 1 410px; min-width:0; gap:6px; }
+.huc-song-row label { flex-basis:155px; }
+.huc-song-row button { min-width:68px; padding:4px 7px; min-height:28px; }
+.huc-song-seek { flex:1 1 300px; margin:0; min-width:0; }
+.huc-song-seek > input[type="range"] { flex-basis:100px; }
+#hucSongStatus { margin:0; flex-basis:100%; }
+.huc-monitor { padding:6px 10px; }
+.huc-monitor summary { cursor:pointer; font-size:.8rem; font-weight:700; }
+.huc-monitor:not([open]) { min-height:0; }
+.huc-monitor .monitor-body { margin-top:4px; }
+.huc-monitor .monitor-plot, .huc-monitor #outputCanvas { height:150px; min-height:0; }
+.huc-monitor .monitor-pitch { height:150px; min-height:0; }
+.huc-monitor .monitor-pitch input { min-height:0; flex:1; }
+main:has(.is-code-expanded) { height:100dvh; }
+main:has(.is-code-expanded) .synth-shell {
+  height:100%; display:grid; grid-template-rows:auto minmax(0,1fr);
+}
+main:has(.is-code-expanded) footer { display:none; }
+.huc-code-workspace.is-code-expanded {
+  min-height:0; grid-template-rows:minmax(0,1fr); align-items:stretch;
+}
+.is-code-expanded .huc-files-panel { overflow:auto; min-height:0; }
+.is-code-expanded .huc-main { overflow:auto; min-height:0; }
+.huc-code-workspace.is-code-expanded .huc-main:has(#synthCodePanel:not([hidden])) {
+  display:flex; flex-direction:column;
+}
+.is-code-expanded #synthExpandedTabsSlot { flex:none; }
+.huc-code-workspace .synth-expanded-heading,
+.huc-code-workspace #synthExpandedTabsSlot > .spu-code-toolbar { margin-bottom:6px; }
+.is-code-expanded #synthExpandedCodeSlot:not([hidden]),
+.is-code-expanded #synthInputSection:has(#synthCodePanel:not([hidden])),
+.is-code-expanded #synthCodePanel:not([hidden]) {
+  display:flex; flex-direction:column; flex:1; min-height:0;
+}
+.is-code-expanded .spu-code-caption { display:none; }
+.is-code-expanded .spu-code-editor,.is-code-expanded .spu-code-editor-host {
+  height:auto; min-height:100px; flex:1; resize:none;
+}
+.is-code-expanded #synthCodeEditorNote { margin:3px 0; }
+@media(max-width:760px) {
+  main { padding:3px; }
+  .synth-shell { padding:8px; }
+  .huc-code-workspace.is-code-expanded.has-files { grid-template-rows:fit-content(20dvh) minmax(0,1fr); }
+  .synth-heading .audio-toolbar { justify-content:flex-start; }
+  .synth-heading .transport-actions button { padding:4px 6px; }
+  .huc-code-workspace .synth-expanded-heading .huc-chip-tabs { flex-wrap:nowrap; overflow-x:auto; }
+}
+#hucStartup:not([hidden]) {
+  position:fixed; inset:0; display:grid; place-items:center; background:var(--bg); z-index:10000;
+}
+#hucStartup section,#hucLoading {
+  padding:16px; border-radius:12px; border:1px solid var(--line); background:var(--panel);
+  box-shadow:0 5px 18px #20293022; max-width:92vw; overflow-wrap:anywhere;
+}
+#hucStartup progress { width:100%; accent-color:var(--accent); }
+#hucLoading { position:fixed; z-index:9999; left:50%; top:8px; transform:translateX(-50%); pointer-events:none; padding:6px 12px; }
+.is-code-expanded #hucFilesTree { max-height:none; overflow:visible; }
+
+#settingChipPanel label { display:block; margin:.55rem 0; }
+:where(#huc6280ChipTab,#msm5205ChipTab,#cddaChipTab,[data-huc-channel]:not([data-huc-channel="synth"]),[data-huc-single-channel])::before {
+  content:""; display:inline-block; flex:none; width:.48em; height:.48em;
+  margin-right:.32em; border-radius:50%; background:currentColor; opacity:.28;
+}
+button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px #813a09,0 0 5px #ffa429; }

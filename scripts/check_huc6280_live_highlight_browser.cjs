@@ -29,7 +29,7 @@ const server=http.createServer(async(request,response)=>{
   }catch(error){missing.push({url:request.url,error:error.message});response.writeHead(404).end(error.message);}
 });
 const CODE='/index.js',SONG='/vgm/highlight.vgm',DB='tetorica-huc6280-synth-files';
-const TAB_IDS=['synthInputCodeTab','huc6280ChipTab','msm5205ChipTab','cddaChipTab','mixerChipTab','synthInputKeyboardTab'];
+const TAB_IDS=['synthInputCodeTab','huc6280ChipTab','msm5205ChipTab','cddaChipTab','mixerChipTab','settingChipTab','synthInputKeyboardTab'];
 const HOLD=`const pce = await useSoundChip('huc6280');
 context.starts = (context.starts ?? 0) + 1;
 const prepared = await livePrepare('highlight-motion', () => ({visits: 0}));

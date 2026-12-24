@@ -2,7 +2,7 @@
 // Copyright (c) 2026 kyorohiro.
 import {VgmPlayer} from '../js/vgmplayer.js';
 import {HUC6280_CLOCK} from '../js/huc6280synth.js';
-import {createHuc6280SongEngine,readHuc6280SongMix,huc6280SongMixKey,HUC6280_MSM5205_STATE_REASON} from './song_engine.js?v=pce-output-level-1';
+import {createHuc6280SongEngine,readHuc6280SongMix,huc6280SongMixKey,HUC6280_MSM5205_STATE_REASON} from './song_engine.js?v=huc-activity-1';
 import {HUC6280_APPLICATION_OUTPUT_GAIN} from './source_mix.js?v=huc-media-live-1';
 import {prepareHuc6280SongSource} from './song_source.js?v=huc-cdrom2-1';
 import {createHuc6280SongTimeline} from './song_state.js?v=huc-vgm-manual-1';
@@ -136,6 +136,7 @@ export function createHuc6280SongPreview({getAudio, beforePlay = async () => {},
     const frames = position(), busy = loading || playback === 'starting'||Boolean(seeking)||seekPreparing>0;
     const manual=manualInfo();
     return {playback, playing:playback === 'playing', paused:playback === 'paused', busy, loading,
+      msmActive:playback==='playing'&&Boolean(active?.segments.some(s=>s.msmActive&&s.playAt!==null&&s.playAt<=active.context.currentTime&&s.firstFrame<=frames&&frames<s.firstFrame+s.frames)),
       hasSource:source !== null, name, errorMessage, sampleRate, positionFrames:frames,
       positionSeconds:frames / sampleRate, durationSeconds:source ? source.totalSamples / 44100 : 0,
       warnings:source ? [...source.warnings] : [], canPlay:!disposed && !!source && !busy && playback !== 'playing',
@@ -235,13 +236,14 @@ export function createHuc6280SongPreview({getAudio, beforePlay = async () => {},
         const left = new Float32Array(CHUNK), right = new Float32Array(CHUNK);
         prepareCacheRun(run);
         applyChannelMask(run.engine);
+        run.engine.takeMsmActivity?.(); // discard any seek preroll
         const frames = run.player.process(left, right, CHUNK, {budgetMs:4});
         if (!Number.isInteger(frames) || frames < 0 || frames > CHUNK) throw new Error('Invalid HuC6280 reference render length');
         if (frames) {
           for (let i = 0; i < frames; i++) if (!Number.isFinite(left[i]) || !Number.isFinite(right[i])) throw new Error('HuC6280 reference produced non-finite PCM');
           const buffer = run.context.createBuffer(2, frames, run.sampleRate);
           buffer.copyToChannel(left.subarray(0, frames), 0); buffer.copyToChannel(right.subarray(0, frames), 1);
-          const segment = {buffer, frames, firstFrame:run.renderedFrames, node:null, offset:0, playAt:null};
+          const segment = {buffer, frames, msmActive:run.engine.takeMsmActivity?.(), firstFrame:run.renderedFrames, node:null, offset:0, playAt:null};
           run.renderedFrames += frames; run.segments.push(segment); scheduleSegment(run, segment);
           captureCachePoint(run);
         }

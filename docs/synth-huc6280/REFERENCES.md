@@ -31,6 +31,13 @@ The paths below start at the root of the downloadable source ZIP. The reading li
 - [VGM specification 1.71](https://github.com/vgmrips/vgmplay-legacy/blob/master/VGMPlay/vgmspec171.txt) と [libvgm dac_control.c](https://github.com/ValleyBell/libvgm/blob/master/emu/dac_control.c) — DAC ストリームの制御と対象 CH の選択。単発の DAC 値から元の波形全体は特定できない。
 - [libvgm vgmplayer.cpp](https://github.com/ValleyBell/libvgm/blob/master/player/vgmplayer.cpp)、[コマンド処理](https://github.com/ValleyBell/libvgm/blob/master/player/vgmplayer_cmdhandler.cpp)、[vgmtools vgm_cnt.c](https://github.com/vgmrips/vgmtools/blob/master/vgm_cnt.c) — MSM5205 のヘッダーと ADPCM 書き込み命令を照合するための先行実装。VGM の記録形式と実機のレジスター仕様を区別する。
 
+## 2026-12-24　発音表示の判断と検証
+
+今回参照したのは Tetorica の [Code のレジスター解釈](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/code_state.js)、[VGM の状態復元](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/song_live.js)、[音源別ミックス](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/song_engine.js)。外部からのコード追加や新たな実機測定はない。
+
+- [activity.js](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/activity.js) では CH ごとのレジスター 4 の bit 7 と下位 5 bit を見る。CH2 が LFO の変調だけを担当して出力が無効なら消灯する。タブ選択や波形書き換えだけでは点灯しない。ソース音量ゼロとミュートは除外し、Master は判定に含めない。無音波形や左右バランスまで解析して可聴性を判定する機能ではない。
+- [song_preview.js](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/song_preview.js) は MSM5205 の非ゼロ出力を先読み区間に記録し、再生位置がその区間に達したときだけ表示に使う。[activity.test.mjs](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/activity.test.mjs) と [song_engine.test.mjs](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/song_engine.test.mjs) でゲート、ミュート、再生区間を確認する。瞬間的な発音は表示周期の間に終わることがある。
+
 ## 追記方法 / How to add evidence
 
 ブログ、掲示板、個人の実験記録も、判断に使った時点で以下を追記する。URL だけでなく、どこを読めば何が分かるかを残す。

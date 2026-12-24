@@ -29,7 +29,8 @@ export async function createHuc6280SongEngine(header,{mixer,moduleFactory=factor
   try{
     const msm=header.msm5205Clock?new Msm5205AudioEngine({clock:header.msm5205Clock,flags:header.msm5205Flags,outputSampleRate:engine.sampleRate(),masterVolume:1}):null;
     const process=engine.processFrames.bind(engine),reset=engine.reset.bind(engine),dispose=engine.dispose.bind(engine),key=engine.stateSettingsKey.bind(engine);
-    let settings=mix,closed=false;
+    let settings=mix,closed=false,msmActive=false;
+    if(msm)engine.takeMsmActivity=()=>{const active=msmActive;msmActive=false;return active;};
     engine.setSourceMix=value=>{const next=readHuc6280SongMix(value);settings=next;return readHuc6280SongMix(settings);};
     engine.getSourceMix=()=>readHuc6280SongMix(settings);
     engine.stateSettingsKey=()=>JSON.stringify([key(),settings.huc6280,...(hucOutputGain===1?[]:[{hucOutputGain}])]);
@@ -38,12 +39,13 @@ export async function createHuc6280SongEngine(header,{mixer,moduleFactory=factor
       const hg=(h.muted?0:h.volume)*hucOutputGain,ag=a.muted?0:a.volume;
       if(!adpcm&&hg===1)return pcm;
       for(let i=0;i<frames;i++){
+        if(adpcm&&ag&&!msmActive&&(adpcm.left[i]||adpcm.right[i]))msmActive=true;
         pcm.left[i]=pcm.left[i]*hg+(adpcm?adpcm.left[i]*ag:0);
         pcm.right[i]=pcm.right[i]*hg+(adpcm?adpcm.right[i]*ag:0);
       }
       return pcm;
     };
-    engine.reset=()=>{reset();msm?.reset();};
+    engine.reset=()=>{reset();msm?.reset();msmActive=false;};
     engine.dispose=()=>{if(closed)return;closed=true;try{msm?.dispose();}finally{dispose();}};
     if(msm){
       engine.msm5205=msm;engine.writeMsm5205=msm.writeMsm5205.bind(msm);
