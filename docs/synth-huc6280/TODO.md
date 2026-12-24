@@ -128,3 +128,4 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] MAME 0.289 で同じテストを実行し、割り込みに伴う DAC 書き込み時刻・値を比較。[結果と再現手順](REFERENCES.md)。
 - [x] VBlank 初回の729フレーム差を MAME 6条件で切り分け、CR とステータス読み取りを反映。映像の起動位相は未再現。[記録](REFERENCES.md)
 - [x] HES 取り込みで不等間隔の DDA を5ビット PCM として抽出し、C4 で試奏。通常の VGM の抽出条件は維持。[検証記録](REFERENCES.md)
+- [x] HES の DDA を音量・パンの変更で区切り、各区間の値を保持して試奏。[検証記録](REFERENCES.md)

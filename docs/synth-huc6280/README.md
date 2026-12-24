@@ -482,7 +482,12 @@ Choose **PCM → HES DDA capture** in the imported sounds and press C4 for
 recorded speed. The 44,100 Hz timeline holds each five-bit value until the
 next write, gate-off, DDA disable or capture end. This can include several
 hits or end mid-sample. No original sample rate or loop is inferred.
-Constant values and changing volume or balance are excluded. If Files lacks
+Volume and balance changes split the capture into separate presets. Each
+records the channel level and L/R pan. Global balance affects audibility but
+is not applied to the preset. Use the VGM player for the complete performance.
+Silent, constant or too-short fragments are skipped. Turn off **Wave / PCM:
+keep loudest volume variant** to see identical captures at different levels.
+If Files lacks
 space, the VGM and regular presets take priority. Unsaved DDA captures remain
 in the current sound list. Retry with fewer seconds to reduce their size.
 Opening the resulting VGM separately uses the standard VGM rules below.
@@ -1086,7 +1091,9 @@ HES の取り込み後、**PCM** 一覧で **HES DDA capture** を選び、C4 �
 最初に確認できた5ビット値から DDA の停止または取り込み終了まで、次の書き込みを待つ間は直前の値を保持します。
 44,100 Hz は VGM の時間単位です。元のサンプル周波数やループ位置は推定しません。
 複数の音が連続している場合や末尾が途中で切れている場合があります。
-音量やパンが変化する区間、一定値だけの区間は抽出しません。
+音量やパンが変わると区間を分け、その時点のチャンネル音量と左右のパンを各プリセットに保存します。
+全体のバランスは無音判定に使い、プリセットには適用しません。変化を通して聴くには VGM を再生してください。
+無音・一定値・短すぎる区間は除外します。同じ波形の音量違いを見るには **Wave / PCM: keep loudest volume variant** をオフにしてください。
 Files の空きが足りない場合は VGM と通常のプリセットを優先し、保存できなかった DDA は一覧でのみ試奏できます。
 短い秒数で再度取り込むと保存に必要な容量を減らせます。
 CD-DA、CD ADPCM、M3U のフェード、ループ検出は未対応です。

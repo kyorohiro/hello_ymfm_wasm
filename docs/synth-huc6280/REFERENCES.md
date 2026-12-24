@@ -188,3 +188,15 @@ Synth と Analyzer の共通バスは、CR を設定した場合は bit 3 で割
   これは試奏用の処理で、実機の DAC レートの測定や元のサンプル境界の復元ではない。
   [ブラウザーテスト](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_synth_browser.cjs)
   は自作 HES を取り込み、PCM 選択、C4 の押下と解放による出力の変化を検査する。
+
+### HES DDA volume and pan / 音量・パンの境界（2026-12-25）
+
+The synthetic timer probe changes CH3 volume and pan while keeping its DAC
+counter running. The three C4 clips concatenate to the original 44,100 frames.
+
+[自作ドライバー](hes_test_fixture.mjs) の mixCounter を1秒間実行し、CH3 の音量を
+31→24、左右のパンを L15/R15→L15/R8 と変更。開始フレームは 0、14,533、29,067。
+[自動テスト](hes_timing.test.mjs) で3区間の5ビット値を連結し、音量・パンを変更しない
+カウンターと全フレーム一致を確認した。比較対象は DAC 入力値。音量適用後の波形ではない。
+[境界テスト](vgm_direct_pcm.test.mjs) では、同時刻の変更をまとめ、無音中の最終値を
+復帰時に引き継ぐことを確認。試奏時は各区間のチャンネル設定を固定する。

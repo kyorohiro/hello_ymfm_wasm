@@ -5,7 +5,7 @@ import {parseVgmMetadata} from '../js/vgm_file.js';
 import {HUC6280_CLOCK} from '../js/huc6280synth.js';
 import {createDefaultPreset, readPreset} from './preset.js?v=wave-held-1';
 import {extractVgmDacStreams} from './vgm_dac.js?v=wave-held-1';
-import {extractVgmDirectPcm} from './vgm_direct_pcm.js?v=huc-hes-4';
+import {extractVgmDirectPcm} from './vgm_direct_pcm.js?v=huc-hes-5';
 import {MAX_DDA_SAMPLES} from './dda_pcm.js';
 
 export const MAX_VGM_BYTES = 64 * 1024 * 1024;

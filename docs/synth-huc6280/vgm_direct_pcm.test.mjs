@@ -171,9 +171,28 @@ test('HES excludes unknown leading time, merges same-frame writes and respects g
   assert.deepEqual(samples(voices[0]),[7,7,8,8,8,9]);
 });
 
-test('HES omits a changing mix or constant DAC level even at a known capture end',async()=>{
+test('HES omits short fragments and constant DAC levels even at a known capture end',async()=>{
   for(const writes of [[...w(5,255),...w(6,4)],[...w(6,3)]]){
     const bytes=vgm([...hardware(2),...w(6,3),...wait(),...writes,...wait(),...w(6,3),...wait(),0x66]);
     assert.equal((await extractVgmDirectPcm(bytes,{hesCapture:true})).voices.length,0);
   }
+});
+
+test('HES splits once per audible mix change and retains the last DAC code across silence',async()=>{
+  const bytes=vgm([...hardware(2),...writes([1,2,3],1),
+    ...w(4,192),...w(6,5),...wait(4),...w(6,0),...wait(2),
+    ...w(4,222),...w(5,0),...w(5,255),...wait(2),
+    ...writes([8,9],1),...w(5,240),...wait(1),...writes([10,11],1),0x66]);
+  const {voices}=await extractVgmDirectPcm(bytes,{hesCapture:true});
+  assert.deepEqual(voices.map(v=>[v.firstTime,v.preset.volume,v.preset.pan.right,samples(v)]),[
+    [0,25,7,[1,2,3]],[9,30,15,[0,0,8,9]],[13,30,0,[9,10,11]]
+  ]);
+  assert.equal((await extractVgmDirectPcm(bytes)).voices.length,0);
+});
+
+test('HES global mute and repeated mix writes do not leak or split other channel data',async()=>{
+  const bytes=vgm([...hardware(2),...writes([1,2,3],1),...w(4,217),...w(5,247),
+    ...writes([4],1),...w(1,0),...wait(5),...w(1,255),...writes([5,6,7],1),0x66]);
+  const {voices}=await extractVgmDirectPcm(bytes,{hesCapture:true});
+  assert.deepEqual(voices.map(v=>[v.firstTime,samples(v)]),[[0,[1,2,3,4]],[9,[5,6,7]]]);
 });

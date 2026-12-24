@@ -2,7 +2,7 @@
 const splash = document.querySelector('#hucStartup');
 const message = splash.querySelector('[role=status]');
 try {
-  const {projectReady} = await import('./synth.js?v=huc-hes-4');
+  const {projectReady} = await import('./synth.js?v=huc-hes-5');
   message.textContent = 'Restoring project and presets…';
   await projectReady;
   document.querySelector("main").inert = false;

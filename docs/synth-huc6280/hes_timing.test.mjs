@@ -131,3 +131,25 @@ test('HES PCM holds the last five-bit DAC value for every recorded frame until c
   assert.deepEqual(new Uint8Array(buffer),raw);
   assert.equal((await extractVgmInstruments(buffer,{allowEmpty:true})).voices.length,0);
 });
+
+test('HES level and pan boundaries preserve the complete counter timeline',async()=>{
+  const {mixCounter}=await import('./hes_test_fixture.mjs');
+  const {extractVgmInstruments}=await import('./vgm_import.js');
+  const {decodeDdaData}=await import('./dda_pcm.js');
+  const extract=image=>extractVgmInstruments(captureHes(image,{seconds:1}).buffer,{hesCapture:true});
+  const {voices}=await extract(mixCounter());
+  assert.deepEqual(voices.map(({firstTime,preset:p})=>[firstTime,p.volume,p.pan.left,p.pan.right]),[
+    [0,31,15,15],[14533,24,15,15],[29067,24,15,8]
+  ]);
+  const joined=new Uint8Array(44100);
+  let cursor=0;
+  for(const voice of voices){
+    assert.equal(voice.firstTime,cursor);
+    const samples=decodeDdaData(voice.preset.dda.data);
+    joined.set(samples,cursor);
+    cursor+=samples.length;
+  }
+  assert.equal(cursor,44100);
+  const original=await extract(counter(0));
+  assert.deepEqual(joined,decodeDdaData(original.voices[0].preset.dda.data));
+});

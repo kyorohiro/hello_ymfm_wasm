@@ -19,7 +19,7 @@ import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-li
 import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_edit.js?v=huc-working-saved-1';
 import {setupSynthMenu} from '../synth/synth_menu.js';
 import {setupSynthExpandedTabs} from '../synth/synth_expanded_tabs.js?v=huc-code-workspace-1';
-import {createVgmLibrary} from './vgm_library.js?v=huc-hes-4';
+import {createVgmLibrary} from './vgm_library.js?v=huc-hes-5';
 import {channelPatch,channelPath} from './channel_files.js';
 import {createChannelOverview} from './channel_overview.js';
 import {gateMask,activityMask} from './activity.js';

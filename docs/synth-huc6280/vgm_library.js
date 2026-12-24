@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {captureSong, setupHesImport} from './hes_import.js?v=huc-hes-4';
-import {extractVgmInstruments, MAX_VGM_BYTES} from './vgm_import.js?v=huc-hes-4';
+import {extractVgmInstruments, MAX_VGM_BYTES} from './vgm_import.js?v=huc-hes-5';
 import {decodeDdaData} from './dda_pcm.js';
 import {mergeVgmVolumeVariants} from './vgm_pcm_variants.js';
 import {prepareHuc6280SongSource} from './song_source.js';
@@ -31,7 +31,8 @@ export function createVgmLibrary({root, onSelect, onSource, extract=extractVgmIn
     const approximate = Number(sampleRate.toFixed(6)) !== sampleRate ? '≈' : '';
     const rate = sampleRate.toLocaleString('en-US', {maximumFractionDigits:6});
     const variants=voice.volumeVariants>1?` · ${voice.volumeVariants} volume variants grouped`:'';
-    description = `${source}${approximate}${rate} Hz · ${seconds.toFixed(2)} s · ${loop ? 'Loop' : 'One-shot'} · level ${voice.preset.volume}/31${variants} · C4 = recorded rate`;
+    const pan=origins.includes('hes')?` · Pan L${voice.preset.pan.left} / R${voice.preset.pan.right}`:'';
+    description = `${source}${approximate}${rate} Hz · ${seconds.toFixed(2)} s · ${loop ? 'Loop' : 'One-shot'} · level ${voice.preset.volume}/31${pan}${variants} · C4 = recorded rate`;
     pcmInfo.set(voice, description);
     return description;
   };

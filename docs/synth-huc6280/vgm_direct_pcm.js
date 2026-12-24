@@ -59,8 +59,9 @@ export async function extractVgmDirectPcm(bytes,{signal,hesCapture=false}={}) {
     if(index>=4&&(channel.noise===null||(channel.noise&128)))return {reason:'active or unknown Noise overrides CH5 / CH6 DDA'};
     const global=globalBalance??255,volume=channel.control&31;
     const attenuation=shift=>31-SCALE[global>>shift&15]+31-volume+31-SCALE[channel.balance>>shift&15];
-    if(attenuation(0)>=31&&attenuation(4)>=31)return {reason:'the recorded channel is inaudible'};
-    return {global,volume,balance:channel.balance};
+    const silent=attenuation(0)>=31&&attenuation(4)>=31;
+    if(silent&&!hesCapture)return {reason:'the recorded channel is inaudible'};
+    return {global,volume,balance:channel.balance,silent};
   }
   function append(job,value,length) {
     while(length>0){
@@ -75,16 +76,34 @@ export async function extractVgmDirectPcm(bytes,{signal,hesCapture=false}={}) {
   }
   function flushSamples(samples) {
     for(let index=0;index<channels.length;index++) {
-      const channel=channels[index],job=channel.region,pending=channel.pending;channel.pending=null;
+      const channel=channels[index];
+      let job=channel.region,pending=channel.pending;
+      channel.pending=null;
       if(!job||job.invalid)continue;
-      if(hesCapture&&job.firstTime===null&&!pending)continue;
+      if(hesCapture&&job.firstTime===null&&!pending&&job.held===undefined)continue;
       const current=mix(channel,index);
       if(current.reason){invalidate(channel,current.reason);continue;}
-      if(job.mix) {
-        if(current.global!==job.mix.global||current.volume!==job.mix.volume||current.balance!==job.mix.balance) {
+      // Decide at the next positive wait. Multiple writes at one timestamp
+      // describe one audible state, and the DAC latch survives mix changes.
+      const prior=job.mix;
+      if(prior&&(current.global!==prior.global||current.volume!==prior.volume||current.balance!==prior.balance)){
+        if(!hesCapture){
           invalidate(channel,'audible channel level / balance or global balance changes during the region');continue;
         }
-      } else {
+        const held=job.held;
+        close(channel);
+        open(channel,index);
+        job=channel.region;
+        job.held=held;
+        warnings.add('HES DDA: level and balance changes split the capture into separate presets. Silent intervals are skipped.');
+      }
+      if(current.silent){
+        if(pending)job.held=pending.value;
+        job.mix=current;
+        job.attempted=false;
+        continue;
+      }
+      if(!job.mix){
         job.mix=current;
         if(globalBalance===undefined)job.warnings.push('Global balance was not recorded; this audition assumes full global balance.');
         else if(globalBalance!==255)job.warnings.push('Recorded global balance is not applied; this audition retains channel level / balance and uses full global balance.');
@@ -92,7 +111,9 @@ export async function extractVgmDirectPcm(bytes,{signal,hesCapture=false}={}) {
         if(index>=4&&channel.noise===undefined)job.warnings.push('Noise control was not recorded; this audition assumes the reset state, Noise off.');
       }
       if(hesCapture){
+        if(job.firstTime===null&&!pending)pending={value:job.held};
         if(pending){
+          job.attempted=true;
           if(job.firstTime===null){job.firstTime=time;job.first=pending.value;}
           job.writes++;
           job.held=pending.value;

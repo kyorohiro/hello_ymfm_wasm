@@ -22,3 +22,17 @@ export function counter(reload) {
   }
   return image;
 }
+
+// Same counter, with level and pan changes after 9 and 18 wraps of A.
+export function mixCounter(){
+  const image=counter(0);
+  image.set([0xa2,0,0xa9,0,0x60],32+40); // X counts wraps
+  image.set([
+    0xd0,21,0xe8, // skip unless INC A wrapped, then INX
+    0x48, // preserve DAC value
+    0xe0,9,0xd0,5,0xa9,0xd8,0x8d,4,8, // level 24
+    0xe0,18,0xd0,5,0xa9,0xf8,0x8d,5,8, // L15 R8
+    0x68,0x8d,3,0x14,0x40
+  ],32+68);
+  return image;
+}
