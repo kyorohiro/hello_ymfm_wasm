@@ -147,8 +147,10 @@ uint32_t multipcm_get(const multipcm *c,unsigned ch,unsigned field){
     if(ch>=28)return 0;
     const voice *v=&c->slots[ch];
     const unsigned info[]={!!v->stage,v->id,address(c,v),v->length,v->loop,v->bits,
-        v->step,v->reg[0]>>4,v->level>>12,v->phase>>22,v->stage};
-    return field<=MP_STAGE?info[field]:0;
+        v->step,v->reg[0]>>4,v->level>>12,v->phase>>22,v->stage,
+        v->stage?v->env>>16:0,v->reg[7],v->reg[8],v->reg[9],v->reg[6],v->reg[10],
+        c->lfo[(v->reg[6]>>3)&7],v->pm,v->am};
+    return field<=MP_AM_PHASE?info[field]:0;
 }
 int multipcm_decode(const multipcm *c,unsigned ch,unsigned i){
     if(ch>=28 || i>=c->slots[ch].length)return 0;
@@ -158,6 +160,33 @@ int multipcm_decode(const multipcm *c,unsigned ch,unsigned i){
     a+=3*(i/2);
     int lo=read8(c,a+1);
     return (int8_t)read8(c,a+2*(i&1))*256+((i&1)?lo&240:(lo&15)*16);
+}
+
+static void advance_envelope(voice *v){
+    int delta=v->delta[v->stage];
+    if(v->stage==ATTACK){
+        v->env+=((int64_t)((0x817<<15)-v->env)*delta)>>24;
+        if(v->env>=1023<<16){v->env=1023<<16; v->stage=DECAY;}
+    }else{
+        v->env-=delta;
+        if(v->env<=0){v->env=0;if(v->stage==RELEASE)v->stage=OFF;}
+        if(v->stage==DECAY && (v->env>>22)<=15-(v->reg[8]>>4))v->stage=SUSTAIN;
+    }
+}
+
+void multipcm_envelope(const multipcm *c,unsigned ch,uint16_t *out,
+                       unsigned points,unsigned stride,unsigned hold_frames){
+    if(ch>=28 || !out)return;
+    voice v=c->slots[ch];
+    start(&v);
+    unsigned frame=0;
+    for(unsigned i=0;i<points;i++){
+        out[i]=v.stage?v.env>>16:0;
+        for(unsigned j=0;j<stride && v.stage;j++){
+            if(frame++==hold_frames)v.stage=(v.reg[9]&15)==15?OFF:RELEASE;
+            if(v.stage)advance_envelope(&v);
+        }
+    }
 }
 
 void multipcm_render(multipcm *c,float *l,float *r,unsigned frames,uint32_t mute){
@@ -184,15 +213,7 @@ void multipcm_render(multipcm *c,float *l,float *r,unsigned frames,uint32_t mute
                     v->phase=base+(v->phase-base)%((uint64_t)(v->length-v->loop)<<22);
                 }
             }
-            int delta=v->delta[v->stage];
-            if(v->stage==ATTACK){
-                v->env+=((int64_t)((0x817<<15)-v->env)*delta)>>24;
-                if(v->env>=1023<<16){v->env=1023<<16; v->stage=DECAY;}
-            }else{
-                v->env-=delta;
-                if(v->env<=0){v->env=0;if(v->stage==RELEASE)v->stage=OFF;}
-                if(v->stage==DECAY && (v->env>>22)<=15-(v->reg[8]>>4))v->stage=SUSTAIN;
-            }
+            advance_envelope(v);
             if(l && r && !(mute&(1u<<ch))){
                 sample*=c->volume[v->level>>12]*c->envelope[v->env>>16]*c->tremolo[am][v->am>>8]/32768;
                 l[i]+=sample*left;

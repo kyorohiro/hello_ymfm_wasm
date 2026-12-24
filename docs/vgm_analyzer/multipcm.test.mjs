@@ -92,3 +92,52 @@ test('B5 bank ports select sparse ROM windows without C3 for playback, inspectio
     assert.ok(bytes.subarray(44).some(Boolean));
   }
 });
+
+test('MultiPCM envelope guide agrees with render and does not change playback',()=>{
+  const a=createMultipcmPlayback(clock),b=createMultipcmPlayback(clock);
+  for(const chip of [a,b]){
+    const data=rom();
+    data.set([0x3c,0xb7,0x54,0xfa,3],7);
+    const {loadSampleMemory,writeRegister}=chip.multipcmTarget;
+    loadSampleMemory(data,0,data.length);
+    play(writeRegister,0);
+  }
+  const {levels,keyOff}=a.inspection.envelope(0);
+  const m=a.inspection.modulation(0);
+  assert.deepEqual([m.ar,m.d1r,m.dl,m.d2r,m.krs,m.rr,m.speed,m.vibrato,m.tremolo],
+    [11,7,5,4,15,10,7,4,3]);
+  assert.equal(m.hz,10*44100/65536);
+  const stride=Math.round(44100/keyOff);
+  for(let i=0;i<levels.length;i++){
+    assert.equal(a.inspection.modulation(0).level,levels[i]);
+    if(i===5){
+      a.inspection.envelope(0);
+      assert.equal(a.inspection.modulation(0).pmPhase,5*stride*10&65535);
+    }
+    const n=44100-i*stride;
+    for(const chip of [a,b]){
+      if(n>=0 && n<stride){
+        chip.inspection.advance(n);
+        chip.multipcmTarget.writeRegister(0,0);
+        chip.inspection.advance(stride-n);
+      }else chip.inspection.advance(stride);
+    }
+    if(i===5)assert.deepEqual(a.inspection.settings(0),b.inspection.settings(0));
+  }
+  assert.ok(levels[10]>levels[0] && levels[640]<levels[320]);
+  assert.deepEqual(a.processFrames(64),b.processFrames(64));
+});
+
+test('MultiPCM live register overrides and independent modulation phases',()=>{
+  const chip=createMultipcmPlayback(clock),data=rom();
+  const {loadSampleMemory,writeRegister:w}=chip.multipcmTarget;
+  loadSampleMemory(data,0,data.length);play(w,0);
+  w(2,6);w(0,0x39);
+  chip.inspection.advance(10);
+  w(2,10);w(0,7);w(2,7);w(0,0x86);
+  chip.inspection.advance(10);
+  const m=chip.inspection.modulation(0);
+  assert.deepEqual([m.ar,m.d1r,m.vibrato,m.tremolo,m.pmPhase,m.amPhase],[8,6,1,7,200,100]);
+  chip.reset();
+  assert.equal(chip.inspection.modulation(0).level,0);
+});

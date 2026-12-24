@@ -42,12 +42,26 @@ export function createMultipcmPlayback(clock) {
       Array.from({length:11},(_,field)=>api.multipcm_get(chip,ch,field)>>>0);
     return {playing,id,start,length,loop,bits,pan,level,position,stage,rate:step/4194304*clock/224};
   }
+  function modulation(ch){
+    const [level,attack,decay,release,lfo,am,increment,pmPhase,amPhase]=
+      Array.from({length:9},(_,i)=>api.multipcm_get(chip,ch,11+i));
+    return {level,ar:attack>>4,d1r:attack&15,dl:decay>>4,d2r:decay&15,
+      krs:release>>4,rr:release&15,speed:(lfo>>3)&7,hz:increment*clock/224/65536,
+      vibrato:lfo&7,tremolo:am&7,pmPhase,amPhase};
+  }
+  function envelope(ch){
+    // Reuse the render scratch buffer, copying the result before the next render.
+    const stride=Math.max(1,Math.round(clock/224/320));
+    const hold=Math.round(clock/224);
+    api.multipcm_envelope(chip,ch,left,641,stride,hold);
+    return {levels:new Uint16Array(api.memory.buffer,left,641).slice(),keyOff:hold/stride};
+  }
   return {
     multipcmTarget:{
       writeRegister:(port,value)=>api.multipcm_write(chip,port,value),
       setBank:(mask,page)=>api.multipcm_bank(chip,mask,page),loadSampleMemory,
     },
-    inspection:{settings,active:ch=>api.multipcm_get(chip,ch,0),
+    inspection:{settings,modulation,envelope,active:ch=>api.multipcm_get(chip,ch,0),
       decode:(ch,i)=>api.multipcm_decode(chip,ch,i),
       advance:n=>api.multipcm_render(chip,0,0,n,0),
     },

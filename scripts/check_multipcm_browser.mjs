@@ -53,9 +53,25 @@ try{
       assert.equal(await page.locator('[data-part-id="multipcm"][aria-pressed="true"]').count(),1);
       await toggles.last().dispatchEvent('click',{shiftKey:true});
       assert.equal(await page.locator('[data-part-id="multipcm"][aria-pressed="true"]').count(),27);
-      await page.locator('#noteishTab').click();
+      await page.locator('#operatorInfoTab').click();
       await page.locator('.multipcm-monitor').first().waitFor({state:'attached'});
       assert.equal(await page.locator('.multipcm-monitor .fm-channels button').count(),56);
+      await page.locator('#chipMonitorTabs').getByText('MultiPCM 1',{exact:true}).click();
+      const monitor=page.locator('.multipcm-monitor').first();
+      await monitor.locator('.fm-channels button').last().click();
+      await monitor.locator('.multipcm-plots canvas').last().waitFor({state:'visible'});
+      assert.match(await monitor.locator('dl').innerText(),/15 \/ 0 \/ 0 \/ 0 \/ 15/);
+      const markers=canvas=>canvas.evaluate(c=>{
+        const ctx=c.getContext('2d');
+        return [0,c.width/4].map(x=>[...ctx.getImageData(x,2,1,1).data].slice(0,3));
+      });
+      const colors=[[124,236,255],[255,190,100]];
+      assert.deepEqual(await markers(monitor.locator('.multipcm-plots canvas').first()),colors);
+      await monitor.locator('input').check();
+      assert.deepEqual(await markers(monitor.locator('table canvas').last()),colors);
+      await monitor.locator('input').uncheck();
+      await monitor.locator('.fm-channels button').first().click();
+      assert.equal(await monitor.locator('.multipcm-plots canvas:visible').count(),0);
       await page.locator('#tfiInfoTab').click();
       await page.locator('button[aria-controls="multipcmInstrument0"]').click();
       await page.locator('#multipcmInstrument0 select option').first().waitFor({state:'attached'});

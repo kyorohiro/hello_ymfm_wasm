@@ -34,3 +34,20 @@ and WebKit displayed 11 samples for Pre-Stage with WAV download enabled.
 was observed. These are covered by synthetic tests. This check establishes
 coverage and signal presence only. It does not compare against a hardware
 recording or validate the entire audio duration.
+
+## Voice monitor
+
+Select a channel under MultiPCM. Orange marks the loop start and cyan marks
+the current frame. The cyan marker disappears when playback ends. Show all
+waveforms uses the same markers on each channel.
+
+The envelope stage and level (0–1023) follow the current position. The
+second plot is a guide using the selected pitch and current AR, D1R, DL,
+D2R, RR and key rate scaling. It runs a copy of the envelope through the
+same core with a key-off at one second, ignoring sample end and later writes.
+The LFO frequency reflects the core's integer phase increment. Vibrato and
+tremolo show depth codes and separate phase positions, not cents or dB.
+
+Run `node --test docs/vgm_analyzer/multipcm.test.mjs` for the 641-point
+guide comparison and phase checks. Run `node scripts/check_multipcm_browser.mjs`
+to check marker pixels and channel changes in Chromium and WebKit.
