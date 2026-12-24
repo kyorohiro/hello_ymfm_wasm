@@ -16,7 +16,7 @@ test('HuC6280 ZIP runs original editable modules with standalone deterministic r
   const directory=await mkdtemp(join(tmpdir(),'huc6280-synth-package-'));t.after(()=>rm(directory,{recursive:true,force:true}));
   const a=await packageHuc6280Synth({version:'test',releaseDir:join(directory,'a')});
   const b=await packageHuc6280Synth({version:'test',releaseDir:join(directory,'b')});
-  assert.deepEqual(await readFile(a.archive),await readFile(b.archive));assert(a.files<1000);assert.equal(a.bundles,6);
+  assert.deepEqual(await readFile(a.archive),await readFile(b.archive));assert(a.files<1000);assert.equal(a.bundles,7);
   const info=JSON.parse(execFileSync('python3',['-c',String.raw`
 import json,sys,zipfile,io,hashlib
 with zipfile.ZipFile(sys.argv[1]) as z:
@@ -35,6 +35,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
    data=source.read(item['path']);assert len(data)==item['bytes'] and hashlib.sha256(data).hexdigest()==item['sha256']
  print(json.dumps({'names':z.namelist(),'receipt':receipt}))
 `,a.archive],{encoding:'utf8'}));
+  for (const name of ['worker.js','machine.js','bus.js','huc6280.js','LICENSE.md','README.md'])
+    assert(info.names.includes('vgm_analyzer/hes/'+name),name);
   assert.equal(info.names.length,a.files);assert(!JSON.stringify(info.receipt).includes('/Users/'));
   assert.equal(info.receipt.product,'Tetorica HuC6280 Synth');
   assert.equal(info.receipt.productId,'tetorica-huc6280-synth');

@@ -48,7 +48,7 @@ export async function packageHuc6280Synth({version='dev',releaseDir=join(root,'r
   try{await readFile(archive);throw new Error(`Archive already exists: ${archive}`);}catch(error){if(error.code!=='ENOENT') throw error;}
   const stage=await mkdtemp(join(releaseDir,`itch_huc6280_synth_${version}-`));
   const browser=await copyReadableModules({root,stage,
-    entries:['docs/synth-huc6280/startup.js','docs/synth-huc6280/processor.js','docs/synth-huc6280/synth.css','docs/js/native-fx-worklet.js',
+    entries:['docs/synth-huc6280/startup.js','docs/vgm_analyzer/hes/worker.js','docs/synth-huc6280/processor.js','docs/synth-huc6280/synth.css','docs/js/native-fx-worklet.js',
       'docs/js/msm5205_worklet.js','docs/js/cdda_worklet.js'],
     factories:chipIds.map(id=>`docs/generated/${id}_wasm.js`)});
   const inputs=new Set(browser.inputs),bundles=browser.entries;
@@ -58,7 +58,7 @@ export async function packageHuc6280Synth({version='dev',releaseDir=join(root,'r
   for(const name of ['tetorica-playground-globals.d.ts','tetorica-playground-huc6280.d.ts','tetorica-shell.d.ts']){
     const source='docs/playground/'+name;await mkdir(join(stage,'playground'),{recursive:true});await copyFile(join(root,source),join(stage,'playground',name));inputs.add(source);
   }
-  for(const [source,destination]of [['docs/playground/vendor/fflate-LICENSE','playground/vendor/fflate-LICENSE'],['packages/virtual-files/LICENSE','licenses/tetorica-virtual-files/LICENSE'],
+  for(const [source,destination]of [['docs/vgm_analyzer/hes/LICENSE.md','vgm_analyzer/hes/LICENSE.md'],['docs/vgm_analyzer/hes/README.md','vgm_analyzer/hes/README.md'],['docs/playground/vendor/fflate-LICENSE','playground/vendor/fflate-LICENSE'],['packages/virtual-files/LICENSE','licenses/tetorica-virtual-files/LICENSE'],
     ['third_party/libvgm-msm5205/LICENSE','licenses/libvgm-msm5205/LICENSE'],['third_party/libvgm-msm5205/README.md','licenses/libvgm-msm5205/README.md']]){
     await mkdir(join(stage,destination.slice(0,destination.lastIndexOf('/'))),{recursive:true});await copyFile(join(root,source),join(stage,destination));inputs.add(source);
   }

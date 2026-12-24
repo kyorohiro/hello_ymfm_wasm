@@ -10,7 +10,7 @@
   <title>Tetorica HuC6280 Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_huc6280_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_huc6280_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=huc-mix-2">
+  <link rel="stylesheet" href="./synth.css?v=huc-hes-1">
 </head>
 <body>
   <div id="hucStartup"><section>
@@ -27,7 +27,7 @@
               <summary id="synthMenuButton" class="synth-icon-button" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="synthMenuPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary>
               <div id="synthMenuPanel" class="synth-menu-panel">
                 <section class="synth-menu-section"><h2>New</h2><div id="hucMenuProjectNew" class="synth-menu-actions"></div></section>
-                <section class="synth-menu-section"><h2>Import</h2><div class="synth-menu-actions"><button id="loadVgm" type="button" data-close-synth-menu>VGM / VGZ…</button><input id="vgmFileInput" class="file-input" type="file" accept=".vgm,.vgz,application/gzip,application/octet-stream" aria-label="Choose a VGM or VGZ file with HuC6280 sound"><div id="hucMenuProjectImport"></div><div id="hucMenuFilesImport"></div></div></section>
+                <section class="synth-menu-section"><h2>Import</h2><div class="synth-menu-actions"><button id="loadVgm" type="button" data-close-synth-menu>VGM / VGZ…</button><input id="vgmFileInput" class="file-input" type="file" accept=".vgm,.vgz,application/gzip,application/octet-stream" aria-label="Choose a VGM or VGZ file with HuC6280 sound"><button id="loadHes" type="button" data-close-synth-menu>HES · PC Engine…</button><div id="hucMenuProjectImport"></div><div id="hucMenuFilesImport"></div></div></section>
                 <section class="synth-menu-section"><h2>Export</h2><div class="synth-menu-actions"><div id="hucMenuProjectExport"></div><div id="hucMenuFileExport"></div></div></section>
     <div class="masthead">
       <a class="laboratory-link" href="../index.html">Tetorica <span>Sound Laboratory</span></a>
@@ -335,6 +335,22 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./startup.js?v=huc-mix-2"></script>
+  <script type="module" src="./startup.js?v=huc-hes-1"></script>
+  <dialog id="hesDialog" aria-labelledby="hesTitle">
+    <form id="hesForm">
+      <h2 id="hesTitle">Import HES · PC Engine</h2>
+      <label>HES file <input type="file" id="hesInput" accept=".hes" required></label>
+      <div id="hesMessage" role="status"></div>
+      <div class="huc-vgm-actions">
+        <label>Song ID <input id="hesTrack" type="number" min="0" max="255" required></label>
+        <label>Seconds <input id="hesSeconds" type="number" min="1" max="300" value="60" required></label>
+      </div>
+      <p>Save the PSG performance as a VGM in Files and extract presets. CD audio and ADPCM are excluded.</p>
+      <div class="huc-vgm-actions">
+        <button id="hesCapture" type="submit" class="primary" disabled>Import as VGM</button>
+        <button id="hesCancel" type="button">Cancel</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

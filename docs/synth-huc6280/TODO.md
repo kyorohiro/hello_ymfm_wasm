@@ -118,3 +118,10 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - Tauri `5d493f8`。旧版の直接起動と新版の startup.js 経由の起動に対応。ヘッダー変更後の Pin／出力先、メニューからの VGZ／WAV 読み込みを Chromium と WebKit で確認。Python 38件、Node 42件、Rust 24件が通過。デスクトップ IPC は模擬し、実出力機器を開く Rust テスト2件は除外した。
 - [Actions 51592080296](https://github.com/kyorohiro/tetorica-huc6280-synth-tauri/actions/runs/51592080296) から Windows x64 の NSIS、Linux x64／ARM64 の AppImage・deb を取得。Mac は手元で作成した Intel／Apple Silicon 版の DMG とアプリの Developer ID 署名、アプリの公証チケット、識別子、版、CPU を確認。
 - [itch.io](https://kyorohiro.itch.io/tetorica-huc6280-synth) で全9チャンネルが 0.100.2 として処理完了。butler status のビルド番号は html 2859401、source 2859402、win-x64 2859403、linux-x64-deb 2859410、linux-x64 2859413、linux-arm64-deb 2859416、linux-arm64 2859418、mac-arm64 2859419、mac-x64 2859422。
+
+## 8. HES 取り込み（0.100.2 公開後）
+
+- [x] Analyzer の CPU・バス・タイマーと Worker を共用し、単体の HES から曲番号と秒数を指定して PSG を VGM に取り込む。
+- [x] 自作のテストドライバーで音色抽出と再生を確認。ヘッダーと中断は `hes_import.test.mjs`、配布版の操作は `scripts/check_huc6280_synth_browser.cjs` で Chromium・WebKit を確認。出典は [REFERENCES.md](REFERENCES.md)。
+- [ ] M3U の曲名・番号・秒数と ZIP 内の HES の対応付けを検討する。
+- [ ] 使用許可のある比較データで割り込みタイミング、DDA、長時間の記録量を検証する。

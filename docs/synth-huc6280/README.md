@@ -450,6 +450,24 @@ It never overwrites that document. If the sound cannot fit in Files, use
 **Save preset** to export it separately; Auto apply can keep editing that
 external sound in memory, while manual document edits require room in Files.
 
+## Import a PC Engine HES
+
+Open **Menu → Import → HES · PC Engine…**, choose an unpacked `.hes` file
+and check **Song ID**. The field starts at the ID in the header. IDs run
+from 0 to 255. A driver may leave some IDs silent. Set **Seconds** (1–300,
+default 60) and choose **Import as VGM**. Use **Cancel import** to stop the worker.
+
+The Synth runs the driver once and stores a finite PSG trace under
+`/vgm/<name>-hes-<ID>-<seconds>s.vgm`. Files also receives the extracted presets.
+Press **Play** to start, then **Pause** and select a channel to audition it.
+You can reopen the dialog and change IDs while the same file is selected.
+The Cassette keeps the generated VGM. Keep the original HES separately.
+
+The current importer accepts version 0 images up to 4 MiB. The worker has
+a 30-second processing deadline and a 16 MiB trace limit. Shorten the capture
+if either is exceeded. HES import omits CD-DA, CD ADPCM, M3U timing and loop
+detection. See [implementation and credits](REFERENCES.md).
+
 ## Sounds from VGM
 
 Open the hamburger **Menu → Import → VGM / VGZ…**.
@@ -1035,7 +1053,17 @@ FilesのExamplesボタンから`examples/huc6280.js`／`msm5205.js`／`cdda.js`�
 Runは新規実行、Applyはcontext等を保持、Stopは短くフェードして編集用設定へ戻します。
 CodeのnoteOn／noteOffはSoftware Envelope、keyOn／keyOffは実機のゲート操作です。
 liveFxやDDAのデータ供給もソフト側の機能です。復元したCodeを勝手に実行することはありません。
-ハンバーガーメニューのImport → VGM / VGZ…から読み込みます。
+**Menu → Import → HES · PC Engine…** で展開した `.hes` を選べます。
+Song ID（0〜255）はファイルの開始番号を初期値にします。未使用の番号は無音になる場合があります。
+Seconds（1〜300秒、初期60秒）を指定して **Import as VGM** を押すと、
+PSG の書き込みを VGM として `/vgm/` に保存し、抽出した音色を presets に追加します。
+Play で開始し、Pause 後に CH を選んで試奏できます。別の番号を試すときは同じメニューを開き直します。
+元の HES は別途保管してください。変換中は Cancel import で中断できます。
+
+HES はバージョン0、4 MiB まで。処理時間30秒または記録量16 MiB を超える場合は秒数を短くしてください。
+CD-DA、CD ADPCM、M3U の時間指定、ループ検出は未対応です。
+
+VGM／VGZ はハンバーガーメニューの Import → VGM / VGZ… から読み込みます。
 読み込んだ元VGMはvgm/へ、抽出した音色はpresets/のVGM名フォルダーへ自動保存します。
 同名ファイルは上書きせず、音量だけが異なるWave／PCMは最大音量のものを残します。
 keep loudestは初期Onです。Offにすると一覧の全音量バリエーションを表示しますが、保存済み音色は変えません。

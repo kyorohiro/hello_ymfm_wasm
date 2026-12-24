@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {captureSong, setupHesImport} from './hes_import.js';
 import {extractVgmInstruments, MAX_VGM_BYTES} from './vgm_import.js?v=huc-song-1';
 import {decodeDdaData} from './dda_pcm.js';
 import {mergeVgmVolumeVariants} from './vgm_pcm_variants.js';
@@ -114,15 +115,21 @@ export function createVgmLibrary({root, onSelect, onSource, extract=extractVgmIn
   listen($('vgmFileInput'), 'change', async () => {
     const file = $('vgmFileInput').files?.[0];
     $('vgmFileInput').value = ''; $('vgmFileInput').blur();
+    return loadFile(file);
+  });
+  setupHesImport($,listen,loadFile);
+  async function loadFile(file,hes) {
     if (!file || disposed) return;
     root.open=true;
     cancel();
     const token = request, controller = new AbortController(); pending = controller;
     $('vgmLibrary').dataset.loading = 'true'; $('cancelVgm').hidden = false;
-    status(`Reading ${file.name}…`);
+    status(hes ? `Capturing ${file.name} · song ${hes.track} · ${hes.seconds}s…` : `Reading ${file.name}…`);
     try {
       if (file.size > MAX_VGM_BYTES) throw new Error('VGM / VGZ files must be at most 64 MiB.');
-      const bytes = await file.arrayBuffer();
+      const trace=hes ? await captureSong(file,hes.track,hes.seconds,controller.signal) : null;
+      const name=trace?.name ?? file.name;
+      const bytes=trace?.buffer ?? await file.arrayBuffer();
       if (disposed || token !== request) return;
       if(bytes.byteLength>MAX_VGM_BYTES)throw new Error('VGM / VGZ files must be at most 64 MiB.');
       const result = await extract(bytes, {signal:controller.signal,allowEmpty:true});
@@ -134,7 +141,7 @@ export function createVgmLibrary({root, onSelect, onSource, extract=extractVgmIn
         await prepareSong(bytes,{signal:controller.signal});
         if(disposed||token!==request||controller.signal.aborted)return;
       }
-      library = {...result, name:file.name}; filter = 'all'; page = 0; selected = null; selection++;
+      library = {...result, name}; filter = 'all'; page = 0; selected = null; selection++;
       render();
       const current=()=>!disposed&&token===request&&!controller.signal.aborted;
       let sourceMessage='',sourceFailed=false;
@@ -142,7 +149,7 @@ export function createVgmLibrary({root, onSelect, onSource, extract=extractVgmIn
         try{
           // Archive a stable loudest-volume snapshot even when the user later
           // expands the library view to inspect every volume variant.
-          const saved=await onSource({name:file.name,bytes:new Uint8Array(bytes),voices:mergeVgmVolumeVariants(result.voices)}, {isCurrent:current,signal:controller.signal});
+          const saved=await onSource({name,bytes:new Uint8Array(bytes),voices:mergeVgmVolumeVariants(result.voices)}, {isCurrent:current,signal:controller.signal});
           if(!current())return;
           const path=typeof saved==='string'?saved:saved?.songPath;
           if(!path)throw Error('The source was not added to Files.');
@@ -158,11 +165,11 @@ export function createVgmLibrary({root, onSelect, onSource, extract=extractVgmIn
       const count=visibleVoices().length;
       status(`${count} sounds found${count?' · choose one to play':''}.${sourceMessage} Current instrument kept.`,sourceFailed);
     } catch (error) {
-      if (!disposed && token === request && error.name !== 'AbortError') status(`VGM import failed: ${error.message} Current sound kept.`, true);
+      if (!disposed && token === request && error.name !== 'AbortError') status(`${hes?'HES':'VGM'} import failed: ${error.message} Current sound kept.`, true);
     } finally {
       if (token === request) {pending = null; $('vgmLibrary').dataset.loading = 'false'; $('cancelVgm').hidden = true;}
     }
-  });
+  }
   listen($('cancelVgm'), 'click', () => {
     $('cancelVgm').blur(); cancel(); status('VGM import cancelled. Current sound kept.');
   });

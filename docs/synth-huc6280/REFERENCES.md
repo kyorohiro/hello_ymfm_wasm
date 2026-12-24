@@ -67,6 +67,19 @@ The paths below start at the root of the downloadable source ZIP. The reading li
   uses the project’s HuC6280, MSM5205 and CD-DA WASM renderers, test_pcm.js and source_mix.js.
   実機のアナログ混合比は未測定。ソフト側の試聴バランスを比較した。
 
+## HES driver capture / HES 取り込み（2026-12-24）
+
+- Mamiya, [HES Music Format Spec V1.00](https://www.purose.net/befis/download/nezplug/hesspec.txt) (2000-08-17).
+  HESM、開始曲番号、リクエスト先、初期 MPR、DATA の物理アドレスを照合した。
+  The header supplies the start ID and entry address. Capture length is a Synth option.
+- Mitsutaka Okazaki, [digital-sound-antiques/hes-js at 9b9d20c](https://github.com/digital-sound-antiques/hes-js/tree/9b9d20cd1b445e3376bea7e8c6b8a052e80a2386/src), ISC.
+  Analyzer で移植済みの huc6280.js、bus.js、hes-file.js を共用。
+  The download includes the adapted sources, README and ISC notice in `vgm_analyzer/hes/`.
+  The Tetorica machine, PSG trace and worker adapters use BSD-3-Clause.
+- 自作の最小ドライバーで開始 ID の読み出し、選択 ID を使った CH 指定、VGM の長さ、音色抽出、再生・一時停止・停止を確認。
+  手元の8個の ZIP 内の HES 8件はヘッダーのみ確認。実曲や実機との音の一致は未検証。
+  No commercial content is bundled. The worker records PSG writes only.
+
 ## 追記方法 / How to add evidence
 
 ブログ、掲示板、個人の実験記録も、判断に使った時点で以下を追記する。URL だけでなく、どこを読めば何が分かるかを残す。

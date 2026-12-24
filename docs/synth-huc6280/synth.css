@@ -370,3 +370,11 @@ button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px
 .huc-wave-timing .huc-field { flex:0 1 auto; flex-direction:row; align-items:center; }
 .huc-wave-timing .huc-choice-group { width:auto; }
 .huc-wave-timing button { min-height:30px; font-size:.73rem; padding:4px 10px; }
+
+#hesDialog { width:min(26rem,calc(100% - 2rem)); box-sizing:border-box; border:1px solid var(--line); border-radius:12px; color:inherit; background:var(--panel,#fff); }
+#hesDialog::backdrop { background:#20262c80; }
+#hesForm { display:grid; gap:12px; min-width:0; }
+#hesForm :is(h2,p) { margin:0; }
+#hesForm input[type=file] { display:block; width:100%; box-sizing:border-box; }
+#hesForm input[type=number] { width:5em; }
+#hesMessage { font-size:.88rem; }

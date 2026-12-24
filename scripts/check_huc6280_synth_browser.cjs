@@ -18,6 +18,18 @@ function upload(channel,wave,{volume=24,balance=255}={}) {
   return [...write(0,channel),...write(4,64),...write(4,0),...wave.flatMap(value=>write(6,value)),
     ...write(5,balance),...write(2,254),...write(3,0),...write(7,0),...write(4,128|volume)];
 }
+function hesProbe(){
+  // The driver entry receives the song ID in A. Use it as the PSG channel.
+  const program=[0x8d,0,8];
+  const commands=[...write(1,255),...upload(0,vgmWave).slice(3)];
+  for(let i=0;i<commands.length;i+=3)program.push(0xa9,commands[i+2],0x8d,commands[i+1],8);
+  program.push(0xa9,7,0x8d,2,0x14,0x60);
+  const bytes=Buffer.alloc(32+program.length);
+  bytes.set([72,69,83,77,0,2,0,0x40,255,248,1]);
+  bytes.write('DATA',16);bytes.writeUInt32LE(program.length,20);bytes.writeUInt32LE(8192,24);
+  bytes.set(program,32);
+  return bytes;
+}
 function vgmBytes(commands,clock=3579545) {
   const bytes=Buffer.alloc(256+commands.length);bytes.write('Vgm ');
   bytes.writeUInt32LE(bytes.length-4,4);bytes.writeUInt32LE(0x171,8);
@@ -208,6 +220,19 @@ async function checkEngine(name, engine, origin) {
     assert.match(await page.title(),/Tetorica HuC6280 Synth/);
     assert.equal(await page.evaluate(() => window.audit.contexts.length),0);
     assert(await page.locator('.product-icon').evaluate(img => img.complete&&img.naturalWidth===1254));
+    check('HES uses the header default, accepts a different ID and selects an extracted VGM without opening audio');
+    await page.click('#synthMenuButton');await page.click('#loadHes');
+    await page.setInputFiles('#hesInput',{name:'probe.hes',mimeType:'application/octet-stream',buffer:hesProbe()});
+    await page.waitForFunction(()=>!document.querySelector('#hesCapture').disabled);
+    assert.equal(await page.inputValue('#hesTrack'),'2');
+    await page.fill('#hesTrack','4');await page.fill('#hesSeconds','2');
+    await page.click('#hesCapture');
+    await page.waitForFunction(()=>document.querySelector('#hucSongSelect').value==='/vgm/probe-hes-4-2s.vgm' || document.querySelector('#vgmStatus').dataset.error==='true');
+    assert.equal(await page.inputValue('#hucSongSelect'),'/vgm/probe-hes-4-2s.vgm',await page.textContent('#vgmStatus'));
+    await page.locator('#hucSongPlayButton:enabled').waitFor({state:'attached'});
+    assert.equal(await page.locator('[data-vgm-voice]').count(),1);
+    assert.equal(await page.evaluate(()=>window.audit.contexts.length),0);
+    assert.match(await page.textContent('[data-vgm-voice] small'),/CH5/);
     check('VGM analysis is passive and the import control is discoverable');
     assert(await page.locator('#loadVgm').isHidden());
     await page.locator('#synthMenuButton').click();
@@ -760,6 +785,14 @@ async function checkEngine(name, engine, origin) {
     if(config.screenshots) {await fs.mkdir(config.screenshots,{recursive:true});await page.screenshot({path:path.join(config.screenshots,`${name}-390.png`),fullPage:true});}
     await page.setViewportSize({width:1180,height:1000});await page.locator('#resetPreset').click();await wait(s=>!s.preset.lfo.enabled);
     if(config.screenshots) await page.screenshot({path:path.join(config.screenshots,`${name}-1180.png`),fullPage:true});
+    check('Saved HES trace plays, pauses, and stops in the normal reference player');
+    await page.selectOption('#hucSongSelect','/vgm/probe-hes-4-2s.vgm');
+    await page.click('#hucSongPlayButton');
+    await page.waitForFunction(()=>document.querySelector('#hucSongPlayer').dataset.state==='playing'&&Number(document.querySelector('#hucSongPlayer').dataset.positionFrames)>0);
+    await page.click('#hucSongPlayButton');
+    await page.waitForSelector('#hucSongPlayer[data-state="paused"]');
+    await page.click('#hucSongStopButton');
+    await page.waitForSelector('#hucSongPlayer[data-state="stopped"]');
     assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(external,[]);assert(await page.evaluate(()=>window.audit.mutes.every(mute=>mute.gain.value===0)));
     return {engine:name,ok:true,checks,heldWaveEdits,physicalOutputMuted:true,listeningPerformed:false,errors,failed,external,sample:await page.evaluate(()=>window.audit.sample())};
   }catch(error) {throw new Error(`${name} (${stage}): ${error.message}`,{cause:error});}
