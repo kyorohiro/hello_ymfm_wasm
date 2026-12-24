@@ -74,10 +74,10 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 
 ## 5. Keyboard・リアルタイム編集
 
-- [ ] 数値操作はドラッグ可能な「− 数字 ＋」、切り替えは状態が分かるボタンに統一する。マウス操作で演奏キーを奪わず、Tab キーでも操作できるようにする。
-- [ ] Keyboard に Normal／Key On／Key On/Off を追加する。On と Off の時間は別々に指定し、Off は初期 10ms、0ms も許可する。
-- [ ] Tremolo を Keyboard の演奏補助として扱い、HuC6280 のハードウェア LFO と区別する。離鍵、フォーカス喪失、Stop、音源切り替えで再発音を止める。
-- [ ] Wave／Noise／LFO／DDA ごとに発音中に変更できる値と次の発音から効く値を確認し、README に記録する。
+- [x] 数値操作はドラッグ可能な「− 数字 ＋」、切り替えは状態が分かるボタンに統一する。マウス操作で演奏キーを奪わず、Tab キーでも操作できるようにする。
+- [x] Keyboard に Normal／Key On／Key On/Off を追加する。On と Off の時間は別々に指定し、Off は初期 10ms、0ms も許可する。
+- [x] Tremolo を Keyboard の演奏補助として扱い、HuC6280 のハードウェア LFO と区別する。離鍵、フォーカス喪失、Stop、音源切り替えで再発音を止める。
+- [x] Wave／Noise／LFO／DDA ごとに発音中に変更できる値と次の発音から効く値を確認し、README に記録する。
 - [ ] 波形描画の反映を Pointer release／Immediate／Apply から選べるようにする。初期値は描画操作を終えた時点。離鍵とは独立させる。
 - [ ] 描画による意図しない消音・再発音を防ぐ。Immediate は更新頻度を制限し、最終点の反映を保証する。
 

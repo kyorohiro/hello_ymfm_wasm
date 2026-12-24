@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {createAudio} from './audio.js?v=huc-overview-1';
+import {createAudio} from './audio.js?v=huc-tremolo-1';
 import {createMsm5205Source} from './msm5205_source.js?v=huc-media-live-1';
 import {setupMsm5205Controls} from './msm5205_controls.js';
 import {createCddaSource} from './cdda_source.js?v=huc-media-live-1';
@@ -12,9 +12,9 @@ import {createHuc6280ChannelMix,applyHuc6280ChannelMask,setupHuc6280ChannelMix} 
 import {createTestWaveFiles} from './test_pcm.js?v=huc-media-tools-1';
 import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1';
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
-import {createEditor} from './editor.js?v=huc-live-highlight-1';
+import {createEditor} from './editor.js?v=huc-tremolo-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
-import {setupHuc6280CodeHost} from './code_host.js?v=huc-targets-1';
+import {setupHuc6280CodeHost} from './code_host.js?v=huc-tremolo-1';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
 import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_edit.js?v=huc-working-saved-1';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -245,6 +245,7 @@ async function ensureAudio() {
         engine.setSourceMix(sourceMix.read());
         try{await restoreChannel(engine,channelTarget);}catch(error){report(error);}
         audio = engine;
+        if(tremolo.mode!=='normal')updateTremolo();
         syncChannelObservers();
         visualizer.connect(engine.context, engine.outputNode);
         $('startAudio').textContent = 'Audio ready';
@@ -354,7 +355,11 @@ async function loadDdaAudio(file,{sampleRate,signal,onCommit}) {
   await applyPreset(next,{load:true,externalImport:true,message:`Loaded ${prepared.name} · DDA PCM · play the keyboard.`});
   return `Loaded ${prepared.name} · 5-bit PCM at ${prepared.sampleRate.toLocaleString()} Hz.`;
 }
-const editor = createEditor({root: $('voiceEditor'), onChange: value => {void editVisiblePreset(value).catch(report);},
+const tremolo={mode:'normal',onMs:125,offMs:10};
+function updateTremolo(){
+  if(audio)void audio.command('setKeyboardTremolo',[{...tremolo}]).catch(report);
+}
+const editor = createEditor({tremolo,tremoloRoot:$('keyboardTremolo'),updateTremolo,root: $('voiceEditor'), onChange: value => {void editVisiblePreset(value).catch(report);},
   onError:report,onLoadAudio:loadDdaAudio});
 const liveHighlightToggle=$('hucLiveHighlightToggle'),liveHighlightPreference='tetorica-huc6280-synth-live-highlight';
 try{liveHighlightToggle.checked=localStorage.getItem(liveHighlightPreference)!=='off';}catch{}
@@ -709,6 +714,7 @@ function renderCodeLive() {
   updateEditTarget();
   const songEditable=physical&&context==='vgm'&&(songState?.playing||songState?.paused)&&songState?.manualReady;
   const readOnly=physical&&context==='vgm'&&!songEditable,waiting=physical&&!snapshot;
+  $('keyboardTremolo').hidden=chipView!=='huc6280'||(physical&&context==='vgm');
   const tools=$('hucCodeLiveTools');tools.hidden=chipView!=='huc6280';tools.dataset.origin=context;tools.dataset.context=context;tools.dataset.channel=String(channelTarget);
   for(const row of document.querySelectorAll('[data-huc-channel-tools]'))row.hidden=row.dataset.hucChannelTools!==chipView;
   const trial=audition?.read();tools.dataset.auditionState=trial?.state??'idle';tools.dataset.heldCount=String(trial?.heldCount??0);tools.dataset.auditionSource=trial?.source??'';
@@ -906,7 +912,10 @@ songControls=setupHuc6280SongControls({project:codeHost.project,getAudio:()=>enq
 songControls.setSourceMix(sourceMix.read());
 function selectChip(tab){
   if(disposed)return false;
-    if(chipView!==tab.dataset.hucChipTab)void cancelMediaKeys();
+    if(chipView!==tab.dataset.hucChipTab){
+      void cancelMediaKeys();
+      if(tremolo.mode!=='normal'&&['msm5205','cdda'].includes(tab.dataset.hucChipTab))void stopNotes();
+    }
     chipView=tab.dataset.hucChipTab;$('hucSynthMain').dataset.chipView=chipView;
     for(const button of document.querySelectorAll('[data-huc-chip-tab]')){const active=button===tab;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;}
     for(const panel of document.querySelectorAll('[data-huc-chip-panel]'))panel.hidden=panel.dataset.hucChipPanel!==chipView;

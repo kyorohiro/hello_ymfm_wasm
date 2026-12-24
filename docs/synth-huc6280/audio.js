@@ -7,7 +7,7 @@ import {PC_ENGINE_SOURCES,readPcEngineSourceMix,HUC6280_APPLICATION_OUTPUT_GAIN}
 
 export const HUC6280_SYNTH_BALANCE = 1;
 const DEADLINE_MS = 15000;
-const COMMANDS = new Set(['read','observeCode','observeEditor','setChannelMuteMask','applyEditorEdit','setPreset','loadPreset','noteOn','noteOff','setPitch','stop','releaseKeyboard','beginCode','timed','code','applyCodePreset','applyCodeEdit']);
+const COMMANDS = new Set(['read','observeCode','observeEditor','setChannelMuteMask','applyEditorEdit','setKeyboardTremolo','setPreset','loadPreset','noteOn','noteOff','setPitch','stop','releaseKeyboard','beginCode','timed','code','applyCodePreset','applyCodeEdit']);
 
 function validateChannelMuteMask(mask) {
   if (!Number.isInteger(mask) || mask < 0 || mask > 63) throw new RangeError('HuC6280 output mask must be an integer from 0 to 63');
@@ -100,7 +100,7 @@ export async function createAudio({volume = .7, sourceMix, onError = () => {}} =
         if (!response.ok) throw new Error(`HuC6280 WASM could not load (HTTP ${response.status})`);
         return response.arrayBuffer();
       }),
-      context.audioWorklet.addModule(new URL('./processor.js?v=huc-overview-1', import.meta.url)),
+      context.audioWorklet.addModule(new URL('./processor.js?v=huc-tremolo-1', import.meta.url)),
       resumed,
     ]));
     assertOpen();

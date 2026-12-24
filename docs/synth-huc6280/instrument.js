@@ -51,7 +51,7 @@ export class Huc6280Instrument {
     this.transport=new ObservedTransport(core);
     this.synth = new Huc6280Synth({transport:this.transport});
     this.synth.initialize();
-    this.rate = core.sampleRate(); this.preset = createDefaultPreset();
+    this.tremolo=null;this.rate = core.sampleRate(); this.preset = createDefaultPreset();
     this.pitch = 0; this.cursor = 0; this.sequence = 0; this.frame = 0;
     this.voices = new Map(); this.slots = Array(6).fill(null); this.levels = Array(6).fill(null); this.disposed = false;
     this.ddaSamples=decodeDdaData(this.preset.dda.data); this.ddaValues=Array(6).fill(null);
@@ -302,13 +302,14 @@ export class Huc6280Instrument {
     this.synth.keyOn(channel);
     this.slots[channel] = voice; this.voices.set(id, voice); this.cursor = (pool.indexOf(channel) + 1) % pool.length;
     this.gateOwners[channel]=voice;
+    this._scheduleRepeat(voice);
     return {channel, stolenId:previous?.released ? null : previous?.id ?? null};
   }
   noteOff(id) {
     this._open(); const voice = this.voices.get(id);
     if (!voice || this.slots[voice.channel] !== voice || this.codeActive&&this.gateOwners[voice.channel]!==voice) return false;
     this.voices.delete(id);
-    if (voice.ended || !voice.envelope.enabled || voice.envelope.release <= 0) this._retire(voice);
+    if (voice.gap || voice.ended || !voice.envelope.enabled || voice.envelope.release <= 0) this._retire(voice);
     else {
       voice.releaseLevel = this._heldLevel(voice); voice.releaseFrame = this.frame; voice.released = true;
       if (voice.releaseLevel <= 0) this._retire(voice);
@@ -407,7 +408,8 @@ export class Huc6280Instrument {
     this._tuneLiveVoice(voice,owner==='keyboard'?this.pitch:0);
     if(dda){this.ddaValues[channel]=null;this._writeDda(channel,voice.samples[0]);}
     this._setVoiceLevel(voice,this._level(voice));if(voice.paired)this.synth.keyOn(1);this.synth.keyOn(channel);
-    this.slots[channel]=voice;this.gateOwners[channel]=voice;this.voices.set(id,voice);
+    this.slots[channel]=voice;this.gateOwners[channel]=voice;
+    this._scheduleRepeat(voice);this.voices.set(id,voice);
     return {channel,stolenId:old?.released?null:old?.id??null};
   }
   releaseKeyboard(...args) {
@@ -579,10 +581,62 @@ export class Huc6280Instrument {
       this._setVoiceLevel(voice,this._level(voice));
     }
   }
+  // A keyboard gesture follows its current voice, never a channel number.
+  setKeyboardTremolo({mode,onMs,offMs}){
+    if(!['normal','on','on-off'].includes(mode)||!Number.isInteger(onMs)||onMs<20||onMs>2000||
+       !Number.isInteger(offMs)||offMs<0||offMs>2000)throw RangeError('Invalid keyboard tremolo');
+    const frames=ms=>Math.round(ms*this.rate/1000);
+    this.tremolo=mode==='normal'?null:{mode,on:frames(onMs),off:frames(offMs)};
+    for(const voice of this.voices.values()){
+      if(voice.owner==='code')continue;
+      if(voice.gap&&(mode!=='on-off'||!offMs))this._repeatOn(voice);
+      this._scheduleRepeat(voice);
+    }
+  }
+  _scheduleRepeat(voice){
+    if(voice.owner==='code')return;
+    voice.nextRepeat=this.tremolo?this.frame+(voice.gap?this.tremolo.off:this.tremolo.on):Infinity;
+  }
+  _repeatOn(voice){
+    voice.gap=false;voice.startFrame=this.frame;
+    if(voice.dda){
+      voice.position=voice.positionCompensation=0;voice.ended=false;
+      this._writeDda(voice.channel,(voice.samples??this.ddaSamples)[0]);
+    }
+    this._setVoiceLevel(voice,this._level(voice));
+    if(voice.paired)this.synth.keyOn(1);
+    this.synth.keyOn(voice.channel);
+  }
+  _repeatBoundary(end){
+    for(const voice of this.voices.values()){
+      if(voice.owner==='code'||this.gateOwners[voice.channel]!==voice)continue;
+      if(voice.nextRepeat<=this.frame){
+        const close=!voice.gap&&this.tremolo.mode==='on-off';
+        if(close){
+          this.synth.keyOff(voice.channel);
+          if(voice.paired)this.synth.keyOff(1);
+          voice.gap=true;
+        }
+        if(!close||!this.tremolo.off)this._repeatOn(voice);
+        this._scheduleRepeat(voice);
+      }
+      end=Math.min(end,voice.nextRepeat);
+    }
+    return end;
+  }
   generateStereo(frames) {
     this._open();
     if (!Number.isInteger(frames) || frames < 0 || frames > 0x1000000) throw new RangeError('Invalid frame count');
     const left = new Float32Array(frames), right = new Float32Array(frames);
+    if(!this.tremolo||!this.voices.size)return this._renderFrames(frames,left,right);
+    for(let offset=0;offset<frames;){
+      const count=this._repeatBoundary(this.frame+frames-offset)-this.frame;
+      this._renderFrames(count,left.subarray(offset,offset+count),right.subarray(offset,offset+count));
+      offset+=count;
+    }
+    return {left,right};
+  }
+  _renderFrames(frames,left,right){
     if(this.preset.source==='dda'||this.slots.some(voice=>voice?.dda)) {const pcm=this._generateDda(frames,left,right);if(this.codeActive)this.codeFrames+=frames;return pcm;}
     let offset = 0;
     while (offset < frames) {
@@ -609,7 +663,7 @@ export class Huc6280Instrument {
     const playing=[];
     for(let offset=0;offset<frames;offset++) {
       playing.length=0;
-      for(const voice of this.slots) if(voice?.dda&&!voice.ended) playing.push(voice);
+      for(const voice of this.slots) if(voice?.dda&&!voice.ended&&!voice.gap) playing.push(voice);
       if(!playing.length) {
         // Code can leave Wave/Noise voices running after the final DAC feeder
         // ends, or while the common preset is DDA. Keep their envelope clock

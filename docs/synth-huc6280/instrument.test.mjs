@@ -317,3 +317,68 @@ test('Overview preserves 32 actual DDA writes per channel, independent of wave R
   assert.deepEqual(snapshot.dacHistory[2],[]);
   instrument.synth.setDda(1,false);assert.equal(instrument.observeEditor().dacHistory,undefined);
 });
+
+test('keyboard tremolo uses audio frames, keeps CH and cancels on release during gap',async t=>{
+  const {instrument:i}=await setup(t);noEnvelope(i);
+  i.setKeyboardTremolo({mode:'on-off',onMs:20,offMs:10});
+  i.noteOn('held',60,3);
+  const gate=()=>Boolean(i.observeEditor().registers[3][4]&128);
+  i.generateStereo(960);assert(gate());
+  i.generateStereo(1);assert(!gate());
+  i.generateStereo(479);assert(!gate());
+  i.generateStereo(1);assert(gate());
+  i.generateStereo(960);assert(!gate());
+  assert(i.noteOff('held'));i.generateStereo(3000);assert(!gate());assert.equal(i.voices.size,0);
+});
+
+test('Key On omits key off and zero gap writes off then on in the same frame',async t=>{
+  const {instrument:i,writes}=await setup(t);noEnvelope(i);
+  for(const mode of ['on','on-off']){
+    i.setKeyboardTremolo({mode,onMs:20,offMs:0});
+    i.noteOn('held',60);writes.length=0;
+    i.generateStereo(961);
+    assert.deepEqual(writes.filter(([reg])=>reg===4).map(([,v])=>v>>7),mode==='on'?[1]:[0,1]);
+    i.stop();writes.length=0;i.generateStereo(2000);assert.equal(writes.length,0);
+  }
+});
+
+test('tremolo restarts a finished DDA one-shot and Normal cancels future triggers',async t=>{
+  const {instrument:i}=await setup(t);const p=noEnvelope(i);p.source='dda';p.dda.loop=false;
+  p.dda.data=encodeDdaData(Uint8Array.of(31,0,31,0));i.loadPreset(p);
+  i.setKeyboardTremolo({mode:'on-off',onMs:20,offMs:10});
+  i.noteOn('held',60);i.generateStereo(1440);assert(i.slots[0].ended);
+  i.generateStereo(1);assert(!i.slots[0].ended);
+  i.setKeyboardTremolo({mode:'normal',onMs:20,offMs:10});
+  i.generateStereo(1440);assert(i.slots[0].ended);
+});
+
+test('Code takeover and blur cancel keyboard repeats without touching Code notes',async t=>{
+  const {instrument:i,writes}=await setup(t);noEnvelope(i);
+  const {session}=i.beginCode();
+  i.setKeyboardTremolo({mode:'on-off',onMs:20,offMs:10});
+  i.noteOn('held',60,0);i.generateStereo(1000);
+  i.code(session,'noteOn',[0,64]);assert(!i.noteOff('held'));
+  i.noteOn('other',62,1);i.releaseKeyboard();writes.length=0;
+  i.generateStereo(5000);
+  assert(!writes.some(([reg])=>reg===4));assert(i.read().registers[0][4]&128);
+});
+
+test('held Auto noise follows frequency and volume while source changes cancel repetition',async t=>{
+  const {instrument:i}=await setup(t);const p=noEnvelope(i);p.source='noise';i.loadPreset(p);
+  i.setKeyboardTremolo({mode:'on-off',onMs:20,offMs:10});
+  i.noteOn('held',60);p.noise.frequency=17;p.volume=13;i.setPreset(p);
+  const r=i.read().registers[4];assert.equal(r[7]&31,17);assert.equal(r[4]&31,13);
+  i.generateStereo(961);assert(!(i.read().registers[4][4]&128));
+  p.source='wave';i.setPreset(p);i.generateStereo(1440);
+  assert.equal(i.voices.size,0);assert(!(i.read().registers[4][4]&128));
+});
+
+test('paired LFO repeats reopen both gates and a Wave upload leaves the gap closed',async t=>{
+  const {instrument:i}=await setup(t);const p=noEnvelope(i);p.lfo.enabled=true;p.lfo.output.enabled=true;i.loadPreset(p);
+  i.setKeyboardTremolo({mode:'on-off',onMs:20,offMs:10});i.noteOn('held',60);
+  const gates=()=>i.read().registers.slice(0,2).map(r=>r[4]>>7);
+  i.generateStereo(961);assert.deepEqual(gates(),[0,0]);
+  p.wave[0]^=1;i.setPreset(p);assert.deepEqual(gates(),[0,0]);
+  i.generateStereo(480);assert.deepEqual(gates(),[1,1]);
+  i.noteOff('held');i.generateStereo(1500);assert.deepEqual(gates(),[0,0]);
+});

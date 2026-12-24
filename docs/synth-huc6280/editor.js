@@ -6,7 +6,7 @@ import {decodeDdaData, MAX_AUDIO_FILE_BYTES} from './dda_pcm.js';
 const hardwareFieldPaths={source:'source',volume:'volume',panLeft:'pan.left',panRight:'pan.right',noiseFrequency:'noise.frequency',lfoFrequency:'lfo.frequency',lfoDepth:'lfo.depth',lfoCarrierPeriod:'lfo.carrierPeriod',lfoModulatorPeriod:'lfo.modulatorPeriod',lfoEnabled:'lfo.enabled',lfoReset:'lfo.reset',lfoOutputEnabled:'lfo.output.enabled',lfoOutputVolume:'lfo.output.volume',lfoOutputLeft:'lfo.output.pan.left',lfoOutputRight:'lfo.output.pan.right'};
 
 /** A passive editor. Editing never creates an audio device. */
-export function createEditor({root, onChange = () => {}, onError = () => {},
+export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChange = () => {}, onError = () => {},
   onLoadAudio = async () => {throw new Error('Audio loading is not connected');}}) {
   const doc = root.ownerDocument, win = doc.defaultView ?? globalThis;
   const cleanups = [], fields = new Map(), pointerControls = new WeakSet(), parameterDrags=new Set();
@@ -53,7 +53,7 @@ export function createEditor({root, onChange = () => {}, onError = () => {},
     const row = make('label', 'huc-field'); row.htmlFor = id;
     row.append(make('span', '', label)); parent.append(row); return row;
   }
-  function select(parent, label, id, choices, get, set, {local = false} = {}) {
+  function select(parent, label, id, choices, get, set, {local = false, keyboard = false} = {}) {
     const row = make('div', 'huc-field huc-choice-field'), title = make('span', '', label);
     title.id = `${id}Label`; row.dataset.choice = id; row.append(title); parent.append(row);
     const group = make('div', 'huc-choice-group'); group.id = id;
@@ -82,7 +82,8 @@ export function createEditor({root, onChange = () => {}, onError = () => {},
     function choose(value, focus = false) {
       if (disabled || buttons.find(button=>button.dataset.choiceValue===value)?.disabled) return;
       if (value !== String(get(preset))) {
-        if (local) {set(preset, value);render();}
+        if (keyboard) {set(preset,value);refresh();}
+        else if (local) {set(preset, value);render();}
         else commit(preset => set(preset, value));
       }
       if (focus) buttons.find(button => button.dataset.choiceValue === value)?.focus();
@@ -99,11 +100,11 @@ export function createEditor({root, onChange = () => {}, onError = () => {},
       else return;
       event.preventDefault(); event.stopPropagation(); choose(available[index].dataset.choiceValue, true);
     });
-    const control={setDisabled(value) {disabled = Boolean(value||view.readOnly);refresh();}};
-    fields.set(id, {input: group, get, update: refresh,setDisabled:control.setDisabled});
+    const control={setDisabled(value) {disabled = Boolean(value||(!keyboard&&view.readOnly));refresh();}};
+    if(keyboard)refresh();else fields.set(id, {input: group, get, update: refresh,setDisabled:control.setDisabled});
     return control;
   }
-  function number(parent, label, id, min, max, get, set, step = 1, {fractional = false} = {}) {
+  function number(parent, label, id, min, max, get, set, step = 1, {fractional = false, keyboard = false} = {}) {
     const row = make('div', 'huc-field'), title = make('span', '', label);
     title.id = `${id}Label`; row.append(title); parent.append(row);
     const group = make('div', 'huc-stepper'); group.setAttribute('role', 'group');
@@ -136,7 +137,9 @@ export function createEditor({root, onChange = () => {}, onError = () => {},
     function adjust(value) {
       if (disabled) return;
       const next = Math.max(min, Math.min(max, fractional ? value : Math.round(value / step) * step));
-      if (next !== get(preset)) commit(value => set(value, next));
+      if(next===get(preset))return;
+      if(keyboard){set(preset,next);refresh();}
+      else commit(value => set(value, next));
     }
     listen(group, 'keydown', event => {
       let next;
@@ -167,15 +170,31 @@ export function createEditor({root, onChange = () => {}, onError = () => {},
     }
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) listen(output, type, endDrag);
     listen(win, 'blur', endDrag);
-    const control={setDisabled(value) {disabled = Boolean(value||view.readOnly);if(disabled) endDrag();refresh();}};
-    fields.set(id, {input: output, get, update: refresh,setDisabled:control.setDisabled});
+    const control={setDisabled(value) {disabled = Boolean(value||(!keyboard&&view.readOnly));if(disabled) endDrag();refresh();}};
+    if(!keyboard)fields.set(id, {input: output, get, update: refresh,setDisabled:control.setDisabled});
     return control;
+  }
+  if(tremoloRoot){
+    const sync=()=>{
+      onTime.setDisabled(tremolo.mode==='normal');
+      offTime.setDisabled(tremolo.mode!=='on-off');
+    };
+    select(tremoloRoot,'Tremolo','tremoloMode',[['normal','Normal'],['on','Key On'],['on-off','Key On/Off']],
+      ()=>tremolo.mode,(_,mode)=>{tremolo.mode=mode;sync();updateTremolo();},{keyboard:true});
+    const interval=(label,id,key,min)=>number(tremoloRoot,label,id,min,2000,()=>tremolo[key],
+      (_,ms)=>{tremolo[key]=ms;updateTremolo();},1,{keyboard:true});
+    const onTime=interval('On ms','tremoloInterval','onMs',20);
+    const offTime=interval('Off ms','tremoloOffInterval','offMs',0);
+    sync();
   }
   function checkbox(parent, label, id, get, set) {
     const row = field(parent, label, id); row.classList.add('huc-check');
     const input = make('input'); input.type = 'checkbox'; input.id = id; row.prepend(input);
     fields.set(id, {input, get});
     listen(input, 'change', () => commit(value => set(value, input.checked)));
+    listen(row,'mousedown',event=>{
+      if(event.button===0){event.preventDefault();doc.activeElement?.blur();}
+    });
     performanceFocus(input); return input;
   }
   function card(title, id) {

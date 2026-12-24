@@ -294,7 +294,7 @@ establish fresh baselines without replaying old differences. Closed cards and
 unknown fields start quietly when shown. Rapid changes share one short CSS
 pulse; reduced motion shortens it. Highlighting adds no audio reads, polling,
 timers or PCM/wave comparisons. Auto's common authored sound is not a Live CH.
-Physical-channel edits and raw Code register
+Physical-channel edits during Code or VGM and raw Code register
 writes are session changes; they do not overwrite the common sound document.
 **Stop** fades the software output briefly, cancels Code and restores the saved
 common instrument with all notes released.
@@ -789,6 +789,31 @@ are software authoring / performance tools.
 
 ## Output and keyboard
 
+**Keyboard Tremolo** applies to hand-played HuC6280 notes, including keys
+played alongside Code. It leaves program notes, VGM channels, MSM5205 and
+CD-DA alone. These session controls are independent of the CH2 hardware LFO.
+
+- **Normal** holds the key. **Key On** repeats the gate-on write without an
+  intervening off. The software envelope and DDA cursor restart on repeats.
+  A sustained Wave with no envelope may sound unchanged.
+- **Key On/Off** closes the gate between triggers. On defaults to 125 ms
+  (20–2000 ms), Off to 10 ms (0–2000 ms). At zero the two writes share a frame.
+  Drag a number or focus it and press the arrow keys. Changing the interval
+  restarts the countdown for the current phase.
+
+### Auto edits while holding a key
+
+With Auto apply enabled, these observations apply to the normal Auto instrument.
+In manual mode Save accepts the changes. Loading another instrument stops notes.
+
+| Source | While held | Requires a new trigger |
+|---|---|---|
+| Wave | Volume, pan and a waveform-only edit retain the note. Wave RAM upload resets oscillator position. | Changing source stops the voice. |
+| Noise | Frequency and level update on CH5/CH6. | Switching between Wave and Noise stops the voice. |
+| Hardware LFO | Frequency, depth, reset and carrier/modulator wave edits update the pair. | Changing LFO enable, mode or CH2 output enable stops the pair. |
+| DDA | Speed, sample rate and root note update the read step. Loop affects the next end boundary. | Replacing PCM stops playback. A completed one-shot needs a new trigger. |
+
+
 **Waveform** and **Spectrum** monitor the final signal after Master through a
 passive analyser branch. The monitor does not add a second speaker connection.
 Master ranges from **0 to 380%**, with an orange bar above 100%.
@@ -880,6 +905,12 @@ imports without bundling or minification. Compiler-generated artifacts remain
 unchanged under `generated/`, with corresponding C/C++ under `sources/`.
 
 ## 日本語での概要
+
+Keyboard の Tremolo は HuC6280 の手弾き専用です。初期値は Normal。
+Key On は Off を挟まず再発音します。ソフトウェアエンベロープと DDA の読み出し位置は先頭に戻ります。
+一定音量の Wave では違いが聞こえない場合があります。Key On/Off は発音時間（初期 125ms）と休止時間（初期 10ms）を分けて指定できます。
+休止 0ms は同じフレームで Off → On の順に書き込みます。CH2 を使うハードウェア LFO とは独立した操作で、プリセットには保存しません。
+発音中に変更できる値は [Auto の反映一覧](#auto-edits-while-holding-a-key) を参照してください。
 
 PC EngineのHuC6280を、SPU Synthと同じ流れで試せるシンセです。
 CD-ROM²向けにHuC6280／MSM5205／CD-DA／Mixerタブを追加しています。

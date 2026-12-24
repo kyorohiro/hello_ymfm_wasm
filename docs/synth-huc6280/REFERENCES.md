@@ -49,6 +49,11 @@ The paths below start at the root of the downloadable source ZIP. The reading li
 - [instrument.js](instrument.js) の `applyEditorEdit` と `_restoreAuthor`、[channel_files.js](channel_files.js) を照合。DDA データを共有し、CH2〜6 の復元では共有 LFO を上書きしない。Auto／CH 別ファイルは Tetorica の保存機能。
 - [code_files.test.mjs](code_files.test.mjs) と `scripts/check_huc6280_synth_manual_browser.cjs` でファイルと Worklet の反映を確認。今回の変更で新たな外部資料や実機測定は使用していない。
 
+## 2026-12-24 · Keyboard Tremolo と発音中の変更
+
+- [instrument.js](instrument.js) の `setPreset`、`_apply`、`_repeatBoundary` と [HuC6280Synth](../js/huc6280synth.js) の `keyOn`／`keyOff` を確認。再発音の間隔と DDA 再開は Tetorica 側の操作。実機固有のトレモロ機能としては扱わない。
+- [instrument.test.mjs](instrument.test.mjs) で 48 kHz の 20 ms（960 フレーム）と 10 ms（480 フレーム）、休止ゼロのレジスター順序、LFO ペア、Noise、DDA、Code の発音枠引き継ぎを検証。Chromium／WebKit の確認は `scripts/check_huc6280_synth_manual_browser.cjs`。実機での測定なし。
+
 ## 追記方法 / How to add evidence
 
 ブログ、掲示板、個人の実験記録も、判断に使った時点で以下を追記する。URL だけでなく、どこを読めば何が分かるかを残す。

@@ -344,3 +344,22 @@ button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px
 @container (max-width: 335px) { .huc-overview-cell span { display:block; float:none; min-height:1.5em; } }
 
 .huc-edit-target { font-size:.72rem; color:var(--muted); overflow-wrap:anywhere; margin-top:5px; }
+
+/* Keyboard gestures have their own controls and never change the preset. */
+#hucKeyboardControls .keyboard-toolbar { flex-wrap:wrap; gap:8px; }
+#keyboardTremolo:not([hidden]) { display:flex; flex-wrap:wrap; align-items:end; gap:6px; min-width:0; max-width:100%; }
+#keyboardTremolo .huc-field { flex:1 1 104px; gap:2px; }
+#keyboardTremolo .huc-choice-field { flex:1 1 222px; }
+#tremoloMode { gap:0; flex-wrap:nowrap; }
+#tremoloMode button { min-height:30px; padding:4px 6px; border-radius:0; }
+#tremoloMode button:first-child { border-radius:14px 0 0 14px; }
+#tremoloMode button:last-child { border-radius:0 14px 14px 0; }
+#keyboardTremolo .huc-stepper { min-height:30px; grid-template-columns:26px minmax(36px,1fr) 26px; }
+#keyboardTremolo .huc-stepper-button { min-height:26px; font-size:1rem; }
+#keyboardTremolo .huc-stepper-value { font-size:.8rem; }
+#voiceEditor .huc-check { padding:4px 10px; border:1px solid #87938e; border-radius:18px; cursor:pointer; }
+#voiceEditor .huc-check:has(input:checked) { background:#963e0c; color:white; }
+#voiceEditor .huc-check:has(input:disabled) { opacity:.6; cursor:default; }
+#voiceEditor .huc-check::after { content:'Off'; margin-left:auto; font-weight:bold; }
+#voiceEditor .huc-check:has(input:checked)::after { content:'On'; }
+#voiceEditor .huc-check:has(input:indeterminate)::after { content:'—'; }

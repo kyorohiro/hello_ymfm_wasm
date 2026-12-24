@@ -181,6 +181,23 @@ async function check(browser,name,origin,fixture){
     await until(async()=>await level()===initial+delta,'discard draft');
     await change(delta);await page.locator('#hucFileSaveButton').click();
     await until(async()=>((await read(page,'observeEditor')).registers[0][4]&31)===initial+2*delta,'saved CH1 volume');
+    step('Keyboard tremolo keeps focus and the held key through mode changes and releases cleanly');
+    await computerDown(page);
+    const mode=value=>page.locator(`#tremoloMode [data-choice-value="${value}"]`).click();
+    await mode('on-off');
+    assert.equal(await page.locator('#tremoloOffInterval').textContent(),'10');
+    await page.locator('[data-stepper-for="tremoloOffInterval"][data-stepper-delta="1"]').click();
+    assert.equal(await page.locator('#tremoloOffInterval').textContent(),'11');
+    assert(await page.evaluate(()=>!document.activeElement.closest('#keyboardTremolo')));
+    const gate=async()=>Boolean((await read(page,'observeEditor')).registers[0][4]&128);
+    await until(async()=>!(await gate()),'keyboard gate closes');
+    await until(gate,'keyboard gate reopens');
+    await mode('on');await mode('normal');
+    await page.keyboard.up('a');await idleHand(page);
+    await page.locator('#tremoloMode [aria-checked="true"]').focus();
+    await page.keyboard.press('ArrowRight');await page.keyboard.press('Tab');
+    assert.equal(await page.locator('#tremoloMode [aria-checked="true"]').getAttribute('data-choice-value'),'on');
+    await mode('normal');
     for(const width of [1240,390]){await page.setViewportSize({width,height:1050});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await fs.mkdir(config.screenshots,{recursive:true});await page.screenshot({path:path.join(config.screenshots,name+'-'+width+'.png'),fullPage:true});}
     measurements.graph=await graph(page);assert.deepEqual(measurements.graph,{contexts:1,editorWorklets:1,destinationConnections:1,muted:true});assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);
     return{browser:name,passed:true,checks,measurements,graph:measurements.graph,pageErrors:errors,consoleErrors};
