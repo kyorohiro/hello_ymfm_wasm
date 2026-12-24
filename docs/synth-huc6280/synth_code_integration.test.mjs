@@ -52,7 +52,7 @@ function harness({ready=Promise.resolve(),channel=2,running=true,session=1}={}){
     vgmLibrary:{clearSelection(){calls.push(['clearVgm']);}},
     visualizer:{wake(){calls.push(['wake']);},stop(){calls.push(['visualStop']);}},
     codeLive:{...observer('code'),async refresh(){calls.push(['refresh']);}},
-    editorLive:observer('editor'),renderCodeLive(){calls.push(['renderLive']);},
+    editor:{resetDrawing(){}},editorLive:observer('editor'),renderCodeLive(){calls.push(['renderLive']);},
     status(message){calls.push(['status',message]);},report:error=>errors.push(error),
     canPlay:()=>true,capacity:()=>6,midiToNoteName:note=>String(note),
     async prepareDdaAudio(){calls.push(['prepareDda']);return{name:'unused',data:'',sampleRate:8000};},

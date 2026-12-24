@@ -101,3 +101,55 @@ test('unknown live fields stay disabled and unknown Wave RAM cannot be filled by
   await walk(f.root).find(node=>node.dataset.waveShape==='sine').fire('click');assert.deepEqual(f.changes.at(-1).wave,waveShape('sine'),'an explicit complete replacement is allowed');
   f.editor.update(preset,live(0,{readOnly:true}));assert.equal(f.step('volume',1).disabled,true);assert(walk(f.root).filter(node=>node.dataset.waveShape).every(node=>node.disabled));assert.equal(f.errors.length,0);
 });
+
+test('Pointer release is the default and Immediate limits uploads while retaining the last point',async t=>{
+  const f=fixture(t),canvas=f.get('waveCanvas');
+  f.editor.update(createDefaultPreset());
+  assert.equal(f.choice('waveTiming','release').getAttribute('aria-checked'),'true');
+  await canvas.fire('pointerdown',{clientX:25,clientY:18});
+  await canvas.fire('pointermove',{clientX:100,clientY:18});
+  assert.equal(f.changes.length,0);
+  await canvas.fire('pointerup',{clientX:295,clientY:18});
+  assert.equal(f.changes.length,1);assert.equal(f.changes[0].wave[31],31);
+  await f.choice('waveTiming','immediate').fire('click');
+  await canvas.fire('pointerdown',{clientX:25,clientY:155,timeStamp:0});
+  assert.equal(f.changes.length,2);
+  for(let n=1;n<50;n++)await canvas.fire('pointermove',{clientX:25+n,clientY:155,timeStamp:n});
+  assert.equal(f.changes.length,2);
+  await canvas.fire('pointermove',{clientX:150,clientY:155,timeStamp:50});
+  assert.equal(f.changes.length,3);
+  await canvas.fire('pointerup',{clientX:295,clientY:155,timeStamp:51});
+  assert.equal(f.changes.length,4);assert(f.changes.at(-1).wave.every(x=>x===0));
+  assert.equal(f.changes[1].wave[31],31);assert.deepEqual(f.errors,[]);
+});
+
+test('Manual combines strokes, preserves other edits, supports Revert and isolates Main and LFO',async t=>{
+  const f=fixture(t),canvas=f.get('waveCanvas'),p=createDefaultPreset();
+  f.editor.update(p);
+  await f.choice('waveTiming','apply').fire('click');
+  const draw=async x=>{
+    await canvas.fire('pointerdown',{clientX:x,clientY:18});
+    await canvas.fire('pointerup',{clientX:x,clientY:18});
+  };
+  await draw(25);await draw(295);assert.equal(f.changes.length,0);
+  await f.step('volume',-1).fire('click');assert.deepEqual(f.changes[0].wave,p.wave);
+  await f.get('waveApply').fire('click');
+  const applied=f.changes.at(-1);
+  assert.equal(applied.volume,p.volume-1);assert.equal(applied.wave[0],31);assert.equal(applied.wave[31],31);
+  await walk(f.root).find(n=>n.dataset.waveTarget==='lfo').fire('click');
+  await draw(25);await f.get('waveRevert').fire('click');
+  assert(f.get('waveApply').disabled);assert.equal(f.changes.length,2);
+  await draw(295);await f.get('waveApply').fire('click');
+  assert.deepEqual(f.changes.at(-1).wave,applied.wave);assert.equal(f.changes.at(-1).lfo.wave[31],31);
+  assert.deepEqual(f.errors,[]);
+});
+
+test('a pending waveform or active stroke cannot follow physical channel switches',async t=>{
+  const f=fixture(t),p=createDefaultPreset(),canvas=f.get('waveCanvas');
+  f.editor.update(p,live(0));
+  await f.choice('waveTiming','apply').fire('click');
+  await canvas.fire('pointerdown');await canvas.fire('pointerup');assert(!f.get('waveApply').disabled);
+  f.editor.update(p,live(1));assert(f.get('waveApply').disabled);
+  await canvas.fire('pointerdown');f.editor.syncDrawingTarget(live(2));await canvas.fire('pointerup');
+  assert(!f.editor.isInteracting());assert.equal(f.changes.length,0);assert.deepEqual(f.errors,[]);
+});

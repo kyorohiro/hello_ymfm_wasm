@@ -705,9 +705,23 @@ while notes are held. LFO is inactive while Noise is selected.
 Choose **Main** or **LFO** as the edit target on the same canvas. **Sine**,
 **Triangle**, **Saw** and **Square** prepare a waveform, or draw all 32 samples
 yourself. Each sample is an integer from 0 to 31, matching the PSG's five-bit
-Wave RAM. A shape applies immediately; a drawing applies on pointer release.
-An interrupted stroke is discarded. Wave edits keep sounding notes, their
-pitch and envelope timing; releasing the key still releases the same voice.
+Wave RAM. **Drawing** controls when the editor sends the wave to the instrument.
+
+| Mode | Drawing | Shape buttons |
+|---|---|---|
+| Pointer release (default) | Release the mouse or lift the pen or finger. The keyboard key can stay down. | Apply immediately |
+| Immediate | Send the first point, update at most every 50 ms during the stroke, then send any remaining changes on release. | Apply immediately |
+| Manual | Combine strokes, then press **Apply** or **Revert**. | Prepare a draft |
+
+In Manual mode, finish the draft before changing modes. Changing the target,
+channel, source or chip, loading another instrument, or replacing its wave
+clears the pending drawing. Canceling a stroke drops only its uncommitted
+points. Earlier Manual strokes and already sent Immediate updates survive.
+A pending drawing lives only on the canvas. With Files **Auto apply** off,
+use **Save** after applying the wave to hear and save the working instrument.
+
+Wave edits keep sounding notes, their pitch and envelope timing. Releasing
+the key still releases the same voice.
 The hardware wave-upload path resets the wave index / oscillator phase, so
 this preserves the performance rather than the exact pre-edit phase.
 
@@ -905,6 +919,15 @@ imports without bundling or minification. Compiler-generated artifacts remain
 unchanged under `generated/`, with corresponding C/C++ under `sources/`.
 
 ## 日本語での概要
+
+**波形描画の反映タイミング** は Main と LFO CH2 で共通です。
+
+- **Pointer release**（初期値）はマウスやペンを離した時点で反映します。鍵盤は押したままで構いません。
+- **Immediate** は最初の点と描画中の変更を反映します。途中の更新は50ms以上空け、離した位置までの差分を最後に反映します。途中で中断しても反映済みの部分は残ります。
+- **Manual** は何度か描き足してから **Apply** で音色に反映します。**Revert** は下描きを破棄します。波形ボタンも下描きになります。
+
+下描きは画面内だけに保持され、描画対象や CH、音源の切り替え、音色の再読込、外部からの波形変更で消えます。
+Files の Auto apply が Off なら、波形の反映後に Files の Save で保存して音に反映します。
 
 Keyboard の Tremolo は HuC6280 の手弾き専用です。初期値は Normal。
 Key On は Off を挟まず再発音します。ソフトウェアエンベロープと DDA の読み出し位置は先頭に戻ります。

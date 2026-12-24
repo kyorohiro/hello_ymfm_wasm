@@ -25,12 +25,13 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
     cleanups.push(() => element.removeEventListener(type, listener, options));
   };
   const report = error => { if (!disposed) onError(error); };
-  function commit(mutator) {
+  function commit(mutator, waveEdit=false) {
     if (disposed||view.readOnly) return;
     try {
-      const next = readPreset(preset); mutator(next);
+      const previous=preset,next = readPreset(preset); mutator(next);
+      if(next.source!==preset.source)resetDrawing();
       preset = readPreset(next); render();
-      Promise.resolve(onChange(readPreset(preset))).catch(report);
+      Promise.resolve(onChange(readPreset(preset),waveEdit?previous:undefined)).catch(report);
     } catch (error) { render(); report(error); }
   }
   function performanceFocus(input) {
@@ -227,15 +228,27 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   for (const [name, label] of [['main', 'Main wave'], ['lfo', 'LFO wave · CH2']]) {
     const button = make('button', '', label); button.type = 'button'; button.dataset.waveTarget = name;
     listen(button, 'pointerdown', event => {if (event.button === 0) {event.preventDefault();doc.activeElement?.blur();}});
-    listen(button, 'click', () => {cancelStroke();target = name;render();});
+    listen(button, 'click', () => {if(target!==name){resetDrawing();target = name;render();}});
     targets.append(button); targetButtons.push(button);
   }
   const shapes = make('div', 'huc-wave-actions'); shapes.setAttribute('role', 'group'); shapes.setAttribute('aria-label', 'Waveform shape'); waveHeading.append(shapes);
   for (const [name, label] of [['sine', 'Sine'], ['triangle', 'Triangle'], ['saw', 'Saw'], ['square', 'Square']]) {
     const button = make('button', '', label); button.type = 'button'; button.dataset.waveShape = name; shapes.append(button);
     listen(button, 'pointerdown', event => {if (event.button === 0) {event.preventDefault();doc.activeElement?.blur();}});
-    listen(button, 'click', () => {cancelStroke();commit(value => {if (target === 'main') value.wave = waveShape(name);else value.lfo.wave = waveShape(name);});});
+    listen(button, 'click', () => {cancelStroke();finishWave(waveShape(name));});
   }
+  let mode='release',draft=null;
+  const timing=make('div','huc-wave-timing');wave.append(timing);
+  const timingControl=select(timing,'Drawing','waveTiming',[
+    ['release','Pointer release'],['immediate','Immediate'],['apply','Manual'],
+  ],()=>mode,(_,value)=>{cancelStroke();mode=value;},{local:true});
+  function drawingButton(id,label,action){
+    const button=make('button','',label);button.id=id;button.type='button';
+    listen(button,'pointerdown',event=>{if(event.button===0){event.preventDefault();doc.activeElement?.blur();}});
+    listen(button,'click',action);timing.append(button);return button;
+  }
+  const applyWave=drawingButton('waveApply','Apply',()=>{if(draft&&!stroke)publishWave(draft);});
+  const revertWave=drawingButton('waveRevert','Revert',()=>{resetDrawing();render();});
   const canvas = make('canvas'); canvas.id = 'waveCanvas'; canvas.width = 900; canvas.height = 220;
   canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Editable HuC6280 main waveform, 32 samples from 0 to 31'); wave.append(canvas);
   const waveReadout = make('p', 'huc-wave-readout'); waveReadout.setAttribute('aria-live', 'polite'); wave.append(waveReadout);
@@ -396,7 +409,25 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   help(envelopeCard.content, 'HuC6280 has no hardware ADSR. This software envelope moves the chip’s channel level during a note. Attack / Decay / Release are milliseconds; Sustain is a percentage of the chosen level. Timing edits apply to new notes; switching the envelope On or Off stops held notes.');
 
   function samples() {return target === 'main' ? preset.wave : preset.lfo.wave;}
-  function drawWave(values = samples()) {
+  function publishWave(values){
+    draft=null;
+    if(values.every((v,i)=>v===samples()[i])){render();return;}
+    commit(value=>{(target==='main'?value:value.lfo).wave=[...values];},true);
+  }
+  function finishWave(values){
+    if(mode==='apply'){
+      draft=values.some((v,i)=>v!==samples()[i])?[...values]:null;
+      render();
+    }else publishWave(values);
+  }
+  function syncDrawingTarget(meta){
+    if(meta.channel!==view.channel||meta.origin!==view.origin||meta.readOnly||
+      (target==='main'?meta.waveKnown:meta.lfoWaveKnown)===false)resetDrawing();
+  }
+  function resetDrawing(){
+    draft=null;cancelStroke();
+  }
+  function drawWave(values = draft??samples()) {
     const context = canvas.getContext('2d'); if (!context) return;
     const {width, height} = canvas, margin = 25, top = 18, bottom = height - 25, step = (width - 2 * margin) / 32;
     context.fillStyle = '#22272b'; context.fillRect(0, 0, width, height);
@@ -427,7 +458,7 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
       value: Math.max(0, Math.min(31, Math.round((canvas.height - 25 - y) / (canvas.height - 43) * 31))),
     };
   }
-  function moveStroke(event) {
+  function moveStroke(event,final=false) {
     if (!stroke || stroke.id !== event.pointerId) return;
     const next = point(event), previous = stroke.previous, distance = Math.abs(next.index - previous.index);
     for (let step = 0; step <= distance; step++) {
@@ -435,26 +466,33 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
       stroke.samples[index] = Math.round(previous.value + (next.value - previous.value) * ratio);
     }
     stroke.previous = next; drawWave(stroke.samples);
-    waveReadout.textContent = `Sample ${next.index} · value ${next.value} / 31 · release to apply`;
+    waveReadout.textContent = `Sample ${next.index} · value ${next.value} / 31`;
+    // Limit expensive uploads and project writes. Pointer-up always flushes.
+    if(mode==='immediate'&&!final){
+      const now=event.timeStamp??performance.now();
+      if(now-stroke.lastUpload>=50){
+        stroke.lastUpload=now;
+        publishWave(stroke.samples);
+      }
+    }
   }
   listen(canvas, 'pointerdown', event => {
     if (view.readOnly || event.button !== 0 || stroke || preset.source !== 'wave' || (target==='main'?view.waveKnown:view.lfoWaveKnown)===false) return;
     event.preventDefault(); doc.activeElement?.blur(); canvas.setPointerCapture(event.pointerId);
-    stroke = {id:event.pointerId, target, samples:[...samples()], previous:point(event)}; moveStroke(event);
+    stroke = {id:event.pointerId, lastUpload:-Infinity, samples:[...(draft??samples())], previous:point(event)}; moveStroke(event);
   });
   listen(canvas, 'pointermove', moveStroke);
   listen(canvas, 'pointerup', event => {
     if (!stroke || stroke.id !== event.pointerId) return;
-    moveStroke(event); const values = stroke.samples, editTarget = stroke.target; stroke = null;
+    moveStroke(event,true); const values = stroke.samples; stroke = null;
     if (canvas.hasPointerCapture?.(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-    commit(value => {if (editTarget === 'main') value.wave = values;else value.lfo.wave = values;});
-    waveReadout.textContent = 'Wave applied · held notes continue';
+    finishWave(values);
   });
   function cancelStroke(event) {
     if (!stroke || event?.pointerId !== undefined && stroke.id !== event.pointerId) return;
     const pointer = stroke.id; stroke = null;
     if (canvas.hasPointerCapture?.(pointer)) canvas.releasePointerCapture(pointer);
-    drawWave(); waveReadout.textContent = 'Drawing cancelled · previous wave kept';
+    drawWave(); waveReadout.textContent = draft?'Drawing cancelled · draft kept':'Drawing cancelled · last applied wave kept';
   }
   listen(canvas, 'pointercancel', cancelStroke); listen(canvas, 'lostpointercapture', cancelStroke); listen(win, 'blur', cancelStroke);
   function resizeWave() {
@@ -500,7 +538,7 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
       : preset.lfo.enabled ? preset.lfo.mode === 'recorded' ? 'CH1 + CH2 pair · one voice. C4 plays the recorded carrier pitch; CH2 period stays fixed.'
         : 'CH1 + CH2 pair · one voice. CH2 period follows the keyboard.' : 'CH1–CH6 · six wavetable voices in round robin.';
     if(view.physical)sourceHint.textContent=view.origin==='VGM'?`VGM CH ${view.channel+1} · ${view.readOnly?'read-only sent settings':'edit hardware; later song writes take over'}${isDda?' · recorded DAC codes, not an extracted PCM sample.':'.'}`:`CH ${view.channel+1} · edit and play this physical channel. Hardware LFO settings are shared.`;
-    waveHelp.textContent=view.readOnly?'Configured Wave RAM from the selected song channel. Unknown RAM is left blank. Main / LFO switches the view on this same canvas; oscillator phase is not reconstructed.':view.physical?'Draw the selected physical channel on this canvas. The LFO target edits CH2, the shared hardware modulator. A wave upload resets phase while keeping held-note ownership.':'Draw either wave on this canvas. Releasing a stroke or choosing a shape keeps held notes and the Software envelope running. Upload resets the edited channels’ wave phase. Main wave is copied to the playable channels; LFO wave modulates CH1 when Hardware LFO is enabled.';
+    waveHelp.textContent=view.readOnly?'Configured Wave RAM from the selected song channel. Unknown RAM is left blank. Main / LFO switches the view on this same canvas; oscillator phase is not reconstructed.':view.physical?'Draw the selected physical channel on this canvas. The LFO target edits CH2, the shared hardware modulator. A wave upload resets phase while keeping held-note ownership.':'Draw either wave on this canvas. Wave edits keep held notes and the Software envelope running. Upload resets the edited channels’ wave phase. Main wave is copied to the playable channels; LFO wave modulates CH1 when Hardware LFO is enabled.';
     doc.getElementById('lfoCarrierPeriodLabel').textContent=view.physical?'CH1 period · register':'CH1 period at C4';
     doc.getElementById('lfoModulatorPeriodLabel').textContent=view.physical?'CH2 period · register':'CH2 fixed period';
     if(view.physical)periodHint.textContent=view.origin==='VGM'?'Recorded CH1 / CH2 register periods and shared hardware LFO settings. Playback may change them again; oscillator phase is not read back.':'These are the current CH1 / CH2 register periods. Keyboard and Code can retune them; a register value of zero means period 4096.';
@@ -512,8 +550,12 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
     loadDdaAudio.disabled=Boolean(view.readOnly||view.physical);ddaAudioFileInput.disabled=Boolean(view.readOnly||view.physical);
     for(const button of shapes.querySelectorAll('button'))button.disabled=Boolean(view.readOnly);
     conversionRate.setDisabled(Boolean(loadController)); drawDda();
+    timing.hidden=Boolean(view.readOnly);
+    timingControl.setDisabled(Boolean(draft));
+    applyWave.hidden=revertWave.hidden=mode!=='apply';
+    applyWave.disabled=revertWave.disabled=!draft||view.readOnly;
     resizeWave(); drawWave(stroke?.samples);
-    if (!stroke) waveReadout.textContent = (target==='main'?view.waveKnown:view.lfoWaveKnown)===false?'Wave RAM not fully recorded · no replacement waveform is assumed.':`${target === 'main' ? 'Main wave' : 'LFO wave · CH2'} · 32 samples · 5-bit levels${view.readOnly?' · recorded configuration':' · draw, then release to apply'}`;
+    if (!stroke) waveReadout.textContent = (target==='main'?view.waveKnown:view.lfoWaveKnown)===false?'Wave RAM not fully recorded · no replacement waveform is assumed.':`${target === 'main' ? 'Main wave' : 'LFO wave · CH2'} · 32 samples · 5-bit levels${view.readOnly?' · recorded configuration':draft?' · pending · Apply or Revert':mode==='release'?' · draw, then release to apply':mode==='immediate'?' · applies while drawing':' · draw, then press Apply'}`;
     for(const[id,path]of Object.entries(hardwareFieldPaths))if(view.unknownFields?.includes(path)){
       const field=fields.get(id),input=field?.input;if(input){
         if(hardwareOnly){if(field.setDisabled)field.setDisabled(true);else input.disabled=true;}
@@ -531,6 +573,10 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   }
   render();
   return {
+    resetDrawing(){
+      if(stroke||draft){resetDrawing();render();}
+    },
+    syncDrawingTarget,
     isInteracting:()=>Boolean(stroke||parameterDrags.size),
     getLiveHighlightControls() {
       // Cache nodes/getters once. Card visibility uses DOM flags, never layout
@@ -548,14 +594,15 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
     update(value,options={}) {
       if (disposed) return;
       const next = readPreset(value);
-      view={readOnly:false,waveKnown:true,lfoWaveKnown:true,origin:'Synth',unknownFields:[],...options};
-      if(view.readOnly)cancelStroke();
+      const nextView={readOnly:false,waveKnown:true,lfoWaveKnown:true,origin:'Synth',unknownFields:[],...options};
+      syncDrawingTarget(nextView);
+      view=nextView;
       if (loadController && preset.source === 'dda' && next.source !== 'dda') cancelDdaLoad('Conversion cancelled after changing source. Current PCM kept.');
       if ((preset.dda.data !== next.dda.data || preset.dda.name !== next.dda.name) && !loadController && !ddaLoadStatus.textContent.startsWith('Applying ')) {
         setLoadStatus(next.dda.data ? 'PCM ready · play the keyboard, or load audio to replace it.' : 'Load audio to play it through the five-bit DAC.');
       }
       const previousWave = target === 'main' ? preset.wave : preset.lfo.wave, nextWave = target === 'main' ? next.wave : next.lfo.wave;
-      if (stroke && (next.source !== preset.source || nextWave.some((sample, index) => sample !== previousWave[index]))) cancelStroke();
+      if (next.source !== preset.source || nextWave.some((sample, index) => sample !== previousWave[index])) resetDrawing();
       preset = next; render();
     },
     dispose() {

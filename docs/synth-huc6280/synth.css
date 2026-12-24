@@ -363,3 +363,8 @@ button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px
 #voiceEditor .huc-check::after { content:'Off'; margin-left:auto; font-weight:bold; }
 #voiceEditor .huc-check:has(input:checked)::after { content:'On'; }
 #voiceEditor .huc-check:has(input:indeterminate)::after { content:'—'; }
+
+.huc-wave-timing:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+.huc-wave-timing .huc-field { flex:0 1 auto; flex-direction:row; align-items:center; }
+.huc-wave-timing .huc-choice-group { width:auto; }
+.huc-wave-timing button { min-height:30px; font-size:.73rem; padding:4px 10px; }

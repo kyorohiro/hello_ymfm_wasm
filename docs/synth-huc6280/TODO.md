@@ -78,10 +78,14 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] Keyboard に Normal／Key On／Key On/Off を追加する。On と Off の時間は別々に指定し、Off は初期 10ms、0ms も許可する。
 - [x] Tremolo を Keyboard の演奏補助として扱い、HuC6280 のハードウェア LFO と区別する。離鍵、フォーカス喪失、Stop、音源切り替えで再発音を止める。
 - [x] Wave／Noise／LFO／DDA ごとに発音中に変更できる値と次の発音から効く値を確認し、README に記録する。
-- [ ] 波形描画の反映を Pointer release／Immediate／Apply から選べるようにする。初期値は描画操作を終えた時点。離鍵とは独立させる。
-- [ ] 描画による意図しない消音・再発音を防ぐ。Immediate は更新頻度を制限し、最終点の反映を保証する。
+- [x] 波形描画の反映を Pointer release／Immediate／Apply から選べるようにする。初期値は描画操作を終えた時点。離鍵とは独立させる。
+- [x] 描画による意図しない消音・再発音を防ぐ。Immediate は更新頻度を制限し、最終点の反映を保証する。
 
 **完了条件**　鍵盤を押したまま設定や波形を変更でき、離鍵後に音やタイマーが残らないこと。
+
+検証　`editor.test.mjs` で波形の反映時点、更新間隔、最終点、下描きと CH 切り替えを確認。
+`scripts/check_huc6280_synth_browser.cjs` で保持中の発音 ID、音量、離鍵後のリリース、描画キャンセルを検証。
+`scripts/check_huc6280_synth_manual_browser.cjs` でトレモロ操作と鍵盤のフォーカスを確認。
 
 ## 6. Mixer・音量測定
 

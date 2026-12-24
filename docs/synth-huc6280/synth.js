@@ -12,7 +12,7 @@ import {createHuc6280ChannelMix,applyHuc6280ChannelMask,setupHuc6280ChannelMix} 
 import {createTestWaveFiles} from './test_pcm.js?v=huc-media-tools-1';
 import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1';
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
-import {createEditor} from './editor.js?v=huc-tremolo-1';
+import {createEditor} from './editor.js?v=huc-wave-timing-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
 import {setupHuc6280CodeHost} from './code_host.js?v=huc-tremolo-1';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
@@ -262,6 +262,7 @@ function applyPreset(value, {load=false,message,fromVgm=false,keepSongPaused=fal
   isCurrent=()=>true,record=true,source,applyAudio,displayPreset,externalImport=false}={}) {
   const next=readPreset(value),shown=readPreset(displayPreset??next);
   if(disposed||!isCurrent())return Promise.resolve(false);
+  if(load)editor.resetDrawing();
   const files=codeHost?.files;
   const audible=applyAudio??(record?files?.isAutoApply?.()!==false:true);
   const deferDisplay=audible&&(atomic||!record);
@@ -359,7 +360,7 @@ const tremolo={mode:'normal',onMs:125,offMs:10};
 function updateTremolo(){
   if(audio)void audio.command('setKeyboardTremolo',[{...tremolo}]).catch(report);
 }
-const editor = createEditor({tremolo,tremoloRoot:$('keyboardTremolo'),updateTremolo,root: $('voiceEditor'), onChange: value => {void editVisiblePreset(value).catch(report);},
+const editor = createEditor({tremolo,tremoloRoot:$('keyboardTremolo'),updateTremolo,root: $('voiceEditor'), onChange: (value,previous) => {void editVisiblePreset(value,previous).catch(report);},
   onError:report,onLoadAudio:loadDdaAudio});
 const liveHighlightToggle=$('hucLiveHighlightToggle'),liveHighlightPreference='tetorica-huc6280-synth-live-highlight';
 try{liveHighlightToggle.checked=localStorage.getItem(liveHighlightPreference)!=='off';}catch{}
@@ -742,6 +743,7 @@ function renderCodeLive() {
   mount.setAttribute('aria-label',physical?`${readOnly?'Read-only VGM':'Edit'} CH ${channelTarget+1}`:'HuC6280 instrument editor');
   const {data:_data,...dda}=value.dda;
   const signature=JSON.stringify([{...value,dda},meta,context,channelTarget,revision]);
+  editor.syncDrawingTarget(meta);
   const interacting=editor.isInteracting();
   if(signature!==liveSignature&&!interacting) {editor.update(value,meta);displayedPreset=readPreset(value);liveSignature=signature;}
   liveHighlighter?.update({physical,origin:context,channel:channelTarget,preset:displayedPreset,snapshot,unknownFields:meta.unknownFields,
@@ -765,13 +767,13 @@ function renderCodeLive() {
   }
   updateKeys();
 }
-async function editVisiblePreset(value) {
+async function editVisiblePreset(value,previous) {
   const next=readPreset(value);
   if(channelTarget==='synth')return applyPreset(next);
   const context=channelContext();
   if(context==='vgm'){
     if(!(songState?.playing||songState?.paused)||!songState?.manualReady||songState?.busy)return false;
-    const edit=createHuc6280CodeEdit(displayedPreset??preset,next,channelTarget);if(!edit)return;
+    const edit=createHuc6280CodeEdit(previous??displayedPreset??preset,next,channelTarget);if(!edit)return;
     const owner=songControls,manualEpoch=songState.manualEpoch,token=epoch,channel=channelTarget,editingPaused=Boolean(songState.paused);
     return enqueue(()=>{
       if(disposed||songControls!==owner||epoch!==token||channelTarget!==channel||!(songState?.playing||songState?.paused)||Boolean(songState.paused)!==editingPaused||songState?.busy||songState.manualEpoch!==manualEpoch)return false;
@@ -781,7 +783,7 @@ async function editVisiblePreset(value) {
     });
   }
   if(!audio)throw Error('Enable audio to edit a physical channel. Synth editing remains available without audio.');
-  const edit=createHuc6280CodeEdit(displayedPreset??preset,next,channelTarget);if(!edit)return;
+  const edit=createHuc6280CodeEdit(previous??displayedPreset??preset,next,channelTarget);if(!edit)return;
   if(context==='synth'&&!codeHost.project.autoApply){
     try{codeHost.files.recordChannelEdit(channelTarget,next);}
     finally{liveSignature=null;renderCodeLive();}
@@ -916,6 +918,7 @@ function selectChip(tab){
       void cancelMediaKeys();
       if(tremolo.mode!=='normal'&&['msm5205','cdda'].includes(tab.dataset.hucChipTab))void stopNotes();
     }
+    if(chipView!==tab.dataset.hucChipTab)editor.resetDrawing();
     chipView=tab.dataset.hucChipTab;$('hucSynthMain').dataset.chipView=chipView;
     for(const button of document.querySelectorAll('[data-huc-chip-tab]')){const active=button===tab;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;}
     for(const panel of document.querySelectorAll('[data-huc-chip-panel]'))panel.hidden=panel.dataset.hucChipPanel!==chipView;
