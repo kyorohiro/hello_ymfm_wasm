@@ -1006,24 +1006,24 @@
       "size": 3601
     },
     "docs/vgm_analyzer/playback_core.js": {
-      "sha256": "715d9a79353fb67cc579d0065312318e44c213d2e46ba644dbc932db7fe48ebf",
-      "size": 38150
+      "sha256": "d00504679418e170972e7e0b0d0b3f8c6a1599863b1f666478117c34f7b30635",
+      "size": 38371
     },
     "docs/vgm_analyzer/playback_mixer.js": {
       "sha256": "44064b74de809818288652b1ae76807e94d286cb64f1562888390715b27da932",
       "size": 5329
     },
     "docs/vgm_analyzer/mixer_defaults.js": {
-      "sha256": "170a10b670ea35e324d83b3a4e68f0486fef0b1c2366dae92fe2ff2ab3bb75a2",
-      "size": 2150
+      "sha256": "e2919f4ebfe0621a79e3ed856e07d2f5f03e92eff972c7aaa13b3fcba552cb71",
+      "size": 2160
     },
     "docs/js/soundchip_mixer.js": {
       "sha256": "9ca40aa5deb3bfe77943d403003465daa364c110fe4471c4d80719075ba266ad",
       "size": 26371
     },
     "docs/js/vgmplayer.js": {
-      "sha256": "b5e4307b31d95808252e1816ffd1e5cbd989ff72b63a39b152965a9ed6929e76",
-      "size": 24721
+      "sha256": "b7db3a4876cfd26d3e64a3b59f0f58c38c7e06b67ef4b7d44dc42537071ebe17",
+      "size": 24752
     },
     "docs/js/opl_synth.js": {
       "sha256": "18ac5165c25956409cc2acdca9bca48847b1ff597a1d16eaa381f0633b354a48",

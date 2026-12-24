@@ -12,7 +12,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 
 const root = new URL('../',import.meta.url);
 const inputs = [
-  ['docs/issues/analyzer_arcade_levels_10.json',['x1010','c352','c140','c219','ga20','multipcm','k053260','k054539','rf5c68','ym3438']],
+  ['docs/issues/analyzer_arcade_levels_10.json',['x1010','c352','c140','c219','mikey','ga20','multipcm','k053260','k054539','rf5c68','ym3438']],
   ['docs/issues/analyzer_nes_levels_03.json',['nesApu']],
   ['docs/issues/analyzer_extra_levels_22.json',['segaPcm','k051649','ymf278b','msm5205','okim6295']],
 ];

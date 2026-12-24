@@ -1,3 +1,4 @@
+import {mountMikeyMonitor} from './mikey_monitor.js';
 import {mountGa20Monitor,mountGa20Instruments} from './ga20_monitor.js';
 import {useContinuousDriver,registerContinuousDriver} from './continuous_driver.js';
 import {createGbsDriver,readGbsHeader} from './gbs/driver.js';
@@ -1052,12 +1053,12 @@ function createDockButtonAppender(root, chip) {
   };
 }
 
-// Solo is scoped to one MultiPCM or GA20 chip. Keep the previous mute mix for restore.
+// Solo is scoped to one MultiPCM, Mikey or GA20 chip. Keep the previous mute mix for restore.
 const pcmSolos = new Map();
 function toggleArcadeChannel(id,ch,solo=false) {
   const mutes = arcadeChannelMutes.get(id);
   if (!mutes) return;
-  if(solo && (id.startsWith('multipcm') || id.startsWith('ga20'))){
+  if(solo && (id.startsWith('multipcm') || id.startsWith('ga20') || id.startsWith('mikey'))){
     const prior=pcmSolos.get(id);
     const restore=prior?.ch===ch;
     if(restore)pcmSolos.delete(id);
@@ -1117,7 +1118,7 @@ function renderMonitorToggles() {
       const psg = part.chips.includes('psg') && dualPsg[index];
       const label = dualFm[fmIndex]?.label && part.chips.length === 1 ? dualFm[fmIndex].label : part.chips.map(chip => {
         const paired = noteishHeader[chip+'Clock'] & 0x40000000;
-        const name = part.kind==='multipcm'?'MultiPCM':part.kind==='x1010'?'X1-010':part.kind==='c219'?'C219':part.kind==='ym3438'?'YM3438':chip === 'gameBoyDmg' ? 'Game Boy DMG' : chip === 'psg' ? 'Sega PSG' : chip.toUpperCase();
+        const name = part.kind==='mikey'?'Mikey':part.kind==='multipcm'?'MultiPCM':part.kind==='x1010'?'X1-010':part.kind==='c219'?'C219':part.kind==='ym3438'?'YM3438':chip === 'gameBoyDmg' ? 'Game Boy DMG' : chip === 'psg' ? 'Sega PSG' : chip.toUpperCase();
         return name + (paired ? ' ' + (index+1) : '');
       }).join(' + ');
       button.textContent = 'All';
@@ -1135,7 +1136,7 @@ function renderMonitorToggles() {
           toggle.dataset.monitorToggleKind = kind;
           toggle.dataset.chipIndex = (dmg || psg) ? index : fmIndex;
           if (kind === 'arcade-channel') toggle.dataset.partId = part.id;
-          if(part.kind==='multipcm' || part.kind==='ga20'){
+          if(part.kind==='multipcm' || part.kind==='ga20' || part.kind==='mikey'){
             toggle.title='Click to mute or unmute. Shift-click to solo or restore this chip.';
             if(pcmSolos.get(part.id)?.ch===ch)toggle.textContent+=' · Solo';
           }
@@ -2710,6 +2711,7 @@ const HEADER_CHIP_FIELDS = [
   ['k054539Clock','K054539'],
   ['x1010Clock','X1-010'],
   ['ymz280bClock','YMZ280B'],
+  ['mikeyClock','Atari Lynx Mikey'],
   ['ga20Clock','Irem GA20'],
   ['multipcmClock','MultiPCM'],
   ['k053260Clock','K053260'],
@@ -2738,7 +2740,7 @@ const HEADER_CHIP_FIELDS = [
 function detectHeaderChips(header) {
   return HEADER_CHIP_FIELDS
     .map(([key,label]) => [key, key==='c140Clock' && header.c140Banking===2 ? 'C219' : label])
-    .map(([key, label]) => [key==='psgClock' && isPocketClock(header[key]) ? 'T6W28' : ['ga20Clock','multipcmClock','psgClock','pokeyClock','ym2612Clock','ym2608Clock','ym2610Clock','gameBoyDmgClock'].includes(key) && (header[key] & 0x40000000) ? (key === 'ym2610Clock' ? (header[key] & 0x80000000 ? 'YM2610B' : 'YM2610') : label) + ' × 2' : key === 'ym2151Clock' && (header[key] & 0x80000000) ? 'YM2164 (OPP)' : key === 'nesApuClock' && (header[key] & 0x80000000) ? 'NES APU + FDS' : key === 'k051649Clock' && (header[key] & 0x80000000) ? 'K052539 (SCC+)' : label, header[key] & 0x3fffffff])
+    .map(([key, label]) => [key==='psgClock' && isPocketClock(header[key]) ? 'T6W28' : ['mikeyClock','ga20Clock','multipcmClock','psgClock','pokeyClock','ym2612Clock','ym2608Clock','ym2610Clock','gameBoyDmgClock'].includes(key) && (header[key] & 0x40000000) ? (key === 'ym2610Clock' ? (header[key] & 0x80000000 ? 'YM2610B' : 'YM2610') : label) + ' × 2' : key === 'ym2151Clock' && (header[key] & 0x80000000) ? 'YM2164 (OPP)' : key === 'nesApuClock' && (header[key] & 0x80000000) ? 'NES APU + FDS' : key === 'k051649Clock' && (header[key] & 0x80000000) ? 'K052539 (SCC+)' : label, header[key] & 0x3fffffff])
     .filter(([, hz]) => hz > 0)
     .map(([label, hz]) => `${label} (${formatClockHz(hz)})`);
 }
@@ -3226,7 +3228,7 @@ function usesSelectableYm2612(header) {
 
 async function ensurePlaybackReady(vgm) {
   const nextChipKind = selectPlaybackConfiguration(vgm).kind;
-  const nextClockKey = JSON.stringify([nextChipKind, usesSelectableYm2612(vgm.header) ? selectedYm2612Engine : null, vgm.header.x1010Clock, vgm.header.ymz280bClock, vgm.header.c352Clock, vgm.header.c352Divider, vgm.header.c140Clock, vgm.header.c140Banking, vgm.header.k054539Clock, vgm.header.k054539Flags, vgm.header.ga20Clock, vgm.header.multipcmClock, vgm.header.k053260Clock, vgm.header.rf5c68Clock, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
+  const nextClockKey = JSON.stringify([nextChipKind, usesSelectableYm2612(vgm.header) ? selectedYm2612Engine : null, vgm.header.x1010Clock, vgm.header.ymz280bClock, vgm.header.c352Clock, vgm.header.c352Divider, vgm.header.c140Clock, vgm.header.c140Banking, vgm.header.k054539Clock, vgm.header.k054539Flags, vgm.header.mikeyClock, vgm.header.ga20Clock, vgm.header.multipcmClock, vgm.header.k053260Clock, vgm.header.rf5c68Clock, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
     vgm.header.ymf278bClock, vgm.header.ym3526Clock, vgm.header.ym3812Clock, vgm.header.ymf262Clock, vgm.header.segaPcmClock, vgm.header.segaPcmBankShift, vgm.header.segaPcmBankMask, vgm.header.nesApuClock, vgm.header.gameBoyDmgClock, vgm.header.ym2151Clock, vgm.header.ay8910Clock, vgm.header.ay8910Type, vgm.header.ay8910Flags, vgm.header.y8950Clock, vgm.header.k051649Clock, vgm.header.ym2413Clock, vgm.header.rf5c164Clock, vgm.header.ym2203Clock, vgm.header.ym2608Clock, vgm.header.ym2610Clock]);
 
   if (engine && (currentChipKind !== nextChipKind || engineClockKey !== nextClockKey)) {
@@ -5633,8 +5635,8 @@ function configureChipMonitorTabs(vgm) {
     cursorMonitors.push(monitor);
     add(noteishHeader.ymz280bClock & 0x40000000 ? 'YMZ280B '+((part.chipIndex ?? 0)+1) : 'YMZ280B',root);
   }
-  for (const [key,mount] of [['c352',mountC352Monitor],['ga20',mountGa20Monitor],['multipcm',mountMultipcmMonitor],['k053260',mountK053260Monitor],['k054539',mountK054539Monitor]]) {
-    if (kind !== 'mixed' || !has(key)) continue;
+  for (const [key,mount] of [['c352',mountC352Monitor],['mikey',mountMikeyMonitor],['ga20',mountGa20Monitor],['multipcm',mountMultipcmMonitor],['k053260',mountK053260Monitor],['k054539',mountK054539Monitor]]) {
+    if (kind !== 'mixed' || !has(key) || !mixedPlaybackParts.some(part=>part.kind===key)) continue;
     const count = noteishHeader[key+'Clock'] & 0x40000000 ? 2 : 1;
     for (let i=0;i<count;i++) {
       const root = document.createElement('section');
@@ -5642,7 +5644,7 @@ function configureChipMonitorTabs(vgm) {
         const part=mixedPlaybackParts.find(p=>p.kind===key && (p.chipIndex??0)===i);
         cursorMonitors.push(mount(root,currentBuffer,i,mountK054539PcmList,arcadeChannelMutes.get(part?.id)));
       }else cursorMonitors.push(mount(root,currentBuffer,i));
-      add((key==='multipcm'?'MultiPCM':key.toUpperCase())+(count === 1 ? '' : ' '+(i+1)),root);
+      add((key==='mikey'?'Mikey':key==='multipcm'?'MultiPCM':key.toUpperCase())+(count === 1 ? '' : ' '+(i+1)),root);
     }
   }
   if (kind === 'mixed' && mixedPlaybackParts.some(part => part.kind === 'ym3438')) {

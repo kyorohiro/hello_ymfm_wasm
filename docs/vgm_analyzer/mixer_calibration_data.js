@@ -13,6 +13,7 @@ export const ANALYZER_MIXER_DEFAULTS = Object.freeze({
   "k051649": 1.103844,
   "k053260": 0.186103,
   "k054539": 0.734441,
+  "mikey": 0.55395,
   "msm5205": 0.128849,
   "multipcm": 0.524968,
   "nds": 0.51952,

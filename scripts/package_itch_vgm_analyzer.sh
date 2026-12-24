@@ -163,6 +163,8 @@ x1_010_monitor.js
 x1_010_instruments.js
 x1_010_playback.js
 ymz280b_playback.js
+mikey_playback.js
+mikey_monitor.js
 ga20_playback.js
 ga20_monitor.js
 multipcm_playback.js

@@ -3,12 +3,13 @@
   "passed": true,
   "sampleRate": 44100,
   "targetAmplitude": 0.12881777435541153,
-  "method": "One centered sustained PCM sine or YM3438 carrier at full channel level, unity strip and master, 200 ms warmup and 400 ms capture. Stereo mean half peak-to-peak at 440 Hz sets the gain.",
+  "method": "One centered sustained PCM sine, Mikey square or YM3438 carrier at full channel level, unity strip and master, 200 ms warmup and 400 ms capture. Stereo mean half peak-to-peak at 440 Hz sets the gain.",
   "defaults": {
     "x1010": 1.03891,
     "c352": 1.042746,
     "c140": 0.260682,
     "c219": 0.260682,
+    "mikey": 0.55395,
     "ga20": 0.540439,
     "multipcm": 0.524968,
     "k053260": 0.186103,
@@ -88,6 +89,24 @@
       "frequencyHz": 880,
       "measuredHz": 880,
       "amplitude": 0.4941558837890625
+    },
+    {
+      "id": "mikey",
+      "frequencyHz": 220,
+      "measuredHz": 220,
+      "amplitude": 0.2325439453125
+    },
+    {
+      "id": "mikey",
+      "frequencyHz": 440,
+      "measuredHz": 440,
+      "amplitude": 0.2325439453125
+    },
+    {
+      "id": "mikey",
+      "frequencyHz": 880,
+      "measuredHz": 867.5,
+      "amplitude": 0.2325439453125
     },
     {
       "id": "ga20",
@@ -199,13 +218,14 @@
     }
   ],
   "sources": {
-    "scripts/measure_analyzer_arcade_levels.mjs": "2889c8c2bb805bfc40eb02c6d7d89d32d886a9ee6a237f5cc92edfaa4a1788ea",
-    "docs/vgm_analyzer/playback_core.js": "715d9a79353fb67cc579d0065312318e44c213d2e46ba644dbc932db7fe48ebf",
+    "scripts/measure_analyzer_arcade_levels.mjs": "dc4b32ffdc7ff9d4adb22314a574ede9a32d2f0f05fa56416730f00c8fa681d0",
+    "docs/vgm_analyzer/playback_core.js": "d00504679418e170972e7e0b0d0b3f8c6a1599863b1f666478117c34f7b30635",
     "docs/vgm_analyzer/playback_mixer.js": "44064b74de809818288652b1ae76807e94d286cb64f1562888390715b27da932",
     "docs/js/soundchip_mixer.js": "9ca40aa5deb3bfe77943d403003465daa364c110fe4471c4d80719075ba266ad",
-    "docs/js/vgmplayer.js": "b5e4307b31d95808252e1816ffd1e5cbd989ff72b63a39b152965a9ed6929e76",
+    "docs/js/vgmplayer.js": "b7db3a4876cfd26d3e64a3b59f0f58c38c7e06b67ef4b7d44dc42537071ebe17",
     "docs/vgm_analyzer/multipcm_wasm.js": "21cd2e8f56604e5b20b1fa23dd4785bec0b2b87d828e4f102195afb4fbfea861",
     "src/multipcm/multipcm.c": "7625fb52605123e19e2368bfa7abb3d9ef29f216edcefcc4609c44166781d751",
+    "docs/vgm_analyzer/mikey_playback.js": "d60dc48b533834f90a02eb34e92fa16becae8356d67a2231a125d14211d3298d",
     "docs/vgm_analyzer/ga20_playback.js": "814d81de802c7b720e5f08aa063d022fac4a0a27e88fd7104265d420a1567990",
     "docs/vgm_analyzer/multipcm_playback.js": "39d73cffbcf435f69912c00652da9020e47cafc73557af2181033bb397848511",
     "docs/vgm_analyzer/x1_010_playback.js": "0427fa7606c9cbf942ad719b27ed51004e7686d89a8e63200666de5031ca410b",
