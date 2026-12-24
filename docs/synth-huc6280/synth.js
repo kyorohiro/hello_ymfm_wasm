@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {encodeDdaSelection} from './dda_wav.js';
 import {createAudio} from './audio.js?v=huc-preview-1';
 import {createMsm5205Source} from './msm5205_source.js?v=huc-media-live-1';
 import {setupMsm5205Controls} from './msm5205_controls.js';
@@ -12,9 +13,9 @@ import {createHuc6280ChannelMix,applyHuc6280ChannelMask,setupHuc6280ChannelMix} 
 import {createTestWaveFiles} from './test_pcm.js?v=huc-media-tools-1';
 import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1';
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
-import {createEditor} from './editor.js?v=huc-pcm-preview-1';
+import {createEditor} from './editor.js?v=huc-pcm-wav-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
-import {setupHuc6280CodeHost} from './code_host.js?v=huc-hes-4';
+import {setupHuc6280CodeHost} from './code_host.js?v=huc-wav-1';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
 import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_edit.js?v=huc-working-saved-1';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -364,7 +365,7 @@ function updateTremolo(){
   if(audio)void audio.command('setKeyboardTremolo',[{...tremolo}]).catch(report);
 }
 const editor = createEditor({tremolo,tremoloRoot:$('keyboardTremolo'),updateTremolo,root: $('voiceEditor'), onChange: (value,previous) => {void editVisiblePreset(value,previous).catch(report);},
-  onError:report,onLoadAudio:loadDdaAudio,onPreview:previewSelection});
+  onError:report,onLoadAudio:loadDdaAudio,onPreview:previewSelection,onWav:exportDdaWav});
 const liveHighlightToggle=$('hucLiveHighlightToggle'),liveHighlightPreference='tetorica-huc6280-synth-live-highlight';
 try{liveHighlightToggle.checked=localStorage.getItem(liveHighlightPreference)!=='off';}catch{}
 liveHighlighter=createHuc6280LiveHighlighter({controls:editor.getLiveHighlightControls(),enabled:liveHighlightToggle.checked});
@@ -681,8 +682,21 @@ monitorResize.observe($('outputCanvas'));
 function commitName() {void applyPreset({...preset,name:$('instrumentName').value}).catch(report);$('instrumentName').blur();}
 $('instrumentName').addEventListener('change',commitName);
 $('instrumentName').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();commitName();}});
-function saveFile(name, text) {
-  const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),link=document.createElement('a');
+async function exportDdaWav(sound,range,save){
+  try{
+    const {bytes,sampleRate,rounded,frames}=encodeDdaSelection(sound.dda,range);
+    const name=codeHost.files.sampleName(sound.dda.name||sound.name||'DDA');
+    const info=frames+' samples · '+sampleRate+' Hz'+(rounded?' (rounded)':'');
+    if(save){
+      await codeHost.files.saveSample(name,bytes);
+    }else{
+      saveFile(name,bytes,'audio/wav');
+      status(name+' · '+info);
+    }
+  }catch(error){report(error);}
+}
+function saveFile(name, text, type='application/json') {
+  const url=URL.createObjectURL(new Blob([text],{type})),link=document.createElement('a');
   link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 $('savePreset').addEventListener('click',()=>{

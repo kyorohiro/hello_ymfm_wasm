@@ -907,6 +907,25 @@ async function checkEngine(name, engine, origin) {
     await page.keyboard.up(c4);await silent();
     await parts.last().click();await wait(s=>s.dda.samples===15033);
     assert.deepEqual(await saveEditedPcm(),originalPcm);
+    check('Save and download the same DDA selection, reopen the Cassette WAV in MSM5205');
+    await page.click('[data-stepper-for="ddaStart"][data-stepper-delta="1"]');
+    await page.click('[data-stepper-for="ddaEnd"][data-stepper-delta="-1"]');
+    const pendingWav=page.waitForEvent('download');
+    await page.click('#ddaDownloadWav');
+    const wavDownload=await pendingWav, wav=await fs.readFile(await wavDownload.path());
+    const wavPath='samples/'+wavDownload.suggestedFilename();
+    assert.equal(wav.length,44+trimmed.length*2);
+    assert.equal(wav.readUInt32LE(24),44100);
+    for(let i=0;i<trimmed.length;i++)assert.equal(wav.readInt16LE(44+i*2),(trimmed[i]-16)*2048);
+    await page.click('#ddaSaveWav');
+    await page.waitForFunction(path=>[...document.querySelector('#msmSampleSelect').options].some(option=>option.value==='/'+path),wavPath);
+    assert.deepEqual(await saveEditedPcm(),originalPcm);
+    const savedWav=await exportProject(page);
+    assert.deepEqual(Buffer.from(savedWav.project.files.get(wavPath)),wav);
+    await page.click('#msm5205ChipTab');
+    await page.selectOption('#msmSampleSelect','/'+wavPath);
+    await page.click('#msmLoadSample');
+    await page.waitForFunction(name=>document.querySelector('#msmSampleInfo').textContent.includes(name),wavDownload.suggestedFilename());
     assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(external,[]);assert(await page.evaluate(()=>window.audit.mutes.every(mute=>mute.gain.value===0)));
     return {engine:name,ok:true,checks,heldWaveEdits,physicalOutputMuted:true,listeningPerformed:false,errors,failed,external,sample:await page.evaluate(()=>window.audit.sample())};
   }catch(error) {throw new Error(`${name} (${stage}): ${error.message}`,{cause:error});}

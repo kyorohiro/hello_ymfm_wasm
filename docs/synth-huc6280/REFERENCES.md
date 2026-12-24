@@ -235,3 +235,18 @@ Tetorica の編集機能。[既存の DDA 再生処理](instrument.js) に試奏
 [配布版テスト](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_synth_browser.cjs)
 では自作 HES の抽出データで反復、停止、単発の自然終了、保存 PCM の一致、
 Mixer への移動と Trim 時の停止を検査する。
+
+### DDA 選択範囲の WAV 書き出し
+
+Tetorica のファイル変換機能。[DDA の量子化](dda_pcm.js) に合わせて
+[書き出し処理](dda_wav.js) で各値を (DAC 値 − 16) × 2048 に変換し、
+[共通 WAV エンコーダー](../js/wav.js) でモノラル PCM16 に保存する。
+サンプル数は維持し、ルート音の読み出し速度を整数 Hz に丸めるため、端数のある場合は
+再生時間に差が生じる。追加の外部資料は使用していない。
+
+[変換テスト](dda_wav.test.mjs) では 44,100 Hz で全32段階を WAV にして再量子化し、
+元の値との一致を確認。5,512.5 Hz の1サンプルを 5,513 Hz で出力するケースも検査する。
+[Files テスト](code_files.test.mjs) で重複名、編集対象の維持、取り消しを検査。
+[配布版テスト](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_synth_browser.cjs)
+は自作 HES の15,033サンプルの両端を除き、全15,031個の値と元データの保持を確認する。
+直接保存した WAV と Cassette 内の WAV をバイト比較し、Files から MSM5205 に読み込む。

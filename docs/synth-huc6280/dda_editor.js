@@ -3,7 +3,7 @@ import {decodeDdaData,encodeDdaData} from './dda_pcm.js';
 
 // The selection is local. Only Trim and completed strokes replace the PCM
 // payload, so the ordinary preset, Files and playback paths stay in sync.
-export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,replace,win,onPreview}){
+export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,replace,win,onPreview,onWav}){
   let data='',length=0,start=0,end=0,mode='range',gesture=null,undo=null;
   let low=0,high=0,positions=[];
   const markers=Array.from({length:6},(_,ch)=>{
@@ -30,6 +30,10 @@ export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,rep
   const bounds=()=>({start,end,loop});
   const preview=button('ddaPreview','Preview selection',()=>onPreview(previewing?'stop':'start',bounds()));
   const repeat=button('ddaPreviewLoop','',()=>{loop=!loop;controls();});
+  for(const [id,label] of [['ddaSaveWav','Save WAV'],['ddaDownloadWav','Download WAV']]){
+    const control=button(id,label,()=>onWav({start,end},id==='ddaSaveWav'));
+    control.title=label==='Save WAV'?'Save selection in samples/':'Download selection as mono WAV';
+  }
   function setPreview(active){
     if(previewing===active)return;
     previewing=active;

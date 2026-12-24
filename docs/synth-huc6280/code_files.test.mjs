@@ -752,3 +752,15 @@ test('channel restore leaves shared sample bytes and other channels’ LFO setti
   assert.equal(channelPatch(before,after,4).changes.source,'noise');
   assert.throws(()=>channelPath(6),RangeError);
 });
+
+test('DDA saves create independent samples without switching the active preset or overwriting names',async t=>{
+  const f=fixture(t);await f.files.ready;
+  const path=await f.files.saveSound(),bytes=new Uint8Array([1,2,3]);
+  assert.equal(f.files.sampleName('x/y.flac'),'x_y.wav');
+  assert.equal(await f.files.saveSample('Hit.wav',bytes),'/samples/Hit.wav');
+  assert.equal(await f.files.saveSample('hit.wav',new Uint8Array([4])),'/samples/hit (2).wav');
+  assert.deepEqual(f.project.savedFs.get('/samples/Hit.wav').data,bytes);
+  assert.equal(f.project.activeSoundPath,path);assert.equal(f.project.selectedPath,path);
+  await f.files.undo();
+  assert(!f.project.fs.has('/samples/hit (2).wav'));assert(f.project.fs.has('/samples/Hit.wav'));
+});

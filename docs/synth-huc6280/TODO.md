@@ -132,3 +132,4 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] Auto の DDA 波形で範囲指定・切り出し・描画・直前の取り消しに対応。抽出元を保持して鍵盤試奏とプリセット保存を確認。
 - [x] Auto の DDA 波形を1サンプルまで拡大し、表示範囲の移動、選択範囲への拡大、鍵盤試奏中の CH 別再生位置に対応。[検証記録](REFERENCES.md)
 - [x] DDA の選択範囲を Trim 前に試奏。試奏用ループと再生中の境界変更に対応。[検証記録](REFERENCES.md)
+- [x] DDA 選択範囲を samples/ に保存、または WAV として直接ダウンロード。Cassette 内のデータと MSM5205 での読み込みを確認。[検証記録](REFERENCES.md)

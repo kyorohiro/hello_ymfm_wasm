@@ -712,6 +712,27 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
       await persistCode();say(`Created ${path}.`);return true;
     }finally{if(!disposed)setBusy(false);}
   }
+  function sampleName(name){
+    return soundFileStem(name,/\.(wav|wave|aiff?|flac|mp3|ogg|m4a)$/i)+'.wav';
+  }
+  async function saveSample(name,bytes){
+    if(disposed||busy)throw Error('Wait for Files to finish before saving a WAV.');
+    if(!(bytes instanceof Uint8Array))throw TypeError('Expected WAV bytes.');
+    const stem=sampleName(name).slice(0,-4);
+    const used=new Set([...project.fs.list().map(file=>file.path),...project.fs.listDirectories()].map(foldedPath));
+    let path='/samples/'+stem+'.wav',index=1;
+    while(used.has(foldedPath(path)))path='/samples/'+stem+' ('+(++index)+').wav';
+    const token=++operation;setBusy(true,{lockMain:false});
+    try{
+      const previous=capture();
+      project.importFiles([{path,type:'binary',data:bytes}]);
+      project.saveFiles([path]);
+      pushHistory(previous);reveal(path);setVisible(true);render();
+      const persisted=await persistCode();
+      if(!disposed&&token===operation)say('Saved to '+path+(persisted===false?' in Files. Export the project to keep it.':''));
+      return path;
+    }finally{if(!disposed)setBusy(false);}
+  }
   async function saveSound({path:requestedPath,sound:providedSound,select=true}={}){
     if(disposed||busy)return false;const token=++operation;setBusy(true,{lockMain:false});
     try{
@@ -782,7 +803,7 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
   listen(win,'pagehide',()=>{void code?.flush?.();void persistCode();});
   const unwatch=project.onDidChange(()=>{render();schedule();});
   const api={project,get workspaceId(){return identity;},setVisible,setCodeControls(value){code=value;render();},
-    rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,selectFile,importFiles,importSong,importVgm,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,addExamples,
+    rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,selectFile,importFiles,importSong,importVgm,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,sampleName,saveSample,addExamples,
     setChannelCommit(fn){onChannelCommit=fn;},
     targetPath,readChannel,recordChannelEdit,recordSoundEdit,adoptExternalSound,canEditSound,codeEdited,recoverCodeState,isAutoApply:()=>project.autoApply,getSavedEditorPreset:()=>project.savedSettings,
     saveCurrent,saveAll:()=>saveCurrent(true),discardCurrent,discardAll:()=>discardCurrent(true),setAutoApply,undo,

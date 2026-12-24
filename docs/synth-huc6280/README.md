@@ -830,6 +830,14 @@ to Start. **Stop preview** releases only the preview channel. Preview skips
 keyboard ADSR and tremolo and leaves the preset PCM and Loop setting intact.
 Save any pending PCM replacement first when Files Auto apply is off.
 
+**Save WAV** adds the selection to `samples/` without trimming the preset.
+Existing names get a numbered suffix. In **MSM5205**, select that WAV and
+load it to convert it to ADPCM within the 64 KiB limit. **Download WAV** saves
+the same audio outside the project, including when the Cassette would exceed
+16 MiB. Both export Start through End − 1 once as mono PCM16. The sample rate
+is DAC rate × Speed, rounded to whole Hz (minimum 1). Pan, volume, envelopes,
+pitch bend and loop settings are excluded.
+
 **Full range** resets the selection. **Trim** keeps Start through End − 1
 and replaces the PCM in the current preset. Playback and Loop then use this
 clip. **Draw** changes five-bit values across the displayed waveform on
@@ -1156,6 +1164,13 @@ Auto の **Range** で波形の左右端をドラッグし、− / ＋ で1サ�
 再生位置が新しい範囲から外れた場合だけ Start に戻ります。**Stop preview** で試奏だけを止めます。
 試奏では鍵盤の ADSR とトレモロを使いません。プリセットの PCM と Loop 設定は変わりません。
 Files の Auto apply がオフで PCM を差し替えた場合は先に保存してください。
+
+**Save WAV** で選択範囲だけを `samples/` に追加できます。同名ファイルがあれば連番を付けます。
+**MSM5205** でその WAV を選んで読み込むと、64 KiB の範囲内で ADPCM に変換できます。
+**Download WAV** は同じ音声を直接保存します。Cassette の容量上限（16 MiB）を超える場合にも使えます。
+どちらも Start 以上 End 未満を1回分、モノラル16bit PCM で書き出します。
+サンプルレートは DAC rate × Speed を整数 Hz に四捨五入した値（最低 1 Hz）です。
+パン、音量、エンベロープ、ピッチベンド、ループ設定は含みません。
 
 **Full range** は選択を全体に戻します。**Trim** は Start 以上 End 未満の区間を切り出し、
 現在のプリセットの PCM を置き換えます。再生とループには切り出した部分を使います。
