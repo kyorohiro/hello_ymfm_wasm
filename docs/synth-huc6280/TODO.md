@@ -125,4 +125,5 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] 自作のテストドライバーで音色抽出と再生を確認。ヘッダーと中断は `hes_import.test.mjs`、配布版の操作は `scripts/check_huc6280_synth_browser.cjs` で Chromium・WebKit を確認。出典は [REFERENCES.md](REFERENCES.md)。
 - [x] M3U の曲名・番号・秒数から取り込む曲を選択。単体ファイルの同時選択と ZIP 内の相対パスに対応。
 - [x] 自作 HES でタイマー・VBlank、DDA 書き込み順序、300秒の記録量と上限超過時の復帰を検証。[測定記録](REFERENCES.md)。
-- [ ] 実機または独立した参照環境の同一テストのログを入手し、割り込みと DAC 書き込み時刻を比較する。
+- [x] MAME 0.289 で同じテストを実行し、割り込みに伴う DAC 書き込み時刻・値を比較。[結果と再現手順](REFERENCES.md)。
+- [ ] VBlank 初回の729フレーム差を、VDC 割り込みの有効化時刻と初期状態を変えて切り分ける。

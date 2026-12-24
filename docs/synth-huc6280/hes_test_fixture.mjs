@@ -15,5 +15,10 @@ export function counter(reload) {
   ],32);
   image.set([0x1a,0x8d,6,8,0x8d,3,0x14,0x40],32+64); // INC A, DAC, acknowledge, RTI
   image.set([64,64,64,64],32+0x1ff8);
+  if(reload===null){
+    // Enable VDC blank interrupts and read status to clear the line.
+    image.set([0xa9,5,0x8d,0,0,0xa9,8,0x8d,2,0,0xa9,0,0x60],32+40);
+    image.set([0x48,0xad,0,0,0x68,0x40],32+68);
+  }
   return image;
 }

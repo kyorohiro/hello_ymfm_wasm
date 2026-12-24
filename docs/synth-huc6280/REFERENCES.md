@@ -119,3 +119,31 @@ It does not establish hardware accuracy.
 
 Timer 0 の全量は Synth の命令制限を指定せずに測定。Synth では Worker 内で制限を適用し、
 既存の VGM を残す。実機での割り込み遅延、バス上の書き込み時刻、アナログ出力は未照合。
+
+### MAME comparison / 外部エミュレーターとの比較（2026-12-25）
+
+Run [check_huc6280_hes_mame.mjs](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_hes_mame.mjs)
+with `node scripts/check_huc6280_hes_mame.mjs` and MAME 0.289 on PATH.
+This optional test generates a temporary PC Engine cartridge from the same counter
+routine as the HES fixture. No commercial ROM, audio playback or MAME code is required by the Synth.
+
+- 参照バイナリは Homebrew の MAME 0.289 (unknown)。参照ソースは公式タグ
+  `mame0289` の `f34f02505e32c1993c6a782b6814232cbfc74e36`。
+  [PC Engine](https://github.com/mamedev/mame/blob/f34f02505e32c1993c6a782b6814232cbfc74e36/src/mame/nec/pce.cpp)
+  のクロック設定と [HuC6280](https://github.com/mamedev/mame/blob/f34f02505e32c1993c6a782b6814232cbfc74e36/src/devices/cpu/h6280/h6280.cpp)
+  のタイマー、PSG アドレスを照合。テストは外部プロセスの Lua で物理アドレス $1FE806 を監視する。
+- 初期 DAC 書き込みから2秒間の総数と8ビットの書き込み値を、HES から作った VGM の再生処理と比較。
+  4条件で計21,205件の数・値・順序が一致。時刻の単位は44,100 Hz の1フレーム。
+  初回差は Synth − MAME。定常差は2回目の割り込みを両者の原点にした最大絶対差。
+
+| 条件 | 件数 | 初回差 | MAME の定常間隔（7,159,090 Hz 換算） | 定常差 |
+| --- | ---: | ---: | ---: | ---: |
+| Timer 0 | 13,983 | −1 | 1,022–1,026 | 1 |
+| Timer 1 | 6,992 | −1 | 2,046–2,050 | 1 |
+| Timer 127 | 110 | −1 | 131,070–131,074 | 1 |
+| VBlank | 120 | +729 | 119,662–119,666 | 1 |
+
+VBlank の初回は Synth が約16.5 ms 遅い。MAME はリセットからカートリッジの初期化と
+待機ループを実行し、HES はリクエスト関数から始まり、復帰後は次のイベントまで進む。
+起動時の VDC 位相を同一とみなせないため、初回の差を固定補正していない。
+実機の割り込み線や音声波形の比較は未実施。
