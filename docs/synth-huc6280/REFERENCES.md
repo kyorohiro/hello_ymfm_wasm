@@ -77,7 +77,11 @@ The paths below start at the root of the downloadable source ZIP. The reading li
   The download includes the adapted sources, README and ISC notice in `vgm_analyzer/hes/`.
   The Tetorica machine, PSG trace and worker adapters use BSD-3-Clause.
 - 自作の最小ドライバーで開始 ID の読み出し、選択 ID を使った CH 指定、VGM の長さ、音色抽出、再生・一時停止・停止を確認。
-  手元の8個の ZIP 内の HES 8件はヘッダーのみ確認。実曲や実機との音の一致は未検証。
+- Analyzer の [ZIP 読み込み](https://github.com/kyorohiro/hello_ymfm_wasm/blob/a3f89dbb/docs/vgm_analyzer/archive_import.js)、
+  [ZIP reader](https://github.com/kyorohiro/hello_ymfm_wasm/blob/a3f89dbb/docs/vgm_analyzer/zip_reader.js)、
+  [HES プレイリスト解析](https://github.com/kyorohiro/hello_ymfm_wasm/blob/a3f89dbb/docs/vgm_analyzer/hes/subtunes.js) を共用。
+  手元の ZIP 8件で HES ヘッダーと M3U の198項目の曲名・番号・時間を確認。300秒超は1件。
+  変換テストは自作のテストドライバーを使用。実曲や実機との音の一致は未検証。
   No commercial content is bundled. The worker records PSG writes only.
 
 ## 追記方法 / How to add evidence

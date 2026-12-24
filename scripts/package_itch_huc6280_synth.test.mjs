@@ -37,6 +37,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 `,a.archive],{encoding:'utf8'}));
   for (const name of ['worker.js','machine.js','bus.js','huc6280.js','LICENSE.md','README.md'])
     assert(info.names.includes('vgm_analyzer/hes/'+name),name);
+  for (const name of ['archive_import.js','zip_reader.js','stored_zip.js','hes/subtunes.js'])
+    assert(info.names.includes('vgm_analyzer/'+name),name);
   assert.equal(info.names.length,a.files);assert(!JSON.stringify(info.receipt).includes('/Users/'));
   assert.equal(info.receipt.product,'Tetorica HuC6280 Synth');
   assert.equal(info.receipt.productId,'tetorica-huc6280-synth');

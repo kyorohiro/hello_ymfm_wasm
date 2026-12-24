@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {startSong,captureSong} from './hes_import.js';
+import {createStoredZipBytes} from "../vgm_analyzer/stored_zip.js";
+import {hesSources,captureSeconds,startSong,captureSong} from './hes_import.js';
 import {captureHes} from '../vgm_analyzer/hes/capture.js';
 import {prepareHuc6280SongSource} from './song_source.js';
 
@@ -40,4 +41,30 @@ test('Aborting a capture terminates the worker and rejects without waiting for i
   };
   await assert.rejects(captureSong(probe(),4,1,controller.signal),{name:'AbortError'});
   assert.equal(stopped,1);
+});
+
+test('HES playlists resolve relative paths independently inside a ZIP',async()=>{
+  const data=new Uint8Array(await probe().arrayBuffer());
+  const zip=createStoredZipBytes([
+    {name:'a/probe.hes',data},{name:'b/probe.hes',data},
+    {name:'b/list.m3u',data:new TextEncoder().encode('PROBE.HES::HES,$04,Probe\\, test,0:03,,0:02,1')}
+  ]);
+  const [first,second]=await hesSources([new File([zip],'test.ZIP')]);
+  assert.deepEqual(first.entries,[]);
+  assert.deepEqual(second.entries,[{id:4,title:'Probe, test',seconds:3,fadeSeconds:2}]);
+  assert.equal(captureSeconds(second.entries[0]),3);
+  assert.equal(await startSong(second.file),255);
+});
+
+test('loose HES uses optional playlist timing with a manual fallback',async()=>{
+  const list=new File(['probe.hes::HES,0,Long,6:01\nprobe.hes::HES,1,Unknown'],'list.m3u');
+  const [source]=await hesSources([list,probe()]);
+  assert.deepEqual(source.entries.map(captureSeconds),[300,60]);
+  assert.equal(captureSeconds({seconds:1.1}),2);
+  assert.equal((await hesSources([probe()]))[0].hasPlaylist,false);
+  await assert.rejects(hesSources([list]),/Select the HES/);
+  await assert.rejects(hesSources([probe(),probe()]),/Ambiguous/);
+  const zip={name:'big.zip',size:16*1024*1024+1};
+  await assert.rejects(hesSources([zip]),/16 MiB/);
+  await assert.rejects(hesSources([zip,list]),/one ZIP/);
 });

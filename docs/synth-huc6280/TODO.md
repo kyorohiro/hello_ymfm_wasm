@@ -123,5 +123,5 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 
 - [x] Analyzer の CPU・バス・タイマーと Worker を共用し、単体の HES から曲番号と秒数を指定して PSG を VGM に取り込む。
 - [x] 自作のテストドライバーで音色抽出と再生を確認。ヘッダーと中断は `hes_import.test.mjs`、配布版の操作は `scripts/check_huc6280_synth_browser.cjs` で Chromium・WebKit を確認。出典は [REFERENCES.md](REFERENCES.md)。
-- [ ] M3U の曲名・番号・秒数と ZIP 内の HES の対応付けを検討する。
+- [x] M3U の曲名・番号・秒数から取り込む曲を選択。単体ファイルの同時選択と ZIP 内の相対パスに対応。
 - [ ] 使用許可のある比較データで割り込みタイミング、DDA、長時間の記録量を検証する。

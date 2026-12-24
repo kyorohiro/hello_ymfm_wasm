@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {captureSong, setupHesImport} from './hes_import.js';
+import {captureSong, setupHesImport} from './hes_import.js?v=huc-hes-2';
 import {extractVgmInstruments, MAX_VGM_BYTES} from './vgm_import.js?v=huc-song-1';
 import {decodeDdaData} from './dda_pcm.js';
 import {mergeVgmVolumeVariants} from './vgm_pcm_variants.js';

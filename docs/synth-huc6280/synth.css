@@ -378,3 +378,6 @@ button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px
 #hesForm input[type=file] { display:block; width:100%; box-sizing:border-box; }
 #hesForm input[type=number] { width:5em; }
 #hesMessage { font-size:.88rem; }
+#hesForm label { min-width:0; }
+#hesForm select { display:block; width:100%; min-width:0; }
+#hesMessage { overflow-wrap:anywhere; }

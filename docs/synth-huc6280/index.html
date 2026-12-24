@@ -10,7 +10,7 @@
   <title>Tetorica HuC6280 Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_huc6280_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_huc6280_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=huc-hes-1">
+  <link rel="stylesheet" href="./synth.css?v=huc-hes-2">
 </head>
 <body>
   <div id="hucStartup"><section>
@@ -335,11 +335,13 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./startup.js?v=huc-hes-1"></script>
+  <script type="module" src="./startup.js?v=huc-hes-2"></script>
   <dialog id="hesDialog" aria-labelledby="hesTitle">
     <form id="hesForm">
       <h2 id="hesTitle">Import HES · PC Engine</h2>
-      <label>HES file <input type="file" id="hesInput" accept=".hes" required></label>
+      <label>HES, HES + M3U, or ZIP <input type="file" id="hesInput" accept=".hes,.m3u,.zip" multiple required></label>
+      <label hidden>HES file <select id="hesSource"></select></label>
+      <label hidden>Song · M3U <select id="hesSong"></select></label>
       <div id="hesMessage" role="status"></div>
       <div class="huc-vgm-actions">
         <label>Song ID <input id="hesTrack" type="number" min="0" max="255" required></label>

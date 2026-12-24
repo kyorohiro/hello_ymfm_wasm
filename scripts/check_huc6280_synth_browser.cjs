@@ -226,6 +226,24 @@ async function checkEngine(name, engine, origin) {
     await page.waitForFunction(()=>!document.querySelector('#hesCapture').disabled);
     assert.equal(await page.inputValue('#hesTrack'),'2');
     await page.fill('#hesTrack','4');await page.fill('#hesSeconds','2');
+    assert(await page.isHidden('#hesSong'));
+    check('HES ZIP selects a source, caps M3U length and captures the chosen song');
+    const {createStoredZipBytes}=await import(pathToFileURL(path.join(__dirname,'../docs/vgm_analyzer/stored_zip.js')).href);
+    const zip=createStoredZipBytes([
+      {name:'a/other.hes',data:hesProbe()},
+      {name:'b/probe.hes',data:hesProbe()},
+      {name:'b/list.m3u',data:Buffer.from('probe.hes::HES,2,First,6:00\nprobe.hes::HES,$04,Probe title,0:02\n')}
+    ]);
+    await page.setInputFiles('#hesInput',{name:'collection.zip',mimeType:'application/zip',buffer:Buffer.from(zip)});
+    await page.waitForSelector('#hesSource');
+    await page.selectOption('#hesSource',{index:1});
+    await page.waitForSelector('#hesSong');
+    assert.equal(await page.inputValue('#hesSeconds'),'300');
+    assert.match(await page.textContent('#hesMessage'),/limit/);
+    await page.selectOption('#hesSong',{index:2});
+    assert.match(await page.inputValue('#hesSong'),/Probe title/);
+    assert.equal(await page.inputValue('#hesTrack'),'4');
+    assert.equal(await page.inputValue('#hesSeconds'),'2');
     await page.click('#hesCapture');
     await page.waitForFunction(()=>document.querySelector('#hucSongSelect').value==='/vgm/probe-hes-4-2s.vgm' || document.querySelector('#vgmStatus').dataset.error==='true');
     assert.equal(await page.inputValue('#hucSongSelect'),'/vgm/probe-hes-4-2s.vgm',await page.textContent('#vgmStatus'));
