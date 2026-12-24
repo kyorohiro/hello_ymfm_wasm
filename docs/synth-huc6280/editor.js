@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 kyorohiro.
 import {createDefaultPreset, readPreset, waveShape} from './preset.js?v=wave-held-1';
-import {createDdaEditor} from './dda_editor.js?v=zoom-1';
+import {createDdaEditor} from './dda_editor.js?v=preview-1';
 import {decodeDdaData, MAX_AUDIO_FILE_BYTES} from './dda_pcm.js';
 
 const hardwareFieldPaths={source:'source',volume:'volume',panLeft:'pan.left',panRight:'pan.right',noiseFrequency:'noise.frequency',lfoFrequency:'lfo.frequency',lfoDepth:'lfo.depth',lfoCarrierPeriod:'lfo.carrierPeriod',lfoModulatorPeriod:'lfo.modulatorPeriod',lfoEnabled:'lfo.enabled',lfoReset:'lfo.reset',lfoOutputEnabled:'lfo.output.enabled',lfoOutputVolume:'lfo.output.volume',lfoOutputLeft:'lfo.output.pan.left',lfoOutputRight:'lfo.output.pan.right'};
 
 /** A passive editor. Editing never creates an audio device. */
 export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChange = () => {}, onError = () => {},
-  onLoadAudio = async () => {throw new Error('Audio loading is not connected');}}) {
+  onPreview = () => {}, onLoadAudio = async () => {throw new Error('Audio loading is not connected');}}) {
   const doc = root.ownerDocument, win = doc.defaultView ?? globalThis;
   const cleanups = [], fields = new Map(), pointerControls = new WeakSet(), parameterDrags=new Set();
   let preset = createDefaultPreset(), disposed = false, stroke = null, target = 'main';
@@ -279,7 +279,7 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   ddaCanvas.setAttribute('role', 'img'); ddaCanvas.setAttribute('aria-label', 'Five-bit PCM waveform overview, values 0 to 31');
   const graph=make('div','huc-dda-graph'),plot=make('div','huc-dda-positions');
   graph.append(ddaCanvas,plot);dda.append(graph);
-  const pcmEditor=createDdaEditor({canvas:ddaCanvas,tools:ddaTools,plot,make,listen,number,win,
+  const pcmEditor=createDdaEditor({canvas:ddaCanvas,tools:ddaTools,onPreview,plot,make,listen,number,win,
     redraw(){ddaDrawn=null;drawDda();},
     replace(data){commit(next=>{next.dda.data=data;});}
   });
@@ -591,6 +591,7 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   }
   render();
   return {
+    setDdaPreview:pcmEditor.setPreview,
     showDdaPositions:pcmEditor.showPositions,
     resetDrawing(){
       if(stroke||draft){resetDrawing();render();}

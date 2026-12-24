@@ -3,12 +3,12 @@
 import factory from '../generated/huc6280_wasm.js';
 import {Huc6280AudioEngine} from '../js/huc6280audioengine.js';
 import {HUC6280_CLOCK} from '../js/huc6280synth.js';
-import {Huc6280Instrument} from './instrument.js?v=huc-tremolo-1';
+import {Huc6280Instrument} from './instrument.js?v=huc-preview-1';
 import {createProcessorPerformance} from '../js/playground_performance_processor.js';
 import {createHuc6280TimedProcessor,huc6280TimedCommandCost} from '../js/huc6280_timed_processor.js';
 import {validateHuc6280SynthPlan} from './timed_operations.js';
 
-const COMMANDS = new Set(['read','observeCode','observeEditor','setChannelMuteMask','applyEditorEdit','setKeyboardTremolo','setPreset','loadPreset','noteOn','noteOff','setPitch','stop','releaseKeyboard','beginCode','timed','code','applyCodePreset','applyCodeEdit']);
+const COMMANDS = new Set(['read','observeCode','observeEditor','setChannelMuteMask','applyEditorEdit','setKeyboardTremolo','setPreset','loadPreset','noteOn','updateDdaPreview','noteOff','setPitch','stop','releaseKeyboard','beginCode','timed','code','applyCodePreset','applyCodeEdit']);
 const cancelled=()=>{const error=new Error('HuC6280 command cancelled by Stop or a newer Code session');error.name='AbortError';return error;};
 
 class Huc6280SynthProcessor extends AudioWorkletProcessor {

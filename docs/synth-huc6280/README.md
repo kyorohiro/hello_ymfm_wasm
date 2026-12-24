@@ -823,6 +823,13 @@ shows the first and last visible sample indices and the total sample count.
 Zooming leaves playback and selection unchanged. With **Auto update** on,
 numbered lines show the keyboard voices currently inside the view.
 
+**Preview selection** plays Start through End − 1 at the root key on one
+of the six DDA channels. **Loop preview** repeats that range. Move either
+edge during playback. If the playhead falls outside the new range it jumps
+to Start. **Stop preview** releases only the preview channel. Preview skips
+keyboard ADSR and tremolo and leaves the preset PCM and Loop setting intact.
+Save any pending PCM replacement first when Files Auto apply is off.
+
 **Full range** resets the selection. **Trim** keeps Start through End − 1
 and replaces the PCM in the current preset. Playback and Loop then use this
 clip. **Draw** changes five-bit values across the displayed waveform on
@@ -1143,6 +1150,12 @@ Auto の **Range** で波形の左右端をドラッグし、− / ＋ で1サ�
 **Zoom selection** は選択範囲を画面いっぱいに表示します。数字は表示中の先頭と末尾の
 サンプル番号（0始まり）と全サンプル数です。表示を変えても選択範囲や再生は変わりません。
 **Auto update** がオンのとき、鍵盤で試奏中の再生位置が表示範囲に入ると、CH 番号付きの線が動きます。
+
+**Preview selection** は DDA の6声のうち1声を使い、Start 以上 End 未満をルート音で試奏します。
+**Loop preview** をオンにするとその区間を繰り返します。再生中に境界を動かすと、
+再生位置が新しい範囲から外れた場合だけ Start に戻ります。**Stop preview** で試奏だけを止めます。
+試奏では鍵盤の ADSR とトレモロを使いません。プリセットの PCM と Loop 設定は変わりません。
+Files の Auto apply がオフで PCM を差し替えた場合は先に保存してください。
 
 **Full range** は選択を全体に戻します。**Trim** は Start 以上 End 未満の区間を切り出し、
 現在のプリセットの PCM を置き換えます。再生とループには切り出した部分を使います。

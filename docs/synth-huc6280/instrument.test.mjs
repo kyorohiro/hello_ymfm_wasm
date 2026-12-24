@@ -382,3 +382,32 @@ test('paired LFO repeats reopen both gates and a Wave upload leaves the gap clos
   i.generateStereo(480);assert.deepEqual(gates(),[1,1]);
   i.noteOff('held');i.generateStereo(1500);assert.deepEqual(gates(),[0,0]);
 });
+
+test('DDA preview reads only the selection, moves its loop live and leaves keyboard playback intact',async t=>{
+  const {instrument,writes}=await setup(t),preset=noEnvelope(instrument);
+  preset.source='dda';
+  Object.assign(preset.dda,{data:encodeDdaData([1,2,3,4,5,6,7,8]),sampleRate:48000,rootNote:60,speed:1,loop:false});
+  instrument.loadPreset(preset);
+  const range={start:2,end:5,loop:true};
+  for(const invalid of [{start:-1},{end:9},{start:5},{end:3.2},{loop:1}]){
+    assert.throws(()=>instrument.noteOn('bad',60,undefined,{...range,...invalid}),/preview range/);
+  }
+  writes.length=0;
+  instrument.noteOn('preview',60,undefined,range);
+  instrument.generateStereo(5);
+  assert.deepEqual(writes.filter(([reg])=>reg===6).map(([,value])=>value),[3,4,5,3,4]);
+  const position=()=>instrument.read().dda.voices.find(v=>v.id==='preview')?.position;
+  assert.equal(position(),4);
+  instrument.updateDdaPreview('preview',{...range,start:3});
+  assert.equal(position(),4);
+  instrument.updateDdaPreview('preview',{...range,start:6,end:8});
+  assert.equal(position(),6);
+  instrument.noteOn('held',60);
+  instrument.updateDdaPreview('preview',{start:6,end:8,loop:false});
+  instrument.generateStereo(2);
+  assert.equal(instrument.updateDdaPreview('preview',range),false);
+  assert.equal(instrument.updateDdaPreview('held',range),false);
+  assert.equal(position(),undefined);
+  assert.equal(instrument.read().dda.voices[0].position,2);
+  assert.deepEqual(instrument.read().preset,preset);
+});

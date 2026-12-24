@@ -253,9 +253,29 @@ export class Huc6280Instrument {
     this.stop();this.preset=next;this.ddaSamples=decodeDdaData(next.dda.data);this._restoreAuthor();
     return this.read();
   }
-  noteOn(id, midi, channel) {
+  _checkPreview({start,end,loop}) {
+    if(this.codeActive||this.preset.source!=='dda'||!Number.isInteger(start)||!Number.isInteger(end)||
+       start<0||end>this.ddaSamples.length||start>=end||typeof loop!=='boolean')throw RangeError('Invalid DDA preview range');
+    return {start,end,loop};
+  }
+  updateDdaPreview(id,range) {
+    this._open();
+    const voice=this.voices.get(id);
+    if(!voice?.preview)return false;
+    if(range!==undefined){
+      const bounds=this._checkPreview(range);
+      voice.preview=bounds;
+      if(voice.position<bounds.start||voice.position>=bounds.end){
+        voice.position=bounds.start;voice.positionCompensation=0;
+      }
+    }
+    return true;
+  }
+  noteOn(id, midi, channel, range) {
     this._open();
     if (typeof id !== 'string' || !id.length || id.length > 128) throw new TypeError('Expected a note identity of 1–128 characters');
+    const preview=range===undefined?null:this._checkPreview(range);
+    if(preview&&channel!==undefined)throw Error('DDA preview needs Auto');
     if (this.voices.has(id)) throw new Error('Note identity is already active');
     if (!Number.isInteger(midi) || midi < 0 || midi > 127) throw new RangeError('Expected a MIDI note 0–127');
     if(channel!==undefined&&(!Number.isInteger(channel)||channel<0||channel>5))throw new RangeError('Physical channel must be 0..5');
@@ -295,8 +315,10 @@ export class Huc6280Instrument {
     const voice = {id,midi,channel,order:++this.sequence,startFrame:this.frame,released:false,
       paired:hasLfo(this.preset) && this.preset.lfo.output.enabled,envelope:{...this.preset.envelope},
       dda:this.preset.source==='dda',position:0,positionCompensation:0,ended:false};
+    // Preview the raw selection at its root key without keyboard ADSR or retrigger.
+    if(preview){voice.preview=preview;voice.position=preview.start;voice.envelope.enabled=false;}
     if (this.preset.source === 'wave'||voice.dda) this._tuneVoice(voice);
-    if(voice.dda) this._writeDda(channel,this.ddaSamples[0]);
+    if(voice.dda) this._writeDda(channel,this.ddaSamples[voice.position]);
     this._setVoiceLevel(voice, this._level(voice));
     if (voice.paired) this.synth.keyOn(1);
     this.synth.keyOn(channel);
@@ -594,6 +616,7 @@ export class Huc6280Instrument {
     }
   }
   _scheduleRepeat(voice){
+    if(voice.preview){voice.nextRepeat=Infinity;return;}
     if(voice.owner==='code')return;
     voice.nextRepeat=this.tremolo?this.frame+(voice.gap?this.tremolo.off:this.tremolo.on):Infinity;
   }
@@ -655,6 +678,7 @@ export class Huc6280Instrument {
     this.synth.writeDda(channel,value);this.ddaValues[channel]=value;
   }
   _endDda(voice) {
+    if(voice.preview)return this._retire(voice);
     voice.ended=true;voice.position=(voice.samples??this.ddaSamples).length;voice.positionCompensation=0;
     this.synth.keyOff(voice.channel);this._writeDda(voice.channel,16);
     if(voice.released) this._retire(voice);
@@ -685,12 +709,14 @@ export class Huc6280Instrument {
         const increment=voice.step-voice.positionCompensation, next=voice.position+increment;
         voice.positionCompensation=(next-voice.position)-increment;
         const samples=voice.samples??this.ddaSamples,settings=voice.ddaSettings??this.preset.dda;
-        const boundary=ddaBoundary(next,voice.step,samples.length);
+        const end=voice.preview?.end??samples.length;
+        const boundary=ddaBoundary(next,voice.step,end);
         voice.position=boundary;
         if(Number.isInteger(boundary)) voice.positionCompensation=0;
-        if(boundary>=samples.length) {
-          if(settings.loop) {
-            voice.position=boundary%samples.length;
+        if(boundary>=end) {
+          if(voice.preview?.loop??settings.loop) {
+            const start=voice.preview?.start??0;
+            voice.position=start+(boundary-start)%(end-start);
           }
           else this._endDda(voice);
         }

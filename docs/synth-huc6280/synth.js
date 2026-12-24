@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {createAudio} from './audio.js?v=huc-tremolo-1';
+import {createAudio} from './audio.js?v=huc-preview-1';
 import {createMsm5205Source} from './msm5205_source.js?v=huc-media-live-1';
 import {setupMsm5205Controls} from './msm5205_controls.js';
 import {createCddaSource} from './cdda_source.js?v=huc-media-live-1';
@@ -12,7 +12,7 @@ import {createHuc6280ChannelMix,applyHuc6280ChannelMask,setupHuc6280ChannelMix} 
 import {createTestWaveFiles} from './test_pcm.js?v=huc-media-tools-1';
 import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1';
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
-import {createEditor} from './editor.js?v=huc-pcm-zoom-1';
+import {createEditor} from './editor.js?v=huc-pcm-preview-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
 import {setupHuc6280CodeHost} from './code_host.js?v=huc-hes-4';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
@@ -65,6 +65,7 @@ let mediaKeyboards=null;
 const mediaPressedKeys=new Map();
 const testPcmControls=[];
 let testWaveFiles=null;
+const previewSource=Symbol('DDA selection');
 const notes = new Map(), auditionNotes=new Map(), fret = createFretboardState();
 const pitchWheels = [[$('pitchBend'), $('pitchValue')], [$('keyboardPitchBend'), $('keyboardPitchValue')]];
 const visualizer = createSpuOutputVisualizer({canvas: $('outputCanvas')});
@@ -144,6 +145,7 @@ const unsubscribeChannelMix=channelMix.onChange(()=>visualizer.wake());
 const capacity = () => playbackPreset.source === 'noise' ? 2 : playbackPreset.source === 'wave' && playbackPreset.lfo.enabled ? 1 : 6;
 const channelContext=()=>['starting','seeking','playing','paused'].includes(songState?.playback)?'vgm':codeHost?.isRunning()?'code':'synth';
 function updateKeys() {
+  editor.setDdaPreview(notes.has(previewSource));
   const mediaHeld=Object.values(mediaKeyboards??{}).flatMap(controller=>controller.read().heldNotes).map(id=>mediaPressedKeys.get(id)?.key);
   const keys = new Set([...notes.values(),...auditionNotes.values()].map(note => note.key).concat(mediaHeld));
   const mediaPlayable=chipView==='msm5205'||chipView==='cdda'?canPlay(60):null;
@@ -362,7 +364,7 @@ function updateTremolo(){
   if(audio)void audio.command('setKeyboardTremolo',[{...tremolo}]).catch(report);
 }
 const editor = createEditor({tremolo,tremoloRoot:$('keyboardTremolo'),updateTremolo,root: $('voiceEditor'), onChange: (value,previous) => {void editVisiblePreset(value,previous).catch(report);},
-  onError:report,onLoadAudio:loadDdaAudio});
+  onError:report,onLoadAudio:loadDdaAudio,onPreview:previewSelection});
 const liveHighlightToggle=$('hucLiveHighlightToggle'),liveHighlightPreference='tetorica-huc6280-synth-live-highlight';
 try{liveHighlightToggle.checked=localStorage.getItem(liveHighlightPreference)!=='off';}catch{}
 liveHighlighter=createHuc6280LiveHighlighter({controls:editor.getLiveHighlightControls(),enabled:liveHighlightToggle.checked});
@@ -468,7 +470,37 @@ function canPlay(midi) {
   if(sound.source==='dda') return midi>=0&&midi<=127&&Boolean(sound.dda.data);
   return midi>=0 && midi<=127 && (sound.source==='noise' || sound.lfo.enabled && sound.lfo.mode==='recorded' || hz >= 3579545 / (32 * 4096));
 }
-function press(source, entry) {
+function previewSelection(action,range){
+  if(action==='stop')return release(previewSource);
+  if(action==='start'){
+    if(chipView!=='huc6280'||channelTarget!=='synth'||codeHost?.isRunning())return status('Stop Code and select Auto to preview PCM.');
+    if(playbackPreset.source!=='dda'||preset.dda.data!==playbackPreset.dda.data)return status('Save the PCM before previewing the selection.');
+    press(previewSource,{midi:playbackPreset.dda.rootNote},range);
+    return;
+  }
+  const note=notes.get(previewSource);
+  if(!note)return;
+  note.range=range;
+  if(!note.started||note.pending)return;
+  note.pending=true;
+  requestAnimationFrame(()=>{
+    note.pending=false;
+    if(!disposed&&notes.get(previewSource)===note)void audio.command('updateDdaPreview',[note.id,note.range]).catch(report);
+  });
+}
+// One-shots retire on the audio thread, including when Auto update is off.
+function watchPreview(note,engine){
+  setTimeout(async()=>{
+    if(disposed||notes.get(previewSource)!==note||audio!==engine)return;
+    try{
+      const active=await engine.command('updateDdaPreview',[note.id]);
+      if(disposed||notes.get(previewSource)!==note)return;
+      if(active)watchPreview(note,engine);
+      else {notes.delete(previewSource);updateKeys();}
+    }catch(error){if(!disposed&&notes.get(previewSource)===note){release(previewSource);report(error);}}
+  },100);
+}
+function press(source, entry, range) {
   const phase=codeHost?.getState?.();
   if(chipView==='msm5205'||chipView==='cdda'){
     if(disposed||switchingAudioOutput||phase?.busy||phase?.stopping||mediaPressedKeys.has(source)||!canPlay(entry.midi))return;
@@ -510,7 +542,7 @@ function press(source, entry) {
     return;
   }
   const codeAtPress=Boolean(codeHost?.isRunning()),engineAtPress=audio,sessionAtPress=audio?.codeSession,songAtPress=channelContext()==='vgm',songEpoch=songState?.manualEpoch;
-  const note = {id:`huc6280-synth:${++sequence}`,key:entry.key,midi:entry.midi,epoch,started:false,channel:channelTarget!=='synth'?channelTarget:undefined};
+  const note = {id:`huc6280-synth:${++sequence}`,key:entry.key,midi:entry.midi,range,epoch,started:false,channel:channelTarget!=='synth'?channelTarget:undefined};
   const current=()=>!songState?.busy&&(!songState?.playing||channelTarget==='synth')&&(!songAtPress||songState?.manualEpoch===songEpoch&&channelContext()==='vgm')&&!switchingAudioOutput&&notes.get(source)===note&&note.epoch===epoch&&
     (codeAtPress?codeHost?.isRunning()&&audio===engineAtPress&&audio?.codeSession===sessionAtPress:!codeHost?.isRunning());
   notes.set(source,note); updateKeys();
@@ -520,10 +552,16 @@ function press(source, entry) {
     if (!current()) return;
     if(!codeAtPress&&codeHost?.openOutput?.()===false){notes.delete(source);updateKeys();return;}
     note.started = true;
-    const result = await engine.command('noteOn',[note.id,note.midi,note.channel]);
+    const args=[note.id,note.midi,note.channel];
+    if(note.range)args.push(note.range);
+    const result = await engine.command('noteOn',args);
     if (audio!==engine||note.epoch!==epoch) return;
     if (result.stolenId) for (const [key,old] of notes) if (old.id===result.stolenId) notes.delete(key);
     readVoices(await engine.read());
+    if(range){
+      if(notes.get(source)===note)watchPreview(note,engine);
+      return;
+    }
     const sound=playbackPreset;
     status(sound.source==='noise' ? 'Noise triggered · pitch is set by Noise clock controls.'
       : sound.source==='dda' ? `${midiToNoteName(note.midi)} · DDA PCM · ${notes.size}/6 voices · software playback`
@@ -923,6 +961,7 @@ songControls.setSourceMix(sourceMix.read());
 function selectChip(tab){
   if(disposed)return false;
     if(chipView!==tab.dataset.hucChipTab){
+      release(previewSource);
       void cancelMediaKeys();
       if(tremolo.mode!=='normal'&&['msm5205','cdda'].includes(tab.dataset.hucChipTab))void stopNotes();
     }

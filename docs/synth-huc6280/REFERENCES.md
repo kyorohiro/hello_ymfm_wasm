@@ -222,3 +222,16 @@ Tetorica の編集・表示機能。[音源の observeEditor](instrument.js) が
 [配布版テスト](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_synth_browser.cjs)
 では自作 HES の44,100サンプルを拡大して11,025〜33,074番が表示されること、
 Fit 後に鍵盤で位置線が移動して離鍵で消えることを Chromium と WebKit で確認した。
+
+### DDA の選択範囲の試奏
+
+Tetorica の編集機能。[既存の DDA 再生処理](instrument.js) に試奏の開始位置と
+終端、反復の有無を渡す。通常の発音と6声を共有し、試奏中の境界変更は発音 ID で照合する。
+追加の外部資料は使用していない。
+
+[音源テスト](instrument.test.mjs) では 48 kHz、等速、選択範囲 [2, 5) で
+レジスター6への書き込みが 3, 4, 5, 3, 4 となることを確認した。
+境界変更後の読み出し位置、別の鍵盤の発音継続、終了後の更新拒否、プリセットの一致も検査する。
+[配布版テスト](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_synth_browser.cjs)
+では自作 HES の抽出データで反復、停止、単発の自然終了、保存 PCM の一致、
+Mixer への移動と Trim 時の停止を検査する。

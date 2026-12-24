@@ -3,7 +3,7 @@ import {decodeDdaData,encodeDdaData} from './dda_pcm.js';
 
 // The selection is local. Only Trim and completed strokes replace the PCM
 // payload, so the ordinary preset, Files and playback paths stay in sync.
-export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,replace,win}){
+export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,replace,win,onPreview}){
   let data='',length=0,start=0,end=0,mode='range',gesture=null,undo=null;
   let low=0,high=0,positions=[];
   const markers=Array.from({length:6},(_,ch)=>{
@@ -26,6 +26,18 @@ export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,rep
     listen(el,'click',()=>{if(!tools.hidden&&!gesture)action();});
     return el;
   }
+  let previewing=false,loop=false,lastRange='';
+  const bounds=()=>({start,end,loop});
+  const preview=button('ddaPreview','Preview selection',()=>onPreview(previewing?'stop':'start',bounds()));
+  const repeat=button('ddaPreviewLoop','',()=>{loop=!loop;controls();});
+  function setPreview(active){
+    if(previewing===active)return;
+    previewing=active;
+    preview.textContent=active?'Stop preview':'Preview selection';
+    preview.setAttribute('aria-pressed',String(active));
+    lastRange=active?rangeKey():'';
+  }
+  function rangeKey(){return start+':'+end+':'+loop;}
   const range=button('ddaRange','Range',()=>{mode='range';refresh();});
   const draw=button('ddaDraw','Draw',()=>{mode='draw';refresh();});
   const from=number(tools,'Start · sample','ddaStart',0,0,()=>start,(_,v)=>{start=v;refresh();},1,{keyboard:true});
@@ -34,6 +46,7 @@ export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,rep
   const full=button('ddaFull','Full range',()=>{start=0;end=length;refresh();});
   const back=button('ddaUndo','Undo',()=>{
     if(!undo)return;
+    if(previewing)onPreview('stop');
     const saved=undo;undo=null;
     data=saved.data;start=saved.start;end=saved.end;low=saved.low;high=saved.high;showPositions([]);
     replace(data);
@@ -58,6 +71,7 @@ export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,rep
   function apply(samples){
     const encoded=encodeDdaData(samples);
     if(encoded===data){refresh();return;}
+    if(previewing)onPreview('stop');
     undo={data,start,end,low,high};
     if(samples.length!==length){low=0;high=samples.length;}
     showPositions([]);
@@ -65,6 +79,12 @@ export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,rep
     replace(data);
   }
   function controls(){
+    repeat.textContent=loop?'Loop preview · On':'Loop preview · Off';
+    repeat.setAttribute('aria-pressed',String(loop));
+    if(previewing&&lastRange!==rangeKey()){
+      lastRange=rangeKey();
+      onPreview('update',bounds());
+    }
     range.setAttribute('aria-pressed',String(mode==='range'));
     draw.setAttribute('aria-pressed',String(mode==='draw'));
     from.setBounds(0,end-1);to.setBounds(start+1,length);
@@ -87,6 +107,7 @@ export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,rep
   }
   function sync(value,count,enabled){
     if(value!==data||!enabled){
+      if(previewing)onPreview('stop');
       gesture=null;undo=null;start=low=0;end=high=count;showPositions([]);data=value;mode='range';
     }
     length=count;
@@ -154,5 +175,5 @@ export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,rep
       ctx.stroke();
     }
   }
-  return {sync,paint,showPositions,viewport:()=>({low,high})};
+  return {sync,paint,setPreview,showPositions,viewport:()=>({low,high})};
 }
