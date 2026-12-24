@@ -153,3 +153,49 @@ test('a pending waveform or active stroke cannot follow physical channel switche
   await canvas.fire('pointerdown');f.editor.syncDrawingTarget(live(2));await canvas.fire('pointerup');
   assert(!f.editor.isInteracting());assert.equal(f.changes.length,0);assert.deepEqual(f.errors,[]);
 });
+
+test('PCM trim uses exclusive bounds, undo restores the selection and a cancelled drag changes nothing',async t=>{
+  const {encodeDdaData,decodeDdaData}=await import('./dda_pcm.js');
+  const f=fixture(t),p=createDefaultPreset();
+  p.source='dda';p.dda.data=encodeDdaData([1,2,3,4,5,6,7,8]);f.editor.update(p);
+  const canvas=f.get('ddaCanvas');
+  assert.equal(f.get('ddaTrim').disabled,true);
+  await canvas.fire('pointerdown',{clientX:27});
+  await canvas.fire('pointermove',{clientX:96});
+  assert.equal(f.get('ddaStart').textContent,'2');
+  await canvas.fire('pointercancel');
+  assert.equal(f.get('ddaStart').textContent,'0');
+  await canvas.fire('pointerdown',{clientX:305});
+  await canvas.fire('pointerup',{clientX:235});
+  assert.equal(f.get('ddaEnd').textContent,'6');
+  await f.step('ddaStart',1).fire('click');
+  assert.equal(f.changes.length,0);
+  await f.get('ddaTrim').fire('click');
+  assert.deepEqual([...decodeDdaData(f.changes[0].dda.data)],[2,3,4,5,6]);
+  await f.get('ddaUndo').fire('click');
+  assert.deepEqual(f.changes[1],p);
+  assert.equal(f.get('ddaStart').textContent,'1');
+  assert.equal(f.get('ddaEnd').textContent,'6');
+  await f.get('ddaFull').fire('click');
+  assert.equal(f.get('ddaTrim').disabled,true);
+});
+
+test('PCM drawing interpolates five-bit codes on release and cannot affect a new or physical target',async t=>{
+  const {encodeDdaData,decodeDdaData}=await import('./dda_pcm.js');
+  const f=fixture(t),p=createDefaultPreset();
+  p.source='dda';p.dda.data=encodeDdaData([4,4,4,4,4]);f.editor.update(p);
+  const canvas=f.get('ddaCanvas');
+  await f.get('ddaDraw').fire('click');
+  await canvas.fire('pointerdown',{clientX:319,clientY:0});
+  await canvas.fire('pointermove',{clientX:0,clientY:180});
+  assert.equal(f.changes.length,0);
+  await canvas.fire('pointerup',{clientX:0,clientY:180});
+  assert.deepEqual([...decodeDdaData(f.changes[0].dda.data)],[0,8,16,23,31]);
+  assert.deepEqual([...decodeDdaData(p.dda.data)],[4,4,4,4,4]);
+  await canvas.fire('pointerdown');await canvas.fire('lostpointercapture');await canvas.fire('pointerup');
+  await canvas.fire('pointerdown');f.editor.update(p);await canvas.fire('pointerup');
+  assert.equal(f.get('ddaUndo').disabled,true);
+  f.editor.update(p,live(2));assert(f.get('ddaTools').hidden);
+  await canvas.fire('pointerdown');await canvas.fire('pointerup');
+  assert.equal(f.changes.length,1);
+});

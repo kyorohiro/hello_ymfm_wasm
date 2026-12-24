@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 kyorohiro.
 import {createDefaultPreset, readPreset, waveShape} from './preset.js?v=wave-held-1';
+import {createDdaEditor} from './dda_editor.js';
 import {decodeDdaData, MAX_AUDIO_FILE_BYTES} from './dda_pcm.js';
 
 const hardwareFieldPaths={source:'source',volume:'volume',panLeft:'pan.left',panRight:'pan.right',noiseFrequency:'noise.frequency',lfoFrequency:'lfo.frequency',lfoDepth:'lfo.depth',lfoCarrierPeriod:'lfo.carrierPeriod',lfoModulatorPeriod:'lfo.modulatorPeriod',lfoEnabled:'lfo.enabled',lfoReset:'lfo.reset',lfoOutputEnabled:'lfo.output.enabled',lfoOutputVolume:'lfo.output.volume',lfoOutputLeft:'lfo.output.pan.left',lfoOutputRight:'lfo.output.pan.right'};
@@ -172,6 +173,10 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) listen(output, type, endDrag);
     listen(win, 'blur', endDrag);
     const control={setDisabled(value) {disabled = Boolean(value||(!keyboard&&view.readOnly));if(disabled) endDrag();refresh();}};
+    control.setBounds=(low,high)=>{
+      min=low;max=high;
+      output.setAttribute('aria-valuemin',String(min));output.setAttribute('aria-valuemax',String(max));refresh();
+    };
     if(!keyboard)fields.set(id, {input: output, get, update: refresh,setDisabled:control.setDisabled});
     return control;
   }
@@ -269,8 +274,13 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   ], () => importRate, (_value, rate) => {importRate = Number(rate);}, {local:true});
   help(dda, 'Choose a conversion rate before loading. Audio channels are combined to mono, resampled and quantized to 0–31. Loading replaces the current PCM; changing the conversion choice alone keeps the current sound. WAV is portable; other audio formats depend on the browser’s decoder.');
   const ddaInfo = make('p', 'huc-dda-info'); ddaInfo.id = 'ddaInfo'; dda.append(ddaInfo);
+  const ddaTools=make('div','huc-dda-actions');ddaTools.id='ddaTools';dda.append(ddaTools);
   const ddaCanvas = make('canvas'); ddaCanvas.id = 'ddaCanvas'; ddaCanvas.width = 900; ddaCanvas.height = 180;
   ddaCanvas.setAttribute('role', 'img'); ddaCanvas.setAttribute('aria-label', 'Five-bit PCM waveform overview, values 0 to 31'); dda.append(ddaCanvas);
+  const pcmEditor=createDdaEditor({canvas:ddaCanvas,tools:ddaTools,make,listen,number,win,
+    redraw(){ddaDrawn=null;drawDda();},
+    replace(data){commit(next=>{next.dda.data=data;});}
+  });
   const playback = section(dda, 'Playback · software control'), playbackFields = group(playback);
   number(playbackFields, 'DAC rate · Hz', 'ddaRate', 1, 192000, value => value.dda.sampleRate, (value, rate) => {value.dda.sampleRate = rate;}, 1, {fractional:true});
   number(playbackFields, 'Root MIDI note', 'ddaRootNote', 0, 127, value => value.dda.rootNote, (value, note) => {value.dda.rootNote = note;});
@@ -359,6 +369,7 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
       if (ddaPreview.minima[bin] === ddaPreview.maxima[bin]) {context.moveTo(x-.5,y(ddaPreview.minima[bin]));context.lineTo(x+.5,y(ddaPreview.maxima[bin]));}
     } else {context.moveTo(left,y(16));context.lineTo(right,y(16));}
     context.stroke();context.fillStyle = '#d8dadd';context.fillText('5-BIT PCM · waveform overview',left,height-7);
+    pcmEditor.paint(context,left,right,top,bottom,y);
     if (!bins) context.fillText('Load audio to play',left,top+18);
     ddaDrawn = key;
   }
@@ -549,6 +560,7 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
     loadActions.hidden=hardwareOnly;importFields.hidden=hardwareOnly;playback.hidden=hardwareOnly;ddaLoadStatus.hidden=hardwareOnly;
     loadDdaAudio.disabled=Boolean(view.readOnly||view.physical);ddaAudioFileInput.disabled=Boolean(view.readOnly||view.physical);
     for(const button of shapes.querySelectorAll('button'))button.disabled=Boolean(view.readOnly);
+    pcmEditor.sync(data,count,Boolean(isDda&&count&&!view.readOnly&&!view.physical));
     conversionRate.setDisabled(Boolean(loadController)); drawDda();
     timing.hidden=Boolean(view.readOnly);
     timingControl.setDisabled(Boolean(draft));

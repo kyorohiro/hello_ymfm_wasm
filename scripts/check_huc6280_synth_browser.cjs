@@ -850,6 +850,34 @@ async function checkEngine(name, engine, origin) {
     assert.equal(state.dda.samples,15033);
     await page.keyboard.down(c4);await wait(s=>s.voices.length===1);await sound();
     await page.keyboard.up(c4);await silent();
+    check('Trim, draw, save and undo an extracted HES sample without modifying the library');
+    const saveEditedPcm=async()=>{
+      const download=page.waitForEvent('download');await page.click('#savePreset');
+      const file=await (await download).path();
+      return Buffer.from(JSON.parse(await fs.readFile(file,'utf8')).dda.data,'base64');
+    };
+    const originalPcm=await saveEditedPcm();
+    await page.click('[data-stepper-for="ddaStart"][data-stepper-delta="1"]');
+    await page.click('[data-stepper-for="ddaEnd"][data-stepper-delta="-1"]');
+    await page.click('#ddaTrim');
+    state=await wait(s=>s.dda.samples===15031);
+    const trimmed=await saveEditedPcm();
+    assert.deepEqual(trimmed,originalPcm.subarray(1,-1));
+    await page.click('#ddaDraw');
+    await page.locator('#ddaCanvas').scrollIntoViewIfNeeded();
+    const bounds=await page.locator('#ddaCanvas').boundingBox();
+    await page.mouse.move(bounds.x+20,bounds.y+12);await page.mouse.down();
+    await page.mouse.move(bounds.x+80,bounds.y+70,{steps:4});
+    await page.mouse.up();
+    const painted=await saveEditedPcm();
+    assert.equal(painted[0],31);
+    assert(!painted.equals(trimmed));
+    await page.click('#ddaUndo');
+    assert.deepEqual(await saveEditedPcm(),trimmed);
+    await page.keyboard.down(c4);await wait(s=>s.voices.length===1);await sound();
+    await page.keyboard.up(c4);await silent();
+    await parts.last().click();await wait(s=>s.dda.samples===15033);
+    assert.deepEqual(await saveEditedPcm(),originalPcm);
     assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(external,[]);assert(await page.evaluate(()=>window.audit.mutes.every(mute=>mute.gain.value===0)));
     return {engine:name,ok:true,checks,heldWaveEdits,physicalOutputMuted:true,listeningPerformed:false,errors,failed,external,sample:await page.evaluate(()=>window.audit.sample())};
   }catch(error) {throw new Error(`${name} (${stage}): ${error.message}`,{cause:error});}

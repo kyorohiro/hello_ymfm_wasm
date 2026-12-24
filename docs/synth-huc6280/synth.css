@@ -381,3 +381,10 @@ button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px
 #hesForm label { min-width:0; }
 #hesForm select { display:block; width:100%; min-width:0; }
 #hesMessage { overflow-wrap:anywhere; }
+
+#ddaTools { margin-bottom:6px; align-items:flex-end; gap:5px; }
+#ddaTools[hidden] { display:none; }
+#ddaTools .huc-field { width:9rem; max-width:100%; }
+#ddaTools button[aria-pressed="true"] { background:#ffb04f; color:#22272b; }
+#ddaCanvas[data-edit] { touch-action:none; cursor:ew-resize; }
+#ddaCanvas[data-edit="draw"] { cursor:crosshair; }

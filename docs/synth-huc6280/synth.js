@@ -12,7 +12,7 @@ import {createHuc6280ChannelMix,applyHuc6280ChannelMask,setupHuc6280ChannelMix} 
 import {createTestWaveFiles} from './test_pcm.js?v=huc-media-tools-1';
 import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1';
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
-import {createEditor} from './editor.js?v=huc-wave-timing-1';
+import {createEditor} from './editor.js?v=huc-pcm-edit-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
 import {setupHuc6280CodeHost} from './code_host.js?v=huc-hes-4';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';

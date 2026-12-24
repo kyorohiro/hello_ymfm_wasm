@@ -815,6 +815,16 @@ Rates above the
 audio output rate skip intermediate DAC codes rather than increasing the host's
 output sample rate.
 
+In **Auto**, choose **Range** and drag the nearest boundary on the PCM
+waveform. Fine-tune **Start** and **End** in samples with the steppers.
+**Full range** resets the selection. **Trim** keeps Start through End − 1
+and replaces the PCM in the current preset. Playback and Loop then use this
+clip. **Draw** changes five-bit values across the displayed waveform on
+pointer release. **Undo** restores the last trim or stroke while editing
+the same PCM. Applying a PCM replacement stops held notes. Play again to
+audition the edit. With Files Auto apply off, save the edit first.
+The imported reference VGM is unchanged.
+
 **Root note** plays the sample at its prepared rate. Keyboard notes, the Pitch
 wheels and **Speed** change the software reading speed. **Loop** repeats the
 whole sample. Rate / Root / Speed / Loop edits keep held voices and their current
@@ -1121,6 +1131,14 @@ VGM／VGZからWave／Noise、CH1・CH2を組にしたLFO音色、対応する�
 Recorded periodsではC4が記録時のCH1周期、他の鍵盤はCH1だけを移調し、CH2は固定です。
 両周期・速度・深さ・Reset・CH2の出力を保持します。
 DDA PCMではWAV等をモノラル5bitへ変換し、6声で試奏、Root／Loop／Speedを変更できます。
+
+Auto の **Range** で波形の左右端をドラッグし、− / ＋ で1サンプルずつ微調整できます。
+**Full range** は選択を全体に戻します。**Trim** は Start 以上 End 未満の区間を切り出し、
+現在のプリセットの PCM を置き換えます。再生とループには切り出した部分を使います。
+**Draw** は表示中の波形全体を対象に、指やマウスを離すと5ビットの値を反映します。
+同じ PCM の編集中は **Undo** で直前の切り出しまたは描画を取り消せます。
+PCM を置き換えると発音中の音は止まります。Auto apply がオフなら Files で保存してから、
+鍵盤を押し直して試奏してください。元の VGM は変わりません。
 DACは実機機能、データ供給・移調・Loop・Envelopeはソフト側の制御です。
 PCM本体はプリセットv3へ保存し、v1／v2も読み込めます。
 PCM一覧に由来・rate・時間・Loopを表示し、C4で記録時の速度、他の鍵盤で移調して試奏できます。

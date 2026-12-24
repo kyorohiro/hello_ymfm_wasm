@@ -200,3 +200,11 @@ counter running. The three C4 clips concatenate to the original 44,100 frames.
 カウンターと全フレーム一致を確認した。比較対象は DAC 入力値。音量適用後の波形ではない。
 [境界テスト](vgm_direct_pcm.test.mjs) では、同時刻の変更をまとめ、無音中の最終値を
 復帰時に引き継ぐことを確認。試奏時は各区間のチャンネル設定を固定する。
+
+### DDA sample editing / PCM 編集（2026-12-25）
+
+[Range / Draw](dda_editor.js) は Tetorica のプリセット編集機能。HuC6280 のレジスター仕様に追加はない。
+[エディターテスト](editor.test.mjs) で終端を含まない範囲、描画中断、5ビットの線形補間、
+編集先の変更を検査。[配布版テスト](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_synth_browser.cjs)
+では自作 HES から抽出した15,033サンプルの両端を1個ずつ切り出し、保存後の15,031サンプル、
+描画後の値、Undo 後の一致、鍵盤試奏、一覧から再選択した元データを Chromium と WebKit で確認した。
