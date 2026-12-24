@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import {SOUNDCHIP_MIXER_PRESETS} from '../js/soundchip_mixer_presets.js';
 import {createPcEngineSourceMix,readPcEngineSourceMix} from './source_mix.js';
 
-test('PC Engine mixer keeps HuC calibrated and starts media at 30% without changing common defaults or explicit settings',()=>{
+test('PC Engine mixer starts HuC at 40% and starts media at 30% without changing common defaults or explicit settings',()=>{
   const mix=createPcEngineSourceMix(),defaults=mix.read();
-  assert.equal(defaults.huc6280.volume,SOUNDCHIP_MIXER_PRESETS.calibrated.factoryDefaults.kinds.find(x=>x.name==='huc6280').volume);
+  assert.equal(defaults.huc6280.volume,.40);
+  assert.equal(.44,SOUNDCHIP_MIXER_PRESETS.calibrated.factoryDefaults.kinds.find(x=>x.name==='huc6280').volume);
   assert.equal(defaults.msm5205.volume,.3);assert.equal(defaults.cdda.volume,.3);
   for(const name of ['msm5205','cdda'])assert.equal(SOUNDCHIP_MIXER_PRESETS.calibrated.factoryDefaults.kinds.find(x=>x.name===name)?.volume??1,1,'shared Mixer defaults stay unchanged');
   const explicit=readPcEngineSourceMix({...defaults,msm5205:{volume:.8,muted:false},cdda:{volume:1.5,muted:true}});

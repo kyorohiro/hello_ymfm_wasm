@@ -168,15 +168,15 @@ async function check(browser,name,origin,fixture,track){
   const step=text=>{stage=text;checks.push(text);console.log(`CHECK ${name}: ${text}`);};
   try{
     await page.goto(origin+config.entry);await files(page);
-    step('Four compact tabs are passive; MSM sample and CD-DA track controls keep Code reachable');
-    assert.deepEqual(await page.locator('[data-huc-chip-tab]').allTextContents().then(x=>x.map(v=>v.trim())),['HuC6280','MSM5205','CD-DA','Mixer']);
+    step('Five compact tabs are passive; MSM sample and CD-DA track controls keep Code reachable');
+    assert.deepEqual(await page.locator('[data-huc-chip-tab]').allTextContents().then(x=>x.map(v=>v.trim())),['HuC6280','MSM5205','CD-DA','Mixer','Setting']);
     for(const id of ['msm5205','cdda']){await tab(page,id);assert(await page.locator(id==='cdda'?'#cddaControls':'#msm5205Controls').isVisible());assert.equal((await graph(page)).contexts,0,'switching media tabs must not enable audio');}
     const selectedBefore=await page.locator('#hucFilesSelected').textContent(),modeBefore=await page.locator('#synthInputSection').getAttribute('data-input-mode');
     await page.locator('[data-huc-chip-panel="cdda"] [data-add-cdrom2-examples]').click();
     for(const filename of ['/examples/msm5205.js','/examples/cdda.js'])await until(()=>page.locator(`#hucFilesTree [data-file-path="${filename}"]`).count().then(Boolean),'passive Code example '+filename);
     assert.equal(await page.locator('#hucFilesSelected').textContent(),selectedBefore);assert.equal(await page.locator('#synthInputSection').getAttribute('data-input-mode'),modeBefore);assert.equal((await graph(page)).contexts,0);
     await tab(page,'mixer');assert.equal(await page.locator('[data-cdrom2-source]').count(),3);assert.equal((await graph(page)).contexts,0);
-    for(const[id,value]of [['huc6280',.44],['msm5205',.3],['cdda',.3]])assert.equal(Number(await page.locator(`[data-cdrom2-source="${id}"] [data-mixer-volume]`).inputValue()),value,'standard source balance '+id);
+    for(const[id,value]of [['huc6280',.40],['msm5205',.3],['cdda',.3]])assert.equal(Number(await page.locator(`[data-cdrom2-source="${id}"] [data-mixer-volume]`).inputValue()),value,'standard source balance '+id);
 
     step('Code renders HuC6280, decoded MSM5205 and stereo CD-DA through one context and one final Master destination');
     await page.locator('#hucFilesInput').setInputFiles({name:'cdrom2-track.wav',mimeType:'audio/wav',buffer:track});
@@ -220,10 +220,10 @@ async function check(browser,name,origin,fixture,track){
     step('Unsupported VGM chips keep the accepted source; VGM does not silently launch an unrelated CD-DA track');
     const accepted=await page.locator('#hucSongSelect').inputValue();await page.locator('#vgmFileInput').setInputFiles({name:'unsupported-cdrom2.vgm',mimeType:'application/octet-stream',buffer:fixture.unsupported});await until(()=>page.locator('#vgmStatus').textContent().then(x=>/Unsupported|unsupported/.test(x)),'unsupported declaration explained');assert.equal(await page.locator('#hucSongSelect').inputValue(),accepted);assert.equal((await state(page)).phase,'stopped');assert.notEqual((await page.evaluate(()=>__hucCdAudit.mediaState('tetorica-cdda')))?.state,'playing');
 
-    step('All four tabs and their sample, track and Mixer pages remain reachable at1240 and390 without changing playback');
+    step('All five tabs and their sample, track and Mixer pages remain reachable at1240 and390 without changing playback');
     for(const width of [1240,390]){
-      await page.setViewportSize({width,height:1050});for(const id of ['huc6280','msm5205','cdda','mixer'])await tab(page,id);
-      await page.locator('[data-huc-chip-tab="mixer"]').focus();await page.keyboard.press('Home');assert.equal(await page.locator('[data-huc-chip-tab="huc6280"]').getAttribute('aria-selected'),'true');await page.keyboard.press('End');assert.equal(await page.locator('[data-huc-chip-tab="mixer"]').getAttribute('aria-selected'),'true');
+      await page.setViewportSize({width,height:1050});for(const id of ['huc6280','msm5205','cdda','mixer','setting'])await tab(page,id);
+      await page.locator('[data-huc-chip-tab="mixer"]').focus();await page.keyboard.press('Home');assert.equal(await page.locator('[data-huc-chip-tab="huc6280"]').getAttribute('aria-selected'),'true');await page.keyboard.press('End');assert.equal(await page.locator('[data-huc-chip-tab="setting"]').getAttribute('aria-selected'),'true');
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await fs.mkdir(config.screenshots,{recursive:true});await page.screenshot({path:path.join(config.screenshots,name+'-'+width+'.png'),fullPage:true});
       await tab(page,'msm5205');await page.screenshot({path:path.join(config.screenshots,name+'-msm5205-'+width+'.png'),fullPage:true});
     }

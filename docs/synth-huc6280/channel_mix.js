@@ -55,8 +55,8 @@ export function setupHuc6280ChannelMix({mix,document:doc=globalThis.document,onE
   function render(state){
     if(root){root.hidden=false;root.dataset.channelMuteMask=String(state.channelMuteMask);root.setAttribute('aria-busy',String(state.busy));}
     buttons.forEach((button,ch)=>{if(!button)return;const enabled=state.channelEnabled[ch];
-      button.textContent=`CH ${ch+1} · ${enabled?'On':'Off'}`;button.disabled=state.busy;
-      button.setAttribute('aria-pressed',String(enabled));button.setAttribute('aria-label',`HuC6280 CH${ch+1} output ${enabled?'On':'Off'}`);
+      button.disabled=state.busy;
+      button.setAttribute('aria-pressed',String(!enabled));
     });
   }
   function listen(node,event,callback){node.addEventListener(event,callback);listeners.push(()=>node.removeEventListener(event,callback));}

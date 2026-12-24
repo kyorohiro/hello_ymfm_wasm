@@ -166,7 +166,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     assert.match(cddaPanel,/<input id="cddaSessionInput"[^>]*type="file"[^>]*multiple/);
     assert.match(cddaPanel,/<input id="cddaSeek"[^>]*type="range"[^>]*step="0\.01"/);
     assert(cddaPanel.includes('session audio is not saved or exported with the Project'),'the standalone UI distinguishes temporary long audio from portable Files');
-    for(let channel=1;channel<=6;channel++)assert.match(html,new RegExp(`id="hucSongChannel${channel}Toggle"[^>]*aria-pressed="true"`));
+    for(let channel=1;channel<=6;channel++)assert.match(html,new RegExp(`id="hucSongChannel${channel}Toggle"[^>]*aria-pressed="false"`));
     assert.match(html,/<button id="hucSongCaptureButton"[^>]*>Copy to Auto<\/button>/);
     assert.match(html,/<input id="hucSongSeek"[^>]*type="range"[^>]*step="0\.01"/);
     assert.match(html,/<button id="hucSongCancelSeek"[^>]*>Cancel seek<\/button>/);

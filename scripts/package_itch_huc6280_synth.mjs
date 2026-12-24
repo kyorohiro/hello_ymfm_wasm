@@ -107,6 +107,9 @@ An explicit output directory keeps this rebuild independent of artifact-sync too
   });
   const references='docs/synth-huc6280/REFERENCES.md';
   inputs.add(references);
+  inputs.add('scripts/measure_huc6280_synth_levels.mjs');
+  inputs.add('scripts/measure_huc6280_synth_levels.test.mjs');
+  inputs.add('docs/synth-x-fm2151/mixer-calibration.md');
   for(const dest of ['REFERENCES.md','synth-huc6280/REFERENCES.md'])
     await copyFile(join(root,references),join(stage,dest));
   await writeFile(join(stage,'synth-huc6280/README.md'),guide);

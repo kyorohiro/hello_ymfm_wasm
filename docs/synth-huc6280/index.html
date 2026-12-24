@@ -10,7 +10,7 @@
   <title>Tetorica HuC6280 Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_huc6280_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_huc6280_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=huc-wave-timing-1">
+  <link rel="stylesheet" href="./synth.css?v=huc-mix-2">
 </head>
 <body>
   <div id="hucStartup"><section>
@@ -263,15 +263,15 @@
         <h2>Mixer</h2><div id="hucSourceMixer"></div>
         <div id="hucSongChannels" class="huc-song-channels" role="group" aria-label="HuC6280 channel outputs">
           <span class="huc-song-channels-label">HuC6280 output</span>
-          <button id="hucSongChannel1Toggle" type="button" aria-pressed="true" aria-label="HuC6280 CH 1 output" title="Toggle HuC6280 CH 1 output">CH 1 · On</button>
-          <button id="hucSongChannel2Toggle" type="button" aria-pressed="true" aria-label="HuC6280 CH 2 output" title="Toggle HuC6280 CH 2 output">CH 2 · On</button>
-          <button id="hucSongChannel3Toggle" type="button" aria-pressed="true" aria-label="HuC6280 CH 3 output" title="Toggle HuC6280 CH 3 output">CH 3 · On</button>
-          <button id="hucSongChannel4Toggle" type="button" aria-pressed="true" aria-label="HuC6280 CH 4 output" title="Toggle HuC6280 CH 4 output">CH 4 · On</button>
-          <button id="hucSongChannel5Toggle" type="button" aria-pressed="true" aria-label="HuC6280 CH 5 output" title="Toggle HuC6280 CH 5 output">CH 5 · On</button>
-          <button id="hucSongChannel6Toggle" type="button" aria-pressed="true" aria-label="HuC6280 CH 6 output" title="Toggle HuC6280 CH 6 output">CH 6 · On</button>
+          <button id="hucSongChannel1Toggle" type="button" aria-pressed="false" aria-label="Mute HuC6280 CH1">CH1 · Mute</button>
+          <button id="hucSongChannel2Toggle" type="button" aria-pressed="false" aria-label="Mute HuC6280 CH2">CH2 · Mute</button>
+          <button id="hucSongChannel3Toggle" type="button" aria-pressed="false" aria-label="Mute HuC6280 CH3">CH3 · Mute</button>
+          <button id="hucSongChannel4Toggle" type="button" aria-pressed="false" aria-label="Mute HuC6280 CH4">CH4 · Mute</button>
+          <button id="hucSongChannel5Toggle" type="button" aria-pressed="false" aria-label="Mute HuC6280 CH5">CH5 · Mute</button>
+          <button id="hucSongChannel6Toggle" type="button" aria-pressed="false" aria-label="Mute HuC6280 CH6">CH6 · Mute</button>
           <details class="spu-code-help"><summary aria-label="About HuC6280 channel outputs">?</summary><p>One session of output switches for Keyboard, Code and VGM, including paused CH audition. Wave, Noise, DDA and CH2 → CH1 hardware LFO keep running internally. Muting CH2 preserves its modulation of CH1. Live and Capture keep their hardware settings. VGM changes follow already-buffered audio. The switches survive transport, sound and project changes; presets and Cassette files do not store this listening mix. MSM5205 and CD-DA use their separate source controls above.</p></details>
         </div>
-        <details class="spu-code-help"><summary aria-label="About source mixer">?</summary><p>One session mix for Keyboard, Code and VGM. Levels use the same calibrated source gains as Playground; Reset returns those defaults. Master controls the final combined output. VGM changes follow already-rendered audio and invalidate affected Seek checkpoints. CD-DA is a separate authored audio-track source, shared by its UI and Code.</p></details>
+        <details class="spu-code-help"><summary aria-label="About source mixer">?</summary><p>One session mix for Keyboard, Code and VGM. Reset restores HuC6280 at 40% and MSM5205 and CD-DA at 30%. Pressed Mute buttons silence the corresponding output. Master controls the final combined output. VGM changes follow already-rendered audio and invalidate affected Seek checkpoints. CD-DA is a separate authored audio-track source, shared by its UI and Code.</p></details>
       </section>
 
       <section id="settingChipPanel" class="huc-source-mixer" role="tabpanel" aria-labelledby="settingChipTab" data-huc-chip-panel="setting" hidden>
@@ -335,6 +335,6 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./startup.js?v=huc-wave-timing-1"></script>
+  <script type="module" src="./startup.js?v=huc-mix-2"></script>
 </body>
 </html>

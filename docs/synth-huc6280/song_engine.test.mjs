@@ -117,10 +117,10 @@ test('the production preview factory opts into HuC application output once',asyn
     const expected=playback(raw,bytes,4096);preview.setSourceMix(PC_ENGINE_SOURCE_DEFAULTS);
     await preview.load(bytes);assert(await preview.play());
     for(let i=0;i<100&&preview.read().playing;i++)graph.tick(.008);
-    assert.equal(preview.read().playback,'ended');assert.equal(preview.read().sourceMix.huc6280.volume,.44);
+    assert.equal(preview.read().playback,'ended');assert.equal(preview.read().sourceMix.huc6280.volume,.40);
     for(const [side,index]of[['left',0],['right',1]]){
       const actual=Float32Array.from(graph.buffers.flatMap(buffer=>Array.from(buffer.data[index])));
-      assert.deepEqual(actual,Float32Array.from(expected[side],value=>value*.44*4));
+      assert.deepEqual(actual,Float32Array.from(expected[side],value=>value*.40*4));
     }
   }finally{raw.dispose();preview.dispose();await preview.whenIdle();}
 });

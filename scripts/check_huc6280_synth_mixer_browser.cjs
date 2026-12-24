@@ -125,14 +125,14 @@ async function check(browser,name,origin,fixtures){
     if(url.origin!==origin&&!['data:','blob:'].includes(url.protocol)){external.push(url.href);return route.abort();}return route.continue();});
   const step=label=>{stage=label;checks.push(label);console.log(`CHECK ${name}: ${label}`);};
   const toggle=ch=>page.locator('#hucSongChannel'+(ch+1)+'Toggle');
-  const enabled=()=>Promise.all(Array.from({length:6},(_,ch)=>toggle(ch).getAttribute('aria-pressed').then(value=>value==='true')));
+  const enabled=()=>Promise.all(Array.from({length:6},(_,ch)=>toggle(ch).getAttribute('aria-pressed').then(value=>value==='false')));
   async function chip(value){await page.locator('[data-huc-chip-tab="'+value+'"]').click();assert.equal(await page.locator('[data-huc-chip-tab="'+value+'"]').getAttribute('aria-selected'),'true');}
   async function setEnabled(ch,on){
     const previous=await page.locator('[data-huc-chip-tab][aria-selected="true"]').getAttribute('data-huc-chip-tab');
     await chip('mixer');assert(await page.locator('#hucSongChannels').isVisible());
-    if((await toggle(ch).getAttribute('aria-pressed')==='true')!==on)await toggle(ch).click();
-    await until(async()=>await toggle(ch).getAttribute('aria-pressed')===String(on)&&await toggle(ch).isEnabled(),'CH'+(ch+1)+' accepted '+on);
-    assert.equal(await toggle(ch).getAttribute('aria-pressed'),String(on));if(previous!=='mixer')await chip(previous);
+    if((await toggle(ch).getAttribute('aria-pressed')==='false')!==on)await toggle(ch).click();
+    await until(async()=>await toggle(ch).getAttribute('aria-pressed')===String(!on)&&await toggle(ch).isEnabled(),'CH'+(ch+1)+' accepted '+on);
+    assert.equal(await toggle(ch).getAttribute('aria-pressed'),String(!on));if(previous!=='mixer')await chip(previous);
   }
   async function setAll(on){for(let ch=0;ch<6;ch++)await setEnabled(ch,on);}
   async function importSource(kind,{menu=false}={}){const fixture=fixtures[kind],file={name:'mixer-'+kind+'.vgm',mimeType:'application/octet-stream',buffer:fixture.bytes};
@@ -158,7 +158,7 @@ async function check(browser,name,origin,fixtures){
     const route=await graph(page);assert.equal(route.contexts,1);assert.equal(route.destinationConnections,1);assert.equal(route.editorWorklets,1);assert(route.muted);measurements.route=route;
 
     step('Mixer switches are independent of selected CH and Auto update; frozen source settings do not change when its output is muted');
-    await setHucLive(page,false);const live=await view(page);await setEnabled(0,false);await channel(page,2);assert.equal(await toggle(0).getAttribute('aria-pressed'),'false');await channel(page,0);
+    await setHucLive(page,false);const live=await view(page);await setEnabled(0,false);await channel(page,2);assert.equal(await toggle(0).getAttribute('aria-pressed'),'true');await channel(page,0);
     const unchanged=await view(page);assert.equal(unchanged.volume,live.volume);assert.deepEqual(unchanged.wave,live.wave);assert.equal(unchanged.editor.positionFrames,live.editor.positionFrames);
     await setHucLive(page,true);await pause(page);const paused=await state(page);await setAll(false);await frozen(page,paused);
 

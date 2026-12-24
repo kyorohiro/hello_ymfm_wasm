@@ -89,12 +89,16 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 
 ## 6. Mixer・音量測定
 
-- [ ] 現行の音源別ゲインと Master の既定値・上限を確認する。FM2612、CPS1、X FM2151 と共通の測定条件を決める。
-- [ ] 単音、複数 CH、MSM5205、CD-DA、混合出力のピークと RMS を測定する。入力条件、測定区間、調整前後の数値を記録する。
-- [ ] 測定結果を基に Mixer 側の初期値・可変範囲を決める。Master で音源間の差を補正しない。
-- [ ] CH ミュートの操作を統一する。CH2 をミュートしても CH1 への LFO 変調が維持されることを確認する。
+- [x] 現行の音源別ゲインと Master の既定値・上限を確認する。FM2612、CPS1、X FM2151 と共通の測定条件を決める。
+- [x] 単音、複数 CH、MSM5205、CD-DA、混合出力のピークと RMS を測定する。入力条件、測定区間、調整前後の数値を記録する。
+- [x] 測定結果を基に Mixer 側の初期値・可変範囲を決める。Master で音源間の差を補正しない。
+- [x] CH ミュートの操作を統一する。CH2 をミュートしても CH1 への LFO 変調が維持されることを確認する。
 
 **完了条件**　音量調整の根拠が追跡でき、Keyboard・Code・VGM で同じ Mixer 設定が効くこと。
+
+[測定表](README.md#mixer-calibration)と `scripts/measure_huc6280_synth_levels.test.mjs` に記録。
+最大音量の6音ユニゾンと両メディアの同時出力ではフルスケール超過あり。
+ブラウザー確認は `scripts/check_huc6280_{shared_channel_mixer,synth_mixer,synth_cdrom2}_browser.cjs`。
 
 ## 7. 総合確認・一括リリース
 

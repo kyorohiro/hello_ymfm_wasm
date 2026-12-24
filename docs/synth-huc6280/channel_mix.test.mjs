@@ -39,8 +39,8 @@ test('shared buttons are visible before any song or AudioContext and wait for ac
   class Node {hidden=true;disabled=false;dataset={};attributes={};listeners={};setAttribute(k,v){this.attributes[k]=v;}addEventListener(k,fn){this.listeners[k]=fn;}removeEventListener(k){delete this.listeners[k];}blur(){this.blurred=true;}}
   const nodes=Object.fromEntries(['hucSongChannels',...Array.from({length:6},(_,i)=>`hucSongChannel${i+1}Toggle`)].map(id=>[id,new Node()])),gate=deferred(),errors=[];
   const mix=createHuc6280ChannelMix({applyMask:()=>gate.promise}),ui=setupHuc6280ChannelMix({mix,document:{getElementById:id=>nodes[id]},onError:error=>errors.push(error)}),button=nodes.hucSongChannel1Toggle;
-  assert(!nodes.hucSongChannels.hidden);assert.equal(button.attributes['aria-pressed'],'true');button.listeners.click();await turn();
-  assert(button.blurred);assert(button.disabled);assert.equal(button.attributes['aria-pressed'],'true');gate.resolve();await turn();
-  assert(!button.disabled);assert.equal(button.attributes['aria-pressed'],'false');assert.equal(nodes.hucSongChannels.dataset.channelMuteMask,'1');assert.equal(errors.length,0);
+  assert(!nodes.hucSongChannels.hidden);assert.equal(button.attributes['aria-pressed'],'false');button.listeners.click();await turn();
+  assert(button.blurred);assert(button.disabled);assert.equal(button.attributes['aria-pressed'],'false');gate.resolve();await turn();
+  assert(!button.disabled);assert.equal(button.attributes['aria-pressed'],'true');assert.equal(nodes.hucSongChannels.dataset.channelMuteMask,'1');assert.equal(errors.length,0);
   ui.dispose();assert.equal(Object.keys(button.listeners).length,0);mix.dispose();
 });

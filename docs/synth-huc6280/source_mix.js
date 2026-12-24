@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {SOUNDCHIP_MIXER_PRESETS} from '../js/soundchip_mixer_presets.js';
 
 export const PC_ENGINE_SOURCES=Object.freeze(['huc6280','msm5205','cdda']);
 // Standalone HuC listening level only; calibrated source faders stay absolute.
 export const HUC6280_APPLICATION_OUTPUT_GAIN=4;
-const measured=new Map(SOUNDCHIP_MIXER_PRESETS.calibrated.factoryDefaults.kinds.map(({name,volume})=>[name,volume]));
-// App listening defaults: keep HuC's calibrated level, start the two media
-// players at 30%. This does not change the shared Mixer or explicit settings.
+// Local balance for the three rendered sources. See README.md, Mixer calibration.
 export const PC_ENGINE_SOURCE_DEFAULTS=Object.freeze(Object.fromEntries(PC_ENGINE_SOURCES.map(id=>[id,
-  Object.freeze({volume:id==='huc6280'?(measured.get(id)??1):.3,pan:0,muted:false,effectiveMuted:false})])));
+  Object.freeze({volume:id==='huc6280'? .40 : .30,pan:0,muted:false,effectiveMuted:false})])));
 
 export function readPcEngineSourceMix(value=PC_ENGINE_SOURCE_DEFAULTS){
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(id=>!PC_ENGINE_SOURCES.includes(id)))throw TypeError('Expected PC Engine source mixer settings');
@@ -49,6 +46,7 @@ export function setupPcEngineSourceMix({root,mix}){
     output.setAttribute('aria-label',`${labels[id]} mixer level`);mute.type='button';mute.dataset.mixerMute='';mute.textContent='Mute';mute.setAttribute('aria-label',`Mute ${labels[id]}`);
     label.append(name,range,output);row.append(label,mute);root.append(row);controls.set(id,{range,output,mute});
     listen(range,'input',()=>mix.set(id,{volume:Number(range.value)}));listen(range,'change',()=>range.blur());
+    listen(mute,'pointerdown',event=>{if(event.button===0)event.preventDefault();});
     listen(mute,'click',()=>{mute.blur();mix.set(id,{muted:!mix.read()[id].muted});});
   }
   const reset=doc.createElement('button');reset.type='button';reset.textContent='Reset mixer';root.append(reset);

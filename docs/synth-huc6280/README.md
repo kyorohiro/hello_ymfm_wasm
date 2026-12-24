@@ -22,14 +22,14 @@ authored sources with Code.
 
 ## PC Engine CD-ROM² tabs and Mixer
 
-The source tabs above the monitor are **HuC6280 / MSM5205 / CD-DA / Mixer**.
+The source tabs above the monitor are **HuC6280 / MSM5205 / CD-DA / Mixer / Setting**.
 HuC6280 keeps the existing waveform, Noise, LFO, DDA and keyboard editor.
 MSM5205 loads and plays an authored ADPCM sample from Files. CD-DA loads WAV
 tracks or track manifests, with Play / Pause / Resume / Stop and Seek.
 Changing tabs alone neither opens audio nor stops a performance.
 
 **Mixer** gives each of the three sources an independent volume and **Mute**.
-Its initial levels are **HuC6280 44%** (the shared calibrated gain), with
+Its initial levels are **HuC6280 40%**, with
 Synth-specific **MSM5205 and CD-DA 30%** for a quieter starting balance. Reset
 mixer restores those values; explicit user levels and shared library defaults
 are preserved. The media 30% values are adjustable listening defaults, not a
@@ -37,7 +37,7 @@ measurement of the hardware's analogue mixing ratio. Unity (100%) is also a
 valid reference level; a suitable balance depends on the loaded material.
 This Synth applies an additional **HuC software output
 ×4** (+12.04 dB) to keyboard, Code, audition and the HuC component of VGM
-playback. The 44% source setting keeps its calibrated meaning; MSM5205 and
+playback. MSM5205 and
 CD-DA follow their own faders. The HuC factor precedes the shared
 Code FX, so effects receive a louder HuC signal. It does not change native
 rendering or normalize individual instruments; loud patches, polyphony and
@@ -46,6 +46,34 @@ Waveform / Spectrum observe the completed mix after Master. The sources share
 one AudioContext and one speaker connection. A mixer change does not stop the
 chip or restart a track; already rendered VGM PCM keeps its prior mix until it
 has passed through the output.
+
+### Mixer calibration
+
+Run `node scripts/measure_huc6280_synth_levels.mjs` from the repository with the three WASM builds present.
+The [offline probe](../../scripts/measure_huc6280_synth_levels.mjs) renders the first 20,640 stereo frames
+(430 ms at 48 kHz) with the factory instrument at volume 24. Both media paths use
+the same 440 Hz sine at 0.5 amplitude, 44.1 kHz, 16-bit, without fades.
+MSM5205 uses ADPCM at 8 kHz. The probe applies source gains, including HuC ×4,
+and Master 70% in floating point with no effects. RMS covers both channels.
+Peak is the maximum absolute sample, with full scale at 1.
+
+| Input | RMS before | Peak before | RMS after | Peak after |
+|---|---:|---:|---:|---:|
+| C4 | .041285 | .060758 | .037532 | .055234 |
+| C3/E3/G3/C4 | .082341 | .224044 | .074855 | .203677 |
+| Six C4 voices | .247713 | .364547 | .225193 | .331406 |
+| MSM5205 | .074118 | .108384 | .074118 | .108384 |
+| CD-DA | .074194 | .104978 | .074194 | .104978 |
+| Chord + both media | .169024 | .423280 | .165516 | .403948 |
+| Six C4 at volume 31 + both media | .849013 | 1.443310 | .774256 | 1.331419 |
+
+Matching chord RMS to the mean of the two media probes gives
+44% × .074156 / .082341 ≈ 39.6%, rounded to 40%. The new single and chord RMS
+fall between the [previous browser measurements](../synth-x-fm2151/mixer-calibration.md)
+for CPS1/X and FM2612 using the same keys and approximate duration.
+Different instruments and render paths limit that comparison. The 0–380% fader range
+retains existing boost settings. Lower the faders when stacking loud sounds.
+The stress case still exceeds full scale in 8,990 of 41,280 channel samples.
 
 ## Software test waveforms for MSM5205 and CD-DA
 
@@ -537,7 +565,7 @@ Seek rebuilds a separate reference chip from the validated song in short,
 cooperative slices, without connecting the preparation audio to the output.
 The current run and its unheard PCM are retained until the destination is ready.
 Success replaces only that reference run and publishes all six channels at the
-exact destination even with Auto update Off. The selected CH, channel On / Off
+exact destination even with Auto update Off. The selected CH, channel mute
 and your edited instrument are kept. Cancellation or failure restores the
 previous position and Play / Pause state. Stop, Code Run, a replacement song or
 project discards stale work. The displayed progress is preparation time within
@@ -573,10 +601,10 @@ monitor. VGM loop points do not automatically repeat. The reference chip is
 independent of the authored instrument; Pause retains unheard PCM and its exact
 offset so Resume continues at the heard song position.
 
-Open the **Mixer** tab for **HuC6280 output: CH1–CH6 On / Off**, alongside the
+Open the **Mixer** tab for **HuC6280 output: CH1–CH6 Mute**, alongside the
 three source-level controls. The same session switches apply to Keyboard, Code,
 VGM and paused CH audition, independently of the Channel view selector. They are
-available before loading a song or enabling audio; all six start On. Turning a channel Off does not
+available before loading a song or enabling audio; all six start unmuted. Pressing Mute does not
 stop its oscillator, change its recorded Gate/volume/Wave/Noise/DDA settings,
 or disable CH2's hardware LFO modulation of CH1. Live and Capture continue to
 show the recorded sound. A paused trial follows its original song CH even when
@@ -584,7 +612,7 @@ its private instrument uses a different physical channel. These switches leave
 MSM5205 and CD-DA output to their separate source controls.
 
 Changes apply to newly generated PCM after already buffered audio has played;
-Pause retains that same buffered tail for Resume. On / Off never restarts the
+Pause retains that same buffered tail for Resume. Mute never restarts the
 song or changes its position. Flags remain selected across Pause / Resume,
 Stop / Play, Code Run / Apply / Stop, sound selection, New Cassette and project
 changes in this session. Recreated audio engines adopt the same mask. These are
@@ -955,8 +983,11 @@ sessionは最大99ファイル・参照合計512MiB、1trackのPCMは256MiB。1W
 session音声はProject保存・export・local recovery・再読込に含まれません。元WAVを保管して、必要時に再度開いてください。
 Clear session WAVsはsession依存のsourceを消し、独立したProject source・Projectファイル・他音源は保ちます。
 `useSoundChip()`の引数に`"huc6280"`／`"msm5205"`／`"cdda"`を指定して選択し、同じAudioContext・Master・FXを共有します。
-Mixerの初期値はHuC6280が共通補正の44%、MSM5205／CD-DAはこのSynth専用の30%。
-HuC6280にはソフト出力4倍補償があり、Masterは引き続き0–380%です。
+Mixerの初期値はHuC6280が40%、MSM5205／CD-DAはこのSynth専用の30%。
+HuC6280のソフト出力4倍とMaster初期値70%は維持し、各フェーダーは0–380%です。
+[測定表](#mixer-calibration)は48 kHzで冒頭430 msの左右を集計した値です。
+初期音色の4音と、同じ試験波を通したMSM5205・CD-DAの平均RMSが近づくように44%から40%に変更しました。
+音量31で6CHを同音にして両メディアを重ねるとピークが1.331に達します。音割れする場合は各音源の音量を下げてください。
 30%は聴き比べ用の初期バランスで、実機のアナログ混合比を測定した値ではありません。100%も基準値として有効です。
 テスト波形は操作中も短い間隔で自動更新し、再生中はフェード付きで再読込します。Load／Reloadボタンは不要です。
 Files保存は操作終了時にまとめます。MSM5205／CD-DAの鍵盤離鍵は8msのソフトフェードです。
@@ -1037,19 +1068,19 @@ VGM／VGZの元ファイルはFilesの`vgm/`へ保持し、モニター上の曲
 再生中に末尾へ移動した場合は終了します。Escape／Cancel seekで取消できます。
 元の曲・未消費PCMは成功まで保持し、別の音源を無音で目的位置まで短い単位で再構築します。
 失敗・取消では元の位置・再生状態へ戻り、Stop／Code Run／曲やprojectの切替で古い結果を破棄します。
-移動後はAuto update Offでも目的位置の6CH設定を一度表示し、CH選択・On／Off・編集中の音色は保持します。
+移動後はAuto update Offでも目的位置の6CH設定を一度表示し、CH選択・ミュート・編集中の音色は保持します。
 位置バー横のCacheは初期On。約5秒おきと指定した位置の状態を、最大64点／8MiBのpayload範囲で保持します。
 同じ付近へ戻る時は近い途中状態から再構築し、LFO・Noise・DDA・resampler・stream待機・未消費PCM・Liveの既知／不明状態も復元します。
 Stop／Code Runでは保持し、曲やCH別出力が変わると破棄します。Cache Offや再生欄の? → Clear seek cacheで解放できます。
 位置・編集用音色・Pause試奏は変えません。初めて移動する未cache区間は数秒かかることがあり、非対応backendや容量超過の点は通常の再構築で扱います。
 模範演奏は1回再生で、現在のMasterと出力モニターを使い、編集中の音色を保ちます。
-MixerのHuC6280 outputにCH1–CH6 On／Offをまとめています。Keyboard／Code／VGM／Pause試奏で共通のソフト側出力スイッチです。
-曲の読み込みやAudio有効化の前から操作でき、初期値は全CH On。表示・編集対象のCH選択や鍵盤の割り当ては変更しません。
+MixerのHuC6280 outputにCH1–CH6 Muteをまとめています。Keyboard／Code／VGM／Pause試奏で共通のソフト側出力スイッチです。
+曲の読み込みやAudio有効化の前から操作でき、初期値は全CHミュート解除。表示・編集対象のCH選択や鍵盤の割り当ては変更しません。
 Pause試奏は内部で別のCHへ割り当てても元の曲のCHに従います。MSM5205／CD-DAはそれぞれの音源別Mixerで調整します。
 発振器・Noise・DDA・CH2→CH1のLFOと記録設定は保ち、出力だけを変更します。
 生成済みPCMを保持し、その先の音から反映します。Pause中の変更も未再生の短いbufferの後から反映されます。
 Pause／Resume、Stop／Play、Code Run／Apply／Stop、音色・曲・Project切替、New Cassetteと音声エンジン再作成でも選択を保持します。
-セッション内だけの状態で、音色presetやCassetteには保存せず、ページ再読み込みでは全CH Onへ戻ります。
+セッション内だけの状態で、音色presetやCassetteには保存せず、ページ再読み込みでは全CHミュート解除へ戻ります。
 ボタンは音声側の適用完了を待ち、失敗した変更は直前の選択に戻します。SourceのResetはCH別出力を変更しません。
 Codeと曲再生は排他的で、RunとPlayが互いの演奏を停止します。Pauseは未再生PCMとoffsetを保持します。
 CH1–CH6を選ぶと、聞こえた位置の設定を同じ音色UIへ表示し、再生中もPause中も個別に編集できます。

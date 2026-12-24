@@ -59,6 +59,14 @@ The paths below start at the root of the downloadable source ZIP. The reading li
 - [editor.js](editor.js) の `moveStroke`、`finishWave`、[instrument.js](instrument.js) の `setPreset`、[HuC6280Synth](../js/huc6280synth.js) の `setWaveform` を確認。描画中の50ms間隔と下描きはアプリ側の制御。波形転送時はゲートを復元するが、発振位相の連続性は保証しない。
 - [editor.test.mjs](editor.test.mjs) で入力イベントの時刻と確定した32点の値を比較。[instrument.test.mjs](instrument.test.mjs) と `scripts/check_huc6280_synth_browser.cjs` で WASM の発音状態と送信コマンドを確認。外部資料の追加や実機計測はなし。
 
+## Mixer calibration / 音量の検証（2026-12-24）
+
+- [測定条件と結果 / Method and results](README.md#mixer-calibration)。
+  [比較元 / Prior FM2612, CPS1 and X measurements](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-x-fm2151/mixer-calibration.md) は既存のブラウザー測定値を使用。
+- [測定スクリプト / Offline probe](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/measure_huc6280_synth_levels.mjs)
+  uses the project’s HuC6280, MSM5205 and CD-DA WASM renderers, test_pcm.js and source_mix.js.
+  実機のアナログ混合比は未測定。ソフト側の試聴バランスを比較した。
+
 ## 追記方法 / How to add evidence
 
 ブログ、掲示板、個人の実験記録も、判断に使った時点で以下を追記する。URL だけでなく、どこを読めば何が分かるかを残す。
