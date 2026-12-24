@@ -121,6 +121,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   for(const name of ['vgm_import.js','vgm_library.js','channel_tabs.js','song_source.js','song_preview.js','song_controls.js','song_state.js','song_live.js','song_voice.js','song_audition.js','song_cache.js','song_checkpoint.js','song_manual.js','song_paused_edit.js','selected_preset.js']) assert(info.receipt.modules.some(module=>module.path===`synth-huc6280/${name}`));
   for(const name of ['ym2612vgm.js','vgm_file.js']) assert(info.receipt.modules.some(module=>module.path===`js/${name}`));
   for(const path of ['scripts/copy_readable_modules.mjs','scripts/runtime_artifacts.mjs','scripts/wasm_sdk_inventory.mjs',
+    'scripts/measure_huc6280_synth_levels.mjs','scripts/measure_huc6280_synth_levels.test.mjs','docs/synth-x-fm2151/mixer-calibration.md',
     'scripts/copy_msm5205_sources.mjs','scripts/copy_cdda_sources.mjs','scripts/copy_application_audio_sources.mjs',
     'third_party/libvgm-msm5205/LICENSE','third_party/libvgm-msm5205/README.md']) assert(info.receipt.originalInputs.some(input=>input.path===path));
   for(const entry of ['index.html','synth-huc6280/index.html']) {

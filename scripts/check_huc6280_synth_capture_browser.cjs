@@ -219,7 +219,14 @@ async function check(browser,name,origin,fixture,loadCassette){
     await press(page,key);await capture(page);await page.keyboard.up(key);await pcm(page,false);await frozen(page,wavePause);
     const capturedWave=(await read(page)).preset;assert.equal(capturedWave.source,'wave');assert.deepEqual(capturedWave.wave,wave);assert.equal(capturedWave.volume,sourceWave.volume);assert.equal(capturedWave.envelope.enabled,false);
     await until(()=>graph(page).then(v=>v.liveWorklets===1),'capture retires audition worklet');
-    await page.locator('#saveSoundToFiles').click();await until(()=>page.locator('#hucFilesStatus').textContent().then(text=>/saved to \/presets\//i.test(text)),'captured Wave saved to Files');
+    // Wait for this save, not the earlier direct CH save. Auto can hold the same sound.
+    await page.locator('#saveSoundToFiles').click();
+    let savedPath;
+    await until(async()=>{
+      const status=await page.locator('#hucFilesStatus').textContent();
+      savedPath=status.match(/^Saved to (\/presets\/.+?\.huc6280\.json)(?: in Files|$)/i)?.[1];
+      return savedPath && !directProject.files.has(savedPath.slice(1));
+    },'captured Wave saved to a new preset in Files');
     const projectBytes=await download(page,'#hucProjectExportButton'),saved=await loadCassette(projectBytes);
     const savedSounds=[...saved.files.entries()].filter(([p])=>/^presets\/.*\.huc6280\.json$/i.test(p)).map(([p,data])=>({path:p,preset:JSON.parse(new TextDecoder().decode(data))}));
     assert(savedSounds.some(value=>JSON.stringify(value.preset)===JSON.stringify(capturedWave)),'Files contains exact captured single-voice preset');
@@ -271,7 +278,7 @@ async function check(browser,name,origin,fixture,loadCassette){
     await channel(page,'synth');await page.locator('[data-stepper-for="volume"][data-stepper-delta="1"]').click();
     await until(async()=>(await read(page)).preset.volume===capturedWave.volume+1,'restore selection sentinel');
     await files(page);for(let i=0;i<12;i++){const closed=page.locator('#hucFilesTree details:not([open]) > summary');if(!await closed.count())break;await closed.first().click();}
-    const savedPath='/'+savedSounds.find(value=>JSON.stringify(value.preset)===JSON.stringify(capturedWave)).path;
+    assert.deepEqual(savedSounds.find(value=>'/'+value.path===savedPath)?.preset,capturedWave);
     await page.locator('#hucFilesTree [data-file-path='+JSON.stringify(savedPath)+']').click();
     await until(async()=>JSON.stringify((await read(page)).preset)===JSON.stringify(capturedWave),'saved Capture preset reloads from Files');
 

@@ -254,12 +254,13 @@ demand. A small notice appears after 120 ms during audio setup, Code preparation
 or VGM loading and seeking. You can release keys or stop while it is visible.
 Click **Output** to collapse the graph.
 
-**Setting** is next to Mixer in both layouts. Show all defaults to Off. The other three switches default to On.
+**Setting** is next to Mixer in both layouts. Show all defaults to Off. The other four switches default to On.
 They persist in this browser's localStorage with the prefix
 `tetorica-huc6280-synth-` and values `on` or `off`. They stay outside the Cassette.
 
 | Switch | Key suffix | Effect |
 | --- | --- | --- |
+| Save Synth edits to Auto and CH1–CH6 presets only | `protect-presets` | Keep edits in the current Auto or channel preset and preserve the original file. |
 | Show all channel states | `show-all` | View six channels together in the HuC6280 tab. |
 | Show chip and channel activity | `activity` | Orange dots identify active outputs. Off stops extra Auto polling. |
 | Auto update | `auto-update` | Follow live PSG registers. Off freezes the editor and suppresses register-based lights. |
@@ -964,7 +965,7 @@ Key On は Off を挟まず再発音します。ソフトウェアエンベロ�
 発音中に変更できる値は [Auto の反映一覧](#auto-edits-while-holding-a-key) を参照してください。
 
 PC EngineのHuC6280を、SPU Synthと同じ流れで試せるシンセです。
-CD-ROM²向けにHuC6280／MSM5205／CD-DA／Mixerタブを追加しています。
+音源と設定のタブは HuC6280／MSM5205／CD-DA／Mixer／Setting の順です。
 MSM5205はFilesのWAV／packed ADPCMを読み込み、実際の復号波形・64KiB使用量・サンプル数・時間を表示してPlay／Stopできます。
 Add samples to Files…で素材を追加し、Sample in FilesとLoad asを選んでLoad selected sampleを押します。読込だけでは音を出しません。
 WAVは選択Rateでmonoへ変換してADPCMへ符号化し、packed ADPCMはhigh nibble firstで元のbytesを保持します。
@@ -1039,6 +1040,7 @@ liveFxやDDAのデータ供給もソフト側の機能です。復元したCode�
 同名ファイルは上書きせず、音量だけが異なるWave／PCMは最大音量のものを残します。
 keep loudestは初期Onです。Offにすると一覧の全音量バリエーションを表示しますが、保存済み音色は変えません。
 一般のAdd filesはVGMの元ファイルだけを保存するので、音色の抽出・保存はMenuのVGM Importを使います。
+Setting の5項目はブラウザーごとに保存します。音色の保存先を限定する設定、発音表示、Auto update、Live highlight は初期 On。
 **Show all** は初期 Off。Setting と HuC6280 タブで切り替えられます。
 Wave は32個の設定値、DDA は直近最大32個の DAC 書き込み値を表示します。横軸は書き込み順です。
 Stop／自然終了後は **Last VGM** で最後の6CHを参照できます。Show all が On なら自動で表示します。
