@@ -817,6 +817,12 @@ output sample rate.
 
 In **Auto**, choose **Range** and drag the nearest boundary on the PCM
 waveform. Fine-tune **Start** and **End** in samples with the steppers.
+Use **+ / −** to zoom, **‹ / ›** to move along the waveform and **Fit** to
+see all samples. **Zoom selection** frames the selected range. The readout
+shows the first and last visible sample indices and the total sample count.
+Zooming leaves playback and selection unchanged. With **Auto update** on,
+numbered lines show the keyboard voices currently inside the view.
+
 **Full range** resets the selection. **Trim** keeps Start through End − 1
 and replaces the PCM in the current preset. Playback and Loop then use this
 clip. **Draw** changes five-bit values across the displayed waveform on
@@ -1133,6 +1139,11 @@ Recorded periodsではC4が記録時のCH1周期、他の鍵盤はCH1だけを�
 DDA PCMではWAV等をモノラル5bitへ変換し、6声で試奏、Root／Loop／Speedを変更できます。
 
 Auto の **Range** で波形の左右端をドラッグし、− / ＋ で1サンプルずつ微調整できます。
+**＋ / −** で拡大・縮小、**‹ / ›** で左右に移動、**Fit** で全体を表示します。
+**Zoom selection** は選択範囲を画面いっぱいに表示します。数字は表示中の先頭と末尾の
+サンプル番号（0始まり）と全サンプル数です。表示を変えても選択範囲や再生は変わりません。
+**Auto update** がオンのとき、鍵盤で試奏中の再生位置が表示範囲に入ると、CH 番号付きの線が動きます。
+
 **Full range** は選択を全体に戻します。**Trim** は Start 以上 End 未満の区間を切り出し、
 現在のプリセットの PCM を置き換えます。再生とループには切り出した部分を使います。
 **Draw** は表示中の波形全体を対象に、指やマウスを離すと5ビットの値を反映します。

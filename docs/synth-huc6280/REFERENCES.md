@@ -208,3 +208,17 @@ counter running. The three C4 clips concatenate to the original 44,100 frames.
 編集先の変更を検査。[配布版テスト](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_synth_browser.cjs)
 では自作 HES から抽出した15,033サンプルの両端を1個ずつ切り出し、保存後の15,031サンプル、
 描画後の値、Undo 後の一致、鍵盤試奏、一覧から再選択した元データを Chromium と WebKit で確認した。
+
+### DDA 波形の拡大と鍵盤試奏位置
+
+Tetorica の編集・表示機能。[音源の observeEditor](instrument.js) が返す
+各 CH の PCM 読み出し位置を[既存の監視処理](code_live.js)で約50 ms 間隔で取得する。
+[表示処理](synth.js) は DDA と出力が有効で終了していない CH を対象にする。
+位置線は音源の観測値なので短い区間を通過する瞬間は表示できないことがある。
+追加の外部資料や音源レジスターの変更はない。
+
+[単体テスト](editor.test.mjs) で8サンプル中の2〜5番だけを描き換え、前後の値、
+範囲外の位置線の非表示、1サンプル表示での左右移動、切り出しと Undo を確認。
+[配布版テスト](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/scripts/check_huc6280_synth_browser.cjs)
+では自作 HES の44,100サンプルを拡大して11,025〜33,074番が表示されること、
+Fit 後に鍵盤で位置線が移動して離鍵で消えることを Chromium と WebKit で確認した。

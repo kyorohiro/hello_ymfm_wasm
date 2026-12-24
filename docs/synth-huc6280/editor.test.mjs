@@ -7,7 +7,7 @@ import {createDefaultPreset,waveShape} from './preset.js';
 
 class Element {
   constructor(doc,tag='div'){
-    Object.assign(this,{ownerDocument:doc,tagName:tag.toUpperCase(),children:[],dataset:{},attributes:{},listeners:new Map(),value:'',textContent:'',disabled:false,hidden:false,checked:false,clientWidth:320,clientHeight:180});
+    Object.assign(this,{ownerDocument:doc,tagName:tag.toUpperCase(),children:[],style:{},dataset:{},attributes:{},listeners:new Map(),value:'',textContent:'',disabled:false,hidden:false,checked:false,clientWidth:320,clientHeight:180});
     const classes=new Set();this.classList={add:(...v)=>v.forEach(x=>classes.add(x)),remove:(...v)=>v.forEach(x=>classes.delete(x)),contains:x=>classes.has(x)};
   }
   append(...nodes){for(const node of nodes){node.parentElement=this;this.children.push(node);}}
@@ -198,4 +198,33 @@ test('PCM drawing interpolates five-bit codes on release and cannot affect a new
   f.editor.update(p,live(2));assert(f.get('ddaTools').hidden);
   await canvas.fire('pointerdown');await canvas.fire('pointerup');
   assert.equal(f.changes.length,1);
+});
+
+test('DDA zoom keeps absolute sample positions, clips drawing and restores the viewport on undo',async t=>{
+  const {encodeDdaData,decodeDdaData}=await import('./dda_pcm.js');
+  const f=fixture(t),p=createDefaultPreset();
+  p.source='dda';p.dda.data=encodeDdaData([1,2,3,4,5,6,7,8]);f.editor.update(p);
+  const click=id=>f.get(id).fire('click'),visible=()=>f.get('ddaVisible').textContent;
+  await click('ddaZoomIn');assert.equal(visible(),'2–5 / 8');
+  const heads=walk(f.root).filter(el=>el.className==='huc-dda-head');
+  f.editor.showDdaPositions([1,4,6]);
+  assert.deepEqual(heads.map(el=>el.hidden),[true,false,true,true,true,true]);
+  assert.equal(heads[1].style.left,'50%');
+  await click('ddaDraw');
+  const canvas=f.get('ddaCanvas');
+  await canvas.fire('pointerdown',{clientX:0,clientY:0});
+  await canvas.fire('pointerup',{clientX:320,clientY:0});
+  assert.deepEqual([...decodeDdaData(f.changes[0].dda.data)],[1,2,31,31,31,31,7,8]);
+  assert(heads.every(el=>el.hidden));
+  await click('ddaUndo');assert.equal(visible(),'2–5 / 8');
+  await click('ddaZoomIn');await click('ddaZoomIn');
+  assert.equal(visible(),'3–3 / 8');
+  await click('ddaPrev');assert.equal(visible(),'2–2 / 8');
+  await click('ddaNext');assert.equal(visible(),'3–3 / 8');
+  await click('ddaZoomFit');
+  await f.step('ddaStart',1).fire('click');await click('ddaZoomSelection');
+  assert.equal(visible(),'1–7 / 8');assert.equal(f.changes.length,2);
+  await click('ddaTrim');assert.equal(visible(),'0–6 / 7');
+  await click('ddaUndo');assert.equal(visible(),'1–7 / 8');
+  assert.deepEqual(f.changes.at(-1),p);
 });

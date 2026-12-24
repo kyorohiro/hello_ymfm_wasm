@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 kyorohiro.
 import {createDefaultPreset, readPreset, waveShape} from './preset.js?v=wave-held-1';
-import {createDdaEditor} from './dda_editor.js';
+import {createDdaEditor} from './dda_editor.js?v=zoom-1';
 import {decodeDdaData, MAX_AUDIO_FILE_BYTES} from './dda_pcm.js';
 
 const hardwareFieldPaths={source:'source',volume:'volume',panLeft:'pan.left',panRight:'pan.right',noiseFrequency:'noise.frequency',lfoFrequency:'lfo.frequency',lfoDepth:'lfo.depth',lfoCarrierPeriod:'lfo.carrierPeriod',lfoModulatorPeriod:'lfo.modulatorPeriod',lfoEnabled:'lfo.enabled',lfoReset:'lfo.reset',lfoOutputEnabled:'lfo.output.enabled',lfoOutputVolume:'lfo.output.volume',lfoOutputLeft:'lfo.output.pan.left',lfoOutputRight:'lfo.output.pan.right'};
@@ -276,8 +276,10 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   const ddaInfo = make('p', 'huc-dda-info'); ddaInfo.id = 'ddaInfo'; dda.append(ddaInfo);
   const ddaTools=make('div','huc-dda-actions');ddaTools.id='ddaTools';dda.append(ddaTools);
   const ddaCanvas = make('canvas'); ddaCanvas.id = 'ddaCanvas'; ddaCanvas.width = 900; ddaCanvas.height = 180;
-  ddaCanvas.setAttribute('role', 'img'); ddaCanvas.setAttribute('aria-label', 'Five-bit PCM waveform overview, values 0 to 31'); dda.append(ddaCanvas);
-  const pcmEditor=createDdaEditor({canvas:ddaCanvas,tools:ddaTools,make,listen,number,win,
+  ddaCanvas.setAttribute('role', 'img'); ddaCanvas.setAttribute('aria-label', 'Five-bit PCM waveform overview, values 0 to 31');
+  const graph=make('div','huc-dda-graph'),plot=make('div','huc-dda-positions');
+  graph.append(ddaCanvas,plot);dda.append(graph);
+  const pcmEditor=createDdaEditor({canvas:ddaCanvas,tools:ddaTools,plot,make,listen,number,win,
     redraw(){ddaDrawn=null;drawDda();},
     replace(data){commit(next=>{next.dda.data=data;});}
   });
@@ -325,8 +327,9 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   listen(cancelDdaAudio, 'click', () => {cancelDdaAudio.blur();cancelDdaLoad('Conversion cancelled. Current PCM kept.');});
 
   function prepareDdaPreview() {
-    if (ddaPreviewData === preset.dda.data) return;
-    const samples = decodeDdaData(preset.dda.data), count = Math.min(2048, samples.length);
+    const {low,high}=pcmEditor.viewport();
+    if (ddaPreviewData === preset.dda.data&&ddaPreview?.low===low&&ddaPreview?.high===high) return;
+    const samples = decodeDdaData(preset.dda.data).subarray(low,high), count = Math.min(2048, samples.length);
     const minima = new Uint8Array(count), maxima = new Uint8Array(count);
     for (let bin = 0; bin < count; bin++) {
       const start = Math.floor(bin * samples.length / count), end = Math.floor((bin + 1) * samples.length / count);
@@ -334,7 +337,7 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
       for (let index = start; index < end; index++) {const value = samples[index];min = Math.min(min, value);max = Math.max(max, value);}
       minima[bin] = min; maxima[bin] = max;
     }
-    ddaPreviewData = preset.dda.data; ddaPreview = {samples:samples.length, minima, maxima}; ddaDrawn = null;
+    ddaPreviewData = preset.dda.data; ddaPreview = {low,high,samples:samples.length, minima, maxima}; ddaDrawn = null;
   }
   function drawDda() {
     if (disposed || ddaCard.element.hidden || !ddaCanvas.clientWidth || !ddaCanvas.clientHeight) return;
@@ -366,7 +369,10 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
     if (bins) for (let bin = 0; bin < bins; bin++) {
       const x = left + (right - left) * (bin + .5) / bins;
       context.moveTo(x,y(ddaPreview.minima[bin]));context.lineTo(x,y(ddaPreview.maxima[bin]));
-      if (ddaPreview.minima[bin] === ddaPreview.maxima[bin]) {context.moveTo(x-.5,y(ddaPreview.minima[bin]));context.lineTo(x+.5,y(ddaPreview.maxima[bin]));}
+      if (ddaPreview.minima[bin] === ddaPreview.maxima[bin]) {
+        const half=Math.max(.5,(right-left)/bins/2);
+        context.moveTo(x-half,y(ddaPreview.minima[bin]));context.lineTo(x+half,y(ddaPreview.maxima[bin]));
+      }
     } else {context.moveTo(left,y(16));context.lineTo(right,y(16));}
     context.stroke();context.fillStyle = '#d8dadd';context.fillText('5-BIT PCM · waveform overview',left,height-7);
     pcmEditor.paint(context,left,right,top,bottom,y);
@@ -585,6 +591,7 @@ export function createEditor({root, tremolo, tremoloRoot, updateTremolo, onChang
   }
   render();
   return {
+    showDdaPositions:pcmEditor.showPositions,
     resetDrawing(){
       if(stroke||draft){resetDrawing();render();}
     },

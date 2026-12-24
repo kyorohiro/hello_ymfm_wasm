@@ -388,3 +388,8 @@ button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px
 #ddaTools button[aria-pressed="true"] { background:#ffb04f; color:#22272b; }
 #ddaCanvas[data-edit] { touch-action:none; cursor:ew-resize; }
 #ddaCanvas[data-edit="draw"] { cursor:crosshair; }
+.huc-dda-graph { position:relative; min-width:0; }
+.huc-dda-positions { position:absolute; inset:17px 16px 27px 28px; pointer-events:none; }
+.huc-dda-head { position:absolute; top:0; bottom:0; border-left:2px solid #ffca70; color:#ffca70; font:bold 12px monospace; text-shadow:0 1px 2px #000; }
+#ddaZoom { gap:5px; }
+#ddaVisible { font-size:.75rem; font-variant-numeric:tabular-nums; }

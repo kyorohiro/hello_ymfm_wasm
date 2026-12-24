@@ -12,7 +12,7 @@ import {createHuc6280ChannelMix,applyHuc6280ChannelMask,setupHuc6280ChannelMix} 
 import {createTestWaveFiles} from './test_pcm.js?v=huc-media-tools-1';
 import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1';
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
-import {createEditor} from './editor.js?v=huc-pcm-edit-1';
+import {createEditor} from './editor.js?v=huc-pcm-zoom-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
 import {setupHuc6280CodeHost} from './code_host.js?v=huc-hes-4';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
@@ -158,6 +158,7 @@ function updateKeys() {
   visualizer.setRunning(notes.size > 0 || auditionNotes.size>0 || Boolean(trial?.soundingCount) || trial?.state==='preparing' || trial?.state==='stopping' || Boolean(codeHost?.isRunning()) || Boolean(songState?.playing) || msmSource?.read().state==='playing' || cddaSource?.read().state==='playing');
   if(channelTarget==='synth'){
     editorLive?.sync(false);
+    if(!notes.size)editor.showDdaPositions([]);
     if(channelContext()==='code')codeLive?.sync(false);
   }
   renderActivity();
@@ -884,9 +885,16 @@ void codeHost.files.ready.then(()=>{
 }).catch(error=>{if(!disposed&&error?.name!=='AbortError')report(error);});
 }
 const followOverview=()=>showAll&&!reviewLast&&overviewVisible();
-const observeAuto=()=>activityEnabled&&!document.hidden;
+const observeAuto=()=>!document.hidden&&(activityEnabled||playbackPreset.source==='dda');
 function onObservation(observation){
   if(channelTarget!=='synth')return renderCodeLive();
+  const state=observation.liveState;
+  if(observation.liveKind==='editor'){
+    const active=autoUpdate&&observation.liveActive&&!document.hidden&&notes.size&&
+      playbackPreset.source==='dda'&&preset.dda.data===playbackPreset.dda.data;
+    editor.showDdaPositions(active&&state?.ddaVoices?state.ddaVoices.map((voice,ch)=>
+      voice&&!voice.ended&&(state.registers[ch][4]&192)===192?voice.position:null):[]);
+  }
   renderActivity();
   if(followOverview()&&channelContext()!=='vgm')displayOverview(observation.liveState);
 }

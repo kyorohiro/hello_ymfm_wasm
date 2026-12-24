@@ -3,11 +3,25 @@ import {decodeDdaData,encodeDdaData} from './dda_pcm.js';
 
 // The selection is local. Only Trim and completed strokes replace the PCM
 // payload, so the ordinary preset, Files and playback paths stay in sync.
-export function createDdaEditor({canvas,tools,make,listen,number,redraw,replace,win}){
+export function createDdaEditor({canvas,tools,plot,make,listen,number,redraw,replace,win}){
   let data='',length=0,start=0,end=0,mode='range',gesture=null,undo=null;
-  function button(id,label,action){
+  let low=0,high=0,positions=[];
+  const markers=Array.from({length:6},(_,ch)=>{
+    const marker=make('span','huc-dda-head',String(ch+1));
+    marker.hidden=true;marker.setAttribute('aria-hidden','true');
+    plot.append(marker);return marker;
+  });
+  function showPositions(next){
+    positions=next;
+    markers.forEach((marker,ch)=>{
+      const pos=positions[ch];
+      marker.hidden=tools.hidden||!Number.isFinite(pos)||pos<low||pos>=high;
+      if(!marker.hidden)marker.style.left=((pos-low)/(high-low)*100)+'%';
+    });
+  }
+  function button(id,label,action,parent=tools){
     const el=make('button','',label);
-    el.type='button';el.id=id;tools.append(el);
+    el.type='button';el.id=id;parent.append(el);
     listen(el,'pointerdown',event=>{event.preventDefault();el.ownerDocument.activeElement?.blur();});
     listen(el,'click',()=>{if(!tools.hidden&&!gesture)action();});
     return el;
@@ -21,13 +35,32 @@ export function createDdaEditor({canvas,tools,make,listen,number,redraw,replace,
   const back=button('ddaUndo','Undo',()=>{
     if(!undo)return;
     const saved=undo;undo=null;
-    data=saved.data;start=saved.start;end=saved.end;
+    data=saved.data;start=saved.start;end=saved.end;low=saved.low;high=saved.high;showPositions([]);
     replace(data);
   });
+  const nav=make('div','huc-dda-actions');nav.id='ddaZoom';tools.append(nav);
+  function windowAt(center,size){
+    const span=Math.min(length,Math.max(1,size));
+    low=Math.min(length-span,Math.max(0,Math.floor(center-span/2)));
+    high=low+span;
+    refresh();
+  }
+  const less=button('ddaZoomOut','−',()=>windowAt((low+high)/2,(high-low)*2),nav);
+  less.setAttribute('aria-label','Zoom out');
+  const zoom=button('ddaZoomFit','Fit',()=>windowAt(length/2,length),nav);
+  const more=button('ddaZoomIn','+',()=>windowAt((low+high)/2,Math.ceil((high-low)/2)),nav);
+  more.setAttribute('aria-label','Zoom in');
+  const focus=button('ddaZoomSelection','Zoom selection',()=>windowAt((start+end)/2,end-start),nav);
+  const prev=button('ddaPrev','‹',()=>windowAt(low,high-low),nav);
+  const next=button('ddaNext','›',()=>windowAt(high+(high-low)%2,high-low),nav);
+  prev.setAttribute('aria-label','View earlier samples');next.setAttribute('aria-label','View later samples');
+  const visible=make('output');visible.id='ddaVisible';nav.append(visible);
   function apply(samples){
     const encoded=encodeDdaData(samples);
     if(encoded===data){refresh();return;}
-    undo={data,start,end};
+    undo={data,start,end,low,high};
+    if(samples.length!==length){low=0;high=samples.length;}
+    showPositions([]);
     data=encoded;start=0;end=samples.length;
     replace(data);
   }
@@ -37,6 +70,12 @@ export function createDdaEditor({canvas,tools,make,listen,number,redraw,replace,
     from.setBounds(0,end-1);to.setBounds(start+1,length);
     trim.disabled=full.disabled=start===0&&end===length;
     back.disabled=!undo;
+    zoom.disabled=less.disabled=high-low===length;
+    more.disabled=high-low<=1;
+    focus.disabled=low===start&&high===end;
+    prev.disabled=low===0;next.disabled=high===length;
+    visible.textContent=`${low}–${high-1} / ${length}`;
+    showPositions(positions);
     canvas.dataset.edit=mode;
     canvas.title=mode==='range'?'Drag a boundary, then Trim to play and save only the selection.':'Draw 5-bit PCM. Release to apply.';
   }
@@ -48,7 +87,7 @@ export function createDdaEditor({canvas,tools,make,listen,number,redraw,replace,
   }
   function sync(value,count,enabled){
     if(value!==data||!enabled){
-      gesture=null;undo=null;start=0;end=count;data=value;mode='range';
+      gesture=null;undo=null;start=low=0;end=high=count;showPositions([]);data=value;mode='range';
     }
     length=count;
     tools.hidden=!enabled;
@@ -59,7 +98,7 @@ export function createDdaEditor({canvas,tools,make,listen,number,redraw,replace,
     const rect=canvas.getBoundingClientRect();
     const x=(event.clientX-rect.left)*canvas.width/rect.width;
     const y=(event.clientY-rect.top)*canvas.height/rect.height;
-    const frame=Math.max(0,Math.min(length,Math.round((x-27)*length/(canvas.width-42))));
+    const frame=Math.max(low,Math.min(high,low+Math.round((x-27)*(high-low)/(canvas.width-42))));
     const code=Math.max(0,Math.min(31,Math.round(31*(canvas.height-26-y)/(canvas.height-42))));
     return {frame,code};
   }
@@ -70,7 +109,7 @@ export function createDdaEditor({canvas,tools,make,listen,number,redraw,replace,
       if(gesture.left)start=Math.min(end-1,p.frame);
       else end=Math.max(start+1,p.frame);
     }else{
-      p.frame=Math.min(length-1,p.frame);
+      p.frame=Math.min(high-1,p.frame);
       const prev=gesture.last??p;
       const delta=p.frame-prev.frame;
       for(let i=0;i<=Math.abs(delta);i++){
@@ -85,7 +124,7 @@ export function createDdaEditor({canvas,tools,make,listen,number,redraw,replace,
     event.preventDefault();canvas.ownerDocument.activeElement?.blur();
     const frame=point(event).frame;
     canvas.setPointerCapture(event.pointerId);
-    gesture={id:event.pointerId,start,end,left:frame-start<=end-frame,points:[],
+    gesture={id:event.pointerId,start,end,left:frame-Math.max(low,start)<=Math.min(high,end)-frame,points:[],
       samples:mode==='draw'?decodeDdaData(data).slice():null};
     move(event);
   });
@@ -102,17 +141,18 @@ export function createDdaEditor({canvas,tools,make,listen,number,redraw,replace,
   listen(win,'blur',cancel);
   function paint(ctx,left,right,top,bottom,y){
     if(tools.hidden)return;
-    const x=frame=>left+(right-left)*frame/length;
+    const x=frame=>left+(right-left)*(frame-low)/(high-low);
+    const edge=frame=>Math.max(left,Math.min(right,x(frame)));
     ctx.fillStyle='rgba(0,0,0,.6)';
-    ctx.fillRect(left,top,x(start)-left,bottom-top);
-    ctx.fillRect(x(end),top,right-x(end),bottom-top);
+    ctx.fillRect(left,top,edge(start)-left,bottom-top);
+    ctx.fillRect(edge(end),top,right-edge(end),bottom-top);
     ctx.fillStyle='#82e6dd';
-    for(const frame of [start,end])ctx.fillRect(x(frame)-1,top,2,bottom-top);
+    for(const frame of [start,end])if(frame>=low&&frame<=high)ctx.fillRect(x(frame)-1,top,2,bottom-top);
     if(gesture?.samples){
       ctx.beginPath();ctx.strokeStyle='#fff';ctx.lineWidth=2;
       for(const p of gesture.points)ctx.lineTo(x(p.frame),y(p.code));
       ctx.stroke();
     }
   }
-  return {sync,paint};
+  return {sync,paint,showPositions,viewport:()=>({low,high})};
 }

@@ -130,3 +130,4 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] HES 取り込みで不等間隔の DDA を5ビット PCM として抽出し、C4 で試奏。通常の VGM の抽出条件は維持。[検証記録](REFERENCES.md)
 - [x] HES の DDA を音量・パンの変更で区切り、各区間の値を保持して試奏。[検証記録](REFERENCES.md)
 - [x] Auto の DDA 波形で範囲指定・切り出し・描画・直前の取り消しに対応。抽出元を保持して鍵盤試奏とプリセット保存を確認。
+- [x] Auto の DDA 波形を1サンプルまで拡大し、表示範囲の移動、選択範囲への拡大、鍵盤試奏中の CH 別再生位置に対応。[検証記録](REFERENCES.md)

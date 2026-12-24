@@ -833,8 +833,16 @@ async function checkEngine(name, engine, origin) {
     state=await wait(s=>s.preset.source==='dda'&&s.preset.dda.sampleRate===44100);
     assert.equal(state.dda.samples,44100);
     assert.equal(state.preset.dda.loop,false);
+    await page.click('#ddaZoomIn');
+    assert.equal(await page.textContent('#ddaVisible'),'11025–33074 / 44100');
+    await page.click('#ddaZoomFit');
     await page.keyboard.down(c4);await wait(s=>s.voices.length===1);await sound();
+    const head='.huc-dda-head:not([hidden])';
+    const firstHead=await page.waitForSelector(head,{state:'attached',timeout:2000});
+    const left=await firstHead.evaluate(el=>el.style.left);
+    await page.waitForFunction(({head,left})=>[...document.querySelectorAll(head)].some(el=>el.style.left!==left),{head,left},{timeout:2000});
     await page.keyboard.up(c4);await silent();
+    await page.waitForSelector(head,{state:'detached',timeout:2000});
     check('HES DDA mix changes yield separate playable level and pan presets');
     await page.click('#synthMenuButton');await page.click('#loadHes');
     await page.setInputFiles('#hesInput',{name:'mix.hes',mimeType:'application/octet-stream',buffer:Buffer.from(mixCounter())});
