@@ -19,7 +19,7 @@ export async function captureSong(file,track,seconds,signal,capture=prepareHes) 
   signal.throwIfAborted();
   const bytes=await file.arrayBuffer();
   signal.throwIfAborted();
-  const result=await capture(bytes,track,seconds,0,signal);
+  const result=await capture(bytes,track,seconds,0,signal,4_000_000);
   signal.throwIfAborted();
   if (!result.sourceHeader.psgWrites) throw Error('No PSG writes. Try a different song ID or a longer capture.');
   const name=file.name.replace(/\.hes$/i,'')+'-hes-'+track+'-'+seconds+'s.vgm';

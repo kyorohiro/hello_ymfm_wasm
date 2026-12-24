@@ -92,3 +92,30 @@ The paths below start at the root of the downloadable source ZIP. The reading li
 - 対象チップ・機種・リビジョン、参照した内容、実装に採用した点、見送った点と理由。
 - 資料の記述、先行実装の挙動、実機観測、自動テストの結果を区別。食い違いや未確認事項も残す。
 - 対応する実装・テスト・再現手順。コードを取り込んだ場合は対象ファイル、変更範囲、ライセンスと著作権表示の場所。
+
+### HES timer and DDA regression / タイマーと DDA の回帰検証（2026-12-25）
+
+Run `node --test docs/synth-huc6280/hes_timing.test.mjs` from the repository root.
+The counter checks register delivery and the current emulator timing model.
+It does not establish hardware accuracy.
+
+- [自作のカウンター](hes_test_fixture.mjs) は CH3 の DDA を有効にし、割り込みごとに
+  8 bit のカウンターを増やしてレジスター 6 に書く。市販の曲や ROM は不要。
+- 比較基準は [machine.js](../vgm_analyzer/hes/machine.js) と
+  [bus.js](../vgm_analyzer/hes/bus.js) の現行モデル。7,159,090 Hz、
+  タイマー周期は (reload + 1) × 1,024 クロック、VBlank は 59.826 Hz から周期を丸める。
+  [CPU](../vgm_analyzer/hes/huc6280.js) の STA 命令開始時点を 44,100 Hz に切り下げた。
+  reload 0、1、127 と VBlank の各5秒で全 DAC 書き込み時刻・値を照合した。
+- reload 0 の1秒間では初期値を含む6,992回の DAC 書き込みが6または7フレーム間隔で
+  VGM プレイヤーのレジスター出力まで届いた。一定間隔を要求する PCM 抽出とは別の検証。
+
+300秒を [captureHes](../vgm_analyzer/hes/capture.js) で測定。命令数には待機と終了も含む。
+
+| 割り込み | PSG 書き込み | VGM 命令数 | バイト数 | Synth の400万命令上限 |
+| --- | ---: | ---: | ---: | --- |
+| Timer 0 | 2,097,394 | 4,194,785 | 12,584,609 | 超過 |
+| Timer 1 | 1,048,699 | 2,097,395 | 6,292,439 | 範囲内 |
+| VBlank | 17,952 | 35,901 | 107,957 | 範囲内 |
+
+Timer 0 の全量は Synth の命令制限を指定せずに測定。Synth では Worker 内で制限を適用し、
+既存の VGM を残す。実機での割り込み遅延、バス上の書き込み時刻、アナログ出力は未照合。

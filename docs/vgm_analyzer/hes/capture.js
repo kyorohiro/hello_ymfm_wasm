@@ -2,11 +2,16 @@
 import {createHesMachine} from './machine.js';
 
 // Capture a bounded performance. HES does not declare a song length or loop point.
-export function captureHes(input, {track, seconds: playSeconds, fadeSeconds = 0} = {}) {
+export function captureHes(input, {track, seconds: playSeconds, fadeSeconds = 0, maxCommands = Infinity} = {}) {
   if (!Number.isFinite(playSeconds) || playSeconds <= 0 || !Number.isFinite(fadeSeconds) || fadeSeconds < 0) throw Error('Invalid HES play or fade time');
   const seconds = playSeconds + fadeSeconds;
   if (seconds * 44100 > 0xffffffff) throw Error('Invalid HES capture range');
   let output = new Uint8Array(65536), pos = 0x100, lastSample = 0, writes = 0;
+  let commands = 1; // Reserve End before recording waits and writes.
+  function command(opcode, a, b) {
+    if (++commands > maxCommands) throw Error('HES exceeds the '+maxCommands+' command limit. Choose fewer seconds.');
+    byte(opcode); byte(a); byte(b);
+  }
   function byte(value) {
     if (pos === output.length) {
       if (pos >= 16 * 1024 * 1024) throw Error('HES PSG trace exceeds 16 MiB');
@@ -19,13 +24,13 @@ export function captureHes(input, {track, seconds: playSeconds, fadeSeconds = 0}
   function waitUntil(sample) {
     while (lastSample < sample) {
       const count = Math.min(65535, sample - lastSample);
-      byte(0x61); byte(count & 255); byte(count >> 8);
+      command(0x61, count & 255, count >> 8);
       lastSample += count;
     }
   }
   const machine = createHesMachine(input, track, (frame, reg, value) => {
     waitUntil(frame);
-    byte(0xb9); byte(reg); byte(value);
+    command(0xb9, reg, value);
     writes++;
   });
   machine.runTo(Math.floor(seconds * 44100));

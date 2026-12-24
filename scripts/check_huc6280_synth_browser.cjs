@@ -251,6 +251,16 @@ async function checkEngine(name, engine, origin) {
     assert.equal(await page.locator('[data-vgm-voice]').count(),1);
     assert.equal(await page.evaluate(()=>window.audit.contexts.length),0);
     assert.match(await page.textContent('[data-vgm-voice] small'),/CH5/);
+    check('HES worker stops oversized DDA captures without replacing the current VGM');
+    const {counter}=await import(pathToFileURL(path.join(__dirname,'../docs/synth-huc6280/hes_test_fixture.mjs')).href);
+    await page.click('#synthMenuButton');await page.click('#loadHes');
+    await page.setInputFiles('#hesInput',{name:'counter.hes',mimeType:'application/octet-stream',buffer:Buffer.from(counter(0))});
+    await page.waitForFunction(()=>document.querySelector('#hesTrack').value==='0'&&!document.querySelector('#hesCapture').disabled);
+    await page.fill('#hesSeconds','300');
+    await page.click('#hesCapture');
+    await page.waitForFunction(()=>document.querySelector('#vgmStatus').textContent.includes('fewer seconds'));
+    assert.equal(await page.inputValue('#hucSongSelect'),'/vgm/probe-hes-4-2s.vgm');
+    assert.equal(await page.locator('[data-vgm-voice]').count(),1);
     check('VGM analysis is passive and the import control is discoverable');
     assert(await page.locator('#loadVgm').isHidden());
     await page.locator('#synthMenuButton').click();

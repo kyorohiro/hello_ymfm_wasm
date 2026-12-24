@@ -471,8 +471,10 @@ You can reopen the dialog and change IDs while the same file is selected.
 The Cassette keeps the generated VGM. Keep the original HES separately.
 
 The current importer accepts version 0 images up to 4 MiB. The worker has
-a 30-second processing deadline and a 16 MiB trace limit. Shorten the capture
-if either is exceeded. HES import omits CD-DA, CD ADPCM, M3U fades and loop
+a 30-second processing deadline, a 16 MiB trace limit and a Synth budget of
+4 million VGM commands including waits and End. Shorten the capture if it
+exceeds a limit. Timed DDA writes can play in a VGM even when irregular
+spacing prevents extraction as a standalone PCM preset. HES import omits CD-DA, CD ADPCM, M3U fades and loop
 detection. See [implementation and credits](REFERENCES.md).
 
 ## Sounds from VGM
@@ -1069,7 +1071,8 @@ PSG の書き込みを VGM として `/vgm/` に保存し、抽出した音色�
 Play で開始し、Pause 後に CH を選んで試奏できます。別の番号を試すときは同じメニューを開き直します。
 元の HES は別途保管してください。変換中は Cancel import で中断できます。
 
-HES はバージョン0、4 MiB まで。処理時間30秒または記録量16 MiB を超える場合は秒数を短くしてください。
+HES はバージョン0、4 MiB まで。処理時間30秒、記録量16 MiB、VGM 400万命令（待機・終了を含む）のいずれかを超える場合は秒数を短くしてください。
+DDA の書き込み間隔が一定でなく、単独の PCM 音色を抽出できない場合も、VGM には書き込み時刻が残ります。
 CD-DA、CD ADPCM、M3U のフェード、ループ検出は未対応です。
 
 VGM／VGZ はハンバーガーメニューの Import → VGM / VGZ… から読み込みます。

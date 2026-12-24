@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {captureHes} from '../vgm_analyzer/hes/capture.js';
+import {prepareHuc6280SongSource} from './song_source.js';
+
+import {counter} from './hes_test_fixture.mjs';
+import {Ym2612VGM} from '../js/ym2612vgm.js';
+
+const clock=7159090;
+function checkTrace(buffer,seconds,reload) {
+  const bytes=new Uint8Array(buffer);
+  const period=reload===null?Math.round(clock/59.826):(reload+1)*1024;
+  // Current CPU model timestamps STA at instruction entry. Seven LDA/STA
+  // pairs and LDA precede timer enable. IRQ entry + INC A cost 7 + 2.
+  const offset=(reload===null?0:7*7+2)+9;
+  let time=0,index=0;
+  for(let p=256;p<bytes.length-1;p+=3) {
+    if(bytes[p]===0x61){time+=bytes[p+1]+256*bytes[p+2];continue;}
+    assert.equal(bytes[p],0xb9);
+    if(bytes[p+1]!==6) continue;
+    const expected=index?Math.floor((period*index+offset)*44100/clock):0;
+    assert.equal(time,expected,'DDA write '+index);
+    assert.equal(bytes[p+2],index&255);
+    index++;
+  }
+  assert.equal(bytes.at(-1),0x66);
+  assert.equal(index,Math.ceil((seconds*clock-offset)/period));
+  assert.equal(time,seconds*44100);
+}
+for(const reload of [0,1,127,null])test('HES DAC timing and counter wrap, reload '+(reload??'VBlank'),async()=>{
+  const {buffer}=captureHes(counter(reload),{seconds:5});
+  checkTrace(buffer,5,reload);
+  assert.equal((await prepareHuc6280SongSource(buffer,{yieldTask:async()=>{}})).totalSamples,5*44100);
+});
+
+test('300 seconds of timer DDA fit at reload 1, but reload 0 exceeds the Synth command budget',async()=>{
+  const {captureSong}=await import('./hes_import.js');
+  const capture=(bytes,track,seconds,fade,signal,maxCommands)=>captureHes(bytes,{track,seconds,maxCommands});
+  const load=reload=>captureSong(new File([counter(reload)],'counter.hes'),0,300,new AbortController().signal,capture);
+  const {buffer}=await load(1);
+  checkTrace(buffer,300,1);
+  const result=await prepareHuc6280SongSource(buffer,{yieldTask:async()=>{}});
+  assert.equal(result.totalSamples,13230000);
+  await assert.rejects(load(0),/4000000 command limit.*fewer seconds/);
+});
+
+test('HES command budget includes waits and End, Analyzer retains its separate byte limit',()=>{
+  const input=counter(0);
+  const {buffer}=captureHes(input,{seconds:1});
+  const commands=(buffer.byteLength-257)/3+1;
+  assert.equal(captureHes(input,{seconds:1,maxCommands:commands}).buffer.byteLength,buffer.byteLength);
+  assert.throws(()=>captureHes(input,{seconds:1,maxCommands:commands-1}),/command limit/);
+  assert.throws(()=>captureHes(input,{seconds:410}),/16 MiB/);
+});
+
+test('reference player delivers all DAC values in order despite alternating waits',()=>{
+  const {buffer}=captureHes(counter(0),{seconds:1});
+  const parser=new Ym2612VGM(new Uint8Array(buffer),{logger:null});
+  let time=0,selected,control,count=0;
+  const gaps=new Set();
+  let previous=0;
+  const targets={huc6280:{writeRegister(reg,value){
+    if(reg===0) selected=value;
+    if(reg===4) control=value;
+    if(reg!==6) return;
+    assert.equal(selected,2);
+    assert.equal(control,223);
+    assert.equal(value,count&255);
+    if(count) gaps.add(time-previous);
+    previous=time;
+    count++;
+  }}};
+  for(;;){
+    const event=parser.playStep(targets);
+    if(event.type==='end') break;
+    if(event.type==='wait') time+=event.samples;
+  }
+  assert.equal(time,44100);
+  assert.equal(count,6992);
+  assert.deepEqual(gaps,new Set([6,7]));
+});

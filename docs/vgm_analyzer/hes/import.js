@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
-export function prepareHes(buffer, track, seconds, fadeSeconds, signal) {
-  return prepareDriverTrace(new URL('./worker.js', import.meta.url), 'HES', buffer, track, seconds, fadeSeconds, signal);
+export function prepareHes(buffer, track, seconds, fadeSeconds, signal, maxCommands) {
+  return prepareDriverTrace(new URL('./worker.js', import.meta.url), 'HES', buffer, track, seconds, fadeSeconds, signal, maxCommands);
 }
 
-export function prepareDriverTrace(url, format, buffer, track, seconds, fadeSeconds, signal) {
+export function prepareDriverTrace(url, format, buffer, track, seconds, fadeSeconds, signal, maxCommands) {
   signal?.throwIfAborted();
   const worker = new Worker(url, {type:'module'});
   return new Promise((resolve, reject) => {
@@ -19,6 +19,6 @@ export function prepareDriverTrace(url, format, buffer, track, seconds, fadeSeco
     }
     worker.onerror = event => finish(null, event.message || 'Could not load ' + format + ' driver');
     worker.onmessage = ({data}) => finish(data, data.error);
-    worker.postMessage({buffer, track, seconds, fadeSeconds});
+    worker.postMessage({buffer, track, seconds, fadeSeconds, maxCommands});
   });
 }
