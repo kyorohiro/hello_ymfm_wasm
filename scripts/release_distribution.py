@@ -195,7 +195,30 @@ def release_checksum(records, path):
     return file_record(path)
 
 
+def verify_mac_installer(path, analyzer=False):
+    """Require the distribution identity on both the disk image and its payload."""
+    path = Path(path).resolve()
+    identity = ('anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists '
+                'and certificate leaf[subject.OU] = "5H7KW7PC7C"')
+    run("codesign", "--verify", "--strict", "-R=" + identity, path)
+    with tempfile.TemporaryDirectory(prefix="tetorica-dmg-") as mount:
+        run("hdiutil", "attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount, path)
+        try:
+            apps = list(Path(mount).glob("*.app"))
+            if len(apps) != 1 or apps[0].is_symlink():
+                raise ReleaseError(f"Expected one app inside {path}")
+            if analyzer:
+                identity += ' and identifier "net.tetorica.ym2612-vgm-analyzer"'
+            run("codesign", "--verify", "--strict", "--deep", "-R=" + identity, apps[0])
+            run("xcrun", "stapler", "validate", apps[0])
+        finally:
+            run("hdiutil", "detach", mount)
+
+
 def upload_github_release(repo, tag, title, notes, records, publish):
+    for record in records:
+        if Path(record["path"]).suffix.lower() == ".dmg":
+            verify_mac_installer(record["path"], repo.endswith("/tetorica-fm2612-vgm-analyzer-tauri"))
     try:
         release = gh_json("release", "view", tag, "-R", repo, "--json", "databaseId,isDraft,url")
     except ReleaseError as error:
@@ -477,6 +500,15 @@ def itch_desktop(version, products, publish, butler):
 
 
 def upload_itch_targets(targets, ledger, publish, butler):
+    if publish:
+        for target, (_, record) in targets.items():
+            site, channel = target.rsplit(":", 1)
+            path = Path(record["path"])
+            if channel.startswith("mac-") or path.suffix.lower() == ".dmg":
+                if path.suffix.lower() != ".dmg":
+                    raise ReleaseError(f"Expected a signed DMG for {target}")
+                check_record({key: record[key] for key in ("path", "bytes", "sha256")})
+                verify_mac_installer(path, site.endswith("/" + ITCH_SLUG["vgm-analyzer"]))
     completed = read_json(ledger) if ledger.exists() else {}
     for target, (version, record) in targets.items():
         check_record({key: record[key] for key in ("path", "bytes", "sha256")})

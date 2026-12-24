@@ -70,7 +70,8 @@ class ItchDesktopTests(unittest.TestCase):
             self.assertTrue(artifact.stat().st_mode & stat.S_IXUSR)
         self.uploaded[channel] = self.uploaded.get(channel, 0) + 1
 
-    def test_preview_does_not_push_and_retry_reuses_verified_uploads(self):
+    @patch.object(release, "verify_mac_installer")
+    def test_preview_does_not_push_and_retry_reuses_verified_uploads(self, verify):
         ledger = release.web_state(self.VERSION).with_name("itch-uploads.json")
         release.itch_desktop(self.VERSION, "fm2608", False, "butler")
         self.assertFalse(ledger.exists())
@@ -78,9 +79,23 @@ class ItchDesktopTests(unittest.TestCase):
         self.print.assert_any_call("Preview · 7 files. Add --publish to upload to itch.io.")
 
         release.itch_desktop(self.VERSION, "fm2608", True, "butler")
+        self.assertEqual(verify.call_count, 2)
         release.itch_desktop(self.VERSION, "fm2608", True, "butler")
         self.assertEqual(self.uploaded, dict.fromkeys(self.channels, 1))
         self.assertEqual(len(release.read_json(ledger)), 7)
+
+    def test_unsigned_mac_blocks_all_uploads(self):
+        with patch.object(release, "verify_mac_installer",
+                          side_effect=[None, release.ReleaseError("invalid signature")]):
+            with self.assertRaisesRegex(release.ReleaseError, "invalid signature"):
+                release.itch_desktop(self.VERSION, "fm2608", True, "butler")
+        self.assertFalse(self.uploaded)
+
+    def test_unsigned_github_installer_blocks_draft(self):
+        with patch.object(release, "verify_mac_installer", side_effect=release.ReleaseError("unsigned")):
+            with self.assertRaisesRegex(release.ReleaseError, "unsigned"):
+                release.upload_github_release(self.REPO, "v1", "title", None, [{"path": "test.dmg"}], False)
+        self.run.assert_not_called()
 
     def test_draft_and_corrupted_download_are_rejected_before_upload(self):
         self.draft = True
