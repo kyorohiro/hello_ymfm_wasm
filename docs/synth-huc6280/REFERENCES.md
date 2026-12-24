@@ -1,0 +1,41 @@
+# PC Engine 音源の参考資料と実装の由来 / Sound references and credits
+
+2026-12-24 初版。個人記事、レジスター資料、先行実装、実機測定を区別する。以下は資料とコードを照合した記録で、今回の実機測定はない。従来のコードに残っていた出典と、今回読み直すために追加した資料を分けた。
+
+The paths below start at the root of the downloadable source ZIP. The reading list gives background. The implementation notes identify code origins and open questions. No new hardware measurements are claimed here.
+
+## まず読む資料 / Background reading
+
+- [Rodrigo Copetti — PC Engine / TurboGrafx-16 Architecture](https://www.copetti.org/writings/consoles/pc-engine/)（個人の技術解説、Audio と CD-ROM² の節）。波形メモリーを使う6声、CPU が値を書き込む DDA、ノイズと LFO の担当、CD 拡張の関係をつかむために参照。個々の更新周期や音量の根拠には使っていない。
+- [MagicEngine — PC Engine Hardware: PSG](https://magicengine.com/mkit/doc_hard_psg.html)（開発者向けレジスター解説、検索結果の抜粋で確認）。32個の5ビット波形値、周波数設定、DDA、Noise と LFO のチャンネル制約を参照。メーカーの一次資料とは区別する。
+
+資料の CH0〜5 は Synth の CH1〜6 に対応する。たとえば Noise の CH4・5 は画面の CH5・6、LFO の CH1 → CH0 は画面の CH2 → CH1。DDA は HuC6280 の機能で、CD-ROM² の MSM5205 に送る ADPCM や CD-DA のトラック再生とは経路が異なる。
+
+## 先行実装と同梱ソース / Implementation lineage
+
+### HuC6280 PSG
+
+- Charles MacDonald, MAME, BSD-3-Clause — [c6280.cpp at ad84df9](https://github.com/mamedev/mame/blob/ad84df9d8a14c9f2bdd996b22d2832bcdb2e4f24/src/devices/sound/c6280.cpp)。波形、DDA、ノイズ、LFO、左右バランス、レジスター処理の移植元。**ノイズと LFO には移植元でも未検証の挙動がある**。エミュレーター間の一致と実機一致を区別する。
+- [Tetorica Native SDK の参照版](https://github.com/kyorohiro/tetorica-soundchip-native/tree/95cf71a857b15d0ea932ebf97d5fde80b5e80a95/vendor/mame-huc6280)。ミュート中の内部進行、出力レート変換、状態保存は移植側の処理。配布版ごとの正確な版とハッシュは `sources/HuC6280.json`、ビルド手順は `sources/HuC6280.md`、由来と権利表記は `sources/huc6280-sdk/vendor/mame-huc6280/` の README と LICENSE を参照。
+
+### CD-ROM² · MSM5205 / CD-DA
+
+- [libvgm — msm5205.c at bad50c5](https://github.com/ValleyBell/libvgm/blob/bad50c571db45b872304bdcd0603dd2214f0663e/emu/cores/msm5205.c)。ADPCM のステップ、累積値、FIFO、リセット、分周器を調べるための比較用スナップショット。**当初の JavaScript 移植で参照した正確な版は不明**。[SDK の来歴](https://github.com/kyorohiro/tetorica-soundchip-native/blob/95cf71a857b15d0ea932ebf97d5fde80b5e80a95/vendor/libvgm-msm5205/README.md)も参照。
+- 比較用 C ファイルのヘッダーには Aaron Giles、元の ADPCM 変換処理には Buffoni Mirko の記載がある。Tetorica の移植経路は libvgm → JavaScript → C11。配布版の移植元ライセンスに記載された権利者は Aaron Giles、eito、cam900、Valley Bell、Mao。BSD-3-Clause の対象範囲は `licenses/libvgm-msm5205/LICENSE` と同階層の README を参照。libvgm 全体に同じ条件を仮定しない。
+- 配布版のデコーダーと CD-DA 再生の実装は `sources/MSM5205.md` と `sources/CDDA.md` から辿れる。それぞれのソースと権利表記は `sources/native/msm5205/` と `sources/native/cdda/` の README、NOTICE、LICENSE を参照。CD-DA はホストから受け取ったステレオ PCM を再生する実装で、CD ドライブやディスク制御のエミュレーションは含まない。
+
+## VGM の読み取り / Format references
+
+既存の README と `synth-huc6280/vgm_dac.js` に残る出典。下記はブランチへのリンクで、実装当時のコミットは未特定。
+
+- [VGM specification 1.71](https://github.com/vgmrips/vgmplay-legacy/blob/master/VGMPlay/vgmspec171.txt) と [libvgm dac_control.c](https://github.com/ValleyBell/libvgm/blob/master/emu/dac_control.c) — DAC ストリームの制御と対象 CH の選択。単発の DAC 値から元の波形全体は特定できない。
+- [libvgm vgmplayer.cpp](https://github.com/ValleyBell/libvgm/blob/master/player/vgmplayer.cpp)、[コマンド処理](https://github.com/ValleyBell/libvgm/blob/master/player/vgmplayer_cmdhandler.cpp)、[vgmtools vgm_cnt.c](https://github.com/vgmrips/vgmtools/blob/master/vgm_cnt.c) — MSM5205 のヘッダーと ADPCM 書き込み命令を照合するための先行実装。VGM の記録形式と実機のレジスター仕様を区別する。
+
+## 追記方法 / How to add evidence
+
+ブログ、掲示板、個人の実験記録も、判断に使った時点で以下を追記する。URL だけでなく、どこを読めば何が分かるかを残す。
+
+- 確認日、著者・ハンドル名、記事名、URL、該当節・ページ・関数。コードは可能な限りコミット固定リンク。
+- 対象チップ・機種・リビジョン、参照した内容、実装に採用した点、見送った点と理由。
+- 資料の記述、先行実装の挙動、実機観測、自動テストの結果を区別。食い違いや未確認事項も残す。
+- 対応する実装・テスト・再現手順。コードを取り込んだ場合は対象ファイル、変更範囲、ライセンスと著作権表示の場所。

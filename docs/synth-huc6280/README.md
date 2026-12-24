@@ -1,5 +1,7 @@
 # Tetorica HuC6280 Synth
 
+[PC Engine 音源の参考資料・作者・実装の由来 / Sound references and credits](REFERENCES.md)
+
 Product identifier: `tetorica-huc6280-synth`.
 
 [Open the synthesizer](index.html) · [HuC6280 Playground](../playground/index.html?mode=huc6280) · [PC Engine CD-ROM² Playground](../playground/index.html?mode=pc-engine-cd)

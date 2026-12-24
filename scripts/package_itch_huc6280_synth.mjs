@@ -102,9 +102,13 @@ An explicit output directory keeps this rebuild independent of artifact-sync too
   await copyFile(join(root,'LICENSE'),join(stage,'LICENSE'));
   await copyFile(join(root,'docs/tetorica_huc6280_synth.webp'),join(stage,'tetorica_huc6280_synth.webp'));
   const guide=(await readFile(join(root,'docs/synth-huc6280/README.md'),'utf8')).replace(/\]\(([^)]+)\)/g,(match,target)=>{
-    if (/^(?:https?:|#)/.test(target)||target==='index.html') return match;
+    if (/^(?:https?:|#)/.test(target)||target==='index.html'||target==='REFERENCES.md') return match;
     return `](${new URL(target,'https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/docs/synth-huc6280/').href})`;
   });
+  const references='docs/synth-huc6280/REFERENCES.md';
+  inputs.add(references);
+  for(const dest of ['REFERENCES.md','synth-huc6280/REFERENCES.md'])
+    await copyFile(join(root,references),join(stage,dest));
   await writeFile(join(stage,'synth-huc6280/README.md'),guide);
   await writeFile(join(stage,'README.md'),guide+'\n## Included sources\n\nSee [HuC6280 native sources and rebuilding](sources/HuC6280.md), [MSM5205 native sources](sources/MSM5205.md), [CD-DA native sources](sources/CDDA.md), [browser build inputs](sources/huc6280-synth-browser-inputs.zip) and their [hash receipt](sources/huc6280-synth-browser.json).\n\nMSM5205 VGM decoding also retains its [libvgm adaptation license and credits](licenses/libvgm-msm5205/README.md). The editable browser modules and the three verified native source kits are included; no game music or BIOS is bundled.\n');
   for(const path of ['docs/synth-huc6280/index.html','docs/synth-huc6280/README.md','docs/tetorica_huc6280_synth.webp','LICENSE','package.json','package-lock.json',

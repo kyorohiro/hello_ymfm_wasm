@@ -26,6 +26,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
  src=z.read(receipt['sourceArchive']['path'])
  assert hashlib.sha256(src).hexdigest()==receipt['sourceArchive']['sha256']
  with zipfile.ZipFile(io.BytesIO(src)) as source:
+  references=source.read('docs/synth-huc6280/REFERENCES.md')
+  for folder in ('','synth-huc6280/'):
+   assert b'](REFERENCES.md)' in z.read(folder+'README.md')
+   assert z.read(folder+'REFERENCES.md')==references
   assert set(source.namelist())==set(item['path'] for item in receipt['originalInputs'])
   for item in receipt['originalInputs']:
    data=source.read(item['path']);assert len(data)==item['bytes'] and hashlib.sha256(data).hexdigest()==item['sha256']
