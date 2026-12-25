@@ -1,0 +1,25 @@
+# TETORICA Square GB SD Synth
+
+Game Boy のサウンドドライバーを調べ、自作音色の演奏に生かすための独立した実験アプリ。SD は Sound Driver。非公式。新規コードは BSD-3-Clause（[LICENSE](LICENSE)）。
+
+[資料とライセンス](SOURCES.md) · [仕様と観測](SPEC.md) · [作業一覧](TODO.md)
+
+リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。単独 ZIP 配布は未対応。
+
+## 境界とデータ設計
+
+- 互換層は作品・地域・版ごとに識別する。プロファイルはユーザーが明示し、GBS タイトルから ROM 版を推定しない。英語版の資料に基づく静的解析と、実行した GBS の観測を別ビューにする。
+- 入力は読み取り専用、セッション限定。GBS は [ファイル展開](../synth-dmg/gbs.js) と [SM83 簡易実行器](../vgm_analyzer/gbs/driver.js) を再利用。レジスターの書き込みをサンプル時刻付きで観測する。DMG の音色、Voice 割当、Cassette、設定を読み書きしない。
+- 音源は [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) と既存 WASM。DMG の audio.js と code_host.js はプリセット依存のため直接採用しない。自作音色の試奏は TETORICA 独自機能。後続の Code は [共通 JS Runtime](../js/playground_code_runtime.js)、編集は [共通 UI](../synth/)、VGM は [既存パーサー](../js/ym2612vgm.js) に接続予定。
+- 将来の [Virtual Files](../js/tetorica_virtual_files/filesystem.js) の独立ルート案。/project.json に profile と版、/songs/<id>.json に各トラックの先頭参照、/tracks/<id>.seq に命令列、/tables/{wave,volume,vibrato}/ に共有データ。参照は (profile, bank, CPU address, kind) をキーにし、同じ表の共有と別バンクの同番地を区別する。ROM のオフセットと CPU 番地は別フィールド。未解析領域は生バイトのまま保持し編集不可。/extensions/ に試奏設定を隔離。これらのパスは設計案であり、原作 ROM 内のファイル名ではない。
+- 互換ランタイムは将来、トラック別 PC、待ち、音長、表カーソル、ループ状態から時刻付き書き込みを出す。比較は同じ APU に入力する前のアドレス・値・順序・時刻で行う。原作側の仕様を特定できるまで、試奏用の MIDI 番号や独自の時間単位を原作命令として扱わない。
+
+## 試す
+
+1. GBS monitor で手元の GBS / ZIP を選択。5–120 秒は集計窓の設定。各 CH の直近128トリガーについて、最初の128更新時刻を確認できる。同時刻の上下バイトは最終値を表示。集計は窓全体。CPU 書き込みを調べる機能で、原曲の再生や曲データの保存は行わない。
+2. Sequence にトラック断片を16進数で入力する。例として `E0 01 D3 FF` を CH1 と CH3 で比較するとオペランド長の違いが分かる。自動で ROM 全体を解釈する機能はまだない。
+3. Pulse lab で CH2 の Duty、初期音量、減衰速度を決めて1秒試奏する。音量変化は実際に APU に任せる。独自 API は `pulse(write, settings)` で作成し、`instrument.noteOn(60)`、必要なフレームを生成、`instrument.noteOff()` の順。write は FF10 基準のレジスターオフセットと値を受け取る。原作側の音符番号とは無関係。
+
+## 再検証
+
+ルートから `node --test docs/synth-square-gb-sd/lab.test.mjs` と `node scripts/check_square_gb_sd_browser.cjs` を実行。後者は Playwright の Chromium / WebKit が必要。自作のカウンターで既存の captureGbs → VGM パーサーと末尾64書き込みの時刻・値・順序を比較。共通 CPU を使用しており、独立エミュレーターや原作との照合は未実施。

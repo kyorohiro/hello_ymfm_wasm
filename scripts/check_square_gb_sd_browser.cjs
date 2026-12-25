@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: BSD-3-Clause
+const {chromium,webkit}=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path');
+const root=path.resolve(__dirname,'../docs');
+const server=require('node:http').createServer(async(req,res)=>{
+  try{
+    const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
+    if(!file.startsWith(root+path.sep))throw Error();
+    const type={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm'}[path.extname(file)];
+    if(!type)throw Error();
+    const data=await fs.readFile(file);res.writeHead(200,{'Content-Type':type});res.end(data);
+  }catch{res.writeHead(404);res.end();}
+});
+async function check(engine){
+  const browser=await engine.launch();
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:780}});
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(8000);
+    await page.addInitScript(()=>{
+      const original=AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start=function(...args){
+        this.disconnect();
+        const pcm=this.buffer.getChannelData(0);
+        window.good=pcm.every(Number.isFinite)&&pcm.some(x=>Math.abs(x)>.0001);
+        return original.apply(this,args);
+      };
+    });
+    await page.goto('http://127.0.0.1:'+server.address().port+'/synth-square-gb-sd/index.html');
+    const buffer=Buffer.alloc(144);
+    buffer.set([71,66,83,1,1,1,0,4,0,4,16,4,254,255]);
+    buffer.set([62,128,224,18,62,128,224,20,201],112);
+    buffer.set([4,120,224,19,201],128);
+    await page.setInputFiles('#file',{name:'counter.gbs',mimeType:'application/octet-stream',buffer});
+    await page.waitForSelector('#rows tr');
+    assert.equal(await page.locator('#rows tr').count(),4);
+    assert.equal(await page.locator('#changes tr').count(),128);
+    await page.click('[data-panel=sequence]');
+    await page.fill('#hex','E0 01 D3 FF');await page.selectOption('#channel','3');
+    assert.match(await page.textContent('#listing'),/OCTAVE 3/);
+    await page.click('[data-panel=patch]');await page.click('#play');
+    await page.waitForFunction(()=>window.good!==undefined||!['','Preparing APU…'].includes(document.querySelector('#sound').textContent));
+    assert(await page.evaluate(()=>window.good),await page.textContent('#sound'));
+    await page.click('#stop');
+    assert.deepEqual(errors,[]);
+    console.log(engine.name(),'PASS');
+  }finally{await browser.close();}
+}
+server.listen(0,'127.0.0.1',async()=>{
+  try{for(const engine of [chromium,webkit])await check(engine);}
+  catch(e){console.error(e);process.exitCode=1;}
+  finally{server.close();}
+});

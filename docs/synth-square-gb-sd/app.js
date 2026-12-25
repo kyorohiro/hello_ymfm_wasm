@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {gbsTracks} from '../synth-dmg/gbs.js';
+import {disassemble} from './sequence.js';
+import {pulse} from './instrument.js';
+import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
+import moduleFactory from '../generated/gameboy_apu_wasm.js';
+
+const $=id=>document.getElementById(id);
+const hex=(v,n=2)=>v.toString(16).toUpperCase().padStart(n,'0');
+for(const button of document.querySelectorAll('nav button'))button.onclick=()=>{
+  for(const item of document.querySelectorAll('nav button')){
+    item.setAttribute('aria-pressed',String(item===button));
+    $(item.dataset.panel).hidden=item!==button;
+  }
+  stop();
+};
+let tracks,worker,timer,version=0;
+function clear(){
+  worker?.terminate();worker=null;clearTimeout(timer);
+  $('intervals').hidden=true;
+  $('voice').onchange=$('interval').onchange=null;
+  $('rows').replaceChildren();$('log').textContent='';
+}
+function inspect(intervals){
+  const voice=$('voice'),interval=$('interval');
+  voice.replaceChildren();
+  intervals.forEach((parts,i)=>{if(parts.length)voice.add(new Option('CH'+(i+1),i));});
+  if(!voice.length)return;
+  $('intervals').hidden=false;
+  interval.onchange=()=>{
+    const ch=Number(voice.value),part=intervals[ch][interval.selectedIndex];
+    $('summary').textContent=part.after+' later writes · '+((part.end-part.frame)/44.1).toFixed(2)+' ms · '+part.reason+(part.truncated?' · display truncated':'');
+    $('changes').replaceChildren();
+    for(const point of part.changes){
+      const row=$('changes').insertRow();
+      const hz=point.period==null?'—':((ch===2?65536:131072)/(2048-point.period)).toFixed(2);
+      for(const cell of [(point.dt/44.1).toFixed(2)+' ms',point.period??'—',hz,['12.5%','25%','50%','75%'][point.duty]??'—',point.level])
+        row.insertCell().textContent=cell;
+    }
+  };
+  voice.onchange=()=>{
+    const parts=intervals[voice.value];
+    interval.replaceChildren(...parts.map(p=>new Option('#'+p.id+' · '+(p.frame/44100).toFixed(3)+' s')));
+    interval.onchange();
+  };
+  voice.onchange();
+}
+function measure(){
+  clear();
+  const t=tracks?.get($('track').value);
+  if(!t)return;
+  const w=worker=new Worker('./worker.js',{type:'module'});
+  $('report').textContent='Measuring…';
+  function finish(message){
+    if(worker!==w)return;
+    clear();$('report').textContent=message;
+  }
+  timer=setTimeout(()=>finish('Driver timed out.'),20000);
+  w.onerror=()=>finish('Driver failed to load.');
+  w.onmessage=({data})=>{
+    if(worker!==w)return;
+    if(data.error)return finish(data.error);
+    finish(data.seconds+' s · '+data.waveBytes+' Wave RAM byte writes');
+    inspect(data.intervals);
+    data.channels.forEach((c,i)=>{
+      const row=$('rows').insertRow();
+      for(const value of ['CH'+(i+1),c.triggers,c.after,i<2?c.duty:'—',c.levelWrites,i<3?c.pitch:'—',
+        c.firstPitch==null?'—':(c.firstPitch/44.1).toFixed(2)+' ms'])row.insertCell().textContent=value;
+    });
+    $('log').textContent=data.recent.map(e=>(e.frame/44100).toFixed(5)+' s   $'+hex(e.address,4)+'   $'+hex(e.value)).join('\n');
+  };
+  w.postMessage({...t,seconds:Number($('seconds').value)});
+}
+$('track').onchange=$('seconds').onchange=measure;
+$('file').onchange=async()=>{
+  const ticket=++version,file=$('file').files[0];if(!file)return;
+  clear();tracks=null;$('track').hidden=true;$('report').textContent='Reading…';
+  try{
+    const session=await gbsTracks(file);if(ticket!==version)return;
+    tracks=session.tracks;
+    $('track').replaceChildren(...Array.from(tracks.keys(),p=>new Option(p.slice(5),p)));
+    $('track').value=session.first;$('track').hidden=false;measure();
+  }catch(error){if(ticket===version)$('report').textContent=error.message;}
+};
+function decode(){
+  try{
+    const words=$('hex').value.trim().split(/\s+/);
+    if(words.some(w=>!/^([a-f\d]{2})$/i.test(w)))throw Error('Enter space-separated hex bytes.');
+    const rows=disassemble(Uint8Array.from(words,w=>parseInt(w,16)),Number($('channel').value));
+    $('listing').textContent=rows.map(r=>hex(r.pc,4)+'   '+Array.from(r.data,v=>hex(v)).join(' ').padEnd(14)+r.name+' '+r.args.map(v=>'$'+hex(v)).join(' ')).join('\n');
+  }catch(error){$('listing').textContent=error.message;}
+}
+$('hex').oninput=$('channel').onchange=decode;decode();
+let context,engine,source,generation=0;
+function stop(){generation++;source?.stop();source?.disconnect();source=null;$('sound').textContent='';}
+$('stop').onclick=stop;
+function values(){$('vol').textContent=$('volume').value;$('pace').textContent=$('decay').value;}
+$('volume').oninput=$('decay').oninput=values;values();
+$('play').onclick=async()=>{
+  stop();const ticket=generation;
+  try{
+    $('sound').textContent='Preparing APU…';
+    context??=new AudioContext();
+    engine??=GameboyApuAudioEngine.create({moduleFactory,masterVolume:.22});
+    const [apu]=await Promise.all([engine,context.resume()]);
+    if(generation!==ticket)return;
+    apu.reset();
+    const trace=[];
+    const write=(r,v)=>{apu.writeGameboyApu(r,v);trace.push('$'+hex(0xff10+r)+'   $'+hex(v));};
+    write(22,128);write(20,119);write(21,34);
+    const instrument=pulse(write,{duty:$('duty').selectedIndex,volume:Number($('volume').value),decay:Number($('decay').value)});
+    instrument.noteOn($('key').valueAsNumber);
+    const buffer=context.createBuffer(2,44100,44100);
+    for(let i=0;i<44100;i+=1024){
+      const pcm=apu.processFrames(Math.min(1024,44100-i));
+      buffer.copyToChannel(pcm.left,0,i);buffer.copyToChannel(pcm.right,1,i);
+    }
+    instrument.noteOff();
+    $('writes').textContent=trace.join('\n');
+    source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
+    source.onended=()=>{if(ticket===generation){source.disconnect();source=null;$('sound').textContent='Ready';}};
+    source.start();$('sound').textContent='Playing';
+  }catch(error){if(ticket===generation)$('sound').textContent=error.message;}
+};
+window.addEventListener('pagehide',()=>{version++;clear();stop();engine?.then(a=>a.dispose(),()=>{});engine=null;context?.close();context=null;});
