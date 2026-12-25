@@ -49,3 +49,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 H の試奏と比較
 
 [分岐の試験列](flow_probe.mjs) と [GBS 実行環境](../vgm_analyzer/gbs/driver.js) による独自観測。[実験 H](PROBES.md) の書き込みモデルを [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) に渡す。[ブラウザーテスト](../../scripts/check_square_gb_sd_browser.cjs) では出力先を切り離して試奏バッファを検査する。追加の外部コードや楽曲データは使用していない。
+
+## 実験 I の音程
+
+[命令の読み分け](sequence.js) と[実験 G の参考箇所](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/music.py#L500-L558) を手がかりに、[英語版2本の独自観測](PROBES.md) から周期式を照合した。[テスト入力と比較器](flow_probe.mjs)、[周期計算](timing.js)、[ループ内の移動テスト](flow.test.mjs)。ゲームの周波数表は同梱しない。

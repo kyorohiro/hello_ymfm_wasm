@@ -61,13 +61,21 @@ export function createPulseUpdates(settings){
   return ()=>++call%3===0?step():[];
 }
 
-// Synthetic D3 CH2 fragments only. Attack at PLAY 1 excludes host startup writes.
-export function pulseFragment(tempo,bytes,settings){
+// Experiment I: observed CH2 register values, not an assertion about CPU arithmetic.
+export function pulsePeriod(octave,key){
+  const index=12*octave+key;
+  if(!Number.isInteger(octave)||octave<0||!Number.isInteger(key)||key<0||key>13||index>84)
+    throw RangeError('Outside verified CH2 pitch range (12 × octave + key = 0–84)');
+  return 2048-Math.round(131072/440*2**((33-index)/12));
+}
+
+// Attack at PLAY 1 excludes host startup writes.
+export function pulseFragment(tempo,bytes,settings,octaves){
   const notes=Array.from(bytes);
-  if(!notes.length||(notes[0]&15)!==0||notes.some(op=>!Number.isInteger(op)||
-    op<0||op>=0xd0||![0,14,15].includes(op&15)))throw Error('Unsupported CH2 fragment');
+  if(!notes.length||(notes[0]&15)>=14||notes.some(op=>!Number.isInteger(op)||
+    op<0||op>=0xd0))throw Error('Unsupported CH2 fragment');
   const starts=markerCalls(tempo,notes.map(op=>op>>4));
-  const {period,volume}=settings;
+  const {volume}=settings;
   let step,units=0;
   return notes.map((op,i)=>{
     const key=op&15,start=starts[i],end=starts[i+1];
@@ -75,8 +83,9 @@ export function pulseFragment(tempo,bytes,settings){
     // but table reads wait for the upper tick (experiment C).
     const ready=tickCall(tempo,Math.ceil(units/2));
     const writes=[];
-    if(key===0){
-      step=tableStep(settings);
+    if(key<14){
+      const period=pulsePeriod(octaves?.[i]??3,key);
+      step=tableStep({...settings,period});
       if(!volume.bytes[0]||volume.bytes.length<2)throw Error('Expected an initial volume pair');
       writes.push([7,volume.bytes[1]],[8,period&255],[9,128|(period>>8)]);
     }else if(key===15)writes.push([8,255],[9,7]);

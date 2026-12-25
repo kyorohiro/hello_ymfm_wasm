@@ -43,13 +43,13 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 <pre id="listing"></pre>
 <details id="loopLab">
 <summary>Loop trace · E1 / E2 / E3 / EB</summary>
-<p>Independent test track · E7 fixed at $80. CH2 · D3 · 50% duty · uses the volume and vibrato from CH2 tables. Low digit 0 starts a pulse, E continues, F rests. End with FF. Targets are absolute addresses, low byte first.</p>
+<p>Independent test track · E7 fixed at $80. CH2 · starts at D3 · 50% duty · uses the volume and vibrato from CH2 tables. D0–D7 set octave, D8–DB raise it by 1–4, DC–DF lower it by 1–4. Low digits 0–D select pitch, E continues, F rests. End with FF. Targets are absolute addresses, low byte first.</p>
 <label>Start address $<input id="base" value="5000" size="4" maxlength="4"></label>
 <label>Track bytes<textarea id="flowBytes" rows="2" maxlength="12000" spellcheck="false">E3 03 80 EB 01 0A 50 E2 02 50 FF</textarea></label>
 <button id="flowPlay">Play</button> <button id="flowStop">Stop</button> <output id="flowSound"></output>
 <output id="flowStatus"></output>
 <div class="scroll" style="max-height:320px"><table>
-<thead><tr><th>PLAY</th><th>PC</th><th>Instruction</th><th>Counter</th><th>Next PC</th></tr></thead>
+<thead><tr><th>PLAY</th><th>PC</th><th>Instruction</th><th>Pulse period</th><th>Counter</th><th>Next PC</th></tr></thead>
 <tbody id="flowRows"></tbody></table></div>
 </details>
 </section>
@@ -70,10 +70,10 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 <label>E7 · Tempo <input type="number" id="tempo" min="1" max="255" value="128"></label>
 <label>D3 · CH2 bytes <input id="fragment" value="90 9E 9F 80" maxlength="23" size="23"></label>
 </div>
-<p>Start with a note. High digit 0–C sets length. Low digit 0 starts a note ($706), E continues the tables, F rests. Up to 8 bytes.</p>
+<p>Start with a note. High digit 0–C sets length. Low digits 0–D select pitch ($706 for 0), E continues the tables, F rests. Up to 8 bytes.</p>
 <p>Tables use hex duration / value pairs. One step every three PLAY calls. Zero duration jumps to the following little-endian address.</p>
 <label>E0 · Volume at $5100 · raw NR22<textarea rows="2" id="levels" spellcheck="false" maxlength="500">01 F2 01 92 00 00 51</textarea></label>
-<label>E4 · Vibrato at $5200 · signed pitch offset<textarea rows="2" id="offsets" spellcheck="false" maxlength="500">03 80 01 7F 00 00 52</textarea></label>
+<label>E4 · Vibrato at $5200 · signed pitch offset<textarea rows="2" id="offsets" spellcheck="false" maxlength="500">03 FF 01 01 00 00 52</textarea></label>
 <output id="previewStatus"></output>
 <div class="scroll"><table><thead><tr><th>PLAY</th><th>Elapsed</th><th>Event</th><th>Writes in order</th></tr></thead><tbody id="updates"></tbody></table></div>
 </section>

@@ -134,7 +134,7 @@ $('play').onclick=()=>playBuffer($('sound'),(apu,write,trace)=>{
 });
 window.addEventListener('pagehide',()=>{version++;clear();stop();engine?.then(a=>a.dispose(),()=>{});engine=null;context?.close();context=null;});
 
-function tableSettings(){return {period:0x706,
+function tableSettings(){return {
       volume:{address:0x5100,bytes:readHex('levels')},
       vibrato:{address:0x5200,bytes:readHex('offsets')}};}
 function preview(){
@@ -154,7 +154,7 @@ function preview(){
       row.insertCell().textContent=writes.map(([r,v])=>'NR'+(15+r)+'='+hex(v)).join(' → ')||'—';
     }
     for(const [i,event] of events.entries()){
-      const action={0:'Note',14:'Continue',15:'Rest'}[notes[i]&15];
+      const action={14:'Continue',15:'Rest'}[notes[i]&15]??'Note';
       add(event.start,hex(notes[i])+' · '+action,event.writes);
       for(const {call,writes} of event.updates)add(call,'Table',writes);
     }
@@ -181,12 +181,12 @@ function showFlow(){
     const base=parseInt(address,16),bytes=readHex('flowBytes');
     currentFlow=traceFlow(bytes,base);
     const {rows,reason}=currentFlow;
-    for(const {call,pc,size,before,counter,next} of rows.slice(0,1024)){
+    for(const {call,pc,size,before,counter,next,period} of rows.slice(0,1024)){
       const row=body.insertRow();
       const data=bytes.subarray(pc-base,pc-base+size);
       const label=disassemble(data,2)[0].name.split(' · ')[0];
       const command=label+' '+Array.from(data,v=>hex(v)).join(' ');
-      for(const value of [call,'$'+hex(pc,4),command,before+' → '+counter,next===null?'—':'$'+hex(next,4)])
+      for(const value of [call,'$'+hex(pc,4),command,period===null?'—':'$'+hex(period,3),before+' → '+counter,next===null?'—':'$'+hex(next,4)])
         row.insertCell().textContent=value;
     }
     $('flowStatus').textContent=reason+' · '+rows.length+' steps'+(rows.length>1024?' · first 1024 shown':'');

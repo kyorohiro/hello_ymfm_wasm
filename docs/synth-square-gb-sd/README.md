@@ -21,8 +21,9 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 3. Pulse lab で CH2 の Duty、初期音量、減衰速度を決めて1秒試奏する。音量変化は実際に APU に任せる。独自 API は `pulse(write, settings)` で作成し、`instrument.noteOn(60)`、必要なフレームを生成、`instrument.noteOff()` の順。write は FF10 基準のレジスターオフセットと値を受け取る。原作側の音符番号とは無関係。
 4. CH2 tables で CH2 bytes に `90 9E 9F 80` と入力し、継続と休符を比較する。9E を 90 に変更すると同じ音の再発音と表の先頭への復帰を確認できる。[比較実験](PROBES.md) の条件に限定した表示。
 
-5. Sequence 内の Loop trace を開く。初期例はカウンターを3に設定し、CH2 を発音してから残り1なら終了する。比較値を 01 から 02 にすると2周目で終了する。開始番地を変えたときはジャンプ先の絶対番地も合わせる。E7 は十進128固定、表示は先頭1024行まで。Play で同じ高さのパルスを3回試奏できる。CH2 tables で E0 と E4 を変更すると次の Play から反映される。試奏は先頭の時間を消費する命令が下位 0、FF まで600 PLAY 間隔以内の断片に限る。
+5. Sequence 内の Loop trace を開く。初期例はカウンターを3に設定し、CH2 を発音してから残り1なら終了する。比較値を 01 から 02 にすると2周目で終了する。開始番地を変えたときはジャンプ先の絶対番地も合わせる。E7 は十進128固定、表示は先頭1024行まで。Play で同じ高さのパルスを3回試奏できる。CH2 tables で E0 と E4 を変更すると次の Play から反映される。試奏は先頭の時間を消費する命令が下位 0〜D、FF まで600 PLAY 間隔以内の断片に限る。
 
 ## 再検証
 
 ルートから `node --test docs/synth-square-gb-sd/*.test.mjs docs/vgm_analyzer/gbs_driver.test.mjs` と `node scripts/check_square_gb_sd_browser.cjs` を実行。後者は Playwright の Chromium / WebKit が必要。自作のカウンターで既存の captureGbs → VGM パーサーと末尾64書き込みの時刻・値・順序を比較。共通 CPU を使用しており、独立エミュレーターとの照合は未実施。手元の GBS に自作入力を与える比較は [別途実施](PROBES.md)。
+6. 同じ画面で `D2 90 D8 90 9C FF` を入力し、Play を押す。D2 でオクターブを設定し、D8 で1段上げ、9C でさらに1オクターブ上を鳴らす。Pulse period 列は順に $60B、$706、$783。CH2 tables のビブラート初期値は広い音域で試せるよう −1、+1 に変更した。

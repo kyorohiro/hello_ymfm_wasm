@@ -48,7 +48,7 @@ test('odd lengths defer updates but leave the attack on the early boundary',()=>
   const second=pulseFragment(24,[0xc0,0x80],settings)[1];
   assert.equal(second.start,10);
   assert.equal(second.updates[0].call,21);
-  for(const bad of [[],[0x9f],[0x01],[0xd0]])assert.throws(()=>pulseFragment(128,bad,settings));
+  for(const bad of [[],[0x9f],[0x0e],[0xd0]])assert.throws(()=>pulseFragment(128,bad,settings));
 });
 
 test('E7 changes preserve fractional phase and a zero stops new markers',()=>{

@@ -48,6 +48,8 @@ async function check(engine){
     await page.click('#loopLab summary');
     assert.equal(await page.locator('#flowRows tr').count(),10);
     assert.match(await page.textContent('#flowStatus'),/END/);
+    await page.fill('#flowBytes','D2 90 D8 90 9C FF');
+    for(const value of ['$60B','$706','$783'])assert((await page.textContent('#flowRows')).includes(value));
     await page.click('#flowPlay');
     await page.waitForFunction(()=>window.good!==undefined);
     assert(await page.evaluate(()=>window.good));
@@ -66,7 +68,7 @@ async function check(engine){
     await page.click('[data-panel=tables]');
     assert.match(await page.textContent('#updates'),/9E · Continue—/);
     assert.match(await page.textContent('#updates'),/9F · RestNR23=FF → NR24=07/);
-    assert.match(await page.textContent('#updates tr:nth-child(2)'),/NR23=86 → NR24=06 → NR22=F2 → NR24=87/);
+    assert.match(await page.textContent('#updates tr:nth-child(2)'),/NR23=05 → NR24=07 → NR22=F2 → NR24=87/);
     await page.fill('#levels','01 F2 00 00');
     assert.equal(await page.locator('#updates tr').count(),0);
     assert.match(await page.textContent('#previewStatus'),/Truncated/);

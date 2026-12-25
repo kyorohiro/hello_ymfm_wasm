@@ -61,33 +61,38 @@ export function checkFlow(start,legend){
   return cases;
 }
 
-export function checkPulseFlow(start,legend){
+function comparePulse(start,legend,bytes,level,pitch){
   const prefix=[0xe7,128,0xe0,0,81,0xe4,0,82,0xd3,0xe5,128];
   const base=0x5000+prefix.length;
+  const flow=traceFlow(Uint8Array.from(bytes),base);
+  const calls=compilePulseFlow(flow,{
+    volume:{address:0x5100,bytes:Uint8Array.from(level)},
+    vibrato:{address:0x5200,bytes:Uint8Array.from(pitch)}});
+  const expected=calls.map(()=>[]),reads=[];
+  for(const {call,pc,size} of flow.rows)
+    for(let i=0;i<size;i++)expected[call].push(pc+i);
+  const next=start([...prefix,...bytes],level,pitch,{
+    pulse:[15,15],wave:[15,15],
+    onRomRead(addr){if(addr>=base&&addr<base+bytes.length)reads.push(addr);}
+  });
+  calls[1].unshift([6,128]);
+  if(legend)calls[1].unshift([8,255],[9,7]);
+  next();
+  for(let i=1;i<calls.length;i++){
+    reads.length=0;
+    const writes=next().filter(e=>e.register>=6&&e.register<=9).map(e=>[e.register,e.value]);
+    const label='PLAY '+i+' fragment '+bytes;
+    assert.deepEqual(reads,expected[i],label);
+    assert.deepEqual(writes,calls[i],label);
+  }
+}
+
+export function checkPulseFlow(start,legend){
+  const base=0x500b;
   const ptr=offset=>[(base+offset)&255,(base+offset)>>8];
   let cases=0;
   function compare(bytes,level,pitch){
-    const flow=traceFlow(Uint8Array.from(bytes),base);
-    const calls=compilePulseFlow(flow,{period:0x706,
-      volume:{address:0x5100,bytes:Uint8Array.from(level)},
-      vibrato:{address:0x5200,bytes:Uint8Array.from(pitch)}});
-    const expected=calls.map(()=>[]),reads=[];
-    for(const {call,pc,size} of flow.rows)
-      for(let i=0;i<size;i++)expected[call].push(pc+i);
-    const next=start([...prefix,...bytes],level,pitch,{
-      pulse:[15,15],wave:[15,15],
-      onRomRead(addr){if(addr>=base&&addr<base+bytes.length)reads.push(addr);}
-    });
-    calls[1].unshift([6,128]);
-    if(legend)calls[1].unshift([8,255],[9,7]);
-    next();
-    for(let i=1;i<calls.length;i++){
-      reads.length=0;
-      const writes=next().filter(e=>e.register>=6&&e.register<=9).map(e=>[e.register,e.value]);
-      const label='PLAY '+i+' fragment '+bytes;
-      assert.deepEqual(reads,expected[i],label);
-      assert.deepEqual(writes,calls[i],label);
-    }
+    comparePulse(start,legend,bytes,level,pitch);
     cases++;
   }
   const level=[1,242,1,146,0,0,81],pitch=[3,128,1,127,0,0,82];
@@ -97,5 +102,26 @@ export function checkPulseFlow(start,legend){
       for(const key of [0,14,15])for(const length of [8,9,11,12])
         compare([0x90,0xe3,n,length*16+key,0xeb,k,...ptr(11),0xe2,...ptr(3),
           0xe1,...ptr(15),0x8f,0x9e,255],vol,vib);
+  return cases;
+}
+
+// Exercise each reachable base pitch twice, including a coincident table update.
+export function checkPitch(start,legend){
+  const level=[1,130,1,98,0,0,81],pitch=[1,1,1,255,0,0,82];
+  let cases=0;
+  function check(bytes){
+    comparePulse(start,legend,bytes,level,pitch);
+    cases++;
+  }
+  check([0xd0,0xe3,3,0xd8,0x90,0xe2,0x0e,0x50,255]);
+  check([0xd2,0x90,0xd8,0x90,0x9c,255]);
+  for(let octave=0;octave<=7;octave++){
+    for(let key=0;key<=13&&12*octave+key<=84;key++)
+      check([208+octave,144+key,144+key,255]);
+    for(let distance=1;distance<=4;distance++){
+      if(octave+distance<=7)check([208+octave,144,215+distance,144,144,255]);
+      if(octave>=distance)check([208+octave,144,219+distance,144,144,255]);
+    }
+  }
   return cases;
 }

@@ -47,5 +47,19 @@ test('CH2 preview refuses unbounded, excessive, and unsupported inputs',()=>{
   assert.throws(()=>compilePulseFlow(run(0x90,0xe1,0,80),settings),/finite/);
   assert.throws(()=>compilePulseFlow(run(0xe3,0,0xb0,0xe2,2,80,255),settings),/limit/);
   assert.throws(()=>compilePulseFlow(run(0x9e,255),settings),/pulse note/);
-  assert.throws(()=>run(0x91,255),/Unsupported/);
+  assert.throws(()=>run(0xd7,0x91,255),/pitch range/);
+});
+
+test('absolute octave and persistent octave shifts include C and D aliases',()=>{
+  const flow=run(0xd0,0x90,0x9c,0x9d,0xd8,0x90,0x91,0xdb,0x90,0xdf,0x90,0xd7,0x90,255);
+  assert.deepEqual(flow.rows.filter(r=>r.period!==null).map(r=>r.period),
+    [44,1046,1102,1046,1102,1985,1046,2032]);
+  assert.throws(()=>run(0xd0,0xdc,0x90,255),/octave shift/);
+  assert.throws(()=>run(0xd6,0x9d,255),/pitch range/);
+});
+test('loop executes relative shifts each time and writes the new base pitch',()=>{
+  const flow=run(0xd0,0xe3,3,0xd8,0x90,0xe2,3,80,255);
+  const calls=compilePulseFlow(flow,settings);
+  assert.deepEqual([1,9,17].map(i=>calls[i].slice(1,3)),
+    [[[8,22],[9,132]],[[8,11],[9,134]],[[8,6],[9,135]]]);
 });
