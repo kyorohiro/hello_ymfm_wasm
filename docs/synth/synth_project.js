@@ -38,7 +38,7 @@ function normalizeFmJson(preset) {
   }));
   return result;
 }
-const parseJsonTone=(path,data)=>isFmJsonPath(path)?normalizeFmJson(JSON.parse(typeof data==='string'?data:new TextDecoder('utf-8',{fatal:true}).decode(data))):isPcmPresetPath(path)?parsePcmPreset(data):parsePsgPreset(data);
+export const parseJsonTone=(path,data)=>isFmJsonPath(path)?normalizeFmJson(JSON.parse(typeof data==='string'?data:new TextDecoder('utf-8',{fatal:true}).decode(data))):isPcmPresetPath(path)?parsePcmPreset(data):parsePsgPreset(data);
 const serializeJsonTone=(path,preset)=>isFmJsonPath(path)?JSON.stringify(normalizeFmJson(preset),null,2)+'\n':isPcmPresetPath(path)?serializePcmPreset(preset):serializePsgPreset(preset);
 
 export const synthStatePath = path => resolvePath(path) + '.synth.json';

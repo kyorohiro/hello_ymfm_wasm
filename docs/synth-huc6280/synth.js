@@ -15,7 +15,7 @@ import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1'
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-msm-code-1';
 import {createEditor} from './editor.js?v=huc-samples-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
-import {setupHuc6280CodeHost} from './code_host.js?v=huc-compact-1';
+import {setupHuc6280CodeHost} from './code_host.js?v=preset-target-1';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
 import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_edit.js?v=huc-working-saved-1';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -285,7 +285,7 @@ function applyPreset(value, {load=false,message,fromVgm=false,keepSongPaused=fal
   }
   if(load&&!keepChannelView&&channelTarget!=='synth'){
     // Loading an author sound chooses Auto without retiring the reference song.
-    channelTarget='synth';channelSelection++;
+    channelTarget='synth';channelSelection++;files?.syncPresetTarget('synth');
     songControls?.setView?.('synth',{notify:false});
     liveSignature=null;syncChannelObservers();renderCodeLive();
   }
@@ -827,13 +827,13 @@ function renderCodeLive() {
   }
   updateKeys();
 }
-async function editVisiblePreset(value,previous) {
+async function editVisiblePreset(value,previous,patch=createHuc6280CodeEdit) {
   const next=readPreset(value);
   if(channelTarget==='synth')return applyPreset(next);
   const context=channelContext();
   if(context==='vgm'){
     if(!(songState?.playing||songState?.paused)||!songState?.manualReady||songState?.busy)return false;
-    const edit=createHuc6280CodeEdit(previous??displayedPreset??preset,next,channelTarget);if(!edit)return;
+    const edit=patch(previous??displayedPreset??preset,next,channelTarget);if(!edit)return;
     const owner=songControls,manualEpoch=songState.manualEpoch,token=epoch,channel=channelTarget,editingPaused=Boolean(songState.paused);
     return enqueue(()=>{
       if(disposed||songControls!==owner||epoch!==token||channelTarget!==channel||!(songState?.playing||songState?.paused)||Boolean(songState.paused)!==editingPaused||songState?.busy||songState.manualEpoch!==manualEpoch)return false;
@@ -843,7 +843,7 @@ async function editVisiblePreset(value,previous) {
     });
   }
   if(!audio)throw Error('Enable audio to edit a physical channel. Synth editing remains available without audio.');
-  const edit=createHuc6280CodeEdit(previous??displayedPreset??preset,next,channelTarget);if(!edit)return;
+  const edit=patch(previous??displayedPreset??preset,next,channelTarget);if(!edit)return;
   if(context==='synth'&&!codeHost.project.autoApply){
     try{codeHost.files.recordChannelEdit(channelTarget,next);}
     finally{liveSignature=null;renderCodeLive();}
@@ -878,6 +878,7 @@ async function setChannelTarget(value,{fromSong=false}={}){
   const target=value==='synth'?'synth':Number(value);
   if(target!=='synth'&&(!Number.isInteger(target)||target<0||target>5))throw Error('Choose Auto or CH1–CH6.');
   const request=++channelSelection;channelTarget=target;
+  codeHost?.files.syncPresetTarget(target);
   if(!fromSong)songControls?.setView(target,{notify:false});
   syncAuditionSelection();liveSignature=null;syncChannelObservers();renderCodeLive();
   await stopNotes();if(request!==channelSelection||disposed)return false;
@@ -897,6 +898,32 @@ async function capturePausedVoice(payload,{isCurrent=()=>true}={}){
   return applyPreset(payload.preset,{load:true,keepSongPaused:true,keepChannelView:true,atomic:true,isCurrent,message:'Captured VGM sound · song stays paused. Edit the Synth or save it to Files.'});
 }
 codeHost=setupHuc6280CodeHost({msm5205Source:msmSource,cddaSource,
+  onSoundSelected:()=>selectChip($('huc6280ChipTab')),
+  async onPreset(sound,isCurrent){
+    const target=channelTarget,context=channelContext();
+    if(target==='synth'){
+      codeHost.files.recordSoundEdit(sound,{copyToAuto:true});
+      return applyPreset(sound,{load:true,record:false,applyAudio:codeHost.project.autoApply,isCurrent});
+    }
+    if(codeHost.project.isFileModified(channelPath(target)))throw Error('Save or discard the pending channel edits first.');
+    if(sound.source==='noise'&&target<4)throw Error('Noise is available on CH5 and CH6 only.');
+    if(sound.source==='dda')throw Error('Select Auto to load a DDA sample.');
+    if(context!=='synth'){
+      if(!codeHost.project.autoApply)throw Error('Stop playback to prepare a channel draft.');
+      if(await editVisiblePreset(sound,displayedPreset,channelPatch)===false)return false;
+      if(!isCurrent()||target!==channelTarget)return false;
+    }
+    const path=codeHost.files.recordChannelEdit(target,sound);
+    liveSignature=null;
+    if(context==='synth'&&codeHost.project.autoApply){
+      const engine=await enqueue(ensureAudio);
+      if(!isCurrent()||target!==channelTarget||channelContext()!=='synth')return false;
+      await enqueue(()=>restoreChannel(engine,target));
+      await editorLive.refresh();
+    }
+    renderCodeLive();status('Preset copied to '+path);
+    return true;
+  },
   onOpenAdpcm(path){
     if(!msmControls||!selectChip($('msm5205ChipTab')))return false;
     return msmControls.openAdpcm(path);

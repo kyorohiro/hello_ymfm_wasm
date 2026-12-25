@@ -1,14 +1,14 @@
-import {createSynthProject, isPsgTonePath, isPcmTonePath} from './synth_project.js?v=fm-channel-presets-1';
+import {createSynthProject, parseJsonTone, isPsgTonePath, isPcmTonePath} from './synth_project.js?v=preset-target-1';
 import {createSynthSongMix} from './synth_song_mix.js?v=megacd-cdda-1';
-import {setupSynthFiles} from './synth_files.js?v=fm-code-panel-1';
+import {setupSynthFiles} from './synth_files.js?v=preset-target-1';
 import {setupFmCodeTools} from './synth_code_reference.js';
-import {setupSynthCodeControls} from './synth_code_controls.js?v=code-panel-1';
+import {setupSynthCodeControls} from './synth_code_controls.js?v=preset-target-1';
 import {setupSynthExpandedTabs} from './synth_expanded_tabs.js?v=megacd-cdda-1';
 import {setupSynthCdda,resolveCddaInputPath} from './synth_cdda.js?v=working-saved-1';
 import {createCddaInputReader} from '../synth-huc6280/cdda_inputs.js';
 import {createSynthCodeProject} from './synth_code_project.js?v=working-saved-2';
 import {createSynthCodeAudio} from './synth_code_audio.js?v=megacd-cdda-1';
-import {createSynthFmEdits} from './synth_fm_edits.js?v=channel-presets-1';
+import {createSynthFmEdits} from './synth_fm_edits.js?v=preset-target-1';
 import {createSynthCodeOutput} from './synth_code_output.js?v=synth-code-stop-1';
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js?v=ps1-vab-api-1';
 import {createSynthPcmVoice,createPcmBuiltinPreset,isPcmPreset,normalizePcmPreset,normalizePcmSampleEdit,serializePcmPreset,pcmPresetFromAudio,PCM_NATIVE_RATE} from './synth_pcm.js?v=pcm-manual-1';
@@ -273,7 +273,21 @@ function applySavedFmEdits(previous,next) {
   }
 }
 
-function applySavedAuthors({kind,paths=[],all=false,auto=false,selection=false,initial=false}={}) {
+function applyWrittenFm(channel,preset){
+  fmEdits.applyPreset(channel,{...preset,keyMask:preset.capturedVoice?.keyMask??15});
+  refreshLocalChannels();
+}
+async function applySavedAuthors({kind,paths=[],all=false,auto=false,selection=false,initial=false}={}) {
+  if(!selection&&!initial){
+    const channelPaths=paths.filter(path=>/^\/presets\/ch[1-6]\.fm\.json$/.test(path));
+    paths=paths.filter(path=>!channelPaths.includes(path));
+    for(const path of channelPaths){
+      const channel=Number(path.match(/ch(\d)/)[1])-1;
+      if(!synthProject.savedFs.has(path))continue;
+      if(!fmEdits&&isLocalChannelTarget()&&localChannel()===channel)await ensureAudioReady({announce:false});
+      if(fmEdits)applyWrittenFm(channel,synthProject.readTone(path,{version:'saved'}).preset);
+    }
+  }
   const kinds=kind?[kind]:initial?['fm','psg','pcm']:[...new Set(paths.filter(path=>/\.(?:tfi|vgi|fm\.json|psg\.json|pcm\.json|tfi\.synth\.json|vgi\.synth\.json)$/i.test(path)).map(path=>/\.psg\.json$/i.test(path)?'psg':/\.pcm\.json$/i.test(path)?'pcm':'fm'))];
   const alreadyApplied=selection&&synthFiles.isAutoApply();
   for(const current of kinds) {
@@ -1481,6 +1495,11 @@ function setSongTargetState(next) {
     const changed=songTargetState.source!=='local'||next.target!==songTargetState.target||next.chip!==songTargetState.chip;
     songTargetState=next;
     if(changed){
+      syncFmPresetSelection();
+      if(!codeActive&&fmEdits&&editorChip==='ym2612'&&isLocalChannelTarget()){
+        const path='/presets/ch'+(localChannel()+1)+'.fm.json';
+        if(synthProject.savedFs.has(path))applyWrittenFm(localChannel(),synthProject.readTone(path,{version:'saved'}).preset);
+      }
       if(activeKeys.size||activePointers.size||voices.some(voice=>voice.held))stopAllNotes();
       ++songAuditionGeneration;songAuditionVoice=null;songAuditionSignature='';songAuditionPreparing=false;
       pcmSongAudio.setEnabled(false);if(songAuditionBus)songAuditionBus.gain.value=0;
@@ -2735,7 +2754,7 @@ function syncControlsFromState() {
   }
 
   if (presetSelect) {
-    presetSelect.value = songLiveView?.source==='vgm' ? 'custom' : currentPresetName;
+    syncFmPresetSelection();
   }
 
   syncOperatorGates();
@@ -4238,7 +4257,7 @@ function buildPresetSelect() {
     () => {
       const next = presetSelect.value;
       if (synthFiles) {
-        void synthFiles.selectPreset(next).then(() => {presetSelect.value=songLiveView?.source==='vgm'?'custom':currentPresetName; presetSelect.blur();});
+        void synthFiles.selectPreset(next).then(() => {syncFmPresetSelection();presetSelect.blur();});
       } else if (next !== 'custom') {
         stopAllNotes(); applyPresetState(next); presetSelect.blur();
       }
@@ -4253,6 +4272,13 @@ function markPresetEdited() {
   if (!synthFiles?.activeTonePath) currentPresetName = 'custom';
   if (presetSelect) presetSelect.value = currentPresetName;
   synthFiles?.markDirty();
+}
+
+function syncFmPresetSelection(){
+  if(isLocalChannelTarget()&&editorChip==='ym2612'){
+    const path='/presets/ch'+(localChannel()+1)+'.fm.json';
+    presetSelect.value=synthProject.fs.has(path)?'vfs:'+path:'custom';
+  }else presetSelect.value=songLiveView?.source==='vgm'?'custom':currentPresetName;
 }
 
 function syncFilePresetOptions() {
@@ -4277,6 +4303,7 @@ function syncFilePresetOptions() {
     for (const group of groups.values()) select.insertBefore(group, first);
     select.value = kind==='pcm'?currentPcmPresetName:kind==='psg'?currentPsgPresetName:currentPresetName;
   }
+  syncFmPresetSelection();
   updateTfiSummary();
 }
 
@@ -4544,6 +4571,21 @@ synthFiles = setupSynthFiles({
   getPreset:buildCurrentInstrumentState,
   getPresetId:()=>activeInstrumentKind==='pcm'?currentPcmPresetName:activeInstrumentKind === 'psg' ? currentPsgPresetName : currentPresetName,
   getEditorKind:()=>activeInstrumentKind,
+  getBuiltinFm:id=>FM_PRESETS[id],
+  getFmTarget:()=>editorChip!=='ym2612'?null:isLocalChannelTarget()||isSongChannelTarget()?localChannel():'synth',
+  selectAuto(kind){
+    songControls.selectChip(kind==='fm'?'ym2612':kind);
+    songControls.selectTarget('synth');
+    selectEditorChip(editorButtonForKind(kind));
+  },
+  async applyFmChannel(channel,preset){
+    if(songLiveView?.source==='vgm'&&canEditSongFm()){
+      songControls.applyFmPreset(channel,{...preset,keyMask:preset.capturedVoice?.keyMask??15});
+      return;
+    }
+    await ensureAudioReady({announce:false});
+    applyWrittenFm(channel,preset);
+  },
   setEditorKind(kind) {
     activeInstrumentKind = kind;
     selectEditorChip(editorButtonForKind(kind));
@@ -4650,6 +4692,11 @@ songControls = setupSynthSongControls({
 const codeTools=setupFmCodeTools();
 codeControls=setupSynthCodeControls({
   transformDeclarations:codeTools.declarations,
+  allowTextFiles:true,
+  writeText(path,source){
+    if(/\.json$/i.test(path))parseJsonTone(path,source);
+    synthProject.fs.writeText(path,source);
+  },
   keepRunningOnKeyboard:true,
   persistentExpanded:true,
   onViewChange:mode=>expandedTabs?.showInput(mode),

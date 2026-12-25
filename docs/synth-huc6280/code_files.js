@@ -67,7 +67,7 @@ function copyPath(project,path){
   do{result=`${directory==='/'?'':directory}/${stem}-copy${index===1?'':`-${index}`}${extension}`;index++;}while(occupied(project,result)||pair&&occupied(project,path===pair[0]?result+'.json':result.slice(0,-5)));
   return result;
 }
-export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSettings=()=>project.settings,applySettings=async()=>{},
+export function setupHuc6280CodeFiles({onPreset,onSoundSelected,project=createHuc6280CodeProject(),getSettings=()=>project.settings,applySettings=async()=>{},
   onOpenAdpcm,onBeforeWorkspaceReplace=async()=>{},onBeforeSoundApply=async()=>{},getExportNotice=()=>'',setStatus=()=>{},store=createHuc6280ProjectStore(),storage=globalThis.localStorage,document:doc=globalThis.document,downloadFile}={}){
   const panel=doc.getElementById('hucFilesPanel'),toggle=doc.getElementById('hucFilesToggle'),workspace=doc.getElementById('synthWorkspace');
   const presetSelect=doc.getElementById('hucPresetSelect'),presetCache=new Map();let presetSignature='',appliedPreset=null,presetOptions=new Map();
@@ -218,9 +218,9 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     if(code?.activePath===path)code.reloadFile?.(path);
     render();schedule();return path;
   }
-  function recordSoundEdit(value=getSettings(),{allowExternal=false}={}){
+  function recordSoundEdit(value=getSettings(),{allowExternal=false,copyToAuto=false}={}){
     canEditSound();const sound=readHuc6280ProjectSound(value);if(!sound)throw Error('Expected a HuC6280 instrument.');
-    const active=soundPath(),path=targetPath('synth')??newSoundPath(project,sound.name),source=JSON.stringify(sound,null,2)+'\n';
+    const active=soundPath(),path=copyToAuto?channelPath('synth'):targetPath('synth')??newSoundPath(project,sound.name),source=JSON.stringify(sound,null,2)+'\n';
     const bytes=encoder.encode(source).byteLength+project.listEntries().reduce((total,file)=>total+(file.path===path?0:file.size),0);
     if(bytes>HUC6280_PROJECT_FILE_BYTES){
       if(!project.autoApply)throw Error('This instrument exceeds the 16 MiB Project file limit. Its controls were not changed. Use a smaller Project preset, or enable Auto apply for live editing and Export preset to keep the sound.');
@@ -342,6 +342,13 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
       await code?.restoreState?.(project.getCodeState());history.pop();setVisible(previous.filesVisible);protectSound();render();await persistCode();say('Undid file operation. Code was not run.');return true;
     }finally{if(!disposed)setBusy(false);}
   }
+  let presetTarget='synth';
+  function syncPresetTarget(target){
+    presetTarget=target;
+    if(!presetSelect)return;
+    const path=target==='synth'?appliedPreset?.path:channelPath(target);
+    presetSelect.value=presetOptions.get(path)?.value??'';
+  }
   function renderPresets(files){
     if(!presetSelect){const paths=new Set(files.map(file=>file.path));for(const path of presetCache.keys())if(!paths.has(path))presetCache.delete(path);return;}
     const present=new Set(),entries=[];
@@ -365,7 +372,7 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     }
     const applied=appliedPreset&&entries.find(entry=>entry.path===appliedPreset.path&&presetCache.get(entry.path)?.data===appliedPreset.data);
     if(applied)appliedPreset.data=presetCache.get(applied.path).data;else appliedPreset=null;
-    presetSelect.value=applied?.value??'';
+    syncPresetTarget(presetTarget);
     presetSelect.disabled=busy||!entries.length;
   }
   function render(){
@@ -415,7 +422,9 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     await api.ready;if(disposed||busy)return false;const token=++operation;
     await code?.flush?.();await pendingSoundEdit;if(disposed||token!==operation)return false;
     path=normalizeVirtualPath(path);const file=project.fs.get(path);if(!file)throw Error('Choose a file.');
-    if(isHuc6280CodePath(path)){project.select(path);render();return await openInCurrentMode(path);}
+    if(isHuc6280CodePath(path)||code?.isCodeTab?.()&&file.type==='text'&&/\.json$/i.test(path)){
+      project.select(path);render();return await openInCurrentMode(path);
+    }
     let sound=null,soundError=null,accepted=null;
     if(file.type==='text'&&/\.json$/i.test(path)){try{sound=readHuc6280ProjectSound(file.data);}catch(error){soundError=error;}}
     try{accepted=soundFromFile(savedPath(path),project.savedFs);}catch{}
@@ -438,9 +447,9 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
         }
       }
     }
-    if(instrument){project.setActiveSoundPath(path);if(sound)project.setSettings(sound);if(accepted)project.setSavedSettings(accepted);appliedPreset={kind:'json',path,data:file.data};}
+    if(instrument){if(sound)onSoundSelected?.();project.setActiveSoundPath(path);if(sound)project.setSettings(sound);if(accepted)project.setSavedSettings(accepted);appliedPreset={kind:'json',path,data:file.data};}
     project.select(path);render();schedule();
-    if(file.type==='text')await openInCurrentMode(path);
+    if(!instrument&&file.type==='text')await openInCurrentMode(path);
     if(disposed||token!==operation)return false;
     if(/\.adpcm(?:\.json)?$/i.test(path)){
       const pair=msmFilePair(project.fs,path);
@@ -848,7 +857,21 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
   listen(newCassetteDialog,'cancel',event=>{event.preventDefault();cancelNewCassette();});
   listen(newCassetteExport,'click',()=>void newProject({exportCurrent:true}).catch(report));
   listen(newCassetteCreate,'click',()=>void newProject().catch(report));
-  listen(presetSelect,'change',()=>{const choice=presetOptions.get(presetSelect.value);presetSelect.blur();if(choice)void(selectFile(choice.path)).catch(report);});
+  async function assignPreset(path){
+    if(!onPreset)return selectFile(path);
+    if(busy||disposed)return false;
+    const token=++operation;
+    if(await code?.flush?.()===false)return false;
+    await pendingSoundEdit;
+    if(busy||disposed||token!==operation)return false;
+    const sound=soundFromFile(path);
+    if(!sound)throw Error('Choose a valid HuC6280 preset.');
+    return onPreset(sound,()=>!disposed&&token===operation);
+  }
+  listen(presetSelect,'change',()=>{
+    const choice=presetOptions.get(presetSelect.value);presetSelect.blur();
+    if(choice)void assignPreset(choice.path).catch(report).finally(()=>{if(!disposed)render();});
+  });
   listen(autoToggle,'change',()=>{void setAutoApply(autoToggle.checked).catch(report);autoToggle.blur();});
   for(const[id,action]of [['hucFileSaveButton',()=>saveCurrent()],['hucFileSaveAllButton',()=>saveCurrent(true)],['hucFileDiscardButton',()=>discardCurrent()],['hucFileDiscardAllButton',()=>discardCurrent(true)],['hucFileUndoButton',undo]])listen(buttons.get(id),'click',()=>void action().catch(report));
   for(const[id,fn]of [['hucProjectNewButton',askNewCassette],['hucFileNewButton',()=>ask('new')],['hucFileRenameButton',()=>ask('rename')],['hucFileDeleteButton',()=>ask('delete')],['hucFileImportButton',()=>{setVisible(true);fileInput.value='';fileInput.click();}],['hucProjectImportButton',()=>{setVisible(true);projectInput.value='';projectInput.click();}],['hucFileSaveSoundButton',()=>ask('instrument',null)],['hucFileExamplesButton',()=>void addExamples().catch(report)],['hucProjectExportButton',()=>void exportProject().then(bytes=>download(bytes,project.cassetteName+'.cassette.zip','application/zip')).catch(report)],['hucFileExportButton',()=>{const file=project.fs.get(project.selectedPath);if(file)download(file.data,basename(file.path),file.type==='text'?'text/plain;charset=utf-8':undefined);} ]])listen(buttons.get(id),'click',fn);
@@ -860,7 +883,7 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
   const api={project,get workspaceId(){return identity;},setVisible,setCodeControls(value){code=value;render();},
     rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,selectFile,importFiles,importSong,importVgm,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,sampleName,saveSample,addExamples,
     setChannelCommit(fn){onChannelCommit=fn;},
-    targetPath,readChannel,recordChannelEdit,recordSoundEdit,adoptExternalSound,canEditSound,codeEdited,recoverCodeState,isAutoApply:()=>project.autoApply,getSavedEditorPreset:()=>project.savedSettings,
+    syncPresetTarget,targetPath,readChannel,recordChannelEdit,recordSoundEdit,adoptExternalSound,canEditSound,codeEdited,recoverCodeState,isAutoApply:()=>project.autoApply,getSavedEditorPreset:()=>project.savedSettings,
     saveCurrent,saveAll:()=>saveCurrent(true),discardCurrent,discardAll:()=>discardCurrent(true),setAutoApply,undo,
     markSoundDirty(value=getSettings()){
       if(disposed)return false;

@@ -22,6 +22,7 @@ const isCodePath=path=>/\.m?js$/i.test(String(path))&&!String(path).split('/').i
 const newWorkspaceId = () => globalThis.crypto?.randomUUID?.() || `synth-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChannelPreset=()=>false,applyPreset,applySnapshot,onSaved,onListChanged,onWorkspaceReplaced,onBeforeWorkspaceReplace=async()=>{},onApplySaved=async()=>{},onAutoApplyChanged=async()=>{},getDefaultPreset=()=>null,
+  getFmTarget=()=>null,getBuiltinFm=()=>null,applyFmChannel=async()=>{},selectAuto=()=>{},
   getEditorKind=()=> 'fm',setEditorKind=()=>{},getDefaultPresetId=()=> 'one-op-basic',getPresetKind=()=>null,isObserving=()=>false,
   canEditObservation=()=>false,canEditPsgObservation=()=>false,canEditPcmObservation=()=>false,canEditPcmSample=()=>false,canLoadWhileObserving=()=>false,isChipModeLocked=()=>false,stopAllNotes,setStatus}) {
   const byId = id => document.getElementById(id);
@@ -344,7 +345,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
     try {
       const path = ensureTonePath();
       project.writeTone(path, getPreset(), {baselinePreset:basePreset});
-      dirty = false; activeTonePath = selectedPath = path; reveal(path); onSaved(path);
+      dirty = false; activeTonePath = selectedPath = path; codeControls?.reloadFile?.(path); reveal(path); onSaved(path);
       protectCurrentTone();
       render(); remember();
       return true;
@@ -355,7 +356,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
     const path = protect?.checked || !activeTonePath || editorKind!=='fm'
       ? '/presets/ch'+(channel+1)+'.fm.json' : activeTonePath;
     try {
-      project.writeTone(path,preset,{select:false});
+      project.writeTone(path,preset,{select:false});codeControls?.reloadFile?.(path);
       selectedPath=path;
       generation++;
       reveal(path);render();remember();
@@ -411,28 +412,35 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
       await remember(true);render();setStatus(enabled?'Auto apply on. Changes are saved and applied automatically.':'Auto apply off. Edit files, then Save to apply changes.');return true;
     }catch(error){report(error);return false;}finally{busy=false;updateButtons();}
   }
-  async function selectFile(path) {
+  async function selectFile(path,{fromPreset=false}={}) {
     if (busy) return false;
     busy=true;updateButtons();
     try {
+      if(!fromPreset&&codeControls?.isCodeTab?.()&&/\.json$/i.test(path)&&isSynthTonePath(path)){
+        if(!await codeControls.openFile(path))return false;
+        selectedPath=path;project.select(path);reveal(path);render();await remember(true);
+        return true;
+      }
       // Validate before switching, so a bad file never changes the sound.
       const tone = isSynthTonePath(path) ? project.readTone(path) : null;
-      if (tone && applyPlayingChannelPreset('vfs:'+path,tone.preset)) {
+      if (tone && fromPreset && applyPlayingChannelPreset('vfs:'+path,tone.preset)) {
         selectedPath=path;project.select(path);reveal(path);render();return true;
       }
       if (tone && isObserving()&&!canLoadWhileObserving()) {setStatus('Choose Synth to edit an instrument.'); return false;}
       if (tone && path !== activeTonePath && !await flushEdits()) return false;
+      const reload=tone&&(path!==activeTonePath||canLoadWhileObserving()||isObserving()||codeControls?.activePath===path);
+      if(tone&&!fromPreset)selectAuto(kindOfPreset(tone.preset));
       selectedPath = path;
       project.select(path);
       if(isCodePath(path))await codeControls?.openFile?.(path);
-      if (tone && (path !== activeTonePath||canLoadWhileObserving())) {
+      if (reload) {
         stopAllNotes();
         activateEditor(kindOfPreset(tone.preset),false);
         activeTonePath = path;
         dirty = false;
         applyPreset('vfs:' + path);
         setBaseline();
-      } else if(tone) {stopAllNotes();setEditorKind(editorKind);}
+      }else if(tone){stopAllNotes();setEditorKind(editorKind);}
       if(tone)await notifySaved([path],{selection:true,kind:editorKind});
       reveal(path);render();await remember(true);
       byId('synthFileSelectionInfo').textContent = tone || isCodePath(path) ? path : `${path} · kept in Cassette`;
@@ -440,9 +448,37 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
     } catch (error) {report(error); return false;}
     finally {busy=false;updateButtons();}
   }
+  async function assignFmPreset(source,id){
+    if(busy||!draftLoaded)return false;
+    const target=getFmTarget(),auto=target==='synth';
+    const path=auto?'/presets/auto.fm.json':'/presets/ch'+(target+1)+'.fm.json';
+    busy=true;updateButtons();
+    try{
+      if(!await flushEdits()||target!==getFmTarget())return false;
+      const preset=source?project.readTone(source).preset:getBuiltinFm(id);
+      if(source!==path){
+        if(project.isFileModified(path))throw Error('Save or discard changes to '+path+' before replacing it.');
+        project.writeTone(path,preset);
+      }
+      selectedPath=path;project.select(path);reveal(path);
+      codeControls?.reloadFile?.(path);
+      const assigned=project.readTone(path).preset;
+      if(auto){
+        activateEditor('fm',false);activeTonePath=path;
+        stopAllNotes();applySnapshot(assigned,'vfs:'+path);setBaseline();onSaved(path);
+        if(project.autoApply)await notifySaved([path],{selection:true,kind:'fm'});
+      }else if(project.autoApply)await applyFmChannel(target,assigned);
+      setStatus(project.autoApply?'Preset applied to '+path:'Save '+path+' to apply the preset.');
+      return true;
+    }catch(error){report(error);return false;}
+    finally{busy=false;render();await remember(true);}
+  }
   async function selectPreset(id) {
-    if (id.startsWith('vfs:')) return selectFile(id.slice(4));
     if (id === 'custom') return true;
+    const source=id.startsWith('vfs:')?id.slice(4):null;
+    const fm=source?kindOfPath(source)==='fm':Boolean(getBuiltinFm(id));
+    if(fm&&getFmTarget()!==null)return assignFmPreset(source,id);
+    if(source)return selectFile(source,{fromPreset:true});
     if (busy) return false;
     busy=true;updateButtons();
     try {

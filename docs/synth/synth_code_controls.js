@@ -21,7 +21,7 @@ liveLoop("melody", async () => {
 
 function textFile(project,path,allowTextFiles=false) {
   const file=project.fs.get(path);
-  if(!file||!codePath(path)&&!(allowTextFiles&&editorPath(path)&&file.type==='text'))throw Error(allowTextFiles?'Choose a text or JavaScript file in Files.':'Choose a JavaScript file in Files.');
+  if(!file||!codePath(path)&&!(allowTextFiles&&editorPath(path)&&(file.type==='text'||/\.json$/i.test(path))))throw Error(allowTextFiles?'Choose a text or JavaScript file in Files.':'Choose a JavaScript file in Files.');
   return typeof file.data==='string'?file.data:new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(file.data);
 }
 
@@ -337,7 +337,7 @@ export function setupSynthCodeControls({project,files,getRuntime,onBeforeRun=asy
   const controls={openFile,flush,stop,cancelPendingExecution,setMode,setExpanded,restoreState,reloadFile,workspaceReplaced,pathChanged,captureState,appendLog,
     getStarterCode,layoutEditor(){monacoEditor?.layout();},
     setExternalStopAvailable(value){if(!disposed&&externalStopAvailable!==value){externalStopAvailable=value;update();}},
-    isCodeMode:()=>mode==='code',get activePath(){return activePath;},get executionPath(){return executionPath;},
+    isCodeMode:()=>mode==='code',isCodeTab:()=>mode==='code'&&(!expanded||!expandedSlot.hidden),get activePath(){return activePath;},get executionPath(){return executionPath;},
     isExpanded:()=>expanded,
     setBusy(value){fileBusy=Boolean(value);update();},
     setRuntimeState(value){if(disposed)return;runtimeState={...value};update();},

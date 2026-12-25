@@ -2118,7 +2118,7 @@
     <script type="module">
       const startup = document.getElementById('startup');
       try {
-        const app = await import(new URL('./synth.js?v=code-panel-1', document.baseURI).href);
+        const app = await import(new URL('./synth.js?v=preset-target-1', document.baseURI).href);
         document.getElementById('startupStatus').textContent = 'Loading project and presets…';
         await app.startupReady;
         document.querySelector('main').inert = false;

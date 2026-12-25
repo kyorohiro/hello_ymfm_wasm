@@ -2,12 +2,12 @@
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-msm-code-1';
 // Software scheduling over the existing PSG and shared authored CD media.
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
-import {setupSynthCodeControls} from '../synth/synth_code_controls.js?v=code-panel-1';
+import {setupSynthCodeControls} from '../synth/synth_code_controls.js?v=preset-target-1';
 import {setupCodeTools} from './code_tools.js';
 import {selectHuc6280CodeDeclarations} from './code_declarations.js?v=huc-msm-code-1';
 import {createHuc6280CodeAudio} from './code_audio.js?v=huc-msm-code-1';
 import {createHuc6280CodeProject,HUC6280_PROJECT_FILE_BYTES} from './code_project.js?v=huc-msm-code-1';
-import {setupHuc6280CodeFiles} from './code_files.js?v=huc-adpcm-open-1';
+import {setupHuc6280CodeFiles} from './code_files.js?v=preset-target-1';
 import {resolveCddaInputPath,createCddaInputReader} from './cdda_inputs.js';
 
 export const HUC6280_STARTER_CODE=`const pce = await useSoundChip("huc6280");
@@ -28,7 +28,7 @@ liveLoop("melody", async () => {
 });
 `;
 const aborted=()=>new DOMException('HuC6280 Code stopped','AbortError');
-export function setupHuc6280CodeHost({ensureAudio,getAudio,getSettings,applySettings,
+export function setupHuc6280CodeHost({ensureAudio,getAudio,getSettings,applySettings,onPreset,onSoundSelected,
   stopKeyboard,onOpenAdpcm,stopSong=async()=>{},onActivity=()=>{},setStatus=()=>{},msm5205Source,cddaSource,readCddaFile,
   getExportNotice=()=>'',onBeforeWorkspaceReplace:beforeWorkspaceReplace=async()=>{},getAcceptedSettings=()=>null,
   onViewChange=()=>{},onExpandedChange=()=>{}}={}) {
@@ -58,7 +58,7 @@ export function setupHuc6280CodeHost({ensureAudio,getAudio,getSettings,applySett
     if(!disposed&&request===modeEpoch&&!runtime?.getState().running)audio.open();
     onActivity();
   }
-  const files=setupHuc6280CodeFiles({project,onOpenAdpcm,getSettings,applySettings,setStatus,getExportNotice,
+  const files=setupHuc6280CodeFiles({project,onOpenAdpcm,getSettings,applySettings,onPreset,onSoundSelected,setStatus,getExportNotice,
     async onBeforeSoundApply(){if(!runtime?.getState().running)await stopKeyboard();},
     async onBeforeWorkspaceReplace(){
       const results=[];

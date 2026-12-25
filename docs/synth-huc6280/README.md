@@ -484,9 +484,17 @@ silent, and `play()` starts the selected track. `pause()`, `resume()`,
 `seek(seconds)`, `stop()`, `getState()` and `list()` use the existing track API.
 Track playback, file preparation, scheduling and FX are software functions.
 
-**Files** holds `index.js`, presets, text and binary assets. Selecting a sound
-chooses Auto without stopping Code or changing VGM Play/Pause; selecting JSON while Keyboard is visible keeps
-the Keyboard tab. Right-click a file for duplicate, rename, delete and creation
+**Files** holds `index.js`, presets, text and binary assets. When the **Code**
+tab is visible, clicking a preset JSON opens the file itself for editing.
+In other tabs, clicking it loads the sound into Auto and preserves Code
+and VGM playback.
+
+The HuC6280 **Preset** list copies a sound to the selected target. Auto writes
+`/presets/auto.huc6280.json` and CH2 writes `/presets/ch2.huc6280.json`, for
+example. The original file stays independent. Use Auto for a DDA sample and
+Auto, CH5 or CH6 for Noise.
+
+Right-click a file for duplicate, rename, delete and creation
 actions. ＋ Instrument creates a named file for the common Auto instrument under `presets/`.
 
 **Auto apply** is On by default: edits become saved files immediately, and valid
