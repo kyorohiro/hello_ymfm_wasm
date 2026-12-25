@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // CH2 and mixer writes for the synthetic experiment D. Index 0 is INIT.
+import {traceFlow,compilePulseFlow} from './flow.js';
 import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
 import {getNodePlaybackFactory} from '../../tetorica_src/cli/render.js';
 
@@ -51,4 +52,14 @@ export function renderWindows(engine,trace){
 export function measure(engine,trace){
   const window=renderWindows(engine,trace);
   return {before:window(5,13),boundary:window(13,14),during:window(15,25),after:window(28,32),tail:window(99,104)};
+}
+
+// Experiment J. Only the isolated Pulse 2 is routed to the output.
+export function gateTrace(level){
+  const trace=compilePulseFlow(traceFlow(Uint8Array.of(0,255),0x500b),{
+    volume:{address:0x5100,bytes:Uint8Array.from(level)},
+    vibrato:{address:0x5200,bytes:Uint8Array.of(255,0)}});
+  trace[0]=[[22,128],[20,119],[21,34]];
+  trace[1].unshift([6,128]);
+  return trace;
 }

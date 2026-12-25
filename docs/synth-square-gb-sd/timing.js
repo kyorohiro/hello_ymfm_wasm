@@ -45,8 +45,8 @@ function tableStep({period,volume,vibrato}){
     const writes=[];
     const offset=pitch(),nr22=level();
     if(offset!==null){
-      const p=period+offset;
-      if(p<0||p>2047)throw RangeError('Period overflow is unverified');
+      // Experiment J: wrap the signed displacement before the NR24 write.
+      const p=(period+offset)&0x7ff;
       writes.push([8,p&255],[9,p>>8]);
     }
     // Observed CH2 retrigger uses the base high byte, even across a pitch carry.

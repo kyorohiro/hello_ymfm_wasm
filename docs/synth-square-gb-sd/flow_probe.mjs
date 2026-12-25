@@ -80,7 +80,7 @@ function comparePulse(start,legend,bytes,level,pitch){
   next();
   for(let i=1;i<calls.length;i++){
     reads.length=0;
-    const writes=next().filter(e=>e.register>=6&&e.register<=9).map(e=>[e.register,e.value]);
+    const writes=next().filter(e=>(e.register>=6&&e.register<=9)||(e.register>=20&&e.register<=22)).map(e=>[e.register,e.value]);
     const label='PLAY '+i+' fragment '+bytes;
     assert.deepEqual(reads,expected[i],label);
     assert.deepEqual(writes,calls[i],label);
@@ -124,4 +124,23 @@ export function checkPitch(start,legend){
     }
   }
   return cases;
+}
+
+// Experiment J. Isolate pitch wrap from coincident volume retriggers,
+// then check for early cuts before four different note boundaries.
+export function checkPulseLimits(start,legend){
+  let wrap=0,gate=0;
+  for(const octave of [0xd0,0xd7])for(let raw=0;raw<256;raw++){
+    comparePulse(start,legend,[octave,0x80,255],[255,240],[1,raw,1,0,1,raw,255,0]);
+    wrap++;
+  }
+  for(let code=0;code<=12;code++){
+    for(const tail of [[],[0x90],[0x9e],[0x9f]]){
+      for(const level of [[255,240],[255,17],[4,240,255,0],[4,240,255,240]]){
+        comparePulse(start,legend,[code<<4,...tail,255],level,[255,0]);
+        gate++;
+      }
+    }
+  }
+  return {wrap,gate};
 }

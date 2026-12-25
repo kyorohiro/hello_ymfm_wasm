@@ -13,7 +13,8 @@
 - [x] [実験 G](PROBES.md) で E1 / E2 / E3 / EB の分岐と反復を比較し、Loop trace を追加
 - [x] [実験 H](PROBES.md) で CH2 の分岐と変調表を比較。Loop trace の有限断片を既存 APU で試奏
 - [x] [実験 I](PROBES.md) で CH2 の音程とオクターブを照合。Loop trace で試奏
-- [ ] CH2 の独立した Gate 指定の有無と、変調で周期が範囲を外れる場合を調べる
+- [x] [実験 J](PROBES.md) で CH2 の周期折り返し、全音長の消音書き込み、E0 と APU 減衰を比較
+- [ ] 独立した Gate 指定の有無は未確定。未分類の命令を調べる際に再確認
 - [ ] 周波数の周期性、深さ、発音後の開始時刻と音長の相関を測定。APU 内部の sweep とは分ける
 - [ ] 音量・波形・変調テーブルと SFX 競合を調査。互換 instrument と拡張 API の名前空間を分離
 - [ ] 共有 Virtual Files と JS Runtime、VGM 比較・出力、Pause / Step、PC と Hex の連動、表編集、Piano Roll

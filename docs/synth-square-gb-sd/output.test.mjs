@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {outputEngine,outputTrace,measure} from './output.mjs';
+import {outputEngine,outputTrace,measure,gateTrace,renderWindows} from './output.mjs';
 
 for(const rate of [32768,44100,48000]){
   test('CH2 park, resumed pulse, DAC cut and end cleanup at '+rate+' Hz',async()=>{
@@ -29,3 +29,24 @@ for(const rate of [32768,44100,48000]){
     }finally{engine.dispose();}
   });
 }
+
+test('CH2 envelope decay and E0 DAC cut precede the same PLAY 97 boundary',async()=>{
+  const engine=await outputEngine(44100);
+  try{
+    for(const level of [[255,240],[255,17],[4,240,255,0],[4,240,255,240]]){
+      const trace=gateTrace(level);
+      assert.deepEqual(trace[97],[[8,255],[9,7]]);
+      assert.deepEqual(trace.slice(4,97).flat(),level[0]===4?[[7,level[3]],[9,135]]:[]);
+      const window=renderWindows(engine,trace);
+      assert(window(1,3).ac>0.01);
+      if(level[1]===17){
+        assert.equal(window(6,14).ac,0);
+        assert.equal(window(17,25).ac,0);
+      }else{
+        assert(window(6,14).ac>0.24);
+        if(level[3]===0)assert.equal(window(17,25).peak,0);
+        else assert(window(17,25).ac>0.24);
+      }
+    }
+  }finally{engine.dispose();}
+});

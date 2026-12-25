@@ -150,7 +150,8 @@ function preview(){
       const row=rows.insertRow();
       row.insertCell().textContent=call;
       row.insertCell().textContent=((call-1)*70224*1000/4194304).toFixed(2)+' ms';
-      row.insertCell().textContent=label;
+      const dacOff=writes.some(([r,v])=>r===7&&v<8);
+      row.insertCell().textContent=dacOff?label+' · DAC off':label;
       row.insertCell().textContent=writes.map(([r,v])=>'NR'+(15+r)+'='+hex(v)).join(' → ')||'—';
     }
     for(const [i,event] of events.entries()){

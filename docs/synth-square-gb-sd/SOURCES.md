@@ -53,3 +53,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 I の音程
 
 [命令の読み分け](sequence.js) と[実験 G の参考箇所](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/music.py#L500-L558) を手がかりに、[英語版2本の独自観測](PROBES.md) から周期式を照合した。[テスト入力と比較器](flow_probe.mjs)、[周期計算](timing.js)、[ループ内の移動テスト](flow.test.mjs)。ゲームの周波数表は同梱しない。
+
+## 実験 J の変調・消音
+
+[GBS 比較器](flow_probe.mjs) で周期の折り返しとレジスターの書き込み順を測定。[Pan Docs](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) と [使用コアの DAC・トリガー処理](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L259-L297) に対応する [出力の回帰テスト](output.test.mjs) を追加した。

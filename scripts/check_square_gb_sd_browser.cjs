@@ -69,6 +69,8 @@ async function check(engine){
     assert.match(await page.textContent('#updates'),/9E · Continue—/);
     assert.match(await page.textContent('#updates'),/9F · RestNR23=FF → NR24=07/);
     assert.match(await page.textContent('#updates tr:nth-child(2)'),/NR23=05 → NR24=07 → NR22=F2 → NR24=87/);
+    await page.fill('#levels','01 F2 FF 00');
+    assert.match(await page.textContent('#updates'),/Table · DAC offNR22=00/);
     await page.fill('#levels','01 F2 00 00');
     assert.equal(await page.locator('#updates tr').count(),0);
     assert.match(await page.textContent('#previewStatus'),/Truncated/);

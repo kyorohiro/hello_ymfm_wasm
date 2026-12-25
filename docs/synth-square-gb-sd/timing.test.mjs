@@ -27,8 +27,20 @@ test('reject malformed or unverified table operations',()=>{
     assert.throws(readTable(Uint8Array.from(bytes),0x5100,'volume'));
   }
   const t={bytes:Uint8Array.of(2,255),address:0};
-  const next=createPulseUpdates({period:0,volume:t,vibrato:t});
-  next();next();assert.throws(next,/overflow/);
+  assert.throws(()=>createPulseUpdates({period:-1,volume:t,vibrato:t}),/Invalid Pulse/);
+});
+
+test('signed E4 wraps at 11 bits, recovers and retains the base retrigger byte',()=>{
+  for(const [period,raw,wrapped] of [[44,211,2047],[44,128,1964],[2032,16,0],[2032,127,111]]){
+    const next=createPulseUpdates({period,
+      volume:{bytes:Uint8Array.of(255,240),address:0x5100},
+      vibrato:{bytes:Uint8Array.of(1,raw,1,0,1,raw),address:0x5200}});
+    const calls=Array.from({length:9},next);
+    const pitch=[[8,wrapped&255],[9,wrapped>>8]];
+    assert.deepEqual(calls[2],[...pitch,[7,240],[9,128|(period>>8)]]);
+    assert.deepEqual(calls[5],[[8,period&255],[9,period>>8]]);
+    assert.deepEqual(calls[8],pitch);
+  }
 });
 
 const settings={period:0x706,volume:{address:0x5100,bytes:Uint8Array.of(2,242,1,146,4,82,0,0,81)},
