@@ -44,6 +44,7 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 <details id="loopLab">
 <summary>Loop trace · E1 / E2 / E3 / EB</summary>
 <p>E7 fixed at $80 · D3 start · 50% initial duty. E5 sets duty (00, 40, 80 or C0). Both pulses read CH2 tables with independent timing. D0–D7 set octave, D8–DB raise it by 1–4, DC–DF lower it by 1–4. Low digits 0–D select pitch, E continues, F rests. End with FF. Targets are absolute addresses, low byte first.</p>
+<p><strong>E4 · Vibrato</strong>　Try 90 E4 07 52 8E FF to switch tables during a held note. Edit both tables in CH2 tables.</p>
 <p><strong>E6 · Stereo</strong>　00 Mute · 01 Right · 02 Left · 03 Both. Each track controls its own output.</p>
 <label>Start address $<input id="base" value="5000" size="4" maxlength="4"></label>
 <label>CH2 bytes<textarea id="flowBytes" rows="2" maxlength="12000" spellcheck="false">E3 03 80 EB 01 0A 50 E2 02 50 FF</textarea></label>
@@ -83,7 +84,8 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <p>Start with a note. High digit 0–C sets length. Low digits 0–D select pitch ($706 for 0), E continues the tables, F rests. Up to 8 bytes.</p>
 <p>Tables use hex duration / value pairs. One step every three PLAY calls. Zero duration jumps to the following little-endian address.</p>
 <label>E0 · Volume at $5100 · raw NR22<textarea rows="2" id="levels" spellcheck="false" maxlength="500">01 F2 01 92 00 00 51</textarea></label>
-<label>E4 · Vibrato at $5200 · signed pitch offset<textarea rows="2" id="offsets" spellcheck="false" maxlength="500">03 FF 01 01 00 00 52</textarea></label>
+<label>E4 · Vibrato at $5200 · signed pitch offset<textarea rows="2" id="offsets" spellcheck="false" maxlength="500">03 FF 01 01 00 00 52
+01 F8 01 08 00 07 52</textarea></label>
 <output id="previewStatus"></output>
 <div class="scroll"><table><thead><tr><th>PLAY</th><th>Elapsed</th><th>Event</th><th>Writes in order</th></tr></thead><tbody id="updates"></tbody></table></div>
 </section>

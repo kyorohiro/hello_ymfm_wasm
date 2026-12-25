@@ -198,6 +198,7 @@ function showFlow(){
       const data=bytes.subarray(pc-base,pc-base+size);
       const label=disassemble(data,channel)[0].name.split(' · ')[0];
       const command=label+' '+Array.from(data,v=>hex(v)).join(' ')+
+        (step.op===0xe4?' · $'+hex(step.vibrato,4):'')+
         (step.op===0xe6?' · '+['Mute','Right','Left','L + R'][step.stereo]+' · NR51=$'+hex(routing.get(step)):'');
       for(const value of [call,channel,'$'+hex(pc,4),command,period===null?'—':'$'+hex(period,3),before+' → '+counter,next===null?'—':'$'+hex(next,4)])
         row.insertCell().textContent=value;

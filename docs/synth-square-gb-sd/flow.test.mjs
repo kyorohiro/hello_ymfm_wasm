@@ -115,3 +115,25 @@ test('E6 keeps other outputs and orders repeated writes by PLAY and track',()=>{
   assert.throws(()=>run(230,4,255),/Unverified E6/);
   assert.throws(()=>run(230),/outside/);
 });
+
+test('E4 keeps the current delay on hold, starts fresh on attack and preserves volume phase',()=>{
+  const bank={...settings,vibrato:{address:0x5200,bytes:Uint8Array.of(5,1,1,2,0,0,82,1,10,2,20,0,7,82)}};
+  const render=action=>compilePulseFlow(run(144,228,7,82,action,0x8e,144,255),bank);
+  const hold=render(158),note=render(144),rest=render(159);
+  assert.deepEqual(hold[9],[[7,242],[9,135]]);
+  assert.deepEqual(hold[18],[[8,16],[9,7],[7,146],[9,135]]);
+  assert.deepEqual(note[9].slice(3,5),[[8,16],[9,7]]);
+  assert.deepEqual(rest[27].slice(0,2),[[8,16],[9,7]]);
+  assert.throws(()=>compilePulseFlow(run(228,0,83,144,255),bank),/outside the vibrato bank/);
+  assert.throws(()=>run(228,7),/outside/);
+});
+
+test('E4 selection is local to each channel',()=>{
+  const bank={...settings,vibrato:{address:0x5200,bytes:Uint8Array.of(255,1,255,2,255,3)},
+    wave:{address:0x5500,bytes:new Uint8Array(16)}};
+  const calls=compilePulseFlow(run(144,255),bank,run(228,2,82,144,255),
+    traceFlow(Uint8Array.of(232,0,85,224,64,228,4,82,144,255),0x5400,3));
+  assert.deepEqual(calls[1].slice(-4,-2),[[3,8],[4,7]]);
+  assert.deepEqual(calls[2],[[13,9],[14,7]]);
+  assert.deepEqual(calls[3].slice(0,2),[[8,7],[9,7]]);
+});

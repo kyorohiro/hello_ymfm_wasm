@@ -23,7 +23,7 @@ export function readTable(bytes,address,kind){
   if(!['volume','vibrato'].includes(kind)||!(bytes instanceof Uint8Array)||
      !Number.isInteger(address)||address<0||address+bytes.length>65536)throw Error('Invalid table');
   let cursor=0,remaining=0;
-  return function step(){
+  function step(){
     if(remaining){remaining--;return null;}
     if(bytes[cursor]===0){
       if(cursor+2>=bytes.length)throw Error('Truncated table jump');
@@ -34,16 +34,35 @@ export function readTable(bytes,address,kind){
     const raw=bytes[cursor+1];
     cursor+=2;
     return kind==='vibrato'&&raw>=128?raw-256:raw;
+  }
+  // E4 redirects the next lookup without changing the current countdown.
+  step.seek=(target,restart=false)=>{
+    const offset=target-address;
+    if(!Number.isInteger(offset)||offset<0||offset+1>=bytes.length)
+      throw Error('E4 address outside the vibrato bank');
+    cursor=offset;
+    if(restart)remaining=0;
+  };
+  return step;
+}
+
+export function vibratoReader({bytes,address}){
+  let target=address;
+  const read=readTable(bytes,address,'vibrato');
+  return {
+    select(next){read.seek(next);target=next;},
+    restart(){read.seek(target,true);},
+    step(){return read();}
   };
 }
 
-function tableStep({period,volume,vibrato}){
+function tableStep({period,volume,vibrato},pitch=vibratoReader(vibrato)){
   if(!Number.isInteger(period)||period<0||period>2047)throw RangeError('Invalid Pulse period');
   const level=readTable(volume.bytes,volume.address,'volume');
-  const pitch=readTable(vibrato.bytes,vibrato.address,'vibrato');
+  pitch.restart();
   return function step(){
     const writes=[];
-    const offset=pitch(),nr22=level();
+    const offset=pitch.step(),nr22=level();
     if(offset!==null){
       // Experiment J: wrap the signed displacement before the NR24 write.
       const p=(period+offset)&0x7ff;
@@ -70,7 +89,7 @@ export function pulsePeriod(octave,key){
 }
 
 // Attack at PLAY 1 excludes host startup writes.
-export function pulseFragment(tempo,bytes,settings,octaves,channel=2){
+export function pulseFragment(tempo,bytes,settings,octaves,channel=2,targets=[]){
   if(channel!==1&&channel!==2)throw RangeError('Expected pulse channel 1 or 2');
   const phase=channel===1?1:0;
   const notes=Array.from(bytes);
@@ -78,8 +97,10 @@ export function pulseFragment(tempo,bytes,settings,octaves,channel=2){
     op<0||op>=0xd0))throw Error('Unsupported pulse fragment');
   const starts=markerCalls(tempo,notes.map(op=>op>>4));
   const {volume}=settings;
+  const pitch=vibratoReader(settings.vibrato);
   let step,units=0;
   return notes.map((op,i)=>{
+    if(targets[i]!=null)pitch.select(targets[i]);
     const key=op&15,start=starts[i],end=starts[i+1];
     // Odd cumulative lengths start the next command on the lower tick,
     // but table reads wait for the upper tick (experiment C).
@@ -87,7 +108,7 @@ export function pulseFragment(tempo,bytes,settings,octaves,channel=2){
     const writes=[];
     if(key<14){
       const period=pulsePeriod(octaves?.[i]??3,key);
-      step=tableStep({...settings,period});
+      step=tableStep({...settings,period},pitch);
       if(!volume.bytes[0]||volume.bytes.length<2)throw Error('Expected an initial volume pair');
       writes.push([7,volume.bytes[1]],[8,period&255],[9,128|(period>>8)]);
     }else if(key===15)writes.push([8,255],[9,7]);

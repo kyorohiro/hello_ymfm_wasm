@@ -69,3 +69,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 M のステレオ制御
 
 [Pan Docs の NR51](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) と [既存 APU の左右出力選択](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L393-L398) を参照。E6 の値と書き込み順は [両 GBS の比較器](flow_probe.mjs) で独自に照合した。[モデルと試奏](flow.js)、[左右 PCM の回帰試験](output.test.mjs)。
+
+## 実験 N の E4
+
+[自作の比較条件](flow_probe.mjs) と [既存の GBS 実行環境](../vgm_analyzer/gbs/driver.js) から独自に観測した。[表の待ち時間](timing.js)、[各トラックの参照先](flow.js)、[回帰試験](flow.test.mjs)、[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) を参照。外部コードやゲームの変調表は追加していない。

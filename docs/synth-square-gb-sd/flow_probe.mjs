@@ -180,10 +180,9 @@ export function checkPair(start,legend){
   return cases;
 }
 
-function compareThree(start,legend,bytes,raw,two,one){
+function compareThree(start,legend,bytes,raw,two,one,pitch=[1,raw,1,1,0,0,82]){
   const bank=Uint8Array.from({length:32},(_,i)=>(i*37+5)&255);
   const level=[1,242,1,146,0,0,81];
-  const pitch=[1,raw,1,1,0,0,82];
   const settings={volume:{address:0x5100,bytes:Uint8Array.from(level)},
     vibrato:{address:0x5200,bytes:Uint8Array.from(pitch)},wave:{address:0x5500,bytes:bank}};
   const prefix=[0xe0,0,81,0xe4,0,82,0xd3];
@@ -224,6 +223,28 @@ export function checkStereo(start,legend){
       return [...setup,230,a,144,230,b,230,b,158,255];
     }
     compareThree(start,legend,track(4,232,0,85,224,64),255,track(2,229,128),track(0,229,64));
+    count++;
+  }
+  return count;
+}
+
+// Experiment N. Distinct offsets identify the table, cursor and remaining hold.
+export function checkVibratoSwitch(start,legend){
+  let count=0;
+  for(let length=0;length<13;length++)for(const duration of [1,2,5,17]){
+    const pitch=[duration,1,1,2,0,0,82,1,10,2,20,0,7,82];
+    for(const action of [144,158,159])for(const change of [
+      [228,7,82],[228,0,82],[228,7,82,228,0,82],[228,0,82,228,7,82]
+    ]){
+      const body=[length<<4,...change,action,0x8e,0x90,255];
+      compareThree(start,legend,[232,0,85,224,64,...body],1,[229,128,...body],[229,64,...body],pitch);
+      count++;
+    }
+  }
+  for(let mask=0;mask<8;mask++){
+    const part=bit=>[144,...(mask&bit?[228,7,82]:[]),0x8e,255];
+    compareThree(start,legend,[232,0,85,224,64,...part(4)],255,
+      [229,128,...part(2)],[229,64,...part(1)],[3,255,1,1,0,0,82,1,248,1,8,0,7,82]);
     count++;
   }
   return count;

@@ -61,6 +61,14 @@ async function check(engine){
     assert.match(await page.textContent('#flowRows'),/NR51=[$]FF/);
     await page.fill('#flowBytes','E6 04 90 FF');
     assert.match(await page.textContent('#flowStatus'),/Unverified E6/);
+    await page.fill('#flowBytes','90 E4 07 52 8E FF');
+    assert.match(await page.textContent('#flowRows'),/VIBRATO E4 07 52 · [$]5207/);
+    await page.click('#flowPlay');
+    await page.waitForFunction(()=>window.good===true);
+    await page.evaluate(()=>{delete window.good;});
+    await page.fill('#flowBytes','90 E4 00 53 8E FF');
+    await page.click('#flowPlay');
+    assert.match(await page.textContent('#flowSound'),/outside the vibrato bank/);
     await page.fill('#flowBytes','D2 90 D8 90 9C FF');
     for(const value of ['$60B','$706','$783'])assert((await page.textContent('#flowRows')).includes(value));
     await page.click('#flowPlay');
