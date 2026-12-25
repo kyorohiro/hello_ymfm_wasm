@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {setupFadeControls} from './media_fader.js';
 import {msmRangeBins,hasMsmInput,msmSettings,readMsmSettings,encodeMsmWav} from './msm5205_asset.js?v=huc-msm-files-1';
 // The authored ADPCM sample, independent of the VGM reference decoder.
 const hostTimeout=globalThis.setTimeout.bind(globalThis),hostClearTimeout=globalThis.clearTimeout.bind(globalThis);
@@ -31,6 +32,7 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
   const listen=(node,type,fn)=>{node.addEventListener(type,fn);listeners.push(()=>node.removeEventListener(type,fn));};
   const report=error=>{if(disposed||error?.name==='AbortError')return;localError=error?.message??String(error);render();onStatus('MSM5205: '+localError,true);};
   const entries=()=>project.listEntries().filter(entry=>entry.fileType==='binary'&&isMsm5205SamplePath(entry.path));
+  const disposeFade=setupFadeControls(root,source,report);
   function cancelPlay(){playSerial++;playPending=false;render();}
   function cancelPending({all=false}={}){loadSerial++;loading?.controller.abort();loading=null;if(all)source.cancelLoad();}
   function settingsText(path){const file=project.fs.get(path+'.json');return file?.type==='text'?file.data:null;}
@@ -284,6 +286,6 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
   const resize=typeof win.ResizeObserver==='function'?new win.ResizeObserver(draw):null;resize?.observe(canvas);
   refreshFiles();draw();
   return{refresh:render,refreshFiles,selection,openAdpcm,loadSelected,cancelPlay,
-    dispose(){if(disposed)return;disposed=true;playSerial++;playPending=false;loading?.controller.abort();loading=null;hostClearTimeout(timer);resize?.disconnect();unwatch();unsubscribe();for(const remove of listeners)remove();},
+    dispose(){if(disposed)return;disposed=true;disposeFade();playSerial++;playPending=false;loading?.controller.abort();loading=null;hostClearTimeout(timer);resize?.disconnect();unwatch();unsubscribe();for(const remove of listeners)remove();},
   };
 }

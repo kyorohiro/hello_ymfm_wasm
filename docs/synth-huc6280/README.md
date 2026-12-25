@@ -212,6 +212,27 @@ the selected source. The position bar shows elapsed / total time. Seeking a
 ready track sets its next starting position without opening audio; seeking a
 playing or paused track retains its transport state.
 
+### CD-ROM² fade out
+
+While a track or sample plays, choose **2.5 s** or **6 s** in CD-DA or MSM5205.
+The meter shows the remaining gain before Mixer. At **Silent**, playback can
+continue. **Cancel** immediately restores the level at the current position.
+An immediate Stop clears the fade. VGM playback has its own audio path.
+
+In Code, with both sources already playing, you can schedule both fades together.
+
+```js
+const cd = await useSoundChip("cdda");
+const adpcm = await useSoundChip("msm5205");
+await Promise.all([cd.fadeOut(2.5), adpcm.fadeOut(6)]);
+console.log((await cd.getState()).fade);
+```
+
+The promises resolve when scheduled. Use `await cd.cancelFade()` or
+`await adpcm.cancelFade()` to restore one source. The synth uses independent
+linear ramps on the audio clock, so pausing a track alone does not freeze
+its fade. Mixer and Master stay unchanged. See [BIOS notes](REFERENCES.md#cd_fade).
+
 ### CUE sheets and range playback
 
 Choose a UTF-8 audio CUE sheet and its stereo WAVs together. In **Add to Files**,
@@ -1156,6 +1177,10 @@ VGMのMSM5205は別の参照decoderで、この画面へのLive表示ではあ�
 CD-DAタブはFilesのWAV／CUE／track manifestをLoadし、Track選択とPlay／Pause／Resume／Stop／時間表示／Seekを使えます。
 source読込とtrack選択だけでは再生せず、Ready中のSeekも音源を開きません。UI操作でCodeや他の音源は止めません。
 WAVは44.1kHz stereo PCM16のみ。manifestのWAV相対パスはmanifest基準、Codeのsource相対パスは読込時の実行ファイル基準で固定します。
+CD-DA と MSM5205 の再生中に **2.5 s** または **6 s** を押すと、その音源だけフェードアウトします。メーターは Mixer に入る前の残りの音量です。Silent でも再生は続き、**Cancel** で現在位置から元の音量に戻ります。即時 Stop でも解除されます。Mixer と Master の設定は維持します。VGM 再生は対象外です。
+
+Code では各音源の `await cd.fadeOut(2.5)`、`await adpcm.fadeOut(6)` で開始します。await は予約時に完了します。`(await cd.getState()).fade` で状態とゲインを取得し、`await cd.cancelFade()` で解除できます。音源ごとにオーディオ時計で直線的に音量を下げるため、曲を Pause してもフェードは進みます。[BIOS 資料と再現範囲](REFERENCES.md#cd_fade)
+
 UTF-8 の CUE と参照する WAV を一緒に選びます。Files では同じ階層でファイル名の大文字・小文字を合わせ、CUE を選んで Load します。Session では同時に選んだ WAV の名前で照合し、最初の CUE が開きます。CUE は最大 1 MiB でファイル数に含みます。FILE WAVE と TRACK AUDIO に対応し、INDEX 01 を曲頭、同じ WAV 内の INDEX 00 を前曲の終点として扱います。混在ディスクや BIN は対象外です。
 
 波形のドラッグまたは Start／End で範囲を指定します。単位は曲頭からの PCM フレームで End は含みません。Zoom selection で拡大、Play range を押した時点の範囲と Loop 設定で試聴します。範囲外にシークすると区間再生を解除します。現在のフレームと曲頭からのセクター数、各音源タブと連動する発音ランプを表示します。

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {setupFadeControls} from './media_fader.js';
 // Authored CD audio transport; session files deliberately stay outside Cassette.
 import {setupCddaWave} from './cdda_wave.js';
 import {isCddaProjectEntry,isCddaSessionPath} from './cdda_inputs.js';
@@ -16,6 +17,7 @@ export function setupCddaControls({root,source,session,project,addFiles,transfer
   const listen=(node,type,fn)=>{node.addEventListener(type,fn);listeners.push(()=>node.removeEventListener(type,fn));};
   const report=error=>{if(disposed||error?.name==='AbortError')return;localError=error?.message??String(error);render();onStatus('CD-DA: '+localError,true);};
   const renderWave=setupCddaWave({$,source,listen,preview:options=>startPlayback(options),transfer,report,isVisible});
+  const disposeFade=setupFadeControls(root,source,report);
   function cancelPlay(){playSerial++;playPending=false;render();}
   function cancelLoad({all=false}={}){loadSerial++;loading?.controller.abort();loading=null;if(all)source.cancelLoad();}
   function projectEntries(){
@@ -136,6 +138,6 @@ export function setupCddaControls({root,source,session,project,addFiles,transfer
   const unproject=project.onDidChange(refreshSources),unsession=session.subscribe(refreshSources),unsubscribe=source.subscribe(render);
   refreshSources();
   return{refresh:render,refreshSources,loadSelected,cancelPlay,
-    dispose(){if(disposed)return;disposed=true;playSerial++;loading?.controller.abort();clearHostTimer(timer);unproject();unsession();unsubscribe();for(const remove of listeners)remove();},
+    dispose(){if(disposed)return;disposed=true;disposeFade();playSerial++;loading?.controller.abort();clearHostTimer(timer);unproject();unsession();unsubscribe();for(const remove of listeners)remove();},
   };
 }

@@ -132,7 +132,7 @@ test('UI and Code share one RAM and source identity; rate and loop are next-Play
   const f=fixture();try{
     await f.source.loadSample(pcm(),{rate:12});f.source.setDefaults({loop:true});
     const played=await f.source.play();assert.equal(played.rate,12);assert.equal(played.loop,true);assert.equal(played.length,801,'the final encoder padding nibble is not played by default');
-    assert(peak(f.adapters[0].render())>.01);assert.deepEqual([...f.adapters[0].node.edges],[f.engine.context.gains[0]]);assert.deepEqual([...f.engine.context.gains[0].edges],[f.engine.input]);
+    assert(peak(f.adapters[0].render())>.01);assert.deepEqual([...f.adapters[0].node.edges],[f.engine.context.gains[0]]);assert.deepEqual([...f.engine.context.gains[0].edges],[f.engine.context.gains[1]]);assert.deepEqual([...f.engine.context.gains[1].edges],[f.engine.input]);
     const client=await f.source.useCodeClient();assert.equal((await client.getState()).sourceId,f.source.read().sourceId);assert.equal(f.adapters.length,1);
     f.source.setDefaults({rate:6,loop:false});assert.equal((await client.getState()).rate,12);assert.equal(f.source.read().defaults.rate,6);
     await client.play({rate:15,loop:true,length:200});const explicit=await f.source.getState();assert.equal(explicit.rate,15);assert.equal(explicit.loop,true);assert.equal(explicit.length,200);
@@ -585,4 +585,27 @@ test('moving outside the selection jumps to its start, keeps key ownership and r
     const left=new Float32Array(12);expected.render(left,new Float32Array(12));
     assert.deepEqual(a.render(12),left);
   }finally{await f.source.dispose();}
+});
+
+test('Code and controls share one fade, immediate Stop restores gain and retired leases cannot change it',async()=>{
+  const {source}=fixture();
+  try{
+    const client=await source.useCodeClient();
+    await assert.rejects(client.fadeOut(6),/playback/);
+    await source.loadSample(pcm());
+    await client.play();
+    await client.fadeOut(6);
+    assert.equal(source.read().fade.seconds,6);
+    await source.cancelFade();
+    assert.equal((await client.getState()).fade.gain,1);
+    await source.fadeOut(2.5);
+    assert.equal((await client.getState()).fade.state,'fading');
+    await client.stop();
+    assert.equal(source.read().fade.state,'off');
+    await source.stopCode();
+    await source.play();
+    await source.fadeOut(6);
+    await assert.rejects(client.cancelFade(),{name:'AbortError'});
+    assert.equal(source.read().fade.state,'fading');
+  }finally{await source.dispose();}
 });

@@ -26,3 +26,29 @@ test('disposing an endpoint unblocks its fade and release options reject invalid
   for(const options of [null,[],{releaseSeconds:-1},{releaseSeconds:Infinity},{releaseSeconds:.051},{other:true}])assert.throws(()=>readMediaReleaseSeconds(options));
   assert.equal(readMediaReleaseSeconds(),0);assert.equal(readMediaReleaseSeconds({releaseSeconds:.008}),.008);
 });
+
+test('long fades use audio time and stay independent of keyboard gate ramps',()=>{
+  const {output,context,events}=fixture();
+  const fade=output.fader;
+  for(const value of [undefined,'6',0,-1,2,NaN,Infinity])assert.throws(()=>fade.fadeOut(value),RangeError);
+  assert.deepEqual(events,[]);
+  fade.fadeOut(6);
+  assert.deepEqual(events.at(-1),['ramp',0,6]);
+  context.currentTime=3;
+  output.open();
+  assert.deepEqual(fade.read(),{state:'fading',seconds:6,gain:.5});
+  fade.fadeOut(2.5);
+  assert.deepEqual(events.slice(-2),[['set',.5,3],['ramp',0,5.5]]);
+  context.currentTime=4.25;
+  assert.equal(fade.read().gain,.25);
+  fade.cancelFade();
+  assert.deepEqual(events.slice(-2),[['cancel',4.25],['set',1,4.25]]);
+  context.currentTime=7;
+  assert.equal(fade.read().gain,1);
+  fade.fadeOut(2.5);
+  context.currentTime=9.5;
+  assert.deepEqual(fade.read(),{state:'silent',seconds:2.5,gain:0});
+  fade.cancelFade();
+  assert.equal(fade.read().state,'off');
+  output.dispose();
+});

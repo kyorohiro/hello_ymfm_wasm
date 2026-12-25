@@ -5,6 +5,7 @@ import {stereoWav} from './cdda_wave.js';
 import {parseCddaCue} from './cdda_cue.js';
 import {createCddaAudio} from '../js/cdda_audio.js';
 import {createCddaPlayer} from '../js/cdda_player.js';
+import {mediaFadeApi,noFade} from './media_fader.js';
 import {createPceMediaOutput,readMediaReleaseSeconds} from './media_output.js?v=huc-media-live-1';
 import {createCddaTrackSource,createCddaWavTrackSource,parseCddaTrackManifest,CDDA_MAX_TRACK_BYTES} from '../js/cdda_source.js';
 
@@ -39,7 +40,7 @@ export function createCddaSource({ensureAudio,getAudio,readFile,onState=()=>{},o
   const checkLease=lease=>{if(dead||closing||lease&&(lease.closed||lease.epoch!==codeEpoch||!lease.isCurrent()))throw abort();};
   const check=(token,lease)=>{checkLease(lease);if(token!==operation)throw abort();};
   function list(){checkLease();return copyTracks(asset?.tracks??[]);}
-  function read(){return{sourceId,revision,playbackGeneration,asset:asset?{name:asset.name,path:asset.path,format:asset.format,dependsSession:asset.path?.startsWith('/session-cdda/')||asset.tracks.some(track=>track.file?.startsWith('/session-cdda/')),tracks:copyTracks(asset.tracks)}:null,
+  function read(){return{sourceId,revision,playbackGeneration,fade:endpoint?.output.fader.read()??noFade,asset:asset?{name:asset.name,path:asset.path,format:asset.format,dependsSession:asset.path?.startsWith('/session-cdda/')||asset.tracks.some(track=>track.file?.startsWith('/session-cdda/')),tracks:copyTracks(asset.tracks)}:null,
     selectedTrack:selected?.info.number??null,track:selected?{...selected.info}:null,position:positionFrame/44100,
     actual:actual?{...actual,tracks:copyTracks(asset?.tracks??[])}:null,state:actual?.state??(asset?'ready':'empty'),busy:!!pending,transportPending:transport.size>0||!!starting||!!stopping,error};}
   function emit(){const state=read();onState(state);for(const listener of listeners)listener(state);return state;}
@@ -85,7 +86,7 @@ export function createCddaSource({ensureAudio,getAudio,readFile,onState=()=>{},o
   }
   function snapshot(){const mix=getAudio()?.getChipMix?.('cdda');return{state:asset?'ready':'empty',positionFrames:positionFrame,positionSeconds:positionFrame/44100,frame:positionFrame,durationFrames:selected?.info.frames??0,durationSeconds:(selected?.info.frames??0)/44100,outputFrame:0,
     sampleRate:getAudio()?.context?.sampleRate??0,sourceRate:44100,volume:mix?.volume??1,pan:0,mute:mix?.effectiveMuted??mix?.muted??false,...actual,
-    sourceId,revision,playbackGeneration,track:selected?.info.number??null,title:selected?.info.title??'',tracks:copyTracks(asset?.tracks??[])};}
+    sourceId,revision,playbackGeneration,fade:endpoint?.output.fader.read()??noFade,track:selected?.info.number??null,title:selected?.info.title??'',tracks:copyTracks(asset?.tracks??[])};}
   async function observe(item,token,lease){const state=await rpc(item,token,()=>item.player.getState(),true);check(token,lease);if(endpoint!==item||item.closed||item.engine!==getAudio())throw abort();
     positionFrame=state.positionFrames??state.frame??0;actual={...state,track:selected?.info.number??null,title:selected?.info.title??'',tracks:copyTracks(asset?.tracks??[])};emit();return snapshot();}
   async function commit(item,nextAsset,nextSelected){
@@ -167,7 +168,7 @@ export function createCddaSource({ensureAudio,getAudio,readFile,onState=()=>{},o
     // a newer Play that would otherwise reuse the same adapter.
     if(old&&(old.preparing||old.installing||old.loadOwner||old.retireAfterCodeFade||immediate&&old.pendingRpcs))retire(old);
     const physical=existing(),task=Promise.resolve().then(async()=>{if(physical&&!physical.closed){try{await rpc(physical,token,()=>physical.player.stop(options));}catch(reason){if(token===operation&&options.at===undefined)positionFrame=0;throw reason;}
-      const state=await rpc(physical,token,()=>physical.player.getState());if(token===operation&&endpoint===physical&&!physical.closed){positionFrame=state.positionFrames??state.frame??0;actual={...state};emit();}}
+      const state=await rpc(physical,token,()=>physical.player.getState());if(token===operation&&endpoint===physical&&!physical.closed){if(immediate)physical.output.fader.cancelFade();positionFrame=state.positionFrames??state.frame??0;actual={...state};emit();}}
       else if(token===operation){positionFrame=0;actual=null;emit();}});
     const settled=task.finally(()=>{if(stopping===settled){stopping=null;emit();}});stopping=settled;emit();return settled;
   }
@@ -245,14 +246,14 @@ export function createCddaSource({ensureAudio,getAudio,readFile,onState=()=>{},o
   async function useCodeClient({isCurrent=()=>true,readFile:codeReader,resolvePath,onDispose=()=>{}}={}){
     if(typeof isCurrent!=='function'||typeof onDispose!=='function'||codeReader!==undefined&&typeof codeReader!=='function'||resolvePath!==undefined&&typeof resolvePath!=='function')throw TypeError('CD-DA lease requires host callbacks');
     const lease={epoch:codeEpoch,closed:false,isCurrent,readFile:codeReader,resolvePath};checkLease(lease);authority++;leases.add(lease);
-    const client={id:`${sourceId}:code:${++leaseSerial}`,sourceId,chip:'cdda',load:input=>load(input,{},lease),play:(number,options)=>play(number,options,lease),
+    const client={...mediaFadeApi(checkLease,existing,emit,lease),id:`${sourceId}:code:${++leaseSerial}`,sourceId,chip:'cdda',load:input=>load(input,{},lease),play:(number,options)=>play(number,options,lease),
       pause:options=>pause(options,lease),resume:options=>resume(options,lease),stop:options=>{checkLease(lease);timing(options);if(pending?.lease===lease)cancelLoad();return stopPhysical(options);},
       seek:(seconds,options)=>seek(seconds,options,lease),getState:()=>getState(lease),list:()=>{checkLease(lease);return list();},
       async dispose(){checkLease(lease);lease.closed=true;leases.delete(lease);if(pending?.lease===lease)cancelLoad();await stopPhysical();onDispose();}};
     for(const key of ['id','sourceId','chip'])Object.defineProperty(client,key,{writable:false});return Object.seal(client);
   }
   // Borrowed, read-only view for the local inspector; never exposed to user Code.
-  return{pcmView:()=>selected?new DataView(selected.wav.buffer,44):null,read,list,load,preview,selectTrack,readySeek,play,pause,resume,stop,stopIfPlaybackGeneration,seek,getState,useCodeClient,revokeCode,stopCode,cancelLoad,
+  return{...mediaFadeApi(checkLease,existing,emit),pcmView:()=>selected?new DataView(selected.wav.buffer,44):null,read,list,load,preview,selectTrack,readySeek,play,pause,resume,stop,stopIfPlaybackGeneration,seek,getState,useCodeClient,revokeCode,stopCode,cancelLoad,
     subscribe(listener){if(typeof listener!=='function')throw TypeError('Expected a CD-DA source listener');listeners.add(listener);return()=>listeners.delete(listener);},
     async clear(){checkLease();const ticket=++authority;cancelLoad();try{await stopCode();}finally{if(authority===ticket){retire(starting);retire(endpoint);asset=null;selected=null;positionFrame=0;actual=null;revision++;error=null;emit();}}return authority===ticket;},
     async dispose(){if(dead||closing)return;closing=true;cancelLoad();try{await stopCode();}finally{dead=true;closing=false;retire(starting);retire(endpoint);transport.clear();listeners.clear();}},

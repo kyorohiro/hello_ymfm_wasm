@@ -422,3 +422,6 @@ button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px
 #cdMonitor { display:flex; gap:12px; font-size:.78rem; margin-bottom:4px; }
 #cdMonitor span::before { content:""; display:inline-block; width:.65em; height:.65em; border-radius:50%; margin-right:4px; background:#8888; }
 #cdMonitor .active::before { background:#20c992; box-shadow:0 0 5px #20c992; }
+[data-media-fade] { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:6px 0; font-size:.85rem; }
+[data-media-fade] meter { width:clamp(40px,12vw,140px); }
+[data-media-fade] output { min-width:6ch; font-variant-numeric:tabular-nums; }

@@ -49,8 +49,14 @@ type Huc6280CodeClient=Omit<PlaygroundHuc6280,'dispose'|'noteOn'|'noteOff'|'keyO
   /** Restore the authored instrument without closing its AudioContext. */
   dispose():Promise<unknown>;
 };
+type Huc6280MediaFade = {
+  /** Schedule a linear fade on this source. Playback continues at zero gain. */
+  fadeOut(seconds:2.5|6):Promise<void>;
+  /** Restore full pre-Mixer gain at the current position. */
+  cancelFade():Promise<void>;
+};
 type Huc6280CodeMsm5205LoadOptions={rate?:PlaygroundMsm5205Rate;signal?:AbortSignal;name?:string;path?:string};
-type Huc6280CodeMsm5205=Omit<PlaygroundMsm5205API,'loadMemory'|'loadSample'> & {
+type Huc6280CodeMsm5205=Omit<PlaygroundMsm5205API,'loadMemory'|'loadSample'> & Huc6280MediaFade & {
   readonly id:string;readonly chip:'msm5205';readonly sourceId:string;
   /** Load high-first ADPCM. A saved .adpcm path restores rate, loop and valid nibbles from .adpcm.json. Explicit options win. */
   loadMemory(source:ArrayBuffer|Uint8Array|Blob|string,options?:Huc6280CodeMsm5205LoadOptions & {
@@ -64,7 +70,7 @@ type Huc6280CodeMsm5205=Omit<PlaygroundMsm5205API,'loadMemory'|'loadSample'> & {
   /** Release this Code lease; the UI's authored sample and clock remain. */
   dispose():Promise<void>;
 };
-type Huc6280CodeCdda=Omit<PlaygroundCddaAPI,'list'|'play'> & {
+type Huc6280CodeCdda=Omit<PlaygroundCddaAPI,'list'|'play'> & Huc6280MediaFade & {
   /** Track-relative seconds. End is exclusive. Loop repeats offset..end at 44.1 kHz. */
   play(track?:number,options?:PlaygroundCddaTiming & {offset?:number,end?:number,loop?:boolean}):Promise<unknown>;
   readonly id:string;readonly chip:'cdda';readonly sourceId:string;
@@ -89,10 +95,10 @@ export function selectHuc6280CodeDeclarations(source) {
       const state=types.get('PlaygroundMsm5205State'),sample=types.get('PlaygroundMsm5205Sample');
       if(!state||!sample)throw Error('Shared MSM5205 declarations are missing.');
       types.set(state.name,{...state,text:state.text.replace("state:'ready'|'playing'|'ended'","state:'empty'|'ready'|'playing'|'ended'")
-        .replace(/=\s*\{/,`= {\n  sourceId:string;revision:number;defaults:{rate:PlaygroundMsm5205Rate;loop:boolean};`)});
+        .replace(/=\s*\{/,`= {\n  sourceId:string;revision:number;fade:{state:'off'|'fading'|'silent';seconds:number;gain:number};defaults:{rate:PlaygroundMsm5205Rate;loop:boolean};`)});
       types.set(sample.name,{...sample,text:sample.text.replace(/=\s*\{/,`= {\n  name:string;path:string|null;format:'wav'|'adpcm';paddedDuration:number;`)});
       const cdda=types.get('PlaygroundCddaState');if(!cdda)throw Error('Shared CD-DA declarations are missing.');
       types.set(cdda.name,{...cdda,text:cdda.text.replace("state:'ready'|'playing'|'paused'|'ended'","state:'empty'|'ready'|'playing'|'paused'|'ended'")
-        .replace(/=\s*\{/,`= {\n  sourceId:string;revision:number;`)});
+        .replace(/=\s*\{/,`= {\n  sourceId:string;revision:number;fade:{state:'off'|'fading'|'silent';seconds:number;gain:number};`)});
     }});
 }

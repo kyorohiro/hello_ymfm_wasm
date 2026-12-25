@@ -31,6 +31,13 @@ The paths below start at the root of the downloadable source ZIP. The reading li
 - [CUE 読み込み](cdda_cue.js)、[波形と選択範囲](cdda_wave.js)。開発リポジトリの `docs/synth-huc6280/cdda_range.test.mjs` は合成 PCM の繰り返しと連結した対照 PCM の左右出力を 8／44.1／48／96 kHz で比較する。約25分ごとに仮想読み取り位置を戻す際の補間位相はリセットされる。長時間の位相一致は未検証。
 - `scripts/check_huc6280_synth_cdda_browser.cjs` はミュートしたブラウザーで CUE の読み込み、範囲試聴、転送、Code 実行を確認する。
 
+### CD_FADE
+
+- [PC Engine BIOS documentation, CD_FADE ($0F)](https://www.zeograd.com/download/pce_bios.html)（2026-12-25 確認）。A の指定は $00 が解除、CD 音声は $08 が6秒、$0C が2.5秒、ADPCM は $0A が6秒、$0E が2.5秒。
+- [The Fader the Game Forgot to Cancel](https://jshsakura.github.io/game-and-watch-retro-go-sd/devlog/the-fader-the-game-forgot-to-cancel/) は検索結果の抜粋のみ確認。実機動作の根拠には使用していない。
+- [Synth の実装](media_fader.js) は音源別の独立した直線フェード、解除時の即時復帰、即時 Stop でのリセットを採用。BIOS の時間指定を参考にした試聴機能で、実機の減衰曲線や同時操作時のレジスター挙動は未検証。
+- 開発リポジトリの `scripts/check_huc6280_synth_cdrom2_browser.cjs` で合成音の減衰、無音時の再生位置、別音源の出力、解除後の復帰を Chromium と WebKit で確認。
+
 ## VGM の読み取り / Format references
 
 既存の README と `synth-huc6280/vgm_dac.js` に残る出典。下記はブランチへのリンクで、実装当時のコミットは未特定。

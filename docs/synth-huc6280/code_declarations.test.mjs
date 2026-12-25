@@ -59,6 +59,12 @@ const adpcmPlayback:'empty'|'ready'|'playing'|'ended'=adpcmState.state;
 // @ts-expect-error source identity belongs to the host
 adpcm.sourceId='other';
 const cd=await useSoundChip('cdda');await cd.load('/audio/track.wav');await cd.play(1,{offset:.1});await cd.pause();await cd.resume();await cd.seek(0);await cd.list();await cd.getState();await cd.stop();await cd.dispose();
+await cd.fadeOut(2.5);await adpcm.fadeOut(6);
+const gain:number=(await cd.getState()).fade.gain;
+const fading:'off'|'fading'|'silent'=adpcmState.fade.state;
+await cd.cancelFade();await adpcm.cancelFade();
+// @ts-expect-error The BIOS durations are discrete.
+await cd.fadeOut(4);
 const tracks:ReadonlyArray<PlaygroundCddaTrack>=cd.list();
 const cdId:string=cd.sourceId;const cdState=await cd.getState();const cdSourceId:string=cdState.sourceId;const cdRevision:number=cdState.revision;
 const cdPlayback:'empty'|'ready'|'playing'|'paused'|'ended'=cdState.state;const trackNumber:number|undefined=cdState.tracks[0]?.number;

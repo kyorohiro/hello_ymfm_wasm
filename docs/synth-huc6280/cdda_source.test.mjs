@@ -180,7 +180,7 @@ test('UI-ready seek is passive; shared UI/Code pause, resume and seek preserve o
     await f.source.resume();assert.equal((await client.getState()).state,'playing');await client.seek(.02);assert.equal(f.source.read().position,.02);
     await f.source.stop();assert.equal(f.source.read().position,0);await f.source.seek(.04);assert.equal((await client.getState()).positionSeconds,.04);
     await client.play();assert.equal((await client.getState()).positionFrames,0,'Code play defaults to offset zero');
-    assert.equal(f.adapters.length,1);assert.equal(f.adapters[0].node.context,f.engine.context);assert.deepEqual([...f.adapters[0].node.edges],[f.engine.context.gains[0]]);assert.deepEqual([...f.engine.context.gains[0].edges],[f.engine.input]);
+    assert.equal(f.adapters.length,1);assert.equal(f.adapters[0].node.context,f.engine.context);assert.deepEqual([...f.adapters[0].node.edges],[f.engine.context.gains[0]]);assert.deepEqual([...f.engine.context.gains[0].edges],[f.engine.context.gains[1]]);assert.deepEqual([...f.engine.context.gains[1].edges],[f.engine.input]);
   }finally{await f.source.dispose();}
 });
 
@@ -329,4 +329,27 @@ test('revoking Code at fade start cancels only its imports and leaves current CD
     const loading=f.source.load('/ui.wav',{name:'UI'});f.source.revokeCode();assert(f.source.read().busy);assert.equal(f.adapters[0].core.status().state,'playing');
     uiGate.resolve(wav(4410));await loading;await f.source.stopCode();assert.equal(f.source.read().asset.name,'UI');
   }finally{uiGate.resolve();await f.source.dispose();}
+});
+
+test('Code and controls share one fade, immediate Stop restores gain and retired leases cannot change it',async()=>{
+  const {source}=fixture();
+  try{
+    const client=await source.useCodeClient();
+    await assert.rejects(client.fadeOut(6),/playback/);
+    await source.load(wav());
+    await client.play();
+    await client.fadeOut(6);
+    assert.equal(source.read().fade.seconds,6);
+    await source.cancelFade();
+    assert.equal((await client.getState()).fade.gain,1);
+    await source.fadeOut(2.5);
+    assert.equal((await client.getState()).fade.state,'fading');
+    await client.stop();
+    assert.equal(source.read().fade.state,'off');
+    await source.stopCode();
+    await source.play();
+    await source.fadeOut(6);
+    await assert.rejects(client.cancelFade(),{name:'AbortError'});
+    assert.equal(source.read().fade.state,'fading');
+  }finally{await source.dispose();}
 });

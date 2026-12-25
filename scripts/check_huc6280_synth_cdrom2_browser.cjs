@@ -28,7 +28,7 @@ function assertSharedFxPair(pair,gain,master){
   return ratios;
 }
 
-function wav(seconds=8){
+function wav(seconds=18){
   const rate=44100,frames=Math.round(rate*seconds),bytes=Buffer.alloc(44+frames*4);
   bytes.write('RIFF');bytes.writeUInt32LE(bytes.length-8,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(2,22);bytes.writeUInt32LE(rate,24);bytes.writeUInt32LE(rate*4,28);bytes.writeUInt16LE(4,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(frames*4,40);
   for(let i=0;i<frames;i++){bytes.writeInt16LE(Math.round(3500*Math.sin(i*2*Math.PI*660/rate)),44+i*4);bytes.writeInt16LE(Math.round(3500*Math.sin(i*2*Math.PI*880/rate)),46+i*4);}return bytes;
@@ -204,6 +204,30 @@ async function check(browser,name,origin,fixture,track){
     await mix(page,'none');assert.equal((await capture(page)).peak,0);assert.equal(await page.locator('#masterVolume').inputValue(),master);assert.match(await page.locator('#synthCodeState').textContent(),/Running|Playing/);
     await mix(page,'cdda');await page.evaluate(async()=>{await __pceCdProbe.c.pause();});await wait(80);assert.equal((await capture(page)).peak,0);const frozen=(await media(page)).cdda;await wait(80);assert.equal((await media(page)).cdda.positionFrames,frozen.positionFrames);
     await page.evaluate(async()=>{await __pceCdProbe.c.seek(.25);await __pceCdProbe.c.resume();});positive(await capture(page),2);
+
+    step('Independent CD-ROM² fades reduce measured audio, retain cursors and restore with Cancel');
+    const fadePanel=id=>page.locator('#'+id+'Controls [data-media-fade]');
+    await tab(page,'cdda');
+    const beforeFade=await media(page);
+    await fadePanel('cdda').getByText('2.5 s',{exact:true}).click();
+    await until(()=>page.evaluate(async()=>(await __pceCdProbe.c.getState()).fade.gain<.75),'partial CD fade');
+    const partial=await capture(page);
+    const fraction=partial.left[2]/measurements.isolated.cdda.left[2];
+    assert(fraction>.2&&fraction<.85,'partial CD gain '+fraction);
+    await until(()=>fadePanel('cdda').locator('output').textContent().then(text=>text==='Silent'),'silent CD');
+    assert.equal((await capture(page)).peak,0);
+    assert((await media(page)).cdda.positionFrames>beforeFade.cdda.positionFrames);
+    await mix(page,'msm5205');positive(await capture(page),1);
+    await page.evaluate(()=>__pceCdProbe.a.fadeOut(6));
+    await page.evaluate(()=>__pceCdProbe.c.cancelFade());
+    await mix(page,'cdda');positive(await capture(page),2);
+    await mix(page,'msm5205');await tab(page,'msm5205');
+    await until(()=>fadePanel('msm5205').locator('output').textContent().then(text=>text==='Silent'),'silent ADPCM');
+    assert.equal((await capture(page)).peak,0);
+    assert.equal((await media(page)).adpcm.state,'playing');
+    await fadePanel('msm5205').getByText('Cancel',{exact:true}).click();
+    positive(await capture(page),1);
+    assert.equal(await page.locator('#masterVolume').inputValue(),master);
 
     step('Stop fences old media clients, rerun has no duplicate routes, and Files loading/type descriptions remain reusable');
     await stop(page);assert.equal(await page.evaluate(async()=>{try{await __pceCdProbe.a.play({loop:true});return'allowed';}catch(error){return error.name;}}),'AbortError');

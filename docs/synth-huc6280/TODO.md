@@ -157,4 +157,5 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] 選択範囲を MSM5205 または Auto DDA に転送。
 - [x] Code の CD-DA 区間再生と PSG・ADPCM 同時演奏例。
 - [x] 再生位置、区間、相対セクター、3音源の発音表示。
+- [x] CD-DA／MSM5205 の個別フェード、Cancel、残量メーター、Code API。Chromium／WebKit で音声出力を確認。実機の減衰曲線は未検証。
 - [ ] 配布版の検証と一括公開。

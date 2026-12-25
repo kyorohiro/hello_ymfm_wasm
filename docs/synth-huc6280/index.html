@@ -251,6 +251,14 @@
               </div><output id="msmRateHz" for="msmRate">8,000 Hz</output>
             </div>
           </div>
+          <div data-media-fade role="group" aria-label="ADPCM fade out">
+            <span>Fade out</span>
+            <button type="button" data-seconds="2.5" disabled>2.5 s</button>
+            <button type="button" data-seconds="6" disabled>6 s</button>
+            <button type="button" disabled>Cancel</button>
+            <meter min="0" max="1" value="1" aria-label="ADPCM fade gain"></meter>
+            <output aria-live="off">100%</output>
+          </div>
           <p id="msmNextPlayHint" class="huc-help">Rate, Loop and edge drags apply live. Release to apply a new selection.</p>
           <p id="msmSourceStatus" class="huc-help" role="status"></p>
           <details class="spu-code-help"><summary aria-label="About MSM5205 sample playback">?</summary><p>This is your authored sample, shared with <code>await useSoundChip("msm5205")</code>. VGM playback has a separate reference decoder. WAV conversion is software: channels are mixed to mono, resampled at the selected Rate and encoded as four-bit ADPCM. Packed data uses the high nibble first and fits in 64 KiB. Rate changes playback speed and pitch together; Rate applies immediately during RAM playback. Loop off plays to the current end. Drag either orange edge to adjust the range live. Draw a new range and release to apply it. If the cursor falls outside, it jumps to the new start. Replacing a sample stops only this ADPCM player. Code loops and the HuC6280 continue. Code Stop keeps the loaded sample for another Play. Orange marks the selection. Cyan marks the playing range and the white line shows the next code. Loop returns to the range start. RAM addresses are hexadecimal, with high (H) then low (L) nibbles. Save selection stores the codes and settings in Files.</p></details>
@@ -276,6 +284,14 @@
             <label for="cddaTrackSelect">Track <select id="cddaTrackSelect" aria-label="Selected CD-DA track" disabled></select></label>
             <button id="cddaPlay" class="primary" type="button" disabled>Play</button>
             <button id="cddaStop" type="button" disabled>Stop</button>
+          </div>
+          <div data-media-fade role="group" aria-label="CD-DA fade out">
+            <span>Fade out</span>
+            <button type="button" data-seconds="2.5" disabled>2.5 s</button>
+            <button type="button" data-seconds="6" disabled>6 s</button>
+            <button type="button" disabled>Cancel</button>
+            <meter min="0" max="1" value="1" aria-label="CD-DA fade gain"></meter>
+            <output aria-live="off">100%</output>
           </div>
           <fieldset id="cddaRange" hidden>
             <legend>CD-ROM² · <output id="cddaFrame"></output></legend>

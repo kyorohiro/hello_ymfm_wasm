@@ -4,6 +4,7 @@
 import {createMsm5205Audio} from '../js/msm5205_audio.js?v=pce-range-1';
 import {createMsm5205Player} from '../js/msm5205_player.js?v=pce-range-1';
 import {prepareMsm5205Asset,readMsmSettings} from './msm5205_asset.js?v=huc-msm-files-1';
+import {mediaFadeApi,noFade} from './media_fader.js';
 import {createPceMediaOutput,readMediaReleaseSeconds} from './media_output.js?v=huc-media-live-1';
 
 let nextSource=0;
@@ -22,7 +23,7 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
   const checkLease=lease=>{if(dead||lease&&(lease.closed||lease.epoch!==codeEpoch||!lease.isCurrent()))throw aborted();};
   const check=(token,lease)=>{checkLease(lease);if(token!==operation)throw aborted();};
   const publicAsset=()=>asset?Object.freeze({name:asset.info.name,path:asset.info.path,format:asset.info.format,info:asset.info,wave:asset.wave}):null;
-  function read(){return Object.freeze({sourceId,revision,playbackGeneration,asset:publicAsset(),defaults:Object.freeze({...defaults}),
+  function read(){return Object.freeze({sourceId,revision,playbackGeneration,fade:endpoint?.output.fader.read()??noFade,asset:publicAsset(),defaults:Object.freeze({...defaults}),
     actual:actual?Object.freeze({...actual}):null,state:actual?.state??(asset?'ready':'empty'),busy:!!pendingLoad,error});}
   function emit(){const state=read();onState(state);for(const listener of listeners)listener(state);return state;}
   function fail(reason){if(!isAbort(reason)){error=reason?.message??String(reason);emit();onError(reason);}}
@@ -115,7 +116,7 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
     outputFrame:0,sampleRate:getAudio()?.context?.sampleRate??0,clock:1536000,
     effectiveSampleRate:1536000/(48*(16-defaults.rate)),volume:mix?.volume??1,pan:0,mute:mix?.effectiveMuted??mix?.muted??false,
     ...actual,
-    sourceId,revision,playbackGeneration,sample:asset?.info??null,defaults:{...defaults}};}
+    sourceId,revision,playbackGeneration,fade:endpoint?.output.fader.read()??noFade,sample:asset?.info??null,defaults:{...defaults}};}
   let undo=null;
   function selection(start,end){
     if(!asset||!Number.isInteger(start)||!Number.isInteger(end)||start<0||start>=end||end>asset.info.frames)
@@ -210,7 +211,7 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
       if(physical&&!physical.closed){
         await rpc(physical,token,()=>physical.player.stop(options));
         const state=await rpc(physical,token,()=>physical.player.getState());
-        if(token===operation&&endpoint===physical&&!physical.closed){actual={...state,sample:asset?.info??null};emit();}
+        if(token===operation&&endpoint===physical&&!physical.closed){if(immediate)physical.output.fader.cancelFade();actual={...state,sample:asset?.info??null};emit();}
       }else{actual=null;emit();}
     });
     const settled=task.finally(()=>{if(stopping===settled)stopping=null;});stopping=settled;emit();return settled;
@@ -337,7 +338,7 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
   async function useCodeClient({isCurrent=()=>true,readFile:codeReadFile,readMsmSelection,onDispose=()=>{}}={}){
     if(typeof isCurrent!=='function'||typeof onDispose!=='function'||codeReadFile!==undefined&&typeof codeReadFile!=='function')throw TypeError('MSM5205 Code lease requires host callbacks');
     const lease={epoch:codeEpoch,serial:++leaseSerial,closed:false,isCurrent,readFile:codeReadFile,readMsmSelection};checkLease(lease);authority++;leases.add(lease);
-    const client={id:`${sourceId}:code:${lease.serial}`,chip:'msm5205',sourceId,
+    const client={...mediaFadeApi(checkLease,existing,emit,lease),id:`${sourceId}:code:${lease.serial}`,chip:'msm5205',sourceId,
       loadMemory:(source,options={})=>load(source,options,'adpcm',lease),
       loadSample:(source,options={})=>load(source,options,'wav',lease),
       play:options=>play(options,lease),stop:options=>{checkLease(lease);if(pendingLoad?.lease===lease)cancelLoad();return stopPhysical(options);},
@@ -347,7 +348,7 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
     for(const key of ['id','chip','sourceId'])Object.defineProperty(client,key,{writable:false});
     return Object.seal(client);
   }
-  return{read,selection,trim,canUndoTrim:()=>Boolean(undo),
+  return{...mediaFadeApi(checkLease,existing,emit),read,selection,trim,canUndoTrim:()=>Boolean(undo),
     undoTrim:()=>undo?load(null,{},'adpcm',undefined,{restore:undo}):false,
     subscribe(listener){if(typeof listener!=='function')throw TypeError('Expected an MSM5205 source listener');listeners.add(listener);return()=>listeners.delete(listener);},
     loadMemory:(source,options={})=>load(source,options,'adpcm'),loadSample:(source,options={})=>load(source,options,'wav'),previewSample,
