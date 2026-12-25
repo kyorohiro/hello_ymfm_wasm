@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 import {modulationSettings} from './synth_modulation.js';
 const source=await readFile(new URL('./synth.js',import.meta.url),'utf8');
-const apply=source.slice(source.indexOf('function applySavedFmEdits('),source.indexOf('function applySavedAuthors('));
+const apply=source.slice(source.indexOf('function applySavedFmEdits('),source.indexOf('async function applySavedAuthors('));
 const operator={dt:0,multi:1,tl:0,rs:0,ar:31,am:false,d1r:0,d2r:0,sl:0,rr:6,ssg:0};
 const preset=()=>({algorithm:7,feedback:0,ams:0,pms:0,pan:{left:true,right:true},lfo:{enabled:false,frequency:0},operators:{1:{...operator},2:{...operator},3:{...operator},4:{...operator}}});
 function harness(){

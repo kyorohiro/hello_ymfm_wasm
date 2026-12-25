@@ -7,7 +7,7 @@ import {Rf5c164} from '../js/rf5c164.js';
 import {RF5C164Synth,RF5C164DirectTransport} from '../js/rf5c164synth.js';
 import {PCM_MAX_FRAMES,PCM_NATIVE_RATE,PCM_RAM_BYTES,PCM_ENCODING,PCM_MIN_SAMPLE_RATE,
   createPcmBuiltinPreset,createPcmPreset,normalizePcmPreset,parsePcmPreset,serializePcmPreset,
-  pcmSampleBytes,buildPcmMemory,pcmPresetFromAudio,createSynthPcmVoice} from './synth_pcm.js';
+  pcmSampleBytes,buildPcmMemory,planPcmChannel,pcmPresetFromAudio,createSynthPcmVoice} from './synth_pcm.js';
 
 const encoded=bytes=>{const chunks=[];for(let at=0;at<bytes.length;at+=8192)chunks.push(String.fromCharCode(...bytes.subarray(at,at+8192)));return btoa(chunks.join(''));};
 function documentFor(bytes,settings={}) {
@@ -233,4 +233,33 @@ test('real WASM loop range excludes hidden sample data; switching to one-shot re
     host.voice.setSettings({loopEnabled:false});host.chip.generateStereo(128);assert(silence(host.chip.generateStereo(4096).left));
     assert.deepEqual(host.voice.getState().heldChannels,[2],'one-shot completion does not fabricate a keyboard release');
   } finally {host.dispose();}
+});
+
+test('physical PCM copies align starts and reserve Auto, loop targets and marker guards',()=>{
+  const auto=createPcmBuiltinPreset('sine'),preset=createPcmBuiltinPreset('triangle');
+  const ram=buildPcmMemory(auto),known=new Uint8Array(65536).fill(1);
+  const snapshot={ram,known,channels:[{channel:1,start:512,loopStart:1024,tuningConfigured:true}]};
+  ram.fill(8,512,768);ram.fill(9,1024,1280);
+  const before=ram.slice();
+  const {upload,registers}=planPcmChannel(snapshot,0,preset,256);
+  assert.equal(registers.start,1536);
+  assert.equal(registers.loopStart,1536+preset.settings.loopStart);
+  assert.equal(upload.length,289);
+  assert.deepEqual(ram,before);
+  assert.equal(planPcmChannel(snapshot,0,auto,256).upload,null);
+  assert.throws(()=>planPcmChannel(snapshot,0,preset,PCM_MAX_FRAMES),/free RF5C164 RAM/);
+  assert.deepEqual(ram,before);
+});
+test('PCM channels can reuse sample bytes with independent one-shot and pitch settings',()=>{
+  const preset=createPcmBuiltinPreset('square');
+  const ram=buildPcmMemory(createPcmBuiltinPreset('triangle'));
+  const snapshot={ram,known:new Uint8Array(65536).fill(1),channels:[]};
+  const first=planPcmChannel(snapshot,1,preset,256);
+  ram.set(first.upload,first.registers.start);
+  snapshot.channels.push({channel:1,...first.registers,tuningConfigured:true});
+  preset.settings.loopEnabled=false;preset.settings.rootNote=72;
+  const second=planPcmChannel(snapshot,7,preset,256);
+  assert.equal(second.upload,null);
+  assert.equal(second.registers.loopStart,first.registers.start+257);
+  assert.ok(Math.abs(second.registers.step*2-first.registers.step)<=1);
 });

@@ -23,7 +23,7 @@ const server = http.createServer((req, res) => {
   res.write(fs.readFileSync(path));
   if (path === 'docs/synth/synth.js')
     res.write(
-      '\nwindow.probe={project:synthProject,files:synthFiles,active:()=>songTargetState.target,read:()=>fmEdits?.read(),code:codeControls};',
+      '\nwindow.probe={project:synthProject,files:synthFiles,active:()=>songTargetState.target,read:()=>fmEdits?.read(),local:()=>getLocalChannelState().snapshots,code:codeControls};',
     );
   if (path === 'docs/synth-huc6280/synth.js')
     res.write(
@@ -192,6 +192,8 @@ server.listen(0, '127.0.0.1', async () => {
           await page.evaluate(() => probe.read()?.volume ?? probe.read()?.channels?.[1]?.preset.algorithm),
           after,
         );
+        if (!h) await checkExtraTargets(page);
+        assert.deepEqual(errors, []);
         console.log('PASS ' + chip);
       } catch (e) {
         await log();
@@ -205,3 +207,87 @@ server.listen(0, '127.0.0.1', async () => {
     server.close();
   }
 });
+
+async function checkExtraTargets(page) {
+  const q = (s) => page.locator(s);
+  const target = (id) => q('[data-synth-channel-target="' + id + '"]').click();
+  await page.evaluate(async () => {
+    await probe.files.setAutoApply(true);
+    const { createPsgPreset } = await import('/synth/synth_psg_preset.js');
+    probe.project.writeTone('/presets/lead.psg.json', createPsgPreset({ attenuation: 4 }));
+    probe.project.writeTone(
+      '/presets/hat.psg.json',
+      createPsgPreset({ source: 'noise', attenuation: 8, noiseRate: 'tone3', tone3Period: 332 }),
+    );
+    probe.files.refresh();
+  });
+  const pick = async (kind, id, name) => {
+    const file = '/presets/' + name + '.' + kind.toLowerCase() + '.json';
+    const menu = q('#synth' + kind + 'PresetSelect');
+    await menu.selectOption(id);
+    await page.waitForFunction((p) => probe.project.fs.has(p), file);
+    await page.waitForFunction(
+      ([selector, f]) => document.querySelector(selector).value === 'vfs:' + f,
+      ['#synth' + kind + 'PresetSelect', file],
+    );
+    return file;
+  };
+  await q('#synthChipTabPsg').click();
+  await target('synth');
+  await pick('Psg', 'vfs:/presets/lead.psg.json', 'auto');
+  for (let i = 0; i < 3; i++) {
+    await target('psg:' + i);
+    await pick('Psg', 'vfs:/presets/lead.psg.json', 'tone' + (i + 1));
+    await page.waitForFunction((ch) => probe.local().psg?.channels[ch].selectedAttenuation === 4, i);
+  }
+  await q('[data-psg-attenuation-step="1"]').click();
+  await page.waitForFunction(
+    () => probe.project.readTone('/presets/tone3.psg.json').preset.settings.attenuation === 5,
+  );
+  assert.equal(
+    await page.evaluate(() => probe.project.readTone('/presets/lead.psg.json').preset.settings.attenuation),
+    4,
+  );
+  await target('psg:3');
+  assert.equal(await q('#synthPsgPresetSelect option[value="psg-default"]').isDisabled(), true);
+  await pick('Psg', 'vfs:/presets/hat.psg.json', 'noise');
+  await page.waitForFunction(() => probe.local().psg?.channels[2].period === 332);
+  assert.equal(await page.evaluate(() => probe.local().psg.channels[2].selectedAttenuation), 5);
+  await q('#synthChipTabPcm').click();
+  await target('synth');
+  await pick('Pcm', 'pcm-sine', 'auto');
+  await target('pcm:0');
+  await pick('Pcm', 'pcm-triangle', 'ch1');
+  await page.waitForFunction(() => probe.local().pcm?.channels[0].start > 0);
+  const read = () =>
+    page.evaluate(() => {
+      const { channels, ram } = probe.local().pcm;
+      const start = channels[0].start;
+      return [start, ram.slice(start, start + 256), ram.slice(0, 256)];
+    });
+  const initial = await read();
+  await target('pcm:7');
+  await pick('Pcm', 'pcm-square', 'ch8');
+  await page.waitForFunction(() => probe.local().pcm.channels[7].start > 0);
+  assert.deepEqual(await read(), initial);
+  assert.notEqual(await page.evaluate(() => probe.local().pcm.channels[7].start), initial[0]);
+  await page.evaluate(() => probe.files.setAutoApply(false));
+  await q('#synthPcmPresetSelect').selectOption('pcm-saw');
+  await page.waitForFunction(() => probe.project.isFileModified('/presets/ch8.pcm.json'));
+  const sample = (saved) =>
+    page.evaluate(
+      (saved) =>
+        probe.project.readTone('/presets/ch8.pcm.json', saved ? { version: 'saved' } : {}).preset.sample.data,
+      saved,
+    );
+  assert.notEqual(await sample(true), await sample(false));
+  await page.evaluate(() => probe.files.discardCurrent());
+  assert.equal(await sample(true), await sample(false));
+  await q('#synthPcmPresetSelect').selectOption('pcm-saw');
+  await page.waitForFunction(() => probe.project.isFileModified('/presets/ch8.pcm.json'));
+  await page.evaluate(() => probe.files.saveCurrent());
+  assert.equal(await sample(true), await sample(false));
+  await target('pcm:0');
+  await page.waitForFunction(() => probe.active() === 'pcm:0');
+  assert.deepEqual(await read(), initial);
+}

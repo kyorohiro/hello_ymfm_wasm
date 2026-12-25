@@ -99,12 +99,25 @@ file for editing. Run and Apply are disabled for JSON. Other tabs load the
 selected sound into the chip's **Auto** instrument. Existing Code loops,
 context, `livePrepare()` and software FX continue running.
 
-In the YM2612 **PRESET** list, choose a sound to copy it to the selected
-target. Auto writes `/presets/auto.fm.json` and CH2 writes `/presets/ch2.fm.json`,
-for example. The source stays independent. With Auto apply off, Save commits
-the copy and Discard cancels it. PSG and PCM keep their own preset controls.
-Replacing sample RAM can end a held PCM note, so trigger the next note from
-the continuing loop. Project replacement and reference-song playback still
+Choosing a sound in **PRESET** copies it to the selected target under
+`/presets/`. The source stays independent. With Auto apply off, **Save**
+commits the copy and **Discard** cancels it.
+
+| Chip | Auto | Individual channels |
+| --- | --- | --- |
+| YM2612 | `auto.fm.json` | `ch1.fm.json` through `ch6.fm.json` |
+| Sega PSG | `auto.psg.json` | `tone1.psg.json` through `tone3.psg.json`, `noise.psg.json` |
+| RF5C164 | `auto.pcm.json` | `ch1.pcm.json` through `ch8.pcm.json` |
+
+Tone 1–3 accept Tone presets and Noise accepts Noise presets. Noise can
+share Tone 3's period. Software Envelope is available in Auto only.
+
+To assign a PCM sample to an individual channel, stop Code and use a local
+channel outside VGM playback. The chip shares 64 KiB of RAM. The synth reuses
+identical data or finds space clear of Auto and the other channels. If the
+sample does not fit, the current assignment stays in place. Changing Auto
+can replace sample RAM and end a held note. Reselect a saved channel to
+reload its sample. Project replacement and reference-song playback still
 stop Code before taking ownership of the chips.
 
 ## Auto and physical channel tabs

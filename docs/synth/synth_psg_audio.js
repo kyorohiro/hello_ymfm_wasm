@@ -85,6 +85,7 @@ export function createSynthPsgAudio({onError=()=>{},createDevice=createSegaPsgAu
         api.activeMask=interaction.activeMask;
         api.readWrittenState=()=>interaction.read();
         api.readWrittenSnapshot=frozen=>interaction.readSnapshot(frozen,interaction.generatedFrames,{frozen:true});
+        api.applyChannelPreset=(channel,settings)=>interaction.applyPreset(channel,settings);
         api.editWrittenChannel=(channel,changes)=>interaction.applyEdit({channel,changes});
         api.channelKeyboard=createSynthLocalChannelVoice(interaction,{prefix:'local-psg'});
         const validSession=value=>{if(!Number.isSafeInteger(value)||value<1)throw new RangeError('PSG loop session must be positive');};

@@ -93,9 +93,11 @@ test('CD-DA routes once through its own source gain into the shared output and r
   const f=fixture();
   try {
     await f.host.ready;f.node('cddaPlay').click();await until(()=>f.host.source.read().state==='playing'&&f.opens===1);
-    assert.equal(f.ensures,1);assert.equal(f.adapters.length,1);assert.equal(f.context.gains.length,2);
-    const sourceGain=f.host.gainNode,endpoint=f.context.gains.find(node=>node!==sourceGain);
-    assert.deepEqual([...f.adapters[0].node.edges],[endpoint]);assert.deepEqual([...endpoint.edges],[sourceGain]);assert.deepEqual([...sourceGain.edges],[f.input]);
+    assert.equal(f.ensures,1);assert.equal(f.adapters.length,1);assert.equal(f.context.gains.length,3);
+    const sourceGain=f.host.gainNode,[endpoint,fade]=f.context.gains.filter(node=>node!==sourceGain);
+    assert.deepEqual([...f.adapters[0].node.edges],[endpoint]);
+    assert.deepEqual([...endpoint.edges],[fade]);assert.equal(fade.gain.value,1);
+    assert.deepEqual([...fade.edges],[sourceGain]);assert.deepEqual([...sourceGain.edges],[f.input]);
     assert.equal(sourceGain.gain.value,.4);const pcm=f.adapters[0].render().left,peak=pcm.reduce((value,sample)=>Math.max(value,Math.abs(sample)),0);
     assert(peak>.49&&peak<.501);assert(Math.abs(peak*sourceGain.gain.value-.2)<.001,'one volume×Master stage attenuates the waveform');
     f.setMix({volume:.3});f.setMaster(.2);f.host.refreshMix();assert.equal(sourceGain.gain.value,.06);
@@ -176,7 +178,7 @@ test('Stop fences pending audio readiness before it can create a route or start 
     await until(()=>f.ensures===1);await f.host.stop();ready.resolve();await rejected;
     assert.equal(f.host.gainNode,null);assert.equal(f.context.gains.length,0);assert.equal(f.adapters.length,0);
     assert.equal(f.host.source.read().state,'ready');await f.host.source.play();assert.equal(f.host.source.read().state,'playing');
-    assert.equal(f.adapters.length,1);assert.equal(f.context.gains.length,2);
+    assert.equal(f.adapters.length,1);assert.equal(f.context.gains.length,3);
   }finally{ready.resolve();await f.host.dispose();}
 });
 

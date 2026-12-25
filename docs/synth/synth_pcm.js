@@ -284,3 +284,35 @@ export function createSynthPcmVoice({getPcm,getPitchClock=()=>7670454,onState=()
     stop() {silence();onCommand({type:'stop'});emit();},
   };
 }
+
+// A physical slot shares RAM with Auto and the seven other channels.
+// A step can skip 31 bytes, so keep the same 33-byte guard as Auto.
+export function planPcmChannel(snapshot,channel,preset,autoEnd){
+  const {settings:s,sample}=normalizePcmPreset(preset);
+  const bytes=buildPcmMemory(preset).slice(0,s.loopEnd+33);
+  const {ram,known,channels}=snapshot;
+  const reserved=[[0,autoEnd+33]];
+  for(const voice of channels){
+    if(voice.channel===channel||(!voice.tuningConfigured&&!voice.keyOn))continue;
+    for(const address of [voice.start,voice.loopStart]){
+      let end=address;
+      while(end<PCM_RAM_BYTES&&known[end]&&ram[end]!==255)end++;
+      if(end===PCM_RAM_BYTES||!known[end])throw Error('Cannot establish the end of a shared PCM sample.');
+      reserved.push([address,end+33]);
+    }
+  }
+  const matches=address=>address+bytes.length<=PCM_RAM_BYTES&&bytes.every((b,i)=>known[address+i]&&ram[address+i]===b);
+  let start=[0,...channels.map(v=>v.start)].find(matches);
+  const reuse=start!==undefined;
+  if(!reuse){
+    start=0;
+    for(const [lo,hi] of reserved.sort((a,b)=>a[0]-b[0])){
+      if(start+bytes.length<=lo)break;
+      start=Math.max(start,Math.ceil(hi/256)*256);
+    }
+    if(start+bytes.length>PCM_RAM_BYTES)throw Error('Not enough free RF5C164 RAM. Shorten the sample or use Auto.');
+  }
+  const step=Math.max(1,Math.min(65535,Math.round(sample.sampleRate/PCM_NATIVE_RATE*2048*2**((60-s.rootNote)/12))));
+  return {upload:reuse?null:bytes,registers:{start,loopStart:start+(s.loopEnabled?s.loopStart:s.loopEnd+1),
+    step,volume:s.volume,pan:{left:s.panLeft,right:s.panRight}}};
+}

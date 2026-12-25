@@ -21,8 +21,13 @@ const toneExtension=path=>String(path).match(/\.(?:fm|psg|pcm)\.json$|\.(?:tfi|v
 const isCodePath=path=>/\.m?js$/i.test(String(path))&&!String(path).split('/').includes('.git')&&!isCheckpointPath(path);
 const newWorkspaceId = () => globalThis.crypto?.randomUUID?.() || `synth-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
+export function channelPresetPath(kind,target){
+  const name=target==='synth'?'auto':kind==='psg'?(target===3?'noise':'tone'+(target+1)):'ch'+(target+1);
+  return '/presets/'+name+'.'+kind+'.json';
+}
+
 export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChannelPreset=()=>false,applyPreset,applySnapshot,onSaved,onListChanged,onWorkspaceReplaced,onBeforeWorkspaceReplace=async()=>{},onApplySaved=async()=>{},onAutoApplyChanged=async()=>{},getDefaultPreset=()=>null,
-  getFmTarget=()=>null,getBuiltinFm=()=>null,applyFmChannel=async()=>{},selectAuto=()=>{},
+  getPresetTarget=()=>null,getBuiltin=()=>null,applyChannel=async()=>{},validateTarget=()=>{},selectAuto=()=>{},
   getEditorKind=()=> 'fm',setEditorKind=()=>{},getDefaultPresetId=()=> 'one-op-basic',getPresetKind=()=>null,isObserving=()=>false,
   canEditObservation=()=>false,canEditPsgObservation=()=>false,canEditPcmObservation=()=>false,canEditPcmSample=()=>false,canLoadWhileObserving=()=>false,isChipModeLocked=()=>false,stopAllNotes,setStatus}) {
   const byId = id => document.getElementById(id);
@@ -330,7 +335,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
   function ensureTonePath() {
     if(getEditorKind()!==editorKind||kindOfPreset(getPreset())!==editorKind||kindOfPreset(basePreset)!==editorKind||
       activeTonePath&&kindOfPath(activeTonePath)!==editorKind)throw Error('Instrument editor and active file differ; open the instrument again before saving.');
-    if (editorKind==='fm' && protect?.checked) return '/presets/auto.fm.json';
+    if (editorKind==='fm' && protect?.checked) return channelPresetPath(editorKind,'synth');
     if (activeTonePath) return activeTonePath;
     const name = String(basePresetId || 'Instrument').replace(/^vfs:/, '').split('/').pop()
       .replace(/\.(?:fm|psg|pcm)\.json$|\.(?:tfi|vgi)$/i, '').replace(/[^\p{L}\p{N}._ -]/gu, '_') || 'Instrument';
@@ -351,10 +356,10 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
       return true;
     } catch (error) {report(error); updateButtons(); return false;}
   }
-  function saveChannelEdit(channel,preset) {
+  function saveChannelEdit(channel,preset,kind='fm') {
     if (busy || !draftLoaded) return;
-    const path = protect?.checked || !activeTonePath || editorKind!=='fm'
-      ? '/presets/ch'+(channel+1)+'.fm.json' : activeTonePath;
+    const path = kind!=='fm'||protect?.checked||!activeTonePath||editorKind!=='fm'
+      ? channelPresetPath(kind,channel) : activeTonePath;
     try {
       project.writeTone(path,preset,{select:false});codeControls?.reloadFile?.(path);
       selectedPath=path;
@@ -448,14 +453,18 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
     } catch (error) {report(error); return false;}
     finally {busy=false;updateButtons();}
   }
-  async function assignFmPreset(source,id){
+  async function assignPreset(kind,source,id){
     if(busy||!draftLoaded)return false;
-    const target=getFmTarget(),auto=target==='synth';
-    const path=auto?'/presets/auto.fm.json':'/presets/ch'+(target+1)+'.fm.json';
+    const target=getPresetTarget(kind),auto=target==='synth';
+    const path=channelPresetPath(kind,target);
     busy=true;updateButtons();
     try{
-      if(!await flushEdits()||target!==getFmTarget())return false;
-      const preset=source?project.readTone(source).preset:getBuiltinFm(id);
+      if(!await flushEdits()||target!==getPresetTarget(kind))return false;
+      const preset=source?project.readTone(source).preset:getBuiltin(id);
+      if(!auto){
+        await validateTarget(kind,target,preset);
+        if(target!==getPresetTarget(kind))return false;
+      }
       if(source!==path){
         if(project.isFileModified(path))throw Error('Save or discard changes to '+path+' before replacing it.');
         project.writeTone(path,preset);
@@ -464,10 +473,10 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
       codeControls?.reloadFile?.(path);
       const assigned=project.readTone(path).preset;
       if(auto){
-        activateEditor('fm',false);activeTonePath=path;
+        activateEditor(kind,false);activeTonePath=path;
         stopAllNotes();applySnapshot(assigned,'vfs:'+path);setBaseline();onSaved(path);
-        if(project.autoApply)await notifySaved([path],{selection:true,kind:'fm'});
-      }else if(project.autoApply)await applyFmChannel(target,assigned);
+        if(project.autoApply)await notifySaved([path],{selection:true,kind});
+      }else if(project.autoApply)await applyChannel(kind,target,assigned);
       setStatus(project.autoApply?'Preset applied to '+path:'Save '+path+' to apply the preset.');
       return true;
     }catch(error){report(error);return false;}
@@ -476,8 +485,9 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
   async function selectPreset(id) {
     if (id === 'custom') return true;
     const source=id.startsWith('vfs:')?id.slice(4):null;
-    const fm=source?kindOfPath(source)==='fm':Boolean(getBuiltinFm(id));
-    if(fm&&getFmTarget()!==null)return assignFmPreset(source,id);
+    const builtin=source?null:getBuiltin(id);
+    const kind=source?kindOfPath(source):builtin?kindOfPreset(builtin):null;
+    if(kind&&getPresetTarget(kind)!==null)return assignPreset(kind,source,id);
     if(source)return selectFile(source,{fromPreset:true});
     if (busy) return false;
     busy=true;updateButtons();

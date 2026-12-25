@@ -1,6 +1,6 @@
 import {createSynthProject, parseJsonTone, isPsgTonePath, isPcmTonePath} from './synth_project.js?v=preset-target-1';
 import {createSynthSongMix} from './synth_song_mix.js?v=megacd-cdda-1';
-import {setupSynthFiles} from './synth_files.js?v=preset-target-1';
+import {setupSynthFiles,channelPresetPath} from './synth_files.js?v=slot-2';
 import {setupFmCodeTools} from './synth_code_reference.js';
 import {setupSynthCodeControls} from './synth_code_controls.js?v=preset-target-1';
 import {setupSynthExpandedTabs} from './synth_expanded_tabs.js?v=megacd-cdda-1';
@@ -11,7 +11,7 @@ import {createSynthCodeAudio} from './synth_code_audio.js?v=megacd-cdda-1';
 import {createSynthFmEdits} from './synth_fm_edits.js?v=preset-target-1';
 import {createSynthCodeOutput} from './synth_code_output.js?v=synth-code-stop-1';
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js?v=ps1-vab-api-1';
-import {createSynthPcmVoice,createPcmBuiltinPreset,isPcmPreset,normalizePcmPreset,normalizePcmSampleEdit,serializePcmPreset,pcmPresetFromAudio,PCM_NATIVE_RATE} from './synth_pcm.js?v=pcm-manual-1';
+import {createSynthPcmVoice,planPcmChannel,PCM_MAX_SAMPLE_RATE,createPcmBuiltinPreset,isPcmPreset,normalizePcmPreset,normalizePcmSampleEdit,serializePcmPreset,pcmPresetFromAudio,PCM_NATIVE_RATE} from './synth_pcm.js?v=slot-2';
 import {SynthPcmRecordingManager,PCM_RECORDING_MAX_JSON_BYTES} from './synth_pcm_recording.js?v=pcm-live-draw-1';
 import {createSynthPcmRecordingAudio} from './synth_pcm_recording_audio.js?v=pcm-live-draw-1';
 import {SynthPcmLooper} from './synth_pcm_looper.js?v=pcm-live-draw-1';
@@ -33,7 +33,7 @@ import {SynthLooper,applySynthLooperPatch} from './synth_looper.js?v=op-gates-1'
 import {SynthPsgLooper} from './synth_psg_looper.js?v=pcm-looper-1';
 import {renderSynthPsgLoop} from './synth_psg_loop_render.js?v=psg-looper-1';
 import {createSynthPsgVoice} from './synth_psg.js?v=synth-code-keyboard-1';
-import {createSynthPsgAudio} from './synth_psg_audio.js?v=channel-view-1';
+import {createSynthPsgAudio} from './synth_psg_audio.js?v=slot-2';
 import {setupSynthPsgControls} from './synth_psg_controls.js?v=pcm-frames-1';
 import { setupSynthMenu } from './synth_menu.js';
 import { createSynthOutputVisualizer } from "./synth_output_visualizer.js";
@@ -277,7 +277,59 @@ function applyWrittenFm(channel,preset){
   fmEdits.applyPreset(channel,{...preset,keyMask:preset.capturedVoice?.keyMask??15});
   refreshLocalChannels();
 }
+function presetTarget(kind){
+  if(editorChip!==(kind==='fm'?'ym2612':kind))return null;
+  return isLocalChannelTarget()||isSongChannelTarget()?localChannel():'synth';
+}
+function validateChannelPreset(kind,channel,preset){
+  if(kind==='psg'&&(preset.settings.source==='noise')!==(channel===3))
+    throw Error(channel===3?'Choose a Noise preset for Noise.':'Choose a Tone preset for Tone 1–3.');
+  if(kind==='pcm'){
+    if(codeActive||isSongChannelTarget())throw Error('Stop Code and return to a local PCM channel before replacing sample RAM.');
+    const api=pcmAudio.getPcm();
+    if(api&&pcmPlaybackVoice.isReady())planPcmChannel(api.readWrittenState(),channel,preset,pcmPlaybackVoice.getSettings().loopEnd);
+  }
+}
+async function applyLocalPreset(kind,channel,preset){
+  await ensureAudioReady({announce:false});
+  if(presetTarget(kind)!==channel||!isLocalChannelTarget())return;
+  if(kind==='fm')return applyWrittenFm(channel,preset);
+  if(kind==='psg'){
+    psgAudio.getPsg().applyChannelPreset(channel,psgChannelSettings(preset));
+  }else{
+    if(codeActive)return;
+    const api=pcmAudio.getPcm();
+    const {upload,registers}=planPcmChannel(api.readWrittenState(),channel,preset,pcmPlaybackVoice.getSettings().loopEnd);
+    api.keyOff(channel);
+    if(upload)await api.loadMemory(upload,registers.start);
+    if(codeActive||api!==pcmAudio.getPcm()||!isLocalChannelTarget()||presetTarget(kind)!==channel)return;
+    api.setChannel(channel,registers);
+  }
+  refreshLocalChannels();
+}
+function psgChannelSettings(preset){
+  const s=preset.settings;
+  if(s.source==='tone')return {attenuation:s.attenuation};
+  const {attenuation,noiseRate,noiseType,tone3Period}=s;
+  return {attenuation,noiseRate,noiseType,...(noiseRate==='tone3'&&tone3Period!==undefined?{period:tone3Period}:{})};
+}
+function restoreLocalPreset(){
+  if(codeActive||!isLocalChannelTarget())return;
+  const kind=editorChip==='ym2612'?'fm':editorChip;
+  if(!['psg','pcm','fm'].includes(kind))return;
+  const channel=localChannel(),path=channelPresetPath(kind,channel);
+  if(!synthProject.savedFs.has(path))return;
+  const preset=synthProject.readTone(path,{version:'saved'}).preset;
+  if(kind==='fm'){
+    if(fmEdits)applyWrittenFm(channel,preset);
+    return;
+  }
+  validateChannelPreset(kind,channel,preset);
+  return applyLocalPreset(kind,channel,preset);
+}
 async function applySavedAuthors({kind,paths=[],all=false,auto=false,selection=false,initial=false}={}) {
+  const slots=selection?[]:paths.filter(path=>/^\/presets\/(?:(?:tone[1-3]|noise)\.psg|ch[1-8]\.pcm)\.json$/.test(path));
+  paths=paths.filter(path=>!slots.includes(path));
   if(!selection&&!initial){
     const channelPaths=paths.filter(path=>/^\/presets\/ch[1-6]\.fm\.json$/.test(path));
     paths=paths.filter(path=>!channelPaths.includes(path));
@@ -303,6 +355,7 @@ async function applySavedAuthors({kind,paths=[],all=false,auto=false,selection=f
       if(current==='psg')applyPsgAuthorPreset(preset);else applyPcmAuthorPreset(preset,{force:selection});
     }
   }
+  if(isLocalChannelTarget()&&slots.includes(channelPresetPath(editorChip,localChannel())))await restoreLocalPreset();
   updateKeyboardAvailability();
 }
 // The displayed reference/placeholder tab need not own the editable document.
@@ -1297,13 +1350,42 @@ function editObservedPsg(changes){
   if(!canEditSongPsg())return false;
   const result=songPsgLiveView.source==='local'?psgAudio.getPsg()?.editWrittenChannel?.(songPsgLiveView.channel,changes)
     :songControls.editPsg({channel:songPsgLiveView.channel,changes});
-  if(songPsgLiveView.source==='local')refreshLocalChannels();return result;
+  if(songPsgLiveView.source==='local'){
+    const channel=songPsgLiveView.channel;
+    const voice=result?.channels?.[channel];
+    if(voice&&!codeActive&&(!Object.hasOwn(changes,'period')||channel===3)){
+      const path=channelPresetPath('psg',channel);
+      const previous=synthProject.fs.has(path)?synthProject.readTone(path).preset.settings:{};
+      const {attenuation,noiseType,noiseRate}=psgAudio.getPsg().channelKeyboard.describe(channel);
+      const settings={...previous,source:channel===3?'noise':'tone',attenuation};
+      if(channel===3)Object.assign(settings,{noiseType,noiseRate,tone3Period:noiseRate==='tone3'?voice.period:undefined});
+      synthFiles.saveChannelEdit(channel,createPsgPreset(settings),'psg');
+    }
+    refreshLocalChannels();
+  }
+  return result;
 }
 function editObservedPcm(changes){
   if(!canEditSongPcm())return false;
   const result=songPcmLiveView.source==='local'?pcmAudio.getPcm()?.editWrittenChannel?.(songPcmLiveView.channel,changes)
     :songControls.editPcm({channel:songPcmLiveView.channel,changes});
-  if(songPcmLiveView.source==='local')refreshLocalChannels();return result;
+  if(songPcmLiveView.source==='local'){
+    const channel=songPcmLiveView.channel,path=channelPresetPath('pcm',channel);
+    if(result&&!codeActive&&synthProject.fs.has(path)){
+      const preset=synthProject.readTone(path).preset;
+      const {step,...settings}=changes;
+      Object.assign(preset.settings,settings);
+      if(step>0){
+        // The hardware control sets the speed at C4, even for a transposed source.
+        preset.settings.rootNote=60;
+        preset.sample.sampleRate=step*PCM_NATIVE_RATE/2048;
+      }
+      if(step===undefined||step>0&&preset.sample.sampleRate<=PCM_MAX_SAMPLE_RATE)synthFiles.saveChannelEdit(channel,preset,'pcm');
+      else setStatus('This raw step is outside the PCM preset rate range. Live register only.');
+    }
+    refreshLocalChannels();
+  }
+  return result;
 }
 
 function forwardAuthorFmEdit(changes) {
@@ -1495,11 +1577,8 @@ function setSongTargetState(next) {
     const changed=songTargetState.source!=='local'||next.target!==songTargetState.target||next.chip!==songTargetState.chip;
     songTargetState=next;
     if(changed){
-      syncFmPresetSelection();
-      if(!codeActive&&fmEdits&&editorChip==='ym2612'&&isLocalChannelTarget()){
-        const path='/presets/ch'+(localChannel()+1)+'.fm.json';
-        if(synthProject.savedFs.has(path))applyWrittenFm(localChannel(),synthProject.readTone(path,{version:'saved'}).preset);
-      }
+      syncChannelPresetSelection();
+      Promise.resolve().then(restoreLocalPreset).catch(error=>setStatus(error.message));
       if(activeKeys.size||activePointers.size||voices.some(voice=>voice.held))stopAllNotes();
       ++songAuditionGeneration;songAuditionVoice=null;songAuditionSignature='';songAuditionPreparing=false;
       pcmSongAudio.setEnabled(false);if(songAuditionBus)songAuditionBus.gain.value=0;
@@ -1749,7 +1828,9 @@ function setSongLiveView(next, state) {
   songPsgLiveView=next?.chip==='psg'?next:null;
   songPcmLiveView=next?.chip==='pcm'?next:null;
   setFmSongLiveView(next?.chip==='ym2612'?next:null);
-  const psgPreset=songPsgLiveView?.snapshot.channels[songPsgLiveView.channel].preset;
+  const psgChannel=songPsgLiveView?.snapshot.channels[songPsgLiveView.channel];
+  const psgPreset=psgChannel?.selectedAttenuation===undefined?psgChannel?.preset:
+    {...psgChannel.preset,attenuation:psgChannel.selectedAttenuation};
   const signature=psgPreset?JSON.stringify([songPsgLiveView.channel,psgPreset,songPsgLiveView.snapshot.channels[songPsgLiveView.channel].period,songPsgLiveView.editable,songPsgLiveView.paused]):'';
   const hardwarePlayback=Boolean(isPsgSongPlaying());
   if(signature!==songPsgLiveSignature||hadPsgView&&!songPsgLiveView||hardwarePlayback!==psgControlHardwarePlayback) {
@@ -2754,7 +2835,7 @@ function syncControlsFromState() {
   }
 
   if (presetSelect) {
-    syncFmPresetSelection();
+    syncChannelPresetSelection();
   }
 
   syncOperatorGates();
@@ -4257,7 +4338,7 @@ function buildPresetSelect() {
     () => {
       const next = presetSelect.value;
       if (synthFiles) {
-        void synthFiles.selectPreset(next).then(() => {syncFmPresetSelection();presetSelect.blur();});
+        void synthFiles.selectPreset(next).then(() => {syncChannelPresetSelection();presetSelect.blur();});
       } else if (next !== 'custom') {
         stopAllNotes(); applyPresetState(next); presetSelect.blur();
       }
@@ -4274,7 +4355,19 @@ function markPresetEdited() {
   synthFiles?.markDirty();
 }
 
-function syncFmPresetSelection(){
+function syncChannelPresetSelection(){
+  for(const [select,kind,current] of [[psgPresetSelect,'psg',currentPsgPresetName],[pcmPresetSelect,'pcm',currentPcmPresetName]]){
+    const channel=presetTarget(kind);
+    if(kind==='psg'&&select.dataset.channelFilter!==String(channel)){
+      select.dataset.channelFilter=String(channel);
+      for(const option of select.options){
+        if(option.dataset.source)option.disabled=typeof channel==='number'&&option.dataset.source!==(channel===3?'noise':'tone');
+      }
+    }
+    if(channel===null||channel==='synth'){select.value=current;continue;}
+    const path=channelPresetPath(kind,channel);
+    select.value=synthProject.fs.has(path)?'vfs:'+path:'';
+  }
   if(isLocalChannelTarget()&&editorChip==='ym2612'){
     const path='/presets/ch'+(localChannel()+1)+'.fm.json';
     presetSelect.value=synthProject.fs.has(path)?'vfs:'+path:'custom';
@@ -4282,6 +4375,7 @@ function syncFmPresetSelection(){
 }
 
 function syncFilePresetOptions() {
+  delete psgPresetSelect.dataset.channelFilter;
   for (const [select, kind] of [[presetSelect,'fm'], [psgPresetSelect,'psg'], [pcmPresetSelect,'pcm']]) {
     for (const group of select.querySelectorAll('[data-file-presets]')) group.remove();
     const groups = new Map();
@@ -4296,6 +4390,9 @@ function syncFilePresetOptions() {
       }
       const option = document.createElement('option');
       option.value = 'vfs:' + file.path;
+      if(kind==='psg'){
+        try{option.dataset.source=synthProject.readTone(file.path).preset.settings.source;}catch{option.disabled=true;}
+      }
       option.textContent = file.path.split('/').pop();
       groups.get(directory).append(option);
     }
@@ -4303,7 +4400,7 @@ function syncFilePresetOptions() {
     for (const group of groups.values()) select.insertBefore(group, first);
     select.value = kind==='pcm'?currentPcmPresetName:kind==='psg'?currentPsgPresetName:currentPresetName;
   }
-  syncFmPresetSelection();
+  syncChannelPresetSelection();
   updateTfiSummary();
 }
 
@@ -4483,12 +4580,12 @@ buildPresetSelect();
 exportFmBankButton.addEventListener('click',exportAllFmPresets);
 psgPresetSelect.addEventListener('change', () => {
   void synthFiles.selectPreset(psgPresetSelect.value).finally(() => {
-    psgPresetSelect.value = currentPsgPresetName;
+    syncChannelPresetSelection();
     psgPresetSelect.blur();
   });
 });
 pcmPresetSelect.addEventListener('change',()=>{
-  void synthFiles.selectPreset(pcmPresetSelect.value).finally(()=>{pcmPresetSelect.value=currentPcmPresetName;pcmPresetSelect.blur();});
+  void synthFiles.selectPreset(pcmPresetSelect.value).finally(()=>{syncChannelPresetSelection();pcmPresetSelect.blur();});
 });
 exportPcmButton.addEventListener('click',()=>{
   if(activeInstrumentKind!=='pcm'||isSongChannelTarget())return;
@@ -4571,20 +4668,31 @@ synthFiles = setupSynthFiles({
   getPreset:buildCurrentInstrumentState,
   getPresetId:()=>activeInstrumentKind==='pcm'?currentPcmPresetName:activeInstrumentKind === 'psg' ? currentPsgPresetName : currentPresetName,
   getEditorKind:()=>activeInstrumentKind,
-  getBuiltinFm:id=>FM_PRESETS[id],
-  getFmTarget:()=>editorChip!=='ym2612'?null:isLocalChannelTarget()||isSongChannelTarget()?localChannel():'synth',
+  getBuiltin(id){
+    if(id==='psg-default'||id==='psg-noise')return createPsgPreset({source:id==='psg-noise'?'noise':'tone'});
+    return Object.hasOwn(PCM_BUILTIN_SHAPES,id)?createPcmBuiltinPreset(PCM_BUILTIN_SHAPES[id]):FM_PRESETS[id];
+  },
+  getPresetTarget:presetTarget,
+  async validateTarget(kind,channel,preset){
+    if(kind==='pcm'&&!codeActive&&isLocalChannelTarget()&&!pcmPlaybackVoice.isReady()){
+      await ensureAudioReady({announce:false});
+    }
+    validateChannelPreset(kind,channel,preset);
+  },
   selectAuto(kind){
     songControls.selectChip(kind==='fm'?'ym2612':kind);
     songControls.selectTarget('synth');
     selectEditorChip(editorButtonForKind(kind));
   },
-  async applyFmChannel(channel,preset){
+  async applyChannel(kind,channel,preset){
+    if(kind==='psg'&&songPsgLiveView?.source==='vgm'&&canEditSongPsg()){
+      songControls.applyPsgPreset(channel,psgChannelSettings(preset));return;
+    }
     if(songLiveView?.source==='vgm'&&canEditSongFm()){
       songControls.applyFmPreset(channel,{...preset,keyMask:preset.capturedVoice?.keyMask??15});
       return;
     }
-    await ensureAudioReady({announce:false});
-    applyWrittenFm(channel,preset);
+    await applyLocalPreset(kind,channel,preset);
   },
   setEditorKind(kind) {
     activeInstrumentKind = kind;
@@ -4621,7 +4729,7 @@ synthFiles = setupSynthFiles({
       currentPcmPresetName='vfs:'+path;pcmPresetSelect.value=currentPcmPresetName;
     } else if (isPsgTonePath(path)) {
       currentPsgPresetName = 'vfs:' + path;
-      psgPresetSelect.value = currentPsgPresetName;
+      syncChannelPresetSelection();
     } else {
       currentPresetName='vfs:'+path;
       importedTfiName=path.split('/').pop();

@@ -13,7 +13,7 @@ const builtinMap=source.match(/const PCM_BUILTIN_SHAPES=Object.freeze\([\s\S]*?\
 const routes=source.slice(source.indexOf('function applyPresetState('),source.indexOf('function buildCurrentPresetState()'));
 const prepare=source.slice(source.indexOf('function ensureAudioReady('),source.indexOf('function buildKeyboard()'));
 const localGuard=source.slice(source.indexOf('function isLocalChannelTarget()'),source.indexOf('function localChannel()'));
-const applyPcm=source.slice(source.indexOf('function applyPcmAuthorPreset('),source.indexOf('function applySavedAuthors('));
+const applyPcm=source.slice(source.indexOf('function applyPcmAuthorPreset('),source.indexOf('async function applySavedAuthors('));
 async function until(check){for(let i=0;i<100;i++){if(check())return;await new Promise(resolve=>setImmediate(resolve));}assert.fail('PCM did not finish installing');}
 
 function harness({code=false,playback='stopped',chip='pcm',target='pcm:7',source:origin='local',preset}={}) {
