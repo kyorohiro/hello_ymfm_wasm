@@ -166,6 +166,17 @@ async function check(browser,name,origin,fixture){
   const returnCode=async()=>{await choose('synthInputCodeTab');await editorReady();};
   try{
     await page.goto(origin+config.entry);await ready();
+    const showAll=page.locator('#dmgShowAll'),overview=page.locator('#dmgOverview'),cards=overview.locator('section');
+    const settingAll=page.locator('#dmgSettingShowAll');
+    assert(!await showAll.isChecked());assert(!await overview.isVisible());
+    await showAll.check();assert(await settingAll.isChecked());
+    assert.equal(await cards.count(),4);assert(await overview.locator('canvas').isVisible());
+    assert.match(await cards.nth(0).innerText(),/Sweep/);
+    assert.match(await cards.nth(3).innerText(),/LFSR/);
+    const columns=()=>cards.evaluateAll(items=>new Set(items.map(el=>el.offsetLeft)).size);
+    assert.equal(await columns(),2);
+    await page.setViewportSize({width:390,height:844});assert.equal(await columns(),1);
+    await page.setViewportSize({width:1360,height:1050});
     const lights=page.locator('#dmgSettingActivity'),highlight=page.locator('#dmgSettingHighlight');
     assert(await lights.isChecked());assert(await highlight.isChecked());
     const protect=page.locator('#dmgSettingProtect');
@@ -185,7 +196,7 @@ async function check(browser,name,origin,fixture){
     assert.equal(await page.locator('#dmgChannelTools #dmgSettingAutoUpdate').count(),0);
     await choose('dmgSettingTab');assert(await setting.isChecked());
     await protect.uncheck();await setting.uncheck();await lights.uncheck();await highlight.uncheck();
-    await page.reload();await ready();await choose('dmgSettingTab');assert.equal(await setting.isChecked(),false);assert.equal(await protect.isChecked(),false);await protect.check();
+    await page.reload();await ready();await choose('dmgSettingTab');assert.equal(await setting.isChecked(),false);assert.equal(await protect.isChecked(),false);await protect.check();assert(await settingAll.isChecked());await settingAll.uncheck();assert(!await showAll.isChecked());
     assert(!await lights.isChecked());assert(!await highlight.isChecked());
     await lights.check();await highlight.check();
     await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="0"]').click();
@@ -240,6 +251,10 @@ async function check(browser,name,origin,fixture){
     step('Working/saved source and editor model survive every view; Run shortcut executes once, and Ctrl/Cmd+S saves without running or restarting Code');
 
     await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="1"]').click();
+    await showAll.check();
+    await page.locator('#dmgVoiceTab0').click();
+    await until(()=>cards.nth(0).innerText().then(text=>/329\.\d Hz/.test(text)),'Auto monitors Code CH1 frequency');
+    await page.locator('#dmgVoiceTab2').click();
     const lit=()=>page.locator('#dmgVoiceTab1').evaluate(el=>el.hasAttribute('data-song-active'));
     await until(lit,'Code CH1 lights up');
     await choose('dmgSettingTab');await lights.uncheck();assert.equal(await lit(),false);
@@ -252,6 +267,8 @@ async function check(browser,name,origin,fixture){
     };
     await until(()=>page.locator('#voiceEditor').evaluate(el=>!el.inert),'Live controls available');
     await changeDuty(.25);
+    assert.match(await cards.nth(1).innerText(),/25%/);
+    assert.equal(await overview.locator('[data-active]').count(),0);
     assert(await duty.evaluate(el=>el.classList.contains('is-live-changed')));
     assert.equal(await lit(),false);
     await choose('dmgSettingTab');await lights.check();await highlight.uncheck();
@@ -311,6 +328,8 @@ async function check(browser,name,origin,fixture){
     await setApuMix(.28);await until(async()=>(await output()).acRms>1e-5,'VGM audible again');
     await page.locator('#synthWorkspaceCodeButton').click();for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-state'),'playing');}
     assert(Number(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'))>=playingFrame);await choose('dmgChipTab');await page.locator('#dmgSongPlayButton').click();await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-state').then(value=>value==='paused'),'VGM paused');
+    assert.match(await overview.innerText(),/VGM · Paused/);
+    assert.match(await cards.first().innerText(),/1547/);
     const frame=await page.locator('#dmgSongPlayer').getAttribute('data-position-frames');assert(Number(frame)>4410);measurements.pausedVgmFrames=Number(frame);await page.locator('#dmgChannelSelect button[value="0"]').click();
     for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-state'),'paused');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);assert.equal(await page.locator('#dmgChannelSelect [aria-selected=true]').getAttribute('value'),'0');}
     await page.locator('#synthWorkspaceSynthButton').click();await choose('dmgChipTab');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);await page.locator('#dmgSongStopButton').click();

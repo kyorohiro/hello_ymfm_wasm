@@ -28,6 +28,31 @@ control in Synth applies only that touched field across the relevant channels;
 it does not replace their other settings. A mixed-settings indication explains
 when the physical channels differ.
 
+**Show all** next to the channel tabs and **Setting → Show all DMG channels**
+control one display preference. It starts off and persists across reloads.
+Keep Auto selected to watch all four channels without changing keyboard routing.
+The overview uses two columns when space permits. It shows the following values.
+
+| Channel | Display |
+| --- | --- |
+| CH1 Pulse | Duty, initial volume, envelope direction and pace, sweep direction and pace / shift |
+| CH2 Pulse | Duty, initial volume, envelope direction and pace |
+| CH3 Wave | Output level and a plot of the 32 four-bit Wave RAM samples |
+| CH4 Noise | LFSR width, clock divisor code, shift, initial volume and envelope |
+
+All cards include stereo routing. CH1–CH3 show the last sent period and
+the corresponding base frequency when a snapshot is available. A frequency
+can remain visible after key-off. The dot follows the activity preference.
+The values describe configured controls. The APU's evolving envelope volume
+and internal sweep counter are not measured.
+
+Synth uses the channel bank for controls and the editor snapshot for pitch.
+Code and VGM use the same register snapshots as the selected channel view.
+GSF uses the mapped DMG registers and Wave RAM supplied by
+[the SkyEmu adapter](../../scripts/gba-gsf/skyemu_gsf.c). Direct Sound FIFO
+data stays in its own tab. The overview does not create another audio player
+or polling loop.
+
 Two independent display preferences in **Setting** start enabled and stay
 in the browser across reloads.
 

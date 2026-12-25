@@ -6,6 +6,7 @@ import {setupGameboyCodeHost} from './code_host.js?v=dmg-slots-1';
 import {createGameboyCodeLive,gameboyCodeLiveView} from './code_live.js?v=dmg-vgm-manual-1';
 import {createEditor} from './editor.js?v=dmg-lights-1';
 import {createGameboyCodeEdit} from './code_parameter_edit.js?v=dmg-vgm-manual-1';
+import {createChannelOverview} from './channel_overview.js';
 import {createSynthLiveHighlighter} from '../synth/synth_live_highlight.js';
 import {autoPath,channelPaths,channelDisplay} from './channel_slots.js';
 import {createGameboyChannelBank,readGameboyChannelBank,applyGameboyChannelEdit,updateGameboyChannelBank} from './channel_bank.js?v=dmg-vgm-manual-1';
@@ -315,6 +316,21 @@ async function applyEditorChange(value,{previous,channel,origin}={}) {
   });
 }
 const editor = createEditor({tremolo,root: $('voiceEditor'), sourceControls: $('dmgSourceControls'), onChange: applyEditorChange, onError: report});
+const overviewRoot=$('dmgOverview'),overview=createChannelOverview(overviewRoot);
+const showAllKey='tetorica-dmg-synth.showAll';
+let showAll=false;
+try{showAll=localStorage.getItem(showAllKey)==='true';}catch{}
+function syncOverview(){
+  $('dmgShowAll').checked=$('dmgSettingShowAll').checked=showAll;
+  overviewRoot.hidden=!showAll;
+}
+syncOverview();
+for(const input of [$('dmgShowAll'),$('dmgSettingShowAll')])input.addEventListener('change',()=>{
+  showAll=input.checked;input.blur();
+  try{localStorage.setItem(showAllKey,String(showAll));}catch{}
+  overview.clear();syncOverview();renderChannelActivity();syncChannelObservers();renderChannelView();
+});
+const overviewVisible=()=>showAll&&!document.hidden&&!$('dmgApuPanel').hidden&&!$('dmgSynthEditor').hidden;
 const highlightToggle=displayPreference('dmgSettingHighlight','liveHighlight',enabled=>{
   highlighter.setEnabled(enabled);renderChannelView();
 });
@@ -597,7 +613,7 @@ window.addEventListener('pagehide',event=>{
   if(event.persisted){void stopAll();return;}
   gsfPlayer?.stop();
   expandedTabs?.dispose();
-  disposed=true;songControls?.dispose();void audition?.dispose().catch(()=>{});epoch++;applySequence++;notes.clear();vgmNotes.clear();codeLive?.dispose();editorLive?.dispose();monitorResize.disconnect();visualizer.dispose();highlighter.dispose();editor.dispose();vgmImport.dispose();
+  disposed=true;songControls?.dispose();void audition?.dispose().catch(()=>{});epoch++;applySequence++;notes.clear();vgmNotes.clear();codeLive?.dispose();editorLive?.dispose();monitorResize.disconnect();visualizer.dispose();overview.dispose();highlighter.dispose();editor.dispose();vgmImport.dispose();
   const closing=audio;
   void Promise.resolve(codeHost?.dispose()).catch(()=>{}).finally(()=>closing?.dispose()).catch(()=>{});
   audio=null;
@@ -619,6 +635,12 @@ function renderChannelView(){
   const context=ch!==null && gsfVoiceState?'gsf':channelContext();
   const observed=context==='code'?codeLive?.read():context==='synth'?editorLive?.read():null;
   const snapshot=context==='gsf'?gsfVoiceState:context==='vgm'?song?.liveState:observed?.liveState;
+  if(overviewVisible()){
+    const source=gsfVoiceState?'GSF':context==='vgm'?'VGM':context==='code'?'Code':'Synth';
+    overview.update({source,snapshot:gsfVoiceState??snapshot,bank:channelBank,selected:ch,
+      highlight:highlightToggle.checked&&autoUpdate,
+      paused:source==='GSF'?gsfPaused:source==='VGM'&&(!song?.playing||song.seeking||song.seekPreparing)});
+  }else if(showAll)overview.clear();
   codeHost?.files.refreshTarget();
   $('dmgEditTarget').textContent=protectPresets?'Edit target · '+(ch===null?autoPath:channelPaths[ch]):'';
   $('dmgPresetSelect').parentElement.parentElement.hidden=context==='vgm'||context==='gsf';
@@ -684,7 +706,7 @@ async function setChannelTarget(value,{fromSong=false}={}){
   if(target!=='synth'&&!observer?.read().liveState)await observer?.refresh();
 }
 function syncChannelObservers(){
-  const enabled=autoUpdate&&channelTarget!=='synth';
+  const enabled=autoUpdate&&(channelTarget!=='synth'||overviewVisible());
   codeLive?.setEnabled(enabled);editorLive?.setEnabled(enabled);codeLive?.sync();editorLive?.sync();
   const observer=channelContext()==='code'?codeLive:channelContext()==='synth'?editorLive:null;
   if(channelTarget!=='synth'&&!observer?.read().liveState)void observer?.refresh().catch(report);
@@ -826,8 +848,8 @@ codeHost=setupGameboyCodeHost({slots,ensureAudio,getAudio:()=>audio,getSettings:
     if(audio&&!codeHost?.isRunning())await audio.command('setPitch',[0]);
   },
   beforeSoundApply:async()=>{songControls?.cancelPendingCapture();await captureWork?.catch(()=>{});await songControls?.whenIdle();await stopAudition();},
-  onViewChange:mode=>{expandedTabs?.showInput(mode);renderChannelView();},
-  onExpandedChange:value=>{expandedTabs?.setExpanded(value);renderChannelView();},
+  onViewChange:mode=>{expandedTabs?.showInput(mode);if(showAll)syncChannelObservers();renderChannelView();},
+  onExpandedChange:value=>{expandedTabs?.setExpanded(value);if(showAll)syncChannelObservers();renderChannelView();},
   onActivity(){loading('code',codeHost?.getState().state==='preparing'?'Preparing Code…':undefined);syncCodeActivity();},setStatus:status});
 const referenceSong=$('dmgSongSelect'),vgmTracks=$('vgm-track'),gsfTracks=$('reference-track');
 let referenceFormat='vgm';
@@ -865,6 +887,7 @@ function showSongActivity(mask){
 function renderChannelActivity(){
   const reference=activityToggle.checked?referenceGateMask:0;
   const mask=activityToggle.checked?localGateMask|reference|auditionGateMask:0;
+  if(showAll)overview.activity(mask);
   $('directSoundTab').toggleAttribute('data-song-active',activityToggle.checked&&fifoActive);
   $('dmgChipTab').toggleAttribute('data-song-active',!!mask);
   activityButtons.forEach((button,ch)=>{
@@ -879,19 +902,20 @@ gsfPlayer=setupReferenceTransport({
   wantsFifos:()=>!document.hidden && $('directSoundPanel').getClientRects().length>0,
   onSnapshot:(snapshot,{paused=false}={})=>{
     if(referenceFormat!=='gsf') return;
+    const pauseChanged=gsfPaused!==paused;
     gsfPaused=paused;
     if(paused)highlighter.clear();
     if (snapshot?.waveRam && (!gsfVoiceState || autoUpdate)) {
       const registers=Array(48).fill(0);
       for(let i=0;i<23;i++) registers[i]=snapshot.registers[i];
       registers.splice(32,16,...snapshot.waveRam);
-      if (!gsfVoiceState || registers.some((value,i)=>value!==gsfVoiceState.registers[i])) {
+      if (pauseChanged || !gsfVoiceState || registers.some((value,i)=>value!==gsfVoiceState.registers[i])) {
         gsfVoiceState={registers,voice:registers};
-        if(channelTarget!=='synth') renderChannelView();
+        if(channelTarget!=='synth'||showAll) renderChannelView();
       }
     } else if (!snapshot && !paused && gsfVoiceState) {
       gsfVoiceState=null;
-      if(channelTarget!=='synth') renderChannelView();
+      if(channelTarget!=='synth'||showAll) renderChannelView();
     }
     const peaks=snapshot?.levels;
     const active=ch=>peaks && (peaks[2*ch]>0 || peaks[2*ch+1]>0);
@@ -911,6 +935,9 @@ gsfPlayer=setupReferenceTransport({
   }
 });
 const directSound=setupDirectSound($('directSoundPanel'));
+document.addEventListener('visibilitychange',()=>{
+  if(!disposed&&showAll){syncChannelObservers();renderChannelView();}
+});
 const chipTabs=[$('dmgChipTab'),$('directSoundTab'),$('dmgMixerTab'),$('dmgSettingTab')];
 function selectChip(tab){
   if(disposed||!chipTabs.includes(tab))return false;
@@ -921,6 +948,7 @@ function selectChip(tab){
     button.tabIndex=selected?0:-1;
   }
   expandedTabs?.showChip(tab);
+  if(showAll)syncChannelObservers();
   renderChannelView();visualizer.wake();return true;
 }
 for(const tab of chipTabs){

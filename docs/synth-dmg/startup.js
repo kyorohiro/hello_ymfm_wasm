@@ -2,7 +2,7 @@
 const splash = document.querySelector('#dmgStartup');
 const message = splash.querySelector('[role=status]');
 try {
-  const {projectReady} = await import('./synth.js?v=dmg-lights-1');
+  const {projectReady} = await import('./synth.js?v=dmg-overview-1');
   message.textContent = 'Restoring project and presets…';
   await projectReady;
   document.querySelector("main").inert = false;
