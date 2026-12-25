@@ -128,7 +128,7 @@ async function check(browser,name,origin,fixture){
       ids:Array.from(list.querySelectorAll(':scope > [role="tab"]')).map(node=>node.id),selected:nodes.filter(node=>node.getAttribute('aria-selected')==='true').map(node=>node.id),
       tabbable:nodes.filter(node=>node.tabIndex===0).map(node=>node.id),parents:nodes.map(node=>node.parentElement===list),code:document.getElementById('synthWorkspaceCodeButton').getAttribute('aria-pressed'),synth:document.getElementById('synthWorkspaceSynthButton').getAttribute('aria-pressed')};},TAB_IDS);
     assert.deepEqual(state.ids,TAB_IDS);assert.deepEqual(state.selected,[selected]);assert.deepEqual(state.tabbable,[selected]);assert(state.parents.every(Boolean));assert.equal(state.code,'true');assert.equal(state.synth,'false');assert(await expanded());
-    for(const id of ['masterVolume','synthCodeRunButton','synthCodeApplyButton','synthCodeStopButton'])assert(await page.locator('#'+id).isVisible(),id+' accessible');
+    for(const id of ['masterVolume','synthCodeRunButton','synthCodeApplyButton','synthCodeStopButton'])assert.equal(await page.locator('#'+id).isVisible(),id==='masterVolume'||selected==='synthInputCodeTab',id+' accessible');
   }
   async function identity(){assert(await page.evaluate(()=>{
     const d=__dmgWorkspaceDom;return document.getElementById('masterVolume')===d.master&&document.getElementById('synthCodeEditor')===d.textarea&&document.getElementById('synthCodeEditorHost')===d.host&&
@@ -181,6 +181,15 @@ async function check(browser,name,origin,fixture){
     await page.locator('#dmgImportCassetteDialog').waitFor({state:'visible'});await page.locator('#dmgImportCassetteReplace').click();await page.locator('#dmgImportCassetteDialog').waitFor({state:'hidden'});await ready();
     await until(()=>draft(page).then(value=>fileText(value,'working')===HOLD),'Imported workspace');
     await page.locator('#synthWorkspaceCodeButton').click();await editorReady();await assertTabs('synthInputCodeTab');
+    assert.equal(await page.locator('#dmgStartup').count(),0);
+    await page.locator('#codeRefToggle').click();
+    await page.locator('#codeRef input').fill('gb.wave.noteOff');
+    assert.match(await page.locator('#codeRef').innerText(),/gb.wave.noteOff/);
+    await page.locator('#codeRef').getByText('.d.ts',{exact:true}).click();
+    assert.match(await page.locator('#refDialog textarea').inputValue(),/type GameboyCodeClient/);
+    await page.locator('#refClose').click();await page.locator('#codeRefToggle').click();
+    await page.locator('#codeConsoleToggle').click();assert(await page.locator('#codeConsole').isVisible());
+    await page.locator('#codeConsoleToggle').click();
     assert.equal((await audit()).contexts,0,'Code layout does not start audio');assert.equal(await page.locator('#dmgFilesPanel').isVisible(),true);
     await page.evaluate(()=>{
       const editor=window.monaco?.editor?.getEditors().find(editor=>document.getElementById('synthCodeEditorHost').contains(editor.getDomNode()))??null;
@@ -232,7 +241,7 @@ async function check(browser,name,origin,fixture){
     await returnCode();const beforeType=(await page.evaluate(()=>__dmgWorkspaceAudit.commands())).filter(item=>item.method==='noteOn').length;await focusEditor();await page.keyboard.type('x');await pause(70);
     assert.equal((await page.evaluate(()=>__dmgWorkspaceAudit.commands())).filter(item=>item.method==='noteOn').length,beforeType,'Editor typing does not play');await setSource(pending+'// Cmd save\n');
     await page.locator('#masterVolumeValue').click();await page.keyboard.down('a');await until(()=>page.evaluate(count=>__dmgWorkspaceAudit.commands().filter(item=>item.method==='noteOn').length>count,beforeType),'Code background performance');await page.keyboard.up('a');await running();
-    await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="synth"]').click();await select(TONE);await until(()=>page.locator('#synthCodePanel').getAttribute('data-runnable').then(value=>value==='false'),'JSON editor selected');await editorReady();
+    await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="synth"]').click();await select(TONE);await until(()=>page.locator('#synthCodePanel').getAttribute('data-runnable').then(value=>value==='false'),'JSON editor selected');await assertTabs('dmgChipTab');await returnCode();
     const tone=structuredClone(fixture.preset);tone.pulse.volume=6;const toneText=JSON.stringify(tone,null,2)+'\n';await setSource(toneText);await until(()=>draft(page).then(value=>fileText(value,'working',TONE)===toneText&&fileText(value,'saved',TONE)===fixture.presetText),'Manual JSON retained');
     await choose('synthInputKeyboardTab');await select(TEXT);assert.equal(await page.locator('#synthKeyboardPanel').isVisible(),true,'Text selection never forces Keyboard to Code');await returnCode();assert.equal(await currentSource(),fixture.notes);
     await select(TONE);await until(()=>currentSource().then(value=>value===toneText),'Pending JSON model selected');assert.equal(await currentSource(),toneText);assert.equal(await page.locator('#synthCodePanel').getAttribute('data-runnable'),'false');await running();

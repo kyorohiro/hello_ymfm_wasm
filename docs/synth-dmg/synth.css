@@ -209,8 +209,8 @@ footer div { display:flex; flex-wrap:wrap; align-items:baseline; gap:5px; }
 #dmgSongAuditionStatus:empty { display:none; }
 
 
-main { padding:8px; }
-.synth-shell { padding:clamp(8px,1.5vw,18px); }
+main { padding:6px; max-width:none; }
+.synth-shell { padding:clamp(6px,1vw,12px); }
 .synth-heading { padding:0 0 8px; }
 .audio-toolbar { justify-content:flex-start; gap:6px 12px; margin:0; }
 .audio-toolbar .product-identity { gap:6px; align-items:center; }
@@ -253,11 +253,6 @@ main:has(.is-code-expanded) { height:100dvh; }
 .dmg-files-status:empty { display:none; }
 #dmgFilesTree button { padding:3px 6px; }
 .dmg-files-actions { padding-top:4px; margin-top:4px; }
-.dmg-code-foot { display:flex; align-items:start; flex-wrap:wrap; gap:2px 10px; margin-top:2px; }
-.dmg-code-foot details { margin:0; }
-.dmg-code-foot details[open] { flex-basis:100%; }
-.dmg-code-foot .dmg-inline-help summary { width:20px; height:20px; }
-.dmg-code-foot .dmg-inline-help[open] { max-height:20vh; overflow:auto; }
 .dmg-code-workspace:not(.is-code-expanded) .dmg-code-editor,
 .dmg-code-workspace:not(.is-code-expanded) .dmg-code-editor-host { height:clamp(9rem,30vh,15rem); min-height:0; }
 .dmg-code-workspace:not(.is-code-expanded) .dmg-code-editor { display:block; padding:6px 8px; }
@@ -290,3 +285,60 @@ main:has(.is-code-expanded) { height:100dvh; }
 #keyboardTremolo .gb-choice:focus-visible { position:relative; z-index:1; outline:2px solid var(--accent); outline-offset:1px; }
 #keyboardTremolo .gb-stepper { width:auto; min-height:18px; border-width:1px; grid-template-columns:17px 4ch 17px; }
 #keyboardTremolo .gb-stepper-button, #keyboardTremolo .gb-stepper-value { min-height:16px; line-height:16px; padding:0; font-size:inherit; }
+
+#dmgStartup:not([hidden]) {
+  position:fixed; inset:0; display:grid; place-items:center; background:var(--bg); z-index:10000;
+}
+#dmgStartup section,#dmgLoading {
+  padding:16px; border-radius:12px; border:1px solid var(--line); background:var(--panel);
+  box-shadow:0 5px 18px #20293022; max-width:92vw; overflow-wrap:anywhere;
+}
+#dmgStartup progress { width:100%; accent-color:var(--accent); }
+#dmgLoading { position:fixed; z-index:9999; left:50%; top:8px; transform:translateX(-50%); pointer-events:none; padding:6px 12px; }
+#codeRefToggle,#codeConsoleToggle { padding:4px 9px; font-size:.78rem; }
+#codeConsoleToggle::after { content:' ▸'; }
+#codeConsoleToggle[aria-expanded=true]::after { content:' ▾'; }
+#codeRefToggle[aria-expanded=true],#codeConsoleToggle[aria-expanded=true] { background:var(--accent-dark); color:white; }
+#codeUnread:not(:empty) { margin-left:5px; color:var(--accent-dark); }
+.dmg-code-body { display:flex; flex:1; min-height:0; min-width:0; gap:6px; }
+.dmg-code-body > :is(textarea,#synthCodeEditorHost) { flex:1; min-width:0; }
+#codeRef:not([hidden]) {
+  display:grid; grid-template-rows:auto auto minmax(0,1fr) auto;
+  flex:0 0 clamp(255px,35%,400px); gap:6px; padding:9px;
+  border:1px solid var(--line); border-radius:7px; background:var(--panel);
+  min-width:0; min-height:0; height:320px; font-size:.82rem;
+}
+.is-code-expanded #codeRef:not([hidden]) { height:auto; }
+#codeRef > div:first-of-type { overflow:auto; }
+#codeRef :is(h3,pre,p) { margin:6px 0; font-size:inherit; }
+#codeRef :is(pre,p) { white-space:pre-wrap; overflow-wrap:anywhere; }
+#codeRef pre { background:#182127; color:#e4edf5; padding:7px; border-radius:5px; }
+#codeRef h3 { color:var(--accent-dark); }
+#codeRef summary { cursor:pointer; padding:4px 0; }
+#codeRef input { min-width:0; width:100%; }
+#codeRef .ref-tools { display:flex; gap:6px; }
+#refDialog { width:min(760px,90vw); color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:10px; }
+#refDialog textarea { display:block; box-sizing:border-box; width:100%; height:60dvh; margin:8px 0; font:13px/1.45 monospace; }
+#codeConsole:not([hidden]) { display:flex; flex-direction:column; margin-top:4px; padding:6px; border-top:1px solid var(--line); max-height:25dvh; }
+#codeConsole pre { margin:0; min-height:0; }
+#codeConsole:not(:has(pre:not(:empty)))::before { content:'No messages'; color:var(--muted); }
+@media(max-width:760px) {
+  .dmg-code-body { flex-direction:column; }
+  #codeRef:not([hidden]) { flex:0 0 34dvh; }
+  .dmg-code-toolbar:has(#codeRefToggle) button { padding:4px 6px; font-size:.74rem; }
+}
+[data-code-path] { flex:1 1 60px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.74rem; }
+
+.gb-monitor > summary { cursor:pointer; font-size:.8rem; font-weight:700; }
+.gb-monitor:not([open]) { min-height:0; padding:4px 9px; }
+.gb-monitor[open] { position:relative; }
+.gb-monitor[open] > summary { position:absolute; top:9px; left:12px; z-index:2; }
+.gb-monitor[open] .visual-mode-controls { margin-left:65px; }
+.is-code-expanded .dmg-code-body > :is(#synthCodeEditorHost,textarea) { height:auto; min-height:0; }
+.dmg-code-toolbar { margin-bottom:4px; }
+.dmg-code-toolbar button { min-height:26px; padding:4px 9px; font-size:.78rem; }
+@media(max-width:760px) {
+  .dmg-code-workspace:not(.is-code-expanded) .dmg-code-body > :is(#synthCodeEditorHost,textarea) { flex:auto; }
+  .is-code-expanded .dmg-code-body:has(#codeRef:not([hidden])) > :is(#synthCodeEditorHost,textarea) { display:none; }
+  .is-code-expanded #codeRef:not([hidden]) { flex:1; }
+}

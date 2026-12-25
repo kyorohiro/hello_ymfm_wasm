@@ -45,7 +45,7 @@ export async function packageDmgSynth({version='dev',releaseDir=join(root,'relea
   try{await readFile(archive);throw new Error(`Archive already exists: ${archive}`);}catch(error){if(error.code!=='ENOENT') throw error;}
   const stage=await mkdtemp(join(releaseDir,`itch_dmg_synth_${version}-`));
   const browser=await copyReadableModules({root,stage,
-    entries:['docs/synth-dmg/synth.js','docs/synth-dmg/processor.js','docs/vgm_analyzer/gsf/worker.js','docs/synth-dmg/synth.css','docs/js/native-fx-worklet.js'],
+    entries:['docs/synth-dmg/startup.js','docs/synth-dmg/synth.js','docs/synth-dmg/processor.js','docs/vgm_analyzer/gsf/worker.js','docs/synth-dmg/synth.css','docs/js/native-fx-worklet.js'],
     factories:['docs/generated/gameboy_apu_wasm.js']});
   const inputs=new Set(browser.inputs),bundles=browser.entries;
   // These named Monaco resources and the software FX binary are not static
@@ -90,7 +90,7 @@ An explicit output directory keeps this rebuild independent of artifact-sync too
     return `href="${new URL(path,home+'synth-dmg/').href}"`;
   });
   await writeFile(join(stage,'synth-dmg/index.html'),html);
-  await writeFile(join(stage,'index.html'),html.replaceAll('../tetorica_dmg_synth.webp','./tetorica_dmg_synth.webp').replace(/\b(href|src)="\.\/(synth\.(?:css|js)(?:\?[^"#]*)?)"/g,'$1="./synth-dmg/$2"'));
+  await writeFile(join(stage,'index.html'),html.replaceAll('../tetorica_dmg_synth.webp','./tetorica_dmg_synth.webp').replace(/\b(href|src)="\.\/((?:startup|synth)\.(?:css|js)(?:\?[^"#]*)?)"/g,'$1="./synth-dmg/$2"'));
   await copyRuntimeArtifacts({root,destination:join(stage,'generated'),ids:['gameboy_apu'],includeMetadata:false});
   const sourceCheck=await copyGameboySources(stage);
   await copyFile(join(root,'LICENSE'),join(stage,'LICENSE'));

@@ -2,7 +2,7 @@
 import {setupReferenceTransport} from '../synth/reference_transport.js';
 import {setupDirectSound} from './direct_sound.js';
 import {createAudio} from './audio.js?v=dmg-timed-1';
-import {setupGameboyCodeHost} from './code_host.js?v=dmg-timed-1';
+import {setupGameboyCodeHost} from './code_host.js?v=dmg-tools-1';
 import {createGameboyCodeLive,gameboyCodeLiveView} from './code_live.js?v=dmg-vgm-manual-1';
 import {createEditor} from './editor.js?v=dmg-vgm-manual-1';
 import {createGameboyCodeEdit} from './code_parameter_edit.js?v=dmg-vgm-manual-1';
@@ -109,11 +109,31 @@ function audioFailed(error) {
   $('startAudio').textContent = 'Enable audio';
   report(error);
 }
+// Show slow operations without moving controls or intercepting Stop.
+const pendingLoads = new Map();
+let loadingTimer;
+function loading(id, message) {
+  if (pendingLoads.get(id) === message) return;
+  if (message) pendingLoads.set(id,message);
+  else pendingLoads.delete(id);
+  const notice = $('dmgLoading');
+  function render() {
+    loadingTimer = null;
+    notice.textContent = pendingLoads.values().next().value ?? '';
+    notice.hidden = !pendingLoads.size;
+  }
+  if (!pendingLoads.size || !notice.hidden) {
+    clearTimeout(loadingTimer);
+    render();
+  } else if (!loadingTimer) loadingTimer = setTimeout(render,120);
+}
+
 async function ensureAudio() {
   if (disposed) throw new Error('DMG Synth is closed');
   if (!audio && !opening) {
     $('startAudio').disabled = true;
     status('Preparing DMG audio…');
+    loading('audio','Loading DMG audio…');
     opening = (async () => {
       const engine = await createAudio({volume: Number($('masterVolume').value), apuVolume: Number($('dmgApuVolume').value), onGateChange:mask=>{localGateMask=mask;renderChannelActivity();}, onError: audioFailed});
       try {
@@ -136,7 +156,7 @@ async function ensureAudio() {
         syncChannelObservers();renderChannelView();
         return engine;
       } catch (error) {await engine.dispose(); throw error;}
-    })().finally(() => {opening = null; $('startAudio').disabled = false;});
+    })().finally(() => {opening = null; loading('audio'); $('startAudio').disabled = false;});
   }
   const engine = audio ?? await opening;
   await engine.resume();
@@ -756,7 +776,7 @@ codeHost=setupGameboyCodeHost({ensureAudio,getAudio:()=>audio,getSettings:()=>re
   beforeSoundApply:async()=>{songControls?.cancelPendingCapture();await captureWork?.catch(()=>{});await songControls?.whenIdle();await stopAudition();},
   onViewChange:mode=>{expandedTabs?.showInput(mode);renderChannelView();},
   onExpandedChange:value=>{expandedTabs?.setExpanded(value);renderChannelView();},
-  onActivity:syncCodeActivity,setStatus:status});
+  onActivity(){loading('code',codeHost?.getState().state==='preparing'?'Preparing Code…':undefined);syncCodeActivity();},setStatus:status});
 const referenceSong=$('dmgSongSelect'),vgmTracks=$('vgm-track'),gsfTracks=$('reference-track');
 let referenceFormat='vgm';
 function syncReferenceList(){
@@ -913,10 +933,12 @@ songControls=setupGameboySongControls({project:codeHost.project,getAudio:ensureA
     if(audio)await audio.command('setPitch',[0]);
   },
   onLiveView:syncSongActivity,onState:state=>{lastSongState=state;
+    loading('vgm',state.seeking?'Seeking VGM…':state.loading||state.playback==='starting'?'Loading VGM…':undefined);
     if(referenceFormat==='vgm' && referenceSong.value!==vgmTracks.value) referenceSong.value=vgmTracks.value;
     referenceSong.disabled=Boolean(state.capturing);
     if(referenceFormat==='vgm') showSongActivity(state.activityMask);
     syncCodeActivity();},onStatus:status});
+export const projectReady=codeHost.ready;
 void codeHost.ready.then(()=>{if(!disposed)syncCodeActivity();}).catch(report);
 updatePresetUi();setVolume();setPitchUi(0);syncCodeActivity();
 

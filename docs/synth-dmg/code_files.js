@@ -413,12 +413,12 @@ export function setupGameboyCodeFiles({project=createGameboyCodeProject(),getSet
   const executionPath=()=>code?.executionPath??(isGameboyCodePath(code?.activePath)?code.activePath:null);
   const openInCurrentMode=path=>code?.openFile?.(path,{show:Boolean(code?.isCodeMode?.())});
   function reveal(path){for(let directory=dirname(path);directory!=='/';directory=dirname(directory))expanded.set(directory,true);}
-  async function selectFile(path){
+  async function selectFile(path,{applySound=false}={}){
     if(!disposed&&!busy)code?.cancelPendingExecution?.();
     await api.ready;if(disposed||busy)return false;const token=++operation;
     await code?.flush?.();await pendingSoundEdit;if(disposed||token!==operation)return false;
     path=normalizeVirtualPath(path);const file=project.fs.get(path);if(!file)throw Error('Choose a file.');
-    if(isGameboyCodePath(path)){project.select(path);render();return await openInCurrentMode(path);}
+    if(isGameboyCodePath(path)||(!applySound&&code?.isCodeTab?.()&&file.type==='text'&&/\.json$/i.test(path))){project.select(path);render();return await openInCurrentMode(path);}
     let sound=null,soundError=null,accepted=null;
     if(file.type==='text'&&/\.json$/i.test(path)){try{sound=readGameboyProjectSound(file.data);}catch(error){soundError=error;}}
     try{accepted=soundFromFile(savedPath(path),project.savedFs);}catch{}
@@ -443,7 +443,8 @@ export function setupGameboyCodeFiles({project=createGameboyCodeProject(),getSet
     }
     if(instrument){project.setActiveSoundPath(path);if(sound)project.setSettings(sound);if(accepted)project.setSavedSettings(accepted);appliedPreset={kind:'json',path,data:file.data};}
     project.select(path);render();schedule();
-    if(file.type==='text')await openInCurrentMode(path);
+    if(instrument)await code?.openFile?.(path,{show:false});
+    else if(file.type==='text')await openInCurrentMode(path);
     if(disposed||token!==operation)return false;
     say(sound?(project.autoApply?'Game Boy sound loaded. Controls and valid JSON edits update this file automatically.':'Sound draft selected. Saved sound plays; Save applies your edits.'):soundError?`JSON was not applied; current sound kept. Edit it in Code: ${soundError.message}`:isGameboySongPath(path)?'VGM reference song selected. Press Play in the song player; current instrument and Code are kept.':file.type==='text'?'Text edits save to Files from Code; valid edits to the active sound follow Auto apply.':`Binary file · ${file.data.byteLength} bytes. Export it to use it elsewhere.`);return true;
   }
@@ -797,7 +798,7 @@ export function setupGameboyCodeFiles({project=createGameboyCodeProject(),getSet
   listen(importCassetteDialog,'cancel',()=>{pendingImport=null;operation++;});
   listen(importCassetteExport,'click',()=>void confirmImportProject(true).catch(report));
   listen(importCassetteReplace,'click',()=>void confirmImportProject(false).catch(report));
-  listen(presetSelect,'change',()=>{const choice=presetOptions.get(presetSelect.value);presetSelect.blur();if(choice)void(selectFile(choice.path)).catch(report);});
+  listen(presetSelect,'change',()=>{const choice=presetOptions.get(presetSelect.value);presetSelect.blur();if(choice)void(selectFile(choice.path,{applySound:true})).catch(report);});
   listen(autoToggle,'change',()=>{void setAutoApply(autoToggle.checked).catch(report);autoToggle.blur();});
   for(const[id,action]of [['dmgFileSaveButton',()=>saveCurrent()],['dmgFileSaveAllButton',()=>saveCurrent(true)],['dmgFileDiscardButton',()=>discardCurrent()],['dmgFileDiscardAllButton',()=>discardCurrent(true)]])listen(buttons.get(id),'click',()=>void action().catch(report));
   for(const[id,fn]of [['dmgProjectNewButton',askNewCassette],['dmgFileNewButton',()=>ask('new')],['dmgFileRenameButton',()=>ask('rename')],['dmgFileDeleteButton',()=>ask('delete')],['dmgFileImportButton',()=>{setVisible(true);fileInput.value='';fileInput.click();}],['dmgProjectImportButton',()=>{setVisible(true);projectInput.value='';projectInput.click();}],['dmgFileSaveSoundButton',()=>ask('instrument',null)],['dmgProjectExportButton',()=>void exportProject().then(bytes=>(downloadFile??download)(bytes,project.cassetteName+'.cassette.zip','application/zip')).catch(report)],['dmgFileExportButton',()=>{const file=project.fs.get(project.selectedPath);if(file)(downloadFile??download)(file.data,basename(file.path),file.type==='text'?'text/plain;charset=utf-8':undefined);} ]])listen(buttons.get(id),'click',fn);

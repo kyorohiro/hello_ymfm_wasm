@@ -2,10 +2,11 @@
 // Shared Code runtime/editor over the upper editor's existing physical APU.
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 import {setupSynthCodeControls} from '../synth/synth_code_controls.js?v=huc-working-saved-1';
+import {setupCodeTools} from './code_tools.js';
 import {selectGameboyCodeDeclarations} from './code_declarations.js';
 import {createGameboyCodeAudio} from './code_audio.js';
 import {createGameboyCodeProject,GAMEBOY_PROJECT_FILE_BYTES} from './code_project.js?v=dmg-timed-1';
-import {setupGameboyCodeFiles} from './code_files.js?v=dmg-timed-1';
+import {setupGameboyCodeFiles} from './code_files.js?v=dmg-tools-1';
 import {DMG_TIMED_EXAMPLES} from './code_examples.js';
 
 export const GAMEBOY_STARTER_CODE=`const gb = await useSoundChip("gameboy");
@@ -70,11 +71,12 @@ export function setupGameboyCodeHost({ensureAudio,getAudio,getSettings,getSaveSo
     });
     return runtime;
   }
+  const tools=setupCodeTools(selectGameboyCodeDeclarations);
   controls=setupSynthCodeControls({project,files,getRuntime,
     monacoLoaderUrl:new URL('./vendor/monaco/vs/loader.js',import.meta.url).href,
     keepRunningOnKeyboard:true,persistentExpanded:true,
     allowTextFiles:true,maxTextLength:GAMEBOY_PROJECT_FILE_BYTES,writeText:(path,source)=>project.writeEditorText(path,source),
-    editorChip:'gameboy',transformDeclarations:selectGameboyCodeDeclarations,
+    editorChip:'gameboy',transformDeclarations:tools.declarations,
     journalKey:'tetorica-dmg-synth-pending-code',getStarterCode:()=>GAMEBOY_STARTER_CODE,
     async onBeforeRun(){modeEpoch++;await stopSong();if(!runtime?.getState().running)await stopKeyboard();await beforeRun();},
     async onModeChange(){
@@ -88,6 +90,6 @@ export function setupGameboyCodeHost({ensureAudio,getAudio,getSettings,getSaveSo
   return{project,files,controls,ready,
     isCodeMode:()=>controls.isCodeMode(),isRunning:()=>Boolean(runtime?.getState().running),
     getState:()=>runtime?.getState()??{state:'idle',running:false},stop,openOutput,markSoundDirty:(value)=>files.markSoundDirty(value),
-    async dispose(){if(disposed)return;await stop();disposed=true;epoch++;controls.dispose();await files.dispose();await audio.dispose();},
+    async dispose(){if(disposed)return;await stop();disposed=true;epoch++;tools.dispose();controls.dispose();await files.dispose();await audio.dispose();},
   };
 }

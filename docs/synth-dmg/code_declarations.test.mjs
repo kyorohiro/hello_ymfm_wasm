@@ -1,3 +1,4 @@
+import {apiEntries} from './code_tools.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
@@ -9,6 +10,13 @@ import {GAMEBOY_CODE_GLOBALS,selectGameboyCodeDeclarations} from './code_declara
 import {definitionSource,sourcePosition} from '../playground/playground_monaco_definitions.js';
 
 const shared=await readFile(new URL('../playground/tetorica-playground-globals.d.ts',import.meta.url),'utf8'),selected=selectGameboyCodeDeclarations(shared);
+test('DMG reference includes nested methods and Synth overrides only',()=>{
+  const rows=new Map(apiEntries(selected).map(row=>[row.title,row.syntax]));
+  for(const voice of ['pulse','wave','noise'])assert.match(rows.get('gb.'+voice+'.noteOff'),/Promise<boolean>/);
+  assert.match(rows.get('gb.pulse.setDuty'),/0.125/);
+  assert.match(rows.get('gb.setClock'),/4194304/);
+  assert(!rows.has('gb.adoptRegisterState'));
+});
 test('DMG declarations contain physical/nested APU controls and shared helpers only',()=>{
   const names=[...new Set([...selected.matchAll(/^declare (?:function|const|var) ([\w$]+)/gm)].map(match=>match[1]))].sort();
   assert.deepEqual(names,[...GAMEBOY_CODE_GLOBALS].sort());assert.doesNotMatch(selected,/declare (?:function|const) (?:fm|sid|play|createSoundChip|CH5|CH6|PSG1|OP1)\b/);

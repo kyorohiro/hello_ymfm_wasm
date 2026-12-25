@@ -97,8 +97,16 @@ Select **Code** beside Keyboard to edit `/index.js` in the same Synth. **Run**
 starts a fresh performance, **Apply** updates named loops while preserving
 `context` and `livePrepare`, and **Stop** fades the software output and restores
 your edited instrument and Wave RAM. Switching between Keyboard and Code keeps
-Run, loops, `context`, preparations and FX running. The shared transport stays
-visible in Keyboard, including explicit Stop.
+Run, loops, `context`, preparations and FX running. Return to Code for Run, Apply and Stop.
+
+**API Reference** searches the same declarations used for Monaco completion.
+Open **.d.ts** to copy or download them, or use **Copy for AI** for a short
+guide with examples and types. **Console** opens on errors and counts new
+messages while closed. Collapse **Output** to make room for editing.
+
+The startup screen stays visible while the app loads and restores the project.
+If startup fails, use **Reload** to retry. Slow audio, Code preparation and
+VGM loading or seeking show a temporary status without covering the workspace.
 Code borrows the same APU, Master and output display; it does not create extra
 hardware voices. Instrument edits and preset selection keep Code running on
 this APU; a Wave RAM replacement can release a held Wave note.
@@ -230,8 +238,10 @@ APIs remain available. The bare `GameboySynth` register API is also unchanged.
 for Duplicate, Rename, Delete and new JavaScript / sound / folder. Use
 **Menu → Import / Export** for external files and project ZIPs.
 **Save sound** creates a readable JSON preset under `/presets`.
-Selecting a valid sound JSON loads it; text and JSON are edited in Code. File
-selection leaves Keyboard selected when Code is hidden. The maximize button
+With the Code tab visible, opening JSON in Files selects the document for
+editing and keeps the current instrument. Auto apply still governs edits to
+the active instrument. To load a sound, choose it from PRESET or select its
+JSON in Files while viewing another tab. This keeps the current tab open. The maximize button
 moves Code beside Files; restoring it returns to the controls.
 
 Files, code and edited presets save locally, without automatically running code

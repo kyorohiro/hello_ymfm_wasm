@@ -10,10 +10,17 @@
   <title>Tetorica DMG Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_dmg_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_dmg_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=dmg-compact-code-2">
+  <link rel="stylesheet" href="./synth.css?v=dmg-tools-1">
 </head>
 <body>
-  <main>
+  <div id="dmgStartup"><section>
+    <strong>Tetorica DMG Synth</strong>
+    <p role="status">Loading synth modules…</p>
+    <progress aria-label="Starting synth"></progress>
+    <button type="button" hidden>Reload</button>
+  </section></div>
+  <div id="dmgLoading" role="status" hidden></div>
+  <main inert>
     <article class="synth-shell" aria-labelledby="synthTitle">
       <header class="synth-heading">
         <div class="audio-toolbar">
@@ -163,7 +170,7 @@
           <div id="dmgApuPanel" role="tabpanel" aria-labelledby="dmgChipTab">
 
 
-      <section class="spu-monitor gb-monitor" aria-label="Instrument display">
+      <details open class="spu-monitor gb-monitor"><summary>Output</summary>
         <div class="monitor-body">
           <div class="monitor-plot">
             <div class="visual-mode-controls" role="group" aria-label="Audio visualization">
@@ -178,7 +185,7 @@
             <output id="pitchValue" for="pitchBend">0.00</output>
           </label>
         </div>
-      </section>
+      </details>
 
       <section id="dmgChannelTools" class="dmg-code-live-tools" aria-label="Channel selection">
         <div class="dmg-live-controls">
@@ -236,15 +243,19 @@
         </div>
         </div>
         <div id="synthCodePanel" class="dmg-code-panel" role="tabpanel" aria-labelledby="synthInputCodeTab" hidden>
-          <div class="dmg-code-toolbar"><button id="synthCodeRunButton" class="primary" type="button">Run</button><button id="synthCodeApplyButton" type="button" disabled>Apply</button><button id="synthCodeStopButton" type="button" disabled>Stop</button><span id="synthCodeState" role="status">Idle</span></div>
-
-          <div id="synthCodeEditorHost" class="dmg-code-editor-host"></div>
-          <textarea id="synthCodeEditor" class="dmg-code-editor" spellcheck="false" aria-label="DMG performance JavaScript" rows="12" readonly></textarea>
-
-          <pre id="synthCodeError" class="dmg-code-error" role="alert"></pre>
-          <div class="dmg-code-foot">
-            <details class="dmg-code-console"><summary>Console</summary><pre id="synthCodeLog" aria-live="polite"></pre></details>
-          <details class="dmg-inline-help"><summary aria-label="About DMG Code">?</summary><p id="synthCodeEditorNote" class="gb-help">Code is saved in Files. Loading a project never runs it automatically.</p><p class="gb-help dmg-code-caption">Software performance · the same DMG APU as the controls above. Run: Ctrl/Cmd+Enter · Apply: Ctrl/Cmd+Shift+Enter.</p><p>Use <code>const dmg = await useSoundChip("gameboy")</code> and await its methods. CH1 / CH2 are Pulse, CH3 is Wave, CH4 is Noise. Use <code>dmg.keyOn(CH4)</code> for Noise, which has no musical note pitch. Run starts fresh; Apply keeps context and named loops. Stop fades the software output and restores your edited sound and Wave RAM. Wave uploads stop CH3; trigger it again afterward. Timing, keyboard allocation, Pitch and liveFx are software features. Hardware Envelope and Sweep remain APU features.</p></details>
+          <div class="dmg-code-toolbar" data-code-transport="panel"><button id="synthCodeRunButton" class="primary" type="button">Run</button><button id="synthCodeApplyButton" type="button" disabled>Apply</button><button id="synthCodeStopButton" type="button" disabled>Stop</button><span data-code-path></span><span id="synthCodeState" role="status">Idle</span>
+            <button type="button" id="codeRefToggle" aria-controls="codeRef" aria-expanded="false">API Reference</button>
+            <button type="button" id="codeConsoleToggle" aria-controls="codeConsole" aria-expanded="false">Console<span id="codeUnread"></span></button>
+          </div>
+          <div class="dmg-code-body">
+            <div id="synthCodeEditorHost" class="dmg-code-editor-host"></div>
+            <textarea id="synthCodeEditor" class="dmg-code-editor" spellcheck="false" aria-label="DMG performance JavaScript" rows="12" readonly></textarea>
+            <aside id="codeRef" aria-label="API Reference" hidden></aside>
+          </div>
+          <p id="synthCodeEditorNote" class="dmg-help" hidden></p>
+          <div id="codeConsole" class="dmg-code-console" hidden>
+            <pre id="synthCodeError" class="dmg-code-error" role="alert"></pre>
+            <pre id="synthCodeLog" aria-live="polite"></pre>
           </div>
         </div>
       </section>
@@ -255,6 +266,14 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./synth.js?v=dmg-channel-buttons-1"></script>
+  <dialog id="refDialog" aria-labelledby="refTitle">
+    <strong id="refTitle"></strong>
+    <textarea readonly aria-label="TypeScript declarations" spellcheck="false"></textarea>
+    <output></output>
+    <button id="refCopy" type="button">Copy</button>
+    <button id="refSave" type="button">Download</button>
+    <button id="refClose" type="button">Close</button>
+  </dialog>
+  <script type="module" src="./startup.js?v=dmg-tools-1"></script>
 </body>
 </html>

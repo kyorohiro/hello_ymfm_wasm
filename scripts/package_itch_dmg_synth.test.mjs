@@ -19,7 +19,7 @@ test('DMG ZIP runs original editable modules with standalone deterministic runti
   const directory=await mkdtemp(join(tmpdir(),'dmg-synth-package-'));t.after(()=>rm(directory,{recursive:true,force:true}));
   const a=await packageDmgSynth({version:'test',releaseDir:join(directory,'a')});
   const b=await packageDmgSynth({version:'test',releaseDir:join(directory,'b')});
-  assert.deepEqual(await readFile(a.archive),await readFile(b.archive));assert(a.files<1000);assert.equal(a.bundles,5);
+  assert.deepEqual(await readFile(a.archive),await readFile(b.archive));assert(a.files<1000);assert.equal(a.bundles,6);
   const info=JSON.parse(execFileSync('python3',['-c',String.raw`
 import json,sys,zipfile,io,hashlib
 with zipfile.ZipFile(sys.argv[1]) as z:
@@ -87,6 +87,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   for(const path of ['scripts/copy_readable_modules.mjs','scripts/runtime_artifacts.mjs','scripts/wasm_sdk_inventory.mjs']) assert(info.receipt.originalInputs.some(input=>input.path===path));
   for(const entry of ['index.html','synth-dmg/index.html']) {
     const html=await readFile(join(a.stage,entry),'utf8');
+    assert(html.includes('src="./'+(entry==='index.html'?'synth-dmg/':'')+'startup.js?'));
     assert.match(html,/<title>Tetorica DMG Synth<\/title>/);
     assert.match(html,/<meta name="application-name" content="Tetorica DMG Synth">/);
     assert.match(html,/<link rel="icon"[^>]+tetorica_dmg_synth\.webp/);

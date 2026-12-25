@@ -36,6 +36,20 @@ test('DMG saves and adopts named presets without changing Code mode/focus or ret
   assert.equal(f.doc.getElementById('dmgFileTextEditor'),undefined);assert.equal(f.doc.getElementById('dmgPresetSelect').value,two,'An explicitly saved instrument becomes the linked sound document');assert.equal(f.project.activeSoundPath,two);
 });
 
+test('Code opens a preset as JSON without changing the active sound until explicit selection',async t=>{
+  const f=fixture(t);await f.files.ready;
+  const path='/presets/Pulse.dmg.json',before=f.project.activeSoundPath;
+  f.project.importFiles([{path,data:JSON.stringify(createDefaultPreset())}]);
+  f.files.setCodeControls({flush:async()=>true,isCodeMode:()=>true,isCodeTab:()=>true,
+    openFile:async(path,options)=>f.opened.push({path,options}),setBusy(){}});
+  await f.files.selectFile(path);
+  assert.equal(f.project.activeSoundPath,before);
+  assert.equal(f.opened.at(-1).path,path);
+  const count=f.calls.length;
+  await f.files.selectFile(path,{applySound:true});
+  assert.deepEqual(f.calls.slice(count).map(entry=>entry[0]),["sound","apply"]);
+  assert.equal(f.project.activeSoundPath,path);
+});
 test('DMG file selection preserves mode, text edits do not apply, explicit valid preset selection does',async t=>{
   const f=fixture(t);await f.files.ready;let mode=false;
   f.files.setCodeControls({flush:async()=>true,isCodeMode:()=>mode,openFile:async(path,options)=>f.opened.push({path,options}),setBusy(){}});
