@@ -24,3 +24,11 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 - 時間を調べる。[音長コードの候補](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/sound-engine.js#L197-L199) と [ブラウザー試聴の時間換算](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/sound-engine.js#L48-L60)。後者から原作の割り込み周期や端数処理を推定しない。
 - 表を作る。[ビブラート](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/audio.py#L318-L329) と [音量データの編集単位](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/audio.py#L353-L379)。エディター上の区切りをドライバーの表長や終端規則として使わない。
 - 書き込みを読む。[ホストの初期化と PLAY 呼び出し](https://github.com/kyorohiro/hello_ymfm_wasm/blob/00204d10/docs/vgm_analyzer/gbs/driver.js#L16-L46)、[Pan Docs の CH2 レジスター](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md)。NR22 の書込値と実効音量を分けて観測する。
+
+## 実験 D の APU 出力を追う
+
+調査時のリポジトリは 32884e6c5e40a30725d5b16cf1407f3c34bb22dc。[ビルド手順](../../scripts/build_gameboy_apu_wasm.sh) が選ぶ同梱 SDK を参照。以下は同じ gameboy_apu.cpp の該当行。
+
+- [Pulse の周期と Duty 更新](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L105-L115)、[振幅の計算](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L173-L181)
+- [NR22 の DAC 無効判定、NR23 と NR24 の再トリガー条件](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L259-L297)、[NR51 の左右ビット](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L389-L398)
+- [クロック区間を平均する PCM 生成](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L446-L466)、[JS からの同期レンダリング](../js/gameboyapuaudioengine.js)
