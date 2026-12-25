@@ -166,11 +166,24 @@ async function check(browser,name,origin,fixture){
   const returnCode=async()=>{await choose('synthInputCodeTab');await editorReady();};
   try{
     await page.goto(origin+config.entry);await ready();
+    const protect=page.locator('#dmgSettingProtect');
+    assert(await protect.isChecked());
+    for(const [ch,source] of ['Pulse','Pulse','Wave','Noise'].entries()){
+      await page.locator('#dmgVoiceTab'+(ch+1)).click();
+      const select=page.locator('#dmgPresetSelect');
+      const path='/presets/'+source+'.dmg.json';
+      assert.equal(await select.locator('option[value="'+path+'"]').count(),1);
+      if(ch>=2)assert.equal(await select.locator('option[value="/presets/Pulse.dmg.json"]').count(),0);
+      await select.selectOption(path);
+      const target='/presets/ch'+(ch+1)+'.dmg.json';
+      await until(()=>draft(page).then(value=>fileText(value,'saved',target)!==null),target);
+      assert.equal(await select.inputValue(),target);
+    }
     const setting=page.locator('#dmgSettingAutoUpdate');
     assert.equal(await page.locator('#dmgChannelTools #dmgSettingAutoUpdate').count(),0);
     await choose('dmgSettingTab');assert(await setting.isChecked());
-    await setting.uncheck();
-    await page.reload();await ready();await choose('dmgSettingTab');assert.equal(await setting.isChecked(),false);
+    await protect.uncheck();await setting.uncheck();
+    await page.reload();await ready();await choose('dmgSettingTab');assert.equal(await setting.isChecked(),false);assert.equal(await protect.isChecked(),false);await protect.check();
     await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="0"]').click();
     assert.match(await page.locator('#dmgChannelStatus').textContent(),/Auto update Off/);
     await choose('dmgSettingTab');await setting.check();
@@ -241,7 +254,15 @@ async function check(browser,name,origin,fixture){
     await returnCode();const beforeType=(await page.evaluate(()=>__dmgWorkspaceAudit.commands())).filter(item=>item.method==='noteOn').length;await focusEditor();await page.keyboard.type('x');await pause(70);
     assert.equal((await page.evaluate(()=>__dmgWorkspaceAudit.commands())).filter(item=>item.method==='noteOn').length,beforeType,'Editor typing does not play');await setSource(pending+'// Cmd save\n');
     await page.locator('#masterVolumeValue').click();await page.keyboard.down('a');await until(()=>page.evaluate(count=>__dmgWorkspaceAudit.commands().filter(item=>item.method==='noteOn').length>count,beforeType),'Code background performance');await page.keyboard.up('a');await running();
-    await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="synth"]').click();await select(TONE);await until(()=>page.locator('#synthCodePanel').getAttribute('data-runnable').then(value=>value==='false'),'JSON editor selected');await assertTabs('dmgChipTab');await returnCode();
+    await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="synth"]').click();await openFiles();await row(TONE).click();
+    await until(()=>draft(page).then(value=>fileText(value,'working','/presets/auto.dmg.json')!==null),'Auto copy');
+    await assertTabs('dmgChipTab');
+    await page.locator('#dmgChannelSelect button[value="1"]').click();
+    await page.locator('#dmgPresetSelect').selectOption(TONE);
+    await until(()=>draft(page).then(value=>fileText(value,'working','/presets/ch2.dmg.json')!==null),'CH2 copy');
+    assert.equal(await page.locator('#dmgVoiceTab2').getAttribute('aria-selected'),'true');
+    assert.equal(fileText(await draft(page),'working',TONE),fixture.presetText);
+    await returnCode();await select(TONE);
     const tone=structuredClone(fixture.preset);tone.pulse.volume=6;const toneText=JSON.stringify(tone,null,2)+'\n';await setSource(toneText);await until(()=>draft(page).then(value=>fileText(value,'working',TONE)===toneText&&fileText(value,'saved',TONE)===fixture.presetText),'Manual JSON retained');
     await choose('synthInputKeyboardTab');await select(TEXT);assert.equal(await page.locator('#synthKeyboardPanel').isVisible(),true,'Text selection never forces Keyboard to Code');await returnCode();assert.equal(await currentSource(),fixture.notes);
     await select(TONE);await until(()=>currentSource().then(value=>value===toneText),'Pending JSON model selected');assert.equal(await currentSource(),toneText);assert.equal(await page.locator('#synthCodePanel').getAttribute('data-runnable'),'false');await running();

@@ -2,11 +2,12 @@
 // Shared Code runtime/editor over the upper editor's existing physical APU.
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 import {setupSynthCodeControls} from '../synth/synth_code_controls.js?v=huc-working-saved-1';
+import {addStarterPresets} from './channel_slots.js';
 import {setupCodeTools} from './code_tools.js';
 import {selectGameboyCodeDeclarations} from './code_declarations.js';
 import {createGameboyCodeAudio} from './code_audio.js';
 import {createGameboyCodeProject,GAMEBOY_PROJECT_FILE_BYTES} from './code_project.js?v=dmg-timed-1';
-import {setupGameboyCodeFiles} from './code_files.js?v=dmg-tools-1';
+import {setupGameboyCodeFiles} from './code_files.js?v=dmg-slots-1';
 import {DMG_TIMED_EXAMPLES} from './code_examples.js';
 
 export const GAMEBOY_STARTER_CODE=`const gb = await useSoundChip("gameboy");
@@ -28,11 +29,12 @@ liveLoop("melody", async () => {
 });
 `;
 const aborted=()=>new DOMException('DMG Code stopped','AbortError');
-export function setupGameboyCodeHost({ensureAudio,getAudio,getSettings,getSaveSoundSettings=getSettings,applySettings,stopKeyboard,
+export function setupGameboyCodeHost({ensureAudio,getAudio,slots,getSettings,getSaveSoundSettings=getSettings,applySettings,stopKeyboard,
   stopSong=async()=>{},beforeSoundApply=stopSong,beforeRun=async()=>{},prepareOutput=async()=>{},onActivity=()=>{},
   onViewChange=()=>{},onExpandedChange=()=>{},setStatus=()=>{}}={}){
   let disposed=false,epoch=0,modeEpoch=0,runtime=null,controls=null,files=null;
   const project=createGameboyCodeProject({settings:getSettings(),getStarterCode:()=>GAMEBOY_STARTER_CODE,starterFiles:DMG_TIMED_EXAMPLES});
+  if(slots)addStarterPresets(project);
   const audio=createGameboyCodeAudio({ensureReady:ensureAudio,getAudio,onLog:line=>controls?.appendLog(line)});
   const valid=token=>{if(disposed||token!==epoch)throw aborted();};
   function openOutput(){
@@ -46,7 +48,7 @@ export function setupGameboyCodeHost({ensureAudio,getAudio,getSettings,getSaveSo
     if(!disposed&&request===modeEpoch&&!runtime?.getState().running)audio.open();
     onActivity();
   }
-  files=setupGameboyCodeFiles({project,getSettings,getSaveSoundSettings,applySettings,setStatus,
+  files=setupGameboyCodeFiles({project,slots,getSettings,getSaveSoundSettings,applySettings,setStatus,
     async onBeforeSoundApply(){await beforeSoundApply();if(!runtime?.getState().running)await stopKeyboard();},
     async onBeforeWorkspaceReplace(){await stopSong();await stop();await stopKeyboard();}});
   function getRuntime(){

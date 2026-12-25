@@ -10,7 +10,7 @@
   <title>Tetorica DMG Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_dmg_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_dmg_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=dmg-tools-1">
+  <link rel="stylesheet" href="./synth.css?v=dmg-slots-1">
 </head>
 <body>
   <div id="dmgStartup"><section>
@@ -165,6 +165,7 @@
             </div>
           </div>
           <div id="dmgSettingPanel" role="tabpanel" aria-labelledby="dmgSettingTab" hidden>
+            <label><input id="dmgSettingProtect" type="checkbox" checked> Save edits to Auto and CH1–CH4 presets only</label>
             <label><input id="dmgSettingAutoUpdate" type="checkbox" checked> Auto update channel values</label>
           </div>
           <div id="dmgApuPanel" role="tabpanel" aria-labelledby="dmgChipTab">
@@ -197,10 +198,14 @@
             <button type="button" id="dmgVoiceTab4" value="3" role="tab" aria-controls="dmgVoicePanel" tabindex="-1" aria-selected="false">CH4 Noise</button>
           </div>
           <button id="dmgSongCaptureButton" type="button" disabled hidden>Capture to Synth</button>
-          <details class="dmg-inline-help"><summary aria-label="About channel selection">?</summary><p>One selection controls the displayed settings and keyboard. Synth uses your instrument's source pool in round robin. CH1 / CH2 are Pulse, CH3 is Wave and CH4 is Noise. Selecting a channel never copies settings or restarts Code or the song. Edit a CH to change only its touched fields. Synth edits share the touched field with its compatible channels; different CH settings stay distinct until edited. While VGM plays, knobs and keyboard directly share its four channels. Later recorded writes can change the same value or trigger again. Numbered-CH edits are temporary; Synth controls and loaded presets also update your authored sound. Pause freezes the numbered-CH controls for audition; Capture to Synth keeps that sound. VGM and Code are exclusive automatic sources, and both allow hand controls alongside them. Auto update refreshes the selected view; Off freezes automatic observation without changing the channel or keyboard route; deliberate edits appear immediately in only their touched fields while queued audio catches up. Other fields keep following the audible song. Code and Keyboard are views of the same running program. The latest Key On owns a physical channel. Wave RAM changes can end a Wave note. Save sound keeps the selected Synth channel as a single preset; VGM sounds must be captured first. Per-CH variations are session settings, not a new four-channel preset format.</p></details>
+          <details class="dmg-inline-help"><summary aria-label="About channel selection">?</summary><p>One selection controls the displayed settings and keyboard. Synth uses your instrument's source pool in round robin. CH1 / CH2 are Pulse, CH3 is Wave and CH4 is Noise. Selecting a channel never copies settings or restarts Code or the song. Edit a CH to change only its touched fields. Synth edits share the touched field with its compatible channels; different CH settings stay distinct until edited. While VGM plays, knobs and keyboard directly share its four channels. Later recorded writes can change the same value or trigger again. VGM channel edits are temporary. Synth controls and loaded presets also update your authored sound. Pause freezes the numbered-CH controls for audition; Capture to Synth keeps that sound. VGM and Code are exclusive automatic sources, and both allow hand controls alongside them. Auto update refreshes the selected view; Off freezes automatic observation without changing the channel or keyboard route; deliberate edits appear immediately in only their touched fields while queued audio catches up. Other fields keep following the audible song. Code and Keyboard are views of the same running program. The latest Key On owns a physical channel. Wave RAM changes can end a Wave note. Save sound keeps the selected Synth channel as a single preset; VGM sounds must be captured first. With preset protection on, each edited channel has its own file in /presets. CH2 ignores Sweep.</p></details>
         </div>
         <div id="dmgVoicePanel" role="tabpanel" aria-labelledby="dmgVoiceTab0">
           <p id="dmgChannelStatus" role="status" hidden>Synth · Round robin · edit and play.</p>
+          <div class="dmg-preset-row">
+            <label>Preset <select id="dmgPresetSelect"></select></label>
+            <small id="dmgEditTarget"></small>
+          </div>
           <div id="dmgSourceControls"></div>
           <p id="dmgChannelReadout"></p>
           <div id="voiceEditor"></div>
@@ -274,6 +279,6 @@
     <button id="refSave" type="button">Download</button>
     <button id="refClose" type="button">Close</button>
   </dialog>
-  <script type="module" src="./startup.js?v=dmg-tools-1"></script>
+  <script type="module" src="./startup.js?v=dmg-slots-1"></script>
 </body>
 </html>

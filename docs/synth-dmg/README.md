@@ -28,7 +28,7 @@ control in Synth applies only that touched field across the relevant channels;
 it does not replace their other settings. A mixed-settings indication explains
 when the physical channels differ.
 
-**Auto update** starts On. Change it beside a selected channel or in **Setting**. Both controls share one preference, which the browser remembers across sessions. It updates the displayed physical-CH values;
+**Auto update** starts On. Change it in **Setting**. The browser remembers this preference across sessions. It updates the displayed physical-CH values;
 Off freezes automatic observation; deliberate edits still update their touched
 fields. It does not change the selected CH, keyboard routing,
 Code execution or song playback. Use this same selector and Auto update control
@@ -427,6 +427,29 @@ During VGM playback, the DMG APU tab, CH selectors and Mixer channel buttons und
 
 Choose **Menu → Import → GBA · GSF / miniGSF / GSFLIB…**. Select a standalone GSF, or select a miniGSF together with its GSFLIB dependencies. You can import a missing library later and press Play again. The shared **Song** selector above the chip tabs lists these session tracks alongside project VGM/VGZ files. Use Play, Pause, Resume, Stop or the position slider for either format. Seeking in GSF reconstructs the driver state from the beginning. Mixer adjusts Direct Sound and DMG APU separately, and Master controls their combined output. The player uses [SkyEmu and the bundled dependency notices](../vgm_analyzer/gsf/NOTICES.txt).
 
+## Preset destinations
+
+**Setting → Save edits to Auto and CH1–CH4 presets only** starts enabled.
+Choose a channel and use **Preset** to copy a compatible sound from any
+folder under `/presets`. The first edit or copy creates the destination file.
+New cassettes include Pulse, Wave and Noise presets.
+
+| Selection | Compatible preset | Edit target |
+| --- | --- | --- |
+| Synth (Auto) | Any DMG instrument | `/presets/auto.dmg.json` |
+| CH1 | Pulse with optional Sweep | `/presets/ch1.dmg.json` |
+| CH2 | Pulse, Sweep disabled on copy | `/presets/ch2.dmg.json` |
+| CH3 | Wave including Wave RAM | `/presets/ch3.dmg.json` |
+| CH4 | Noise | `/presets/ch4.dmg.json` |
+
+Opening a preset from Files on the Code tab opens its JSON for editing.
+Outside Code, opening it from Files loads the common instrument into Auto.
+Use the channel's Preset selector to change just that voice. With Auto apply
+off, Save accepts a channel draft and Discard restores its saved controls.
+On project reload, saved CH files take precedence over the common sound.
+Turn protection off to edit the selected Auto document in place and keep
+individual channel adjustments in the current session only.
+
 ## Import sounds from VGM
 
 Select **Menu → Import → VGM / VGZ…** with a Game Boy VGM or gzip-compressed
@@ -467,10 +490,7 @@ Synth or another CH does not seed or unify settings.
 
 **Files → Save sound** and instrument JSON export save one ordinary single
 instrument for the selected idle / Code CH, or the common sound when Synth is
-selected. The four different channel sounds are a page-session bank, not a new
-portable preset format. Project / local restoration uses its saved single
-instrument to seed the four channels again; it does not restore an independent
-four-CH bank. To save a song channel, use Capture to Synth first. The public SDK,
+selected. Each saved channel uses the same portable single-instrument format. To save a song channel, use Capture to Synth first. The public SDK,
 WASM and version-1 JSON schema are unchanged. Master, keyboard layout, octave and
 the temporary Pitch wheel are performance controls and are not saved in the
 instrument preset.

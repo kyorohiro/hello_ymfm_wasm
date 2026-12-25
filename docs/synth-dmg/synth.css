@@ -342,3 +342,8 @@ main:has(.is-code-expanded) { height:100dvh; }
   .is-code-expanded .dmg-code-body:has(#codeRef:not([hidden])) > :is(#synthCodeEditorHost,textarea) { display:none; }
   .is-code-expanded #codeRef:not([hidden]) { flex:1; }
 }
+.dmg-preset-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:5px 0; }
+.dmg-preset-row label { display:flex; align-items:center; gap:6px; min-width:0; font-size:.8rem; font-weight:700; }
+#dmgPresetSelect { width:min(340px,50vw); min-width:0; font-size:.8rem; }
+#dmgEditTarget { color:var(--muted); overflow-wrap:anywhere; }
+.dmg-preset-row[hidden] { display:none; }

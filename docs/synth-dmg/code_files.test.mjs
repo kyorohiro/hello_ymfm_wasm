@@ -533,3 +533,56 @@ test('DMG explicit new instrument snapshots the selected channel and adopts it w
   const active=f.project.activeSoundPath,before=f.project.settings,count=applied.length,detached=editedWave();detached.name='Detached';
   assert.equal(await f.files.saveSound({sound:detached,select:false}),'/presets/Detached.dmg.json');assert.equal(reads,1);assert.equal(applied.length,count,'detached saves do not adopt or apply');assert.equal(f.project.activeSoundPath,active);assert.deepEqual(f.project.settings,before);assert.deepEqual(f.project.savedSettings,before);assert(f.project.savedFs.has('/presets/Detached.dmg.json'));
 });
+
+test('protected Auto and channel copies never bind the library preset to the controls',async t=>{
+  const calls=[],slots={enabled:()=>true,target:()=>1,render(){},apply:(ch,value)=>calls.push([ch,value])};
+  const f=fixture(t,{slots});await f.files.ready;
+  const path='/presets/folder/Lead.dmg.json',sound=createDefaultPreset();sound.pulse.sweep.enabled=true;
+  const data=JSON.stringify(sound);f.project.importFiles([{path,data}]);
+  await f.files.selectFile(path);
+  assert.equal(f.project.activeSoundPath,'/presets/auto.dmg.json');
+  const changed=readPreset(sound);changed.pulse.volume=3;f.files.recordSoundEdit(changed);
+  assert.equal(f.project.fs.get(path).data,data);
+  await f.files.selectFile(path,{applySound:true});
+  assert.equal(calls.at(-1)[0],1);assert.equal(calls.at(-1)[1].pulse.sweep.enabled,false);
+  assert.equal(f.project.settings.pulse.volume,3);
+  assert.equal(f.project.fs.get(path).data,data);
+  assert.equal(JSON.parse(f.project.savedFs.get('/presets/ch2.dmg.json').data).pulse.sweep.enabled,false);
+  slots.target=()=>2;
+  await assert.rejects(f.files.selectFile(path,{applySound:true}),/CH3 needs a wave/);
+  assert.equal(f.project.fs.has('/presets/ch3.dmg.json'),false);
+  slots.enabled=()=>false;
+  await f.files.selectFile(path);f.files.recordSoundEdit(changed);
+  assert.equal(JSON.parse(f.project.fs.get(path).data).pulse.volume,3);
+});
+test('channel files respect Save, Discard and restoration of the saved bank',async t=>{
+  const calls=[],slots={enabled:()=>true,target:()=>2,render(){},apply:(ch,value)=>calls.push([ch,value])};
+  const f=fixture(t,{slots});await f.files.ready;
+  const wave=editedWave();wave.source='wave';
+  f.files.recordChannel(2,wave);
+  await f.files.setAutoApply(false);
+  const next=readPreset(wave);next.wave.samples[1]=(next.wave.samples[1]+1)%16;
+  f.files.recordChannel(2,next);
+  assert.deepEqual(f.files.channelDraft(2),next);
+  await f.files.discardCurrent();assert.deepEqual(f.files.channelDraft(2),wave);
+  f.files.recordChannel(2,next);await f.files.saveCurrent();
+  assert.deepEqual(calls.at(-1),[2,next]);
+  const saved=f.project.snapshot();
+  const restored=fixture(t,{slots,store:{read:async()=>saved,write:async()=>true}});
+  calls.length=0;await restored.files.ready;await restored.files.flushSoundEdits();
+  assert.deepEqual(calls,[[2,next]]);
+  restored.project.writeEditorText('/presets/ch3.dmg.json','{');
+  assert.throws(()=>restored.files.recordChannel(2,wave));
+  assert.equal(restored.project.fs.get('/presets/ch3.dmg.json').data,'{');
+});
+
+test('a fresh cassette has three portable source presets, no factory channel overrides',async t=>{
+  const slots={enabled:()=>true,target:()=>'synth',render(){},apply(){}};
+  const f=fixture(t,{slots});await f.files.ready;
+  await f.files.newProject();
+  for(const name of ['Pulse','Wave','Noise']){
+    const file=f.project.savedFs.get('/presets/'+name+'.dmg.json');
+    assert.equal(readPreset(JSON.parse(file.data)).source,name.toLowerCase());
+  }
+  assert.equal(f.project.fs.has('/presets/ch1.dmg.json'),false);
+});
