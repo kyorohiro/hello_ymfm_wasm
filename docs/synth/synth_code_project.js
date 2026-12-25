@@ -23,8 +23,11 @@ export function createSynthCodeProject(project,{version='working',channelCount=6
       if(version==='saved') {
         const entry=fs.get(path);
         if(!entry)throw Error(`Save ${path} before running Code.`);
-        if(entry.type!=='text')throw TypeError('Code entry must be text');
-        source=entry.data;
+        // ZIP imports can keep a .js entry as bytes. Decode the saved
+        // version exactly as the editor does, without rewriting the file.
+        if(entry.type==='text')source=entry.data;
+        else if(/\.m?js$/i.test(path))source=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(entry.data);
+        else throw TypeError('Code entry must be text');
       }
       const files=createVirtualFileSystem();files.restore(fs.snapshot());
       const resolved=resolveVirtualDynamicImports(files,source,path,(text,modulePath)=>

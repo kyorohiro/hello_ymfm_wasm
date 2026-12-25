@@ -1,11 +1,12 @@
 import {createSynthProject, isPsgTonePath, isPcmTonePath} from './synth_project.js?v=fm-channel-presets-1';
 import {createSynthSongMix} from './synth_song_mix.js?v=megacd-cdda-1';
-import {setupSynthFiles} from './synth_files.js?v=fm-json-default-1';
-import {setupSynthCodeControls} from './synth_code_controls.js?v=working-saved-2';
+import {setupSynthFiles} from './synth_files.js?v=fm-code-panel-1';
+import {setupFmCodeTools} from './synth_code_reference.js';
+import {setupSynthCodeControls} from './synth_code_controls.js?v=code-panel-1';
 import {setupSynthExpandedTabs} from './synth_expanded_tabs.js?v=megacd-cdda-1';
 import {setupSynthCdda,resolveCddaInputPath} from './synth_cdda.js?v=working-saved-1';
 import {createCddaInputReader} from '../synth-huc6280/cdda_inputs.js';
-import {createSynthCodeProject} from './synth_code_project.js?v=working-saved-1';
+import {createSynthCodeProject} from './synth_code_project.js?v=working-saved-2';
 import {createSynthCodeAudio} from './synth_code_audio.js?v=megacd-cdda-1';
 import {createSynthFmEdits} from './synth_fm_edits.js?v=channel-presets-1';
 import {createSynthCodeOutput} from './synth_code_output.js?v=synth-code-stop-1';
@@ -1009,6 +1010,7 @@ const fmFormatTitle = document.querySelector('.synth-file-format-note').title;
 
 function setStatus(message) {
   status.textContent = message;
+  status.hidden = /^Code (running|stopped|applied)\.$/.test(message);
 }
 
 function updateMasterVolumeUi() {
@@ -4645,7 +4647,9 @@ songControls = setupSynthSongControls({
   },
   onStatus:setStatus,
 });
+const codeTools=setupFmCodeTools();
 codeControls=setupSynthCodeControls({
+  transformDeclarations:codeTools.declarations,
   keepRunningOnKeyboard:true,
   persistentExpanded:true,
   onViewChange:mode=>expandedTabs?.showInput(mode),
@@ -4657,6 +4661,15 @@ codeControls=setupSynthCodeControls({
     updateKeyboardAvailability();updateLooperUi();updateEventRecordUi();
   },
   setStatus,
+});
+document.getElementById('synthStopAll').addEventListener('click',async event=>{
+  event.currentTarget.blur();
+  const stops=await Promise.allSettled([codeControls.stop(),songControls.stop(),cddaHost?.stop()]);
+  try {
+    await stopRecordingForReference();
+    const failure=stops.find(result=>result.status==='rejected'&&result.reason?.name!=='AbortError');
+    if(failure)throw failure.reason;
+  }catch(error){setStatus(error.message);}
 });
 expandedTabs=setupSynthExpandedTabs({codeControls,elements:{chipTabs:editorChipTabs},selectChip:button=>switchEditorChip(button)});
 const cddaFiles=createSynthCodeProject(synthProject);

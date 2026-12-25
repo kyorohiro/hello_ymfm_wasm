@@ -2,7 +2,7 @@
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-msm-code-1';
 // Software scheduling over the existing PSG and shared authored CD media.
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
-import {setupSynthCodeControls} from '../synth/synth_code_controls.js?v=huc-working-saved-1';
+import {setupSynthCodeControls} from '../synth/synth_code_controls.js?v=code-panel-1';
 import {setupCodeTools} from './code_tools.js';
 import {selectHuc6280CodeDeclarations} from './code_declarations.js?v=huc-msm-code-1';
 import {createHuc6280CodeAudio} from './code_audio.js?v=huc-msm-code-1';

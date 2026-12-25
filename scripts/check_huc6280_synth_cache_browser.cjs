@@ -127,7 +127,12 @@ async function check(browser,name,origin,fixtures){
   const seek=async seconds=>{await bar.evaluate((node,value)=>{node.value=String(value);node.dispatchEvent(new Event('input',{bubbles:true}));node.dispatchEvent(new Event('change',{bubbles:true}));},seconds);};
   async function idle(){await until(()=>state(page).then(value=>value.seeking==='false'&&value.seekPreparing==='false'),'seek cleanup');}
   async function seekPaused(seconds){const started=Date.now();await seek(seconds);await until(()=>state(page).then(value=>value.phase==='paused'&&value.frame===Math.round(seconds*44100)),'paused seek '+seconds,60000);await idle();await until(()=>view(page).then(value=>Number(value.editor.positionFrames)===Math.round(seconds*44100)),'exact destination snapshot');return{milliseconds:Date.now()-started,stats:await cacheStats(page)};}
-  async function setCache(enabled){if(enabled)await cacheCheckbox.check();else await cacheCheckbox.uncheck();await until(()=>cacheStats(page).then(value=>value.enabled===enabled),'cache preference');}
+  async function setCache(enabled){
+    const tab=await page.locator('[data-huc-chip-tab][aria-selected=true]').getAttribute('id');
+    await page.locator('#settingChipTab').click();
+    await cacheCheckbox.setChecked(enabled);
+    await page.locator('#'+tab).click();
+    await until(()=>cacheStats(page).then(value=>value.enabled===enabled),'cache preference');}
   function bounded(value){assert(Number.isInteger(value.count)&&value.count>=0&&value.count<=64);assert(Number.isInteger(value.bytes)&&value.bytes>=0&&value.bytes<=8*1024*1024);}
   function empty(value){assert.equal(value.count,0);assert.equal(value.bytes,0);assert.equal(value.hits,0);assert.equal(value.misses,0);}
   async function clearCache(){const button=page.locator('#hucSongClearCache');let close=null;if(await button.isHidden()){const detail=page.locator('details:has(#hucSongClearCache)').last();if(await detail.count()&&!await detail.evaluate(node=>node.open)){await detail.locator(':scope > summary').click();close=detail;}}

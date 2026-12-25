@@ -141,7 +141,7 @@ async function check(browser,name,origin,fixture){
     const verify=state=>{for(const element of state.elements){assert(element.left>=-1&&element.right<=width+1,label+' viewport '+JSON.stringify(element));if(['body','main','#synthWorkspace','#hucSynthMain'].includes(element.selector))assert(element.scroll<=element.client+1,label+' horizontal overflow '+JSON.stringify(element));}};
     const before=await inspect();verify(before);const filename=path.join(config.screenshots,`${name}-${config.editor}-${label}-${width}.png`);await page.screenshot({path:filename,fullPage:true});const after=await inspect();verify(after);measurements.layouts.push({filename,before,after});
   }
-  async function stopCode(){await page.locator('#synthCodeStopButton').click();await until(()=>page.locator('#synthCodeState').textContent().then(value=>/Stopped|Idle/.test(value)),'Code stops');}
+  async function stopCode(){await page.locator('#stopAudio').click();await until(()=>page.locator('#synthCodeState').textContent().then(value=>/Stopped|Idle/.test(value)),'Code stops');}
   const observeCount=()=>page.evaluate(()=>__hucHighlightAudit.commands().filter(item=>item.method==='observeCode').length);
   try{
     await page.goto(origin+config.entry);await ready();assert(await page.locator('#hucLiveHighlightToggle').isChecked());assert.equal((await audit()).contexts,0);

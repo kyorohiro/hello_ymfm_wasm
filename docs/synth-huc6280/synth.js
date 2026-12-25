@@ -15,7 +15,7 @@ import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1'
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-msm-code-1';
 import {createEditor} from './editor.js?v=huc-samples-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
-import {setupHuc6280CodeHost} from './code_host.js?v=huc-code-reference-1';
+import {setupHuc6280CodeHost} from './code_host.js?v=huc-compact-1';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
 import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_edit.js?v=huc-working-saved-1';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -24,7 +24,7 @@ import {createVgmLibrary} from './vgm_library.js?v=huc-hes-5';
 import {channelPatch,channelPath} from './channel_files.js';
 import {createChannelOverview} from './channel_overview.js';
 import {gateMask,activityMask} from './activity.js';
-import {setupHuc6280SongControls} from './song_controls.js?v=huc-overview-1';
+import {setupHuc6280SongControls} from './song_controls.js?v=compact-overview-1';
 import {huc6280SongLiveView} from './song_live.js?v=huc-live-1';
 import {createHuc6280SongAudition} from './song_audition.js?v=huc-shared-channels-1';
 import {createDefaultPreset, readPreset, presetToCode, isWaveOnlyEdit} from './preset.js?v=wave-held-1';
@@ -38,6 +38,7 @@ import {createFretboardState, createFretboardLayout, renderFretboardControls, bu
 
 const $ = id => document.getElementById(id);
 const status = (text, error = false) => {
+  $('audioStatus').hidden=!error&&/^Code (stopped|running|playing)\.?$/i.test(text);
   $('audioStatus').textContent = text;
   $('audioStatus').dataset.error = String(error);
 };
@@ -813,6 +814,8 @@ function renderCodeLive() {
   const mediaPlayable=chipView==='msm5205'||chipView==='cdda'?canPlay(60):null;
   if(layout)for(const button of keyboard.querySelectorAll('.key')){const entry=layout.entries.find(item=>item.key===button.dataset.key);if(entry)button.disabled=!(mediaPlayable??canPlay(entry.midi+octave*12));}
   const origin=context==='vgm'?`VGM · ${songState?.seeking?'Seeking':songState?.paused?'Paused':'Playing'}`:context==='code'?'Code continues':'Synth';
+  $('hucChannelStatus').hidden=!physical;
+  $('hucChannelAutoTab').title=origin+' · Auto · round robin';
   $('hucChannelStatus').textContent=physical?`${origin} · CH ${channelTarget+1} · ${readOnly?'read-only':waiting&&!audio?'Enable audio to view and edit this channel.':songEditable?`edit hardware · ${(songState.paused?paused:liveVoice)?.playable?'keyboard: this CH':'keyboard unavailable'}`:'edit and play this channel'}${autoUpdate?'':' · Auto update Off'}`:`${origin} · Auto · round robin`;
   $('hucChannelReadout').textContent=observed?.liveError?observed.liveMessage:waiting?audio||context==='vgm'?'Waiting for recorded channel settings…':'Physical channel view starts after Enable audio or a keyboard note.':readout;
   $('hucSongCaptureButton').hidden=context!=='vgm'||!physical;$('hucSongCaptureStatus').hidden=context!=='vgm'||!physical||!$('hucSongCaptureStatus').textContent;

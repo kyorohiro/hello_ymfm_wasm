@@ -18,6 +18,9 @@ SYNTH_FILES="
 CODE.md
 synth.js
 synth_code_controls.js
+synth_code_reference.js
+synth_code_tools.js
+synth_reference.js
 synth_expanded_tabs.js
 synth_cdda.js
 synth_code_examples.js
@@ -332,7 +335,7 @@ node "${ROOT_DIR}/scripts/copy_cdda_sources.mjs" "${STAGE_DIR}"
 
 # Keep these reused, readable media modules in their existing relative layout.
 mkdir -p "${STAGE_DIR}/synth-huc6280"
-for file in cdda_source.js cdda_controls.js cdda_inputs.js cdda_session_files.js media_output.js media_keyboard.js test_pcm_controls.js test_pcm.js; do
+for file in cdda_source.js cdda_wave.js cdda_cue.js media_fader.js cdda_controls.js cdda_inputs.js cdda_session_files.js media_output.js media_keyboard.js test_pcm_controls.js test_pcm.js; do
   cp "${ROOT_DIR}/docs/synth-huc6280/${file}" "${STAGE_DIR}/synth-huc6280/${file}"
 done
 
@@ -384,7 +387,7 @@ perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./generated/#./generated/#g; s#\.\./vgm_a
   "${STAGE_DIR}/synth_pcm_loop_audio.js" "${STAGE_DIR}/synth_pcm_loop_render.js" \
   "${STAGE_DIR}/synth_fm_worklet.js" "${STAGE_DIR}/synth_fm_worklet_nuked.js"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./playground/#./playground/#g' \
-  "${STAGE_DIR}/synth_code_controls.js" "${STAGE_DIR}/synth_code_project.js" "${STAGE_DIR}/synth_code_audio.js"
+  "${STAGE_DIR}/synth_code_controls.js" "${STAGE_DIR}/synth_code_tools.js" "${STAGE_DIR}/synth_code_project.js" "${STAGE_DIR}/synth_code_audio.js"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-huc6280/#./synth-huc6280/#g' "${STAGE_DIR}/synth_cdda.js"
 perl -0pi -e 's#\.\./js/([A-Za-z0-9._-]+\.js)#./js/$1#g' "${STAGE_DIR}/synth_keyboard.js" "${STAGE_DIR}/synth_runtime.js"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./playground/#./playground/#g' "${STAGE_DIR}/synth_project.js" "${STAGE_DIR}/synth_files.js" "${STAGE_DIR}/synth_recovery.js"

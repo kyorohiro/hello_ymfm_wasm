@@ -390,8 +390,8 @@ To edit or audition the song itself, pause before stopping it.
 The header **Code / Synth** buttons beside Files choose the workspace layout.
 **Code** expands the same editor beside Files, with one tab row:
 **Code / HuC6280 / MSM5205 / CD-DA / Mixer / Setting / Keyboard**. Switch among those views
-without collapsing the workspace or restarting the performance. The transport
-stays above every expanded view, and the original header **Master** remains
+without collapsing the workspace or restarting the performance. Run / Apply / Stop, the script path and execution state appear only on the Code tab.
+The header keeps **Stop all sound** and **Master**
 available, including its orange boost indication above 100%. **Synth** or the
 restore button returns the existing controls to the normal layout. These are
 view changes: they do not save working files, change the selected HuC channel,
@@ -711,7 +711,7 @@ previous position and Play / Pause state. Stop, Code Run, a replacement song or
 project discards stale work. The displayed progress is preparation time within
 the song, rather than a percentage of a download.
 
-**Cache** starts On beside the position bar. Playback and Seek collect exact
+**Cache VGM seek data** starts On in **Setting**. Playback and Seek collect exact
 checkpoints roughly every five seconds, plus requested destinations, within a
 64-point / 8 MiB payload budget. Repeated moves start at the nearest earlier
 point. The cache includes native oscillator / LFO / Noise / DDA and resampler

@@ -211,6 +211,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
     if(byId('synthFileSaveAllButton'))byId('synthFileSaveAllButton').disabled=busy||!project.getDirtyPaths().length;
     if(byId('synthAutoApplyToggle')){byId('synthAutoApplyToggle').checked=project.autoApply;byId('synthAutoApplyToggle').disabled=busy;}
     if(byId('synthFileDirty')){byId('synthFileDirty').textContent='';byId('synthFileDirty').title='';}
+    byId('synthActiveFilePath').hidden=Boolean(draftLoaded&&path&&/\.js$/i.test(path));
     byId('synthActiveFilePath').textContent=!draftLoaded?'Restoring local project…':path||'Built-in instrument';
     byId('synthFileUndoButton').disabled=busy||!history.length;
     document.querySelector('.synth-editor').setAttribute('aria-busy', String(busy));

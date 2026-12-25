@@ -130,7 +130,7 @@
       #synthExpandedTabsSlot[hidden] { display:none; }
       #synthExpandedVolumeSlot { grid-column:1 / -1; justify-self:end; }
       #synthExpandedVolumeSlot[hidden] { display:none; }
-      .synth-workspace-actions { display:grid; grid-template-columns:auto auto; justify-content:end; align-items:center; justify-items:end; gap:4px 8px; margin-left:auto; }
+      .synth-workspace-actions { display:grid; grid-template-columns:auto auto auto; justify-content:end; align-items:center; justify-items:end; gap:4px 8px; margin-left:auto; }
       .synth-workspace-switch { display:inline-flex; }
       .synth-workspace-switch .toolbar-button { border-radius:0; }
       .synth-workspace-switch .toolbar-button:first-child { border-radius:999px 0 0 999px; }
@@ -1102,7 +1102,7 @@
         min-height:0; display:flex; flex-direction:column; overflow:auto;
       }
       .is-code-expanded #synthMainColumn > * { flex:none; }
-      .is-code-expanded #synthExpandedCodeSlot:has(#synthCodePanel:not([hidden])) {
+      .is-code-expanded #synthExpandedCodeSlot:not([hidden]):has(#synthCodePanel:not([hidden])) {
         flex:1; min-height:0; display:flex; flex-direction:column;
       }
       #synthExpandedCodeSlot #synthInputSection:has(#synthCodePanel:not([hidden])),
@@ -1529,6 +1529,45 @@
         width: max-content;
         max-width: 92vw;
       }
+      #codeRefToggle,#codeConsoleToggle { padding:4px 9px; font-size:.78rem; }
+      #codeConsoleToggle::after { content:' ▸'; }
+      #codeConsoleToggle[aria-expanded=true]::after { content:' ▾'; }
+      #codeRefToggle[aria-expanded=true],#codeConsoleToggle[aria-expanded=true] { background:#25534c; color:white; }
+      #codeUnread:not(:empty) { margin-left:5px; color:#84dace; }
+      .fm-code-body { display:flex; flex:1; min-height:0; min-width:0; gap:6px; }
+      .fm-code-body > .synth-code-editor-wrap { flex:1; min-width:0; }
+      #codeRef:not([hidden]) {
+        display:grid; grid-template-rows:auto auto minmax(0,1fr) auto;
+        flex:0 0 clamp(255px,35%,400px); gap:6px; padding:9px;
+        border:1px solid #41615b; border-radius:7px; background:#162423;
+        min-width:0; min-height:0; height:320px; font-size:.82rem;
+      }
+      .is-code-expanded #codeRef:not([hidden]) { height:auto; }
+      #codeRef > div:first-of-type { overflow:auto; }
+      #codeRef :is(h3,pre,p) { margin:6px 0; font-size:inherit; }
+      #codeRef :is(pre,p) { white-space:pre-wrap; overflow-wrap:anywhere; }
+      #codeRef pre { background:#182127; color:#e4edf5; padding:7px; border-radius:5px; }
+      #codeRef h3 { color:#84dace; }
+      #codeRef summary { cursor:pointer; padding:4px 0; }
+      #codeRef input { min-width:0; width:100%; }
+      #codeRef .ref-tools { display:flex; gap:6px; }
+      #refDialog { width:min(760px,90vw); color:#fff5e2; background:#162423; border:1px solid #41615b; border-radius:10px; }
+      #refDialog textarea { display:block; box-sizing:border-box; width:100%; height:60dvh; margin:8px 0; font:13px/1.45 monospace; }
+      #codeConsole:not([hidden]) { display:flex; flex-direction:column; margin-top:4px; padding:6px; border-top:1px solid #41615b; max-height:25dvh; }
+      #codeConsole pre { margin:0; min-height:0; }
+      #codeConsole:not(:has(pre:not(:empty)))::before { content:'No messages'; color:#b3c9c3; }
+      @media(max-width:760px) {
+        .fm-code-body { flex-direction:column; }
+        #codeRef:not([hidden]) { flex:0 0 34dvh; }
+        .synth-code-toolbar:has(#codeRefToggle) button { padding:4px 6px; font-size:.74rem; }
+      }
+      [data-code-path] { flex:1 1 60px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.74rem; }
+
+      #synthExpandedCodeSlot #codeConsole pre { max-height:18dvh; }
+      .synth-file-editor-heading:has(#synthActiveFilePath[hidden]):has(#synthFileDirty:is([hidden],:empty)) { display:none; }
+      #synthChipPsg summary { cursor:pointer; font-size:.76rem; }
+      #synthChipPsg details[open] > summary { float:left; margin-right:10px; line-height:26px; }
+      #synthPsgCanvas { clear:both; }
     </style>
   </head>
   <body>
@@ -1597,6 +1636,7 @@
           </div>
           <p class="synth-brand-caption">Mega Drive Sound <span>Sound laboratory</span></p>
           <div class="synth-workspace-actions">
+            <button id="synthStopAll" class="toolbar-button" type="button">Stop all sound</button>
             <button id="synthFilesToggle" class="toolbar-button" type="button" aria-controls="synthFilesPanel" aria-expanded="false">Files</button>
             <div class="synth-workspace-switch" role="group" aria-label="Workspace layout">
               <button id="synthWorkspaceCodeButton" class="toolbar-button" type="button" aria-pressed="false" aria-controls="synthExpandedCodeSlot" title="Open the Code workspace beside Files">Code</button>
@@ -1761,21 +1801,22 @@
             </div>
             </div>
             <div id="synthChipPsg" class="synth-chip-panel" role="tabpanel" aria-labelledby="synthChipTabPsg" hidden>
-              <div class="card visual-card">
+              <details open class="card visual-card">
+                <summary>Output</summary>
                 <div class="visual-mode-controls" role="group" aria-label="PSG audio visualization">
                   <button type="button" class="toolbar-button is-selected" data-psg-visual-mode="waveform" aria-pressed="true">Waveform</button>
                   <button type="button" class="toolbar-button" data-psg-visual-mode="spectrum" aria-pressed="false">Spectrum</button>
                 </div>
-                <p id="synthPsgVisualizerDescription" class="synth-psg-description">Final output waveform · after volume.</p>
-                <canvas id="synthPsgCanvas" class="synth-psg-canvas" width="720" height="160" role="img" aria-label="Final output waveform"></canvas>
-              </div>
+                <p hidden id="synthPsgVisualizerDescription" class="synth-psg-description">Final output waveform · after volume.</p>
+                <canvas title="Final output after volume" id="synthPsgCanvas" class="synth-psg-canvas" width="720" height="160" role="img" aria-label="Final output waveform"></canvas>
+              </details>
               <div id="synthPsgSettings" class="control-section">
                 <div class="preset-row">
                   <label for="synthPsgPresetSelect">Preset</label>
                   <select id="synthPsgPresetSelect"><option value="psg-default">PSG default</option></select>
                 </div>
                 <div class="synth-psg-heading">
-                  <div><h2>Sega PSG</h2><p class="synth-psg-session">PSG instrument · JSON / Files / Cassette</p></div>
+                  <div><h2>Sega PSG</h2></div>
                   <details id="synthPsgHelp" class="synth-psg-help">
                     <summary aria-label="About Sega PSG controls" title="About Sega PSG controls">?</summary>
                     <div class="synth-psg-help-body">
@@ -2028,19 +2069,26 @@
               </div>
               </div>
               <div id="synthCodePanel" role="tabpanel" aria-labelledby="synthInputCodeTab" hidden>
-                <div class="synth-code-toolbar">
+                <div class="synth-code-toolbar" data-code-transport="panel">
                   <button id="synthCodeRunButton" class="toolbar-button" type="button" title="Run a new code session (Ctrl/Cmd+Enter)">Run</button>
                   <button id="synthCodeApplyButton" class="toolbar-button" type="button" title="Apply edits while keeping context and named live resources" disabled>Apply</button>
                   <button id="synthCodeStopButton" class="toolbar-button" type="button" title="Stop code loops, waits, effects and notes" disabled>Stop</button>
-                  <span id="synthCodeState" class="synth-code-state" role="status">Idle</span>
+                  <span data-code-path></span><span id="synthCodeState" class="synth-code-state" role="status">Idle</span>
+                  <button class="toolbar-button" type="button" id="codeRefToggle" aria-controls="codeRef" aria-expanded="false">API Reference</button>
+                  <button class="toolbar-button" type="button" id="codeConsoleToggle" aria-controls="codeConsole" aria-expanded="false">Console<span id="codeUnread"></span></button>
                 </div>
-                <div class="synth-code-editor-wrap">
-                  <textarea id="synthCodeEditor" aria-label="JavaScript performance code" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-                  <div id="synthCodeEditorHost" aria-label="JavaScript performance code editor"></div>
+                <div class="fm-code-body">
+                  <div class="synth-code-editor-wrap">
+                    <textarea id="synthCodeEditor" aria-label="JavaScript performance code" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+                    <div id="synthCodeEditorHost" aria-label="JavaScript performance code editor"></div>
+                  </div>
+                  <aside id="codeRef" aria-label="API Reference" hidden></aside>
                 </div>
-                <p id="synthCodeEditorNote" class="synth-code-note">Run starts a new session. Apply keeps context. Auto apply off: Save files before Run / Apply. Saving Code never runs it.</p>
-                <pre id="synthCodeError" class="synth-code-log" role="alert"></pre>
-                <pre id="synthCodeLog" class="synth-code-log" aria-label="Code output"></pre>
+                <p id="synthCodeEditorNote" class="synth-code-note" hidden></p>
+                <div id="codeConsole" hidden>
+                  <pre id="synthCodeError" class="synth-code-log" role="alert"></pre>
+                  <pre id="synthCodeLog" class="synth-code-log" aria-label="Code output"></pre>
+                </div>
               </div>
             </div>
           </section>
@@ -2070,7 +2118,7 @@
     <script type="module">
       const startup = document.getElementById('startup');
       try {
-        const app = await import(new URL('./synth.js?v=loading-1', document.baseURI).href);
+        const app = await import(new URL('./synth.js?v=code-panel-1', document.baseURI).href);
         document.getElementById('startupStatus').textContent = 'Loading project and presets…';
         await app.startupReady;
         document.querySelector('main').inert = false;
@@ -2084,5 +2132,13 @@
         retry.onclick = () => location.reload();
       }
     </script>
-  </body>
+    <dialog id="refDialog" aria-labelledby="refTitle">
+    <strong id="refTitle"></strong>
+    <textarea readonly aria-label="TypeScript declarations" spellcheck="false"></textarea>
+    <output></output>
+    <button class="toolbar-button" id="refCopy" type="button">Copy</button>
+    <button class="toolbar-button" id="refSave" type="button">Download</button>
+    <button class="toolbar-button" id="refClose" type="button">Close</button>
+  </dialog>
+</body>
 </html>

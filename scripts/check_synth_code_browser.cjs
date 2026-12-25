@@ -100,7 +100,7 @@ async function code(page,source){await page.locator('#synthInputCodeTab').click(
 async function execute(page,apply=false){await page.locator(apply?'#synthCodeApplyButton':'#synthCodeRunButton').click();await until(async()=>{
   const error=await page.locator('#synthCodeError').textContent();if(error)throw Error('Code execution failed: '+error);
   return page.locator('#synthCodeState').textContent().then(v=>/Running|Playing/.test(v));},apply?'Code applies':'Code runs');}
-async function stop(page){await page.locator('#synthCodeStopButton').click();await until(()=>page.locator('#synthCodeState').textContent().then(v=>/Stopped/i.test(v)),'Code stopped');await silence(page);}
+async function stop(page){await page.locator(await page.locator('#synthCodeStopButton').isVisible()?'#synthCodeStopButton':'#synthStopAll').click();await until(()=>page.locator('#synthCodeState').textContent().then(v=>/Stopped/i.test(v)),'Code stopped');await silence(page);}
 async function range(page,selector,value){await page.locator(selector).first().evaluate((node,value)=>{node.value=String(value);node.dispatchEvent(new Event('input',{bubbles:true}));},value);}
 async function field(page,id,value){const node=page.locator('#'+id),map={synthPsgAttenuation:'[data-psg-param="attenuation"]'};await node.scrollIntoViewIfNeeded();
   for(let i=0;i<512;i++){const current=Number(await node.textContent());if(current===value)return;const parent=node.locator('..');const buttons=parent.locator('.param-button');assert.equal(await buttons.count(),2,'Numeric field has +/- controls: '+id);await buttons.nth(value>current?1:0).click();}
@@ -390,7 +390,7 @@ async function keyboardChecks(page,name) {
   const keyboard=async()=>{
     await page.locator('#synthInputKeyboardTab').click();
     await until(()=>page.locator('#synthInputKeyboardTab').getAttribute('aria-selected').then(value=>value==='true'),'Keyboard view flushes without stopping');
-    assert(await page.locator('#synthCodeStopButton').isVisible(),'The shared Code Stop is reachable from Keyboard');
+    assert(!await page.locator('#synthCodeStopButton').isVisible());assert(await page.locator('#synthStopAll').isVisible());
     await page.locator('#synthInputKeyboardTab').focus();
   };
   const press=async()=>{

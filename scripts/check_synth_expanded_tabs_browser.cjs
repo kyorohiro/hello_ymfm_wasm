@@ -71,8 +71,8 @@ function installAudioAudit() {
   }
   window.__expandedAudioAudit={read};
 }
-const TABS=['synthInputCodeTab','synthChipTabYm2612','synthChipTabPsg','synthChipTabPcm','synthChipTabCdda','synthChipTabPwm','synthSongMixButton','synthInputKeyboardTab'];
-const LABELS=['Code','YM2612','PSG','RF5C164','CD-DA','32X PWM','Mixer','Keyboard'];
+const TABS=['synthInputCodeTab','synthChipTabYm2612','synthChipTabPsg','synthChipTabPcm','synthChipTabCdda','synthChipTabPwm','synthSongMixButton','synthSettingButton','synthInputKeyboardTab'];
+const LABELS=['Code','YM2612','PSG','RF5C164','CD-DA','32X PWM','Mixer','Setting','Keyboard'];
 const LIVE_SOURCE=`const fm = await useSoundChip('ym2612');
 fm.setPreset(CH2, FM_PRESETS.sine);
 fm.noteOn(CH2, 'C4');
@@ -127,6 +127,8 @@ async function run(browser,name,origin,fixture,starterExamples) {
   const expanded=()=>page.locator('#synthWorkspace').evaluate(node=>node.classList.contains('is-code-expanded'));
   async function assertExpanded(selected) {
     await until(()=>page.locator('#'+selected).getAttribute('aria-selected').then(value=>value==='true'),'Selected expanded tab '+selected);
+    assert.equal(await page.locator('.synth-code-toolbar').isVisible(),selected==='synthInputCodeTab');
+    assert(await page.locator('#synthStopAll').isVisible());
     assert(await expanded(),'Maximized mode remains active');
     const state=await page.locator('#synthExpandedTabsSlot [role="tablist"]').evaluate(node=>({
       labels:[...node.children].filter(item=>item.getAttribute('role')==='tab').map(item=>item.textContent.trim()),
@@ -246,7 +248,7 @@ async function run(browser,name,origin,fixture,starterExamples) {
     await page.goto(origin+config.entry);await ready();
     assert.equal(await expanded(),false,'Legacy layout is the default');
     assert.deepEqual(await page.locator('.synth-workspace-actions button').evaluateAll(nodes=>nodes.map(node=>node.id)),
-      ['synthFilesToggle','synthWorkspaceCodeButton','synthWorkspaceSynthButton'],'Files and Code/Synth layouts share the header');
+      ['synthStopAll','synthFilesToggle','synthWorkspaceCodeButton','synthWorkspaceSynthButton'],'Files and Code/Synth layouts share the header');
     await assertSynthLayout();
     await page.locator('#synthWorkspaceCodeButton').focus();await page.keyboard.press('Enter');
     await assertExpanded(TABS[0]);await editorReady();
@@ -257,6 +259,11 @@ async function run(browser,name,origin,fixture,starterExamples) {
     await page.locator('#cassetteImportInput').setInputFiles({name:'expanded-fixture.cassette.zip',mimeType:'application/zip',buffer:fixture});
     await ready();await until(async()=>textFile(await draft(page),'/notes/keep.txt')==='Preserve me through Cancel and Undo.\n','Imported fixture durable');
     await selectFile('/index.js');assert.equal(await currentSource(),LIVE_SOURCE,'Same-path imported source replaces the previous Monaco model');await source(LIVE_SOURCE);
+    assert.equal(await page.locator('[data-code-path]').textContent(),'/index.js');
+    await page.locator('#codeRefToggle').click();
+    await page.locator('#codeRef').waitFor();
+    assert.match(await page.locator('#codeRef').textContent(),/fm.noteOn/);
+    await page.locator('#codeRefToggle').click();
     await page.locator('#synthCodeRunButton').click();await until(()=>page.locator('#synthCodeState').textContent().then(value=>/Running|Playing/.test(value)),'Code starts');await running();
     await page.evaluate(()=>{
       const host=document.getElementById('synthCodeEditorHost'),editor=window.monaco?.editor?.getEditors().find(item=>host.contains(item.getDomNode()));
@@ -265,7 +272,7 @@ async function run(browser,name,origin,fixture,starterExamples) {
     });
     await page.locator('#synthWorkspaceCodeButton').click();await assertExpanded(TABS[0]);
     assert(await page.locator('#synthFilesPanel').isVisible(),'Expanded layout opens Files');
-    step('Opt-in maximize opens Files and exactly one eight-tab workspace row in the requested order');
+    step('Opt-in maximize opens Files and exactly one nine-tab workspace row in the requested order');
     masterLevels=await checkMaster();
     step('Expanded Master changes measured Code PCM at 100/50/0 percent and restores it while the same live loop advances');
 
@@ -274,7 +281,7 @@ async function run(browser,name,origin,fixture,starterExamples) {
       for(const width of [1360,390])await layout(id,width);
     }
     await page.setViewportSize({width:1360,height:1000});
-    step('All eight tabs preserve maximized mode, the same live loop and held PCM; desktop and mobile layouts fit');
+    step('All nine tabs preserve maximized mode, the same live loop and held PCM; desktop and mobile layouts fit');
 
     await page.locator('#synthInputCodeTab').click();await page.locator('#synthInputCodeTab').focus();
     for(const [key,id] of [['ArrowRight',TABS[1]],['End',TABS.at(-1)],['ArrowRight',TABS[0]],['ArrowLeft',TABS.at(-1)],['Home',TABS[0]],['ArrowDown',TABS[1]],['ArrowUp',TABS[0]]]) {
@@ -282,7 +289,7 @@ async function run(browser,name,origin,fixture,starterExamples) {
       assert.equal(await page.evaluate(()=>document.activeElement?.id),id,'Navigation keeps focus on '+id);
     }
     await running();
-    step('Arrow keys wrap all eight tabs; Home/End select endpoints and focus stays on the selected tab');
+    step('Arrow keys wrap all nine tabs; Home/End select endpoints and focus stays on the selected tab');
 
     await selectFile('/lib/second.js');await assertExpanded(TABS[0]);assert.equal(await currentSource(),SECOND_SOURCE);await running();
     assert.equal(await page.evaluate(()=>globalThis.__expandedMustNotRun),undefined);
@@ -302,7 +309,7 @@ async function run(browser,name,origin,fixture,starterExamples) {
     await page.locator('#synthFileSaveButton').click();
     await until(()=>page.locator('#synthFileSaveButton').getAttribute('data-feedback').then(value=>value==='success'),'Code Save feedback');
     assert.equal((await page.locator('#synthFileSaveButton').textContent()).trim(),'✓ Saved');
-    assert(await page.locator('#synthFileRevertButton').isHidden(),'Code hides the instrument-only Revert action');
+    assert(await page.locator('#synthFileRevertButton').isDisabled(),'Saved Code has no pending changes to discard');
     await page.locator('#synthCodeExpandButton').click();await assertExpanded(TABS[0]);
     await page.locator('#synthCodeExpandButton').click();await assertSynthLayout();
     await page.locator('#synthWorkspaceCodeButton').click();await assertExpanded(TABS[0]);await running();
@@ -343,6 +350,10 @@ async function run(browser,name,origin,fixture,starterExamples) {
     await page.keyboard.up('a');
     await until(()=>page.locator('#keyboard .key[data-key="a"]').evaluate(node=>!node.classList.contains('is-active')),'Expanded keyboard releases');
     assert.equal(await page.locator('#synthFileUndoButton').isEnabled(),true);
+    await page.locator('#synthFileUndoButton').click();await ready();
+    // Saving the starter and creating the Cassette each have an Undo entry.
+    await until(async()=>(await draft(page)).workspaceId!==fresh.workspaceId,'Undo starter Save');
+    assert.equal(file(await draft(page),'/index.js'),starter);
     await page.locator('#synthFileUndoButton').click();await ready();
     await until(async()=>textFile(await draft(page),'/notes/keep.txt')==='Preserve me through Cancel and Undo.\n','Undo restores old Cassette');
     const restored=await draft(page);assert.deepEqual(restored.project.files.map(item=>item.path).sort(),oldPaths.sort());

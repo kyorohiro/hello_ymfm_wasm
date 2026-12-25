@@ -73,6 +73,8 @@ export function setupSynthCodeControls({project,files,getRuntime,onBeforeRun=asy
   function update() {
     const state=runtimeState.state??runtimeState.playback??'idle';
     const runnable=!activePath||codePath(activePath);
+    const pathLabel=codePanel.querySelector?.('[data-code-path]');
+    if(pathLabel&&pathLabel.textContent!==(activePath??''))pathLabel.title=pathLabel.textContent=activePath??'';
     codePanel.dataset.editorKind=activePath?(runnable?'javascript':'text'):'none';codePanel.dataset.runnable=String(runnable);
     runButton.disabled=fileBusy||pending||Boolean(opening)||!runnable;applyButton.disabled=fileBusy||pending||Boolean(opening)||!runtime||!runnable;
     runButton.title=applyButton.title=runnable?'':'Text files are edited and saved here; only JavaScript files can run.';

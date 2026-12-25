@@ -67,3 +67,16 @@ test('Code sample and midi locals do not shadow the optional host adapters durin
     assert.equal(await hostSample.loadFile('/samples/tone.adpcm'),'host sample');assert.deepEqual(calls,[['/samples/tone.adpcm',[12,1,0,255]]]);
   }finally{delete globalThis.__tetoricaVirtualFiles;}
 });
+
+test('a saved UTF-8 Cassette script can run from bytes without accepting arbitrary binary data',async()=>{
+  const project=createSynthProject(),context={};
+  project.fs.writeFile('/index.js',new TextEncoder().encode('context.label="音";'));
+  project.fs.writeFile('/bad.js',Uint8Array.of(255));
+  project.fs.writeFile('/sample.bin',Uint8Array.of(65));
+  project.setAutoApply(false);
+  project.fs.writeText('/index.js','throw Error("unsaved");');
+  const bridge=createSynthCodeProject(project,{version:'saved'});
+  await new AsyncFunction('context',bridge.prepareSource(''))(context);
+  assert.equal(context.label,'音');
+  for(const path of ['/bad.js','/sample.bin'])assert.throws(()=>bridge.prepareSource('',{path}),TypeError);
+});

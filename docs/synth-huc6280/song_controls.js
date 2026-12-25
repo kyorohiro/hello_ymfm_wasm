@@ -68,6 +68,7 @@ export function setupHuc6280SongControls({project,getAudio,beforePlay,
       state.playback==='paused'?'Paused.':state.playback==='starting'?'Starting…':state.playback==='ended'?'Finished.':
       state.playback==='error'?state.errorMessage||'Playback failed.':state.hasSource?'Ready. Press Play; your instrument is kept.':
       'Add a VGM / VGZ to Files to hear a reference song.');
+    status.hidden=!selectionError&&!state.loading&&!choosing&&!state.seeking&&!state.seekPreparing&&!state.seekCancelling&&!state.seekMessage&&state.playback!=='error';
     text(status,message);status.dataset.error=String(Boolean(selectionError||state.playback==='error'||state.seekMessage?.startsWith('Seek failed:')));
     text(position,`${time(state.positionSeconds)}${state.durationSeconds!=null?` / ${time(state.durationSeconds)}`:''}`);
     if(seek){

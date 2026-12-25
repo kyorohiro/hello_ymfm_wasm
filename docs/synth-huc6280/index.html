@@ -10,7 +10,7 @@
   <title>Tetorica HuC6280 Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_huc6280_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_huc6280_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=huc-code-reference-1">
+  <link rel="stylesheet" href="./synth.css?v=huc-compact-1">
 </head>
 <body>
   <div id="hucStartup"><section>
@@ -66,6 +66,7 @@
         <div id="hucSynthMain" class="spu-main huc-main" data-chip-view="huc6280">
           <div id="synthExpandedTabsSlot" hidden></div>
           <div id="hucSynthEditor">
+      <div class="huc-vgm-bar">
       <section id="hucSongPlayer" class="huc-song-player" aria-label="VGM reference playback" data-state="stopped">
         <div class="huc-song-row">
           <label for="hucSongSelect">VGM <select id="hucSongSelect" aria-label="Reference VGM song"><option value="">No VGM files</option></select></label>
@@ -78,7 +79,6 @@
           <input id="hucSongSeek" type="range" min="0" max="0" step="0.01" value="0" aria-label="VGM song position in seconds" disabled>
           <output id="hucSongSeekPosition" for="hucSongSeek">0:00.00</output>
           <button id="hucSongCancelSeek" type="button" hidden>Cancel seek</button>
-          <label class="huc-song-cache-toggle"><input id="hucSongCacheEnabled" type="checkbox" checked>Cache</label>
         </div>
         <p id="hucSongStatus" class="subtext" role="status">Add a VGM / VGZ to hear a reference performance.</p>
       </section>
@@ -115,6 +115,7 @@
         </div>
       </details>
 
+      </div>
       <div class="huc-chip-tabs" role="tablist" aria-label="PC Engine sound sources">
         <button id="huc6280ChipTab" type="button" role="tab" data-huc-chip-tab="huc6280" aria-controls="huc6280ChipPanel" aria-selected="true">HuC6280</button>
         <button id="msm5205ChipTab" type="button" role="tab" data-huc-chip-tab="msm5205" aria-controls="msm5205ChipPanel" aria-selected="false" tabindex="-1">MSM5205</button>
@@ -331,6 +332,7 @@
 
       <section id="settingChipPanel" class="huc-source-mixer" role="tabpanel" aria-labelledby="settingChipTab" data-huc-chip-panel="setting" hidden>
         <h2>Setting</h2>
+          <label class="huc-song-cache-toggle"><input id="hucSongCacheEnabled" type="checkbox" checked>Cache VGM seek data</label>
         <label><input type="checkbox" id="hucProtectPresets" checked> Save Synth edits to Auto and CH1–CH6 presets only</label>
         <label><input type="checkbox" id="hucSettingShowAll">Show all channel states</label>
         <label><input type="checkbox" id="hucActivityEnabled" checked> Show chip and channel activity</label>
@@ -370,7 +372,7 @@
         </div>
         </div>
         <div id="synthCodePanel" class="spu-code-panel" role="tabpanel" aria-labelledby="synthInputCodeTab" hidden>
-          <div class="spu-code-toolbar"><button id="synthCodeRunButton" class="primary" type="button">Run</button><button id="synthCodeApplyButton" type="button" disabled>Apply</button><button id="synthCodeStopButton" type="button" disabled>Stop</button><span id="synthCodeState" role="status">Idle</span>
+          <div class="spu-code-toolbar" data-code-transport="panel"><button id="synthCodeRunButton" class="primary" type="button">Run</button><button id="synthCodeApplyButton" type="button" disabled>Apply</button><button id="synthCodeStopButton" type="button" disabled>Stop</button><span data-code-path></span><span id="synthCodeState" role="status">Idle</span>
             <button type="button" id="codeRefToggle" aria-controls="codeRef" aria-expanded="false">API Reference</button>
             <button type="button" id="codeConsoleToggle" aria-controls="codeConsole" aria-expanded="false">Console<span id="codeUnread"></span></button>
           </div>
@@ -396,7 +398,7 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./startup.js?v=huc-code-reference-1"></script>
+  <script type="module" src="./startup.js?v=huc-compact-1"></script>
   <dialog id="refDialog" aria-labelledby="refTitle">
     <strong id="refTitle"></strong>
     <textarea readonly aria-label="TypeScript declarations" spellcheck="false"></textarea>

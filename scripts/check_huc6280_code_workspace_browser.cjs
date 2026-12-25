@@ -159,13 +159,13 @@ async function check(browser,name,origin,fixture){
     assert.equal(await fs.readFile(await download.path(),'utf8'),types);
     await page.locator('#refClose').click();
     // Simulate an embedded browser without write access to the system clipboard.
-    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined})&&true);
+    await page.evaluate(()=>Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{throw new DOMException('Denied','NotAllowedError');}})&&true);
     await ref.getByText('Copy for AI',{exact:true}).click();
     await page.locator('#refDialog').waitFor();
     const guide=await page.locator('#refDialog textarea').evaluate(node=>node.value.slice(node.selectionStart,node.selectionEnd));
     assert(guide.endsWith(types)&&guide.includes('await cd.play()')&&!guide.includes('__hucWorkspaceProbe'));
     await page.locator('#refClose').click();
-    await page.evaluate(()=>delete navigator.clipboard);
+    await page.evaluate(()=>delete navigator.clipboard.writeText);
     await page.locator('#codeRefToggle').click();
     await page.evaluate(()=>{const log=document.getElementById('synthCodeLog');log.textContent='first';log.textContent+='\nsecond';});
     assert.equal(await page.locator('#codeUnread').textContent(),'2');
@@ -182,8 +182,8 @@ async function check(browser,name,origin,fixture){
     const initialGraph=await audit();
     await page.evaluate(()=>{globalThis.__hucWorkspaceDom={input:document.getElementById('masterVolume'),code:document.getElementById('synthCodeEditor'),host:document.getElementById('synthCodeEditorHost'),
       editor:window.monaco?.editor?.getEditors().find(editor=>document.getElementById('synthCodeEditorHost').contains(editor.getDomNode()))??null};if(__hucWorkspaceDom.editor)__hucWorkspaceDom.model=__hucWorkspaceDom.editor.getModel();});
-    for(const id of TAB_IDS){await choose(id);await assertTabs(id);assert(await page.locator('#masterVolume').isVisible());assert(await page.locator('#synthCodeRunButton').isVisible());}
-    await expectSameGraph(initialGraph);step('Header Code opens one persistent seven-tab workspace without opening audio; original Master and transport remain accessible');
+    for(const id of TAB_IDS){await choose(id);await assertTabs(id);assert(await page.locator('#masterVolume').isVisible());assert.equal(await page.locator('#synthCodeRunButton').isVisible(),id==='synthInputCodeTab');assert(await page.locator('#stopAudio').isVisible());}
+    await expectSameGraph(initialGraph);step('Header Code opens one persistent seven-tab workspace without opening audio; Master and Stop all remain accessible, transport follows Code');
 
     // Expanded keyboard navigation must intercept the original four-chip handler.
     await returnCode();await page.locator('#synthInputCodeTab').focus();

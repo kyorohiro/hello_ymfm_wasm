@@ -4,7 +4,7 @@ Open **Code** below the instrument editor. The first visit creates `/index.js` o
 
 - **Run** starts a fresh session.
 - **Apply** updates the source while retaining `context`, prepared resources and named live loops/effects.
-- **Stop** cancels loops and pending waits immediately, fades Code output over 8 ms, then releases notes and effects and clears the live session. This is a software output fade. Keyboard / Code switches only the input view; the same loops, context and FX keep running. The shared Run / Apply / Stop row stays visible with the keyboard.
+- **Stop** cancels loops and pending waits immediately, fades Code output over 8 ms, then releases notes and effects and clears the live session. This is a software output fade. Keyboard / Code switches only the input view; the same loops, context and FX keep running. The Code tab shows Run / Apply / Stop, the script path and execution state. From other tabs, use **Stop all sound** in the header to silence the whole synth. Open **API Reference** in Code to search methods or copy and download the TypeScript declarations. **Console** opens automatically for errors.
 
 Choosing the **Code** tab keeps focus on that tab, so computer keys can still play
 the selected sound, including after Code stops. Click inside the editor to type;

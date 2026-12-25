@@ -265,7 +265,7 @@ footer div { display:flex; flex-wrap:wrap; align-items:baseline; gap:5px; }
 .huc-test-pcm [data-error="true"] { color:#ff9c86; }
 
 /* The header stays outside both scroll panes in the Code workspace. */
-main { padding:6px; }
+main { max-width:none; padding:6px; }
 .synth-shell { padding:12px; border-radius:16px; }
 .synth-heading { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:0 0 8px; }
 .synth-heading .product-identity { gap:8px; }
@@ -289,7 +289,7 @@ main { padding:6px; }
 .huc-monitor { padding:6px 10px; }
 .huc-monitor summary { cursor:pointer; font-size:.8rem; font-weight:700; }
 .huc-monitor:not([open]) { min-height:0; }
-.huc-monitor .monitor-body { margin-top:4px; }
+.huc-monitor .monitor-body { clear:both; min-height:0; margin-top:4px; }
 .huc-monitor .monitor-plot, .huc-monitor #outputCanvas { height:150px; min-height:0; }
 .huc-monitor .monitor-pitch { height:150px; min-height:0; }
 .huc-monitor .monitor-pitch input { min-height:0; flex:1; }
@@ -426,8 +426,17 @@ button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px
 [data-media-fade] meter { width:clamp(40px,12vw,140px); }
 [data-media-fade] output { min-width:6ch; font-variant-numeric:tabular-nums; }
 
-/* Code tools stay out of the shared Keyboard transport. */
-#synthWorkspace:has(#synthCodePanel[hidden]) :is(#codeRefToggle,#codeConsoleToggle) { display:none; }
+/* Share one row when the VGM library is closed. */
+.huc-vgm-bar { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+.huc-vgm-bar .huc-song-player { flex:1 1 620px; margin:0; }
+.huc-vgm-bar .huc-song-seek { flex-basis:145px; }
+#hucSongSeek:not(:focus) + #hucSongSeekPosition { display:none; }
+.huc-vgm-bar .huc-vgm-import { margin:0; min-width:0; padding:5px 8px; }
+.huc-vgm-bar .huc-vgm-import[open] { flex-basis:100%; }
+.huc-vgm-bar .huc-vgm-import > summary { padding:3px; font-size:.8rem; }
+.has-files #hucEditTarget { display:none; }
+.huc-monitor[open] > summary { float:left; line-height:30px; margin-right:10px; }
+.huc-monitor .visual-mode-controls button { padding:4px 8px; min-height:28px; font-size:.76rem; }
 #codeRefToggle,#codeConsoleToggle { padding:4px 9px; font-size:.78rem; }
 #codeConsoleToggle::after { content:' ▸'; }
 #codeConsoleToggle[aria-expanded=true]::after { content:' ▾'; }
@@ -460,3 +469,4 @@ button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px
   #codeRef:not([hidden]) { flex:0 0 34dvh; }
   .spu-code-toolbar:has(#codeRefToggle) button { padding:4px 6px; font-size:.74rem; }
 }
+[data-code-path] { flex:1 1 60px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.74rem; }
