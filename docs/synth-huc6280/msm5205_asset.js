@@ -132,7 +132,7 @@ export function readMsmSettings(text,bytes){
   const settings=JSON.parse(text);
   if(settings?.format!=='tetorica-msm5205-v1')return null;
   const {frames,rate,loop}=settings;
-  if(!Number.isInteger(frames)||frames<1||Math.ceil(frames/2)!==bytes.length||
+  if(!Number.isInteger(frames)||frames<1||Math.ceil(frames/2)!==bytes.byteLength||
     !Number.isInteger(rate)||rate<0||rate>15||typeof loop!=='boolean')
     throw RangeError('Invalid MSM5205 settings or ADPCM length mismatch.');
   return settings;

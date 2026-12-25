@@ -17,7 +17,7 @@ export function resolveHuc6280CodeNoteTarget(client,target,method,args){
  * No independent HuC6280, AudioContext or speaker connection is created.
  */
 export function createHuc6280CodeAudio({ensureReady,getAudio,onLog=()=>{},createFxRack=createNativeFXRack,
-  createOutput=createSynthCodeOutput,readFile,readCddaFile,resolveCddaPath,createMedia=createHuc6280Cdrom2Audio,msm5205Source,cddaSource,getRestorePreset=()=>null}={}) {
+  createOutput=createSynthCodeOutput,readFile,readMsmSelection,readCddaFile,resolveCddaPath,createMedia=createHuc6280Cdrom2Audio,msm5205Source,cddaSource,getRestorePreset=()=>null}={}) {
   for(const callback of [ensureReady,getAudio,onLog,createFxRack,createOutput,createMedia,getRestorePreset])
     if(typeof callback!=='function')throw new TypeError('HuC6280 Code audio requires host callbacks');
   let epoch=0,owner=null,disposed=false,stopping=null;
@@ -73,7 +73,7 @@ export function createHuc6280CodeAudio({ensureReady,getAudio,onLog=()=>{},create
     const source=name==='msm5205'?msm5205Source:cddaSource,slot=name==='msm5205'?'msmClient':'cddaClient';
     if(source){
       if(!item[slot]){
-        const pending=source.useCodeClient({readFile:name==='cdda'?(readCddaFile??readFile):readFile,resolvePath:name==='cdda'?resolveCddaPath:undefined,isCurrent:()=>!disposed&&epoch===token&&owner===item&&!item.closed&&getAudio()===item.engine,
+        const pending=source.useCodeClient({readMsmSelection:name==='msm5205'?readMsmSelection:undefined,readFile:name==='cdda'?(readCddaFile??readFile):readFile,resolvePath:name==='cdda'?resolveCddaPath:undefined,isCurrent:()=>!disposed&&epoch===token&&owner===item&&!item.closed&&getAudio()===item.engine,
           onDispose(){if(item[slot]===pending)item[slot]=null;}});
         item[slot]=pending;
       }

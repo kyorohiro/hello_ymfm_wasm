@@ -83,8 +83,20 @@ async function check(browser,name,origin,f){
     await rate(page,10);await page.locator('#msmLoop').uncheck();const pending=await ui(page);assert.equal(pending.defaultRate,'10');assert.equal(pending.activeRate,'12');assert.equal(pending.activeLoop,'true');assert.match(await page.locator('#msmNextPlayHint').textContent(),/next|Replay|Play/i);assert((await audio(page)).hz440>.005,'Rate change does not rewrite the running player');
     await page.locator('#msmPlay').click();await playing(page);await until(()=>ui(page).then(x=>x.activeRate==='10'&&x.activeLoop==='false'),'Replay applies Rate and Loop');measurements.replay=await audio(page);assert(measurements.replay.hz293>.005);await mix(page,true);assert.equal((await audio(page)).peak,0);await mix(page,false);assert((await audio(page)).rms>.005);await page.locator('#msmStop').click();await stopped(page);assert.equal((await audio(page)).peak,0);
 
+    step('A saved selection restores the same rate, loop and length in Code');
+    await page.click('#msmSaveRange');
+    await until(()=>page.inputValue('#msmSampleSelect').then(path=>path.startsWith('/samples/')),'saved ADPCM');
+    const clipPath=await page.inputValue('#msmSampleSelect');
+    await rate(page,12);await page.check('#msmLoop');
     step('UI and guarded Code share the same ADPCM RAM, and Code sample loads update the displayed decoded wave');
     await source(page,CODE);await run(page);const shared=await codeStatus(page);assert.equal(shared.sourceId,(await ui(page)).sourceId);assert.equal(shared.sample.bytes,f.raw.length);assert.equal(String(shared.revision),(await ui(page)).revision);
+    const restored=await page.evaluate(async path=>{
+      const m=__msmUiProbe.m;
+      await m.loadMemory(path);await m.play();
+      const state=await m.getState();await m.stop();return state;
+    },clipPath);
+    assert.equal(restored.rate,10);assert.equal(restored.loop,false);
+    assert.equal(restored.length,f.raw.length*2);assert.equal(restored.sample.path,clipPath);
     const beforeCodeWave=(await wave(page)).data;await page.evaluate(async()=>{await __msmUiProbe.m.loadSample({sampleRate:8000,channels:[Float32Array.from({length:8000},(_,i)=>.25*Math.sin(i*2*Math.PI*660/8000))]},{rate:12});});await until(()=>ui(page).then(x=>x.revision!==String(shared.revision)),'Code load reflected in UI');assert.notEqual((await wave(page)).data,beforeCodeWave);assert.equal((await ui(page)).assetBytes,'4000');assert.equal((await codeStatus(page)).sourceId,shared.sourceId);
 
     step('Rate, Loop, UI sample replacement, Play/Stop and Apply preserve running Code loops and source ownership');

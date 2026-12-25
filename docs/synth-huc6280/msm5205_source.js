@@ -3,7 +3,7 @@
 // Loading is passive; only Play/raw register writes borrow the Synth clock.
 import {createMsm5205Audio} from '../js/msm5205_audio.js';
 import {createMsm5205Player} from '../js/msm5205_player.js';
-import {prepareMsm5205Asset} from './msm5205_asset.js?v=save-1';
+import {prepareMsm5205Asset,readMsmSettings} from './msm5205_asset.js?v=code-1';
 import {createPceMediaOutput,readMediaReleaseSeconds} from './media_output.js?v=huc-media-live-1';
 
 let nextSource=0;
@@ -15,7 +15,7 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
   if([ensureAudio,getAudio,onState,onError,prepareAsset,createAudio,createPlayer].some(fn=>typeof fn!=='function')||
     readFile!==undefined&&typeof readFile!=='function')throw TypeError('MSM5205 source requires the Synth audio owner and callbacks');
   const sourceId=`huc6280-synth:msm5205-source:${++nextSource}`,listeners=new Set(),leases=new Set();
-  let dead=false,authority=0,revision=0,rateRevision=0,asset=null,defaults={rate:12,loop:false},actual=null,error=null;
+  let dead=false,authority=0,revision=0,rateRevision=0,loopRevision=0,asset=null,defaults={rate:12,loop:false},actual=null,error=null;
   let pendingLoad=null,loadSerial=0,operation=0,codeEpoch=0,leaseSerial=0,endpoint=null,starting=null,tail=Promise.resolve(),stopping=null;
   let playbackGeneration=0,lastPlayback=null;
   let previewing=null,releasing=null;
@@ -135,9 +135,20 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
   async function load(source,options,format,lease,edit){
     checkLease(lease);authority++;cancelPreview();cancelLoad();error=null;
     const controller=new AbortController(),signal=options.signal?AbortSignal.any([controller.signal,options.signal]):controller.signal;
-    const item={serial:++loadSerial,controller,signal,lease,rateRevision};pendingLoad=item;emit();
+    const item={serial:++loadSerial,controller,signal,lease,rateRevision,loopRevision};pendingLoad=item;emit();
     try{
-      checkLoad(item);const path=options.path??(typeof source==='string'?source:null);
+      checkLoad(item);
+      if(format==='adpcm'&&typeof source==='string'&&/\.adpcm$/i.test(source)&&lease?.readMsmSelection){
+        const pair=lease.readMsmSelection(source);
+        const settings=readMsmSettings(pair.metadata,pair.bytes);
+        options={...options,path:options.path??pair.path,name:options.name??pair.path.split('/').pop(),
+          rate:options.rate??settings?.rate,loop:options.loop??settings?.loop,
+          packedFrames:options.packedFrames??settings?.frames};
+        source=pair.bytes;
+      }
+      if(format==='adpcm'&&options.loop!==undefined&&typeof options.loop!=='boolean')
+        throw TypeError('MSM5205 Loop must be boolean');
+      const path=options.path??(typeof source==='string'?source:null);
       if(typeof source==='string'){
         const reader=lease?.readFile??readFile;if(!reader)throw Error('MSM5205 file loading requires readFile');
         source=await reader(source);checkLoad(item);
@@ -150,6 +161,8 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
         if(physical)await install(physical,prepared,token,lease,item);
         checkLoad(item);asset=prepared;undo=edit?.previous??null;revision++;
         if(!edit&&rateRevision===item.rateRevision)defaults={...defaults,rate:prepared.info.rate};
+        if(format==='adpcm'&&options.loop!==undefined&&loopRevision===item.loopRevision)
+          defaults={...defaults,loop:options.loop};
         actual=null;error=null;
         pendingLoad=null;emit();return asset.info;
       };
@@ -256,6 +269,7 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
     const next={...defaults,...patch};
     if(!Number.isInteger(next.rate)||next.rate<0||next.rate>15||typeof next.loop!=='boolean')throw RangeError('MSM5205 rate must be 0..15 and Loop boolean');
     if(defaults.rate!==next.rate)rateRevision++;
+    if(defaults.loop!==next.loop)loopRevision++;
     defaults=next;error=null;emit();return read();
   }
   // UI-only replacement of authored test PCM. Preparation stays passive; the
@@ -292,9 +306,9 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
       if(!isAbort(reason)&&previewing===item)fail(reason);throw reason;
     }finally{if(previewing===item)previewing=null;}
   }
-  async function useCodeClient({isCurrent=()=>true,readFile:codeReadFile,onDispose=()=>{}}={}){
+  async function useCodeClient({isCurrent=()=>true,readFile:codeReadFile,readMsmSelection,onDispose=()=>{}}={}){
     if(typeof isCurrent!=='function'||typeof onDispose!=='function'||codeReadFile!==undefined&&typeof codeReadFile!=='function')throw TypeError('MSM5205 Code lease requires host callbacks');
-    const lease={epoch:codeEpoch,serial:++leaseSerial,closed:false,isCurrent,readFile:codeReadFile};checkLease(lease);authority++;leases.add(lease);
+    const lease={epoch:codeEpoch,serial:++leaseSerial,closed:false,isCurrent,readFile:codeReadFile,readMsmSelection};checkLease(lease);authority++;leases.add(lease);
     const client={id:`${sourceId}:code:${lease.serial}`,chip:'msm5205',sourceId,
       loadMemory:(source,options={})=>load(source,options,'adpcm',lease),
       loadSample:(source,options={})=>load(source,options,'wav',lease),

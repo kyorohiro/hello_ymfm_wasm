@@ -291,3 +291,14 @@ Tetorica 独自の付随 JSON。外部資料の追加参照はなし。形式名
   [単体テスト](msm5205_asset.test.mjs) で Rate 0・9・15 の奇数開始・奇数長について元データの途中から試奏した復号値と照合。
 - [ブラウザーテスト](../../scripts/check_huc6280_synth_browser.cjs) は Chromium と WebKit で物理出力をミュートし、
   生データと Cassette 内のバイト列、付随 JSON、再取込後の Rate と Loop、復号 WAV 全体の一致を検査。
+
+### MSM5205 の Code 連携
+
+HuC6280 Synth 独自の Files 連携。新規外部資料はなし。
+[Code プロジェクト](code_project.js) は実行ファイル基準でパスを解決し、保存済みの音声と設定を同時に取得する。
+[共有ソース](msm5205_source.js) では再生ごとの指定、読み込み時の指定、保存した値の順で優先する。
+バイト列を直接渡した場合、表示用の path から設定を探索しない。
+
+- [共有ソーステスト](msm5205_source.test.mjs) で3符号・Rate 9・Loop 有効の同じ素材を UI と Code から再生し、共有 WASM の左出力 1,000 フレームの完全一致と非無音を確認。付属例の実行も検査。
+- [プロジェクトテスト](code_project.test.mjs) で Auto apply 無効時の未保存 JSON を除外。[型テスト](code_declarations.test.mjs) で loadMemory の loop と packedFrames を検査。
+- [配布版の連携テスト](../../scripts/check_huc6280_synth_msm5205_browser.cjs) は Chromium・WebKit で保存後に画面設定を変更し、Code から Rate 10・Loop 無効・元の長さが復元されることを確認。物理出力はミュート。

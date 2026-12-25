@@ -435,3 +435,53 @@ test('RAM trim preserves high-first codes, odd length, and one undo without open
   assert.equal(source.canUndoTrim(),false);
   await source.dispose();
 });
+
+test('Code and UI play identical decoded PCM for an odd saved selection, with explicit overrides',async()=>{
+  const f=fixture(),bytes=Uint8Array.of(0x72,0x80),path='/samples/hit.adpcm';
+  const metadata=JSON.stringify({format:'tetorica-msm5205-v1',frames:3,rate:9,loop:true});
+  try{
+    await f.source.loadMemory(bytes,{packedFrames:3,rate:9,loop:true});
+    await f.source.play();
+    const expected=f.adapters.at(-1).render(1000);
+    assert(expected.some(value=>value!==0));
+    await f.source.stop();
+    f.source.setDefaults({rate:15,loop:false});
+    const client=await f.source.useCodeClient({readMsmSelection:()=>({bytes,path,metadata})});
+    const info=await client.loadMemory(path);
+    assert.equal(info.frames,3);
+    assert.deepEqual(f.source.read().defaults,{rate:9,loop:true});
+    await client.play();
+    assert.deepEqual(f.adapters.at(-1).render(1000),expected);
+    await client.play({loop:false,rate:12});
+    assert.deepEqual(f.source.read().defaults,{rate:9,loop:true});
+    const full=await client.loadMemory(path,{rate:0,loop:false,packedFrames:4});
+    assert.equal(full.frames,4);
+    assert.deepEqual(f.source.read().defaults,{rate:0,loop:false});
+    await assert.rejects(client.loadMemory(path,{loop:1}),TypeError);
+    assert.equal(f.source.read().asset.info.frames,4);
+  }finally{await f.source.dispose();}
+});
+
+test('selection example reloads the displayed file and shares the restored loop with the Synth',async()=>{
+  const {PC_ENGINE_CODE_EXAMPLES}=await import('./cdrom2_examples.js');
+  const run=new (Object.getPrototypeOf(async function(){}).constructor)('useSoundChip','console',PC_ENGINE_CODE_EXAMPLES['/examples/msm5205-selection.js']);
+  const f=fixture(),path='/samples/example.adpcm',bytes=Uint8Array.of(0x12,0x30);
+  try{
+    const client=await f.source.useCodeClient({readMsmSelection:requested=>{
+      assert.equal(requested,path);
+      return {path,bytes,metadata:JSON.stringify({format:'tetorica-msm5205-v1',rate:7,frames:3,loop:true})};
+    }});
+    const use=async chip=>{assert.equal(chip,'msm5205');return client;};
+    const logs=[],output={log:(...args)=>logs.push(args)};
+    await run(use,output);
+    assert.match(logs[0][0],/Load a saved/);
+    await f.source.loadMemory(bytes,{path});
+    await run(use,output);
+    const state=await client.getState();
+    assert.deepEqual(logs[1],[path,3,{rate:7,loop:true}]);
+    assert.equal(state.state,'playing');
+    assert.equal(state.length,3);
+    assert.equal(state.rate,7);
+    assert.equal(state.loop,true);
+  }finally{await f.source.dispose();}
+});

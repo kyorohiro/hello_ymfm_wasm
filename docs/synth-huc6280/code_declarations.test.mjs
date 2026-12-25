@@ -47,6 +47,9 @@ const observed:'sent'=state.observation.registers;const samples:number=state.dda
 await livePrepare('state',async api=>{const chip=await api.useSoundChip('huc6280');return chip;});
 await tween({seconds:2},async value=>{await pce.setVolume(CH1,Math.round(31*value));});pg.log(source);await pce.dispose();
 const adpcm=await useSoundChip('msm5205');
+await adpcm.loadMemory('/samples/hit.adpcm',{loop:false,packedFrames:3,rate:0});
+// @ts-expect-error Loop accepts only boolean
+await adpcm.loadMemory('/samples/hit.adpcm',{loop:1});
 await adpcm.loadMemory('/audio/drum.adpcm',{rate:10,name:'Drum'});await adpcm.loadSample({sampleRate:8000,channels:[new Float32Array(800)]},{rate:12,path:'/audio/drum.wav'});
 await adpcm.play({offset:0,length:100,loop:true,rate:12});await adpcm.writeRegister(1,7);const adpcmState=await adpcm.getState();adpcmState.positionNibbles;await adpcm.stop();
 const sourceId:string=adpcm.sourceId;const stateId:string=adpcmState.sourceId;const revision:number=adpcmState.revision;

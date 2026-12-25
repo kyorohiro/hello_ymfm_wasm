@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {msmRangeBins,hasMsmInput,msmSettings,readMsmSettings,encodeMsmWav} from './msm5205_asset.js?v=save-1';
+import {msmRangeBins,hasMsmInput,msmSettings,readMsmSettings,encodeMsmWav} from './msm5205_asset.js?v=code-1';
 // The authored ADPCM sample, independent of the VGM reference decoder.
 const hostTimeout=globalThis.setTimeout.bind(globalThis),hostClearTimeout=globalThis.clearTimeout.bind(globalThis);
 const rateHz=rate=>1536000/(48*(16-rate));
@@ -164,14 +164,13 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
     const entry=entries().find(file=>file.path===selected),file=project.fs.get(selected);if(!entry||file?.type!=='binary')return false;
     cancelPending();const serial=++loadSerial,controller=new AbortController(),path=selected;
     const wav=format.value==='wav',metadata=wav?null:settingsText(path);
-    loading={controller,path,revision:entry.revision,wav,metadata,loopChanged:false};localError='';
+    loading={controller,path,revision:entry.revision,wav,metadata};localError='';
     try{
       const options={name:path.split('/').pop(),path,rate:source.read().defaults.rate,signal:controller.signal};
       const settings=readMsmSettings(metadata,file.data);
-      if(settings){options.rate=settings.rate;options.packedFrames=settings.frames;}
+      if(settings){options.rate=settings.rate;options.loop=settings.loop;options.packedFrames=settings.frames;}
       await source[wav?'loadSample':'loadMemory'](file.data,options);
       if(disposed||serial!==loadSerial||controller.signal.aborted)return false;
-      if(settings&&!loading.loopChanged)source.setDefaults({loop:settings.loop});
       onStatus(`Loaded ${path} into MSM5205 · press Play to hear it. Code and HuC6280 continue.`);return true;
     }catch(error){if(serial===loadSerial)report(error);return false;}
     finally{if(serial===loadSerial){loading=null;render();}}
@@ -195,7 +194,7 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
     })().catch(error=>{if(serial===playSerial)report(error);}).finally(()=>{if(!disposed&&serial===playSerial){playPending=false;render();}});
   });
   listen(stop,'click',()=>{stop.blur();cancelPlay();cancelPending({all:true});localError='';void source.stop().then(onOutput).catch(report);});
-  listen(loop,'change',()=>{loop.blur();if(loading)loading.loopChanged=true;localError='';try{source.setDefaults({loop:loop.checked});}catch(error){report(error);}});
+  listen(loop,'change',()=>{loop.blur();localError='';try{source.setDefaults({loop:loop.checked});}catch(error){report(error);}});
   for(const button of root.querySelectorAll('[data-msm-rate-delta]')){
     listen(button,'pointerdown',event=>{if(event.button===0){event.preventDefault();doc.activeElement?.blur?.();}});
     listen(button,'click',()=>{button.blur();setRate(source.read().defaults.rate+Number(button.dataset.msmRateDelta));});

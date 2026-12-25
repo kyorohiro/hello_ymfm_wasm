@@ -372,11 +372,11 @@ stops MSM5205 and rewinds CD-DA; both loaded sources remain available. Tab
 changes do not create extra players. Types and source navigation cover all
 three objects.
 
-**Files → Examples** explicitly adds `examples/huc6280.js`,
-`examples/msm5205.js` and `examples/cdda.js`. The existing **Add Code examples to
+**Files → Examples** adds missing scripts under `examples/`, including
+`huc6280.js`, `huc6280-timed.js`, `msm5205.js`, `msm5205-selection.js` and `cdda.js`. The existing **Add Code examples to
 Files** buttons in the MSM5205 and CD-DA tabs use the same action. The HuC6280
-example plays the current instrument; the media examples generate original tones
-without external audio files. Only missing paths are added. Existing user files,
+example plays the current instrument. The selection example uses your saved
+sample. The other media examples generate tones locally. Only missing paths are added. Existing user files,
 the current file selection, Keyboard / Code mode and running Code remain intact.
 Choose an example in Code, then Run; adding it never runs it automatically.
 
@@ -1135,7 +1135,20 @@ Live highlightは初期Onで、表示中の既知のhardware値の変更を短�
 対象はSource・音量・左右balance・Noise・共有LFOと既存のCH1／CH2周期欄です。追加の音声読取・poll・timer・波形比較はしません。
 初回・CH切替・Pause・非表示・Auto update停止時は比較を取り直し、古い差分を再生しません。閉じた欄やUnknownの初回表示も光りません。
 MSM5205は単一のCH1、CD-DAはStereoの音源を表示し、MixerにはCH編集タブを出しません。
-FilesのExamplesボタンから`examples/huc6280.js`／`msm5205.js`／`cdda.js`を明示追加できます。
+Files の Examples ボタンで不足しているサンプルコードを追加できます。
+MSM5205 で **Save selection** → **Load selected sample** を押してから、
+Code で `examples/msm5205-selection.js` を開いて Run すると、表示中のファイルを読み直して再生します。
+
+```js
+const adpcm = await useSoundChip("msm5205");
+await adpcm.loadMemory("/samples/kick.adpcm");
+await adpcm.play();
+```
+
+パスは保存したファイル名に合わせます。相対パスは実行中の JS ファイルが起点です。
+Code は保存済みの .adpcm と .adpcm.json を使うため、Auto apply がオフなら変更を先に保存してください。
+`loadMemory(path, {rate: 12, loop: false})` は保存された設定より指定値を優先し、
+`play({loop: false})` は今回の再生だけに適用します。奇数長は `packedFrames` で有効な4ビット符号数を指定できます。
 既存ファイルを上書きせず、不足分だけ追加し、選択・Keyboard／Code・実行中のCodeは変えません。
 例を追加しただけでは実行せず、Codeでファイルを選んでRunします。
 Runは新規実行、Applyはcontext等を保持、Stopは短くフェードして編集用設定へ戻します。
@@ -1308,9 +1321,14 @@ Bulk Wave RAM transfers and PCM feeding remain outside register reservations;
 R6 is accepted only when the virtual applied state enables DDA.
 
 For CD audio, `cdda.list()` returns the current local track list synchronously.
-`msm5205.loadMemory(source, {rate, signal, name, path})` accepts encoded ADPCM
-bytes or a file path. The options select the hardware rate, cancellation
-signal and display metadata.
+`msm5205.loadMemory(source, {rate, loop, packedFrames, signal, name, path})` accepts encoded ADPCM
+bytes or a file path. In the MSM5205 tab use **Save selection**, then **Load
+selected sample**. Run `examples/msm5205-selection.js` to reload and play it.
+An .adpcm path loads the saved .adpcm.json alongside the data. Relative paths
+start at the running JS file. With Auto apply off, save edits before Run.
+Explicit load options override the stored rate, loop and valid nibble count.
+For one trigger only, use `play({rate:12, loop:false})`. Without a companion,
+raw bytes use both nibbles unless `packedFrames` omits the final padding nibble.
 
 `compile()` defaults to an acknowledged Worklet snapshot. `initialState: "reset"`
 and a previously captured snapshot need no state RPC and never alter live sound.

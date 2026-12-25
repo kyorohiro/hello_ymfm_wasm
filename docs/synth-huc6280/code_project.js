@@ -5,7 +5,7 @@ import {normalizeVirtualPath} from '../js/tetorica_virtual_files/path.js';
 import {createPlaygroundCassetteZip,loadPlaygroundCassette} from '../playground/playground_cassette.js';
 import {createSynthCodeProject} from '../synth/synth_code_project.js?v=huc-working-saved-1';
 import {createSynthProjectStore} from '../synth/synth_project_store.js?v=draft-reconnect-1';
-import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
+import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-msm-code-1';
 import {readPreset,createDefaultPreset} from './preset.js';
 
 export const HUC6280_PROJECT_FORMAT='tetorica-huc6280-code-project';
@@ -220,6 +220,16 @@ export function createHuc6280CodeProject({settings=createDefaultPreset(),snapsho
     },
   };
   Object.assign(project,createSynthCodeProject(project));
+  // Resolve once against the running script and snapshot both saved files
+  // before yielding. Working drafts must not leak into Run / Apply.
+  project.readSavedMsmSelection=(path,entry='/index.js')=>{
+    const resolved=normalizeVirtualPath(path,entry);
+    const file=project.savedFs.get(resolved);
+    if(!file)throw Error('Virtual file not found: '+resolved);
+    if(file.type!=='binary')throw TypeError('Expected binary ADPCM: '+resolved);
+    const companion=project.savedFs.get(resolved+'.json');
+    return {path:resolved,bytes:file.data,metadata:companion?.type==='text'?companion.data:null};
+  };
   const savedCode=createSynthCodeProject(project,{version:'saved'});project.readSavedFile=savedCode.readFile;project.prepareSavedSource=savedCode.prepareSource;
   if(starterCode===undefined&&!snapshot&&getStarterCode)starterCode=getStarterCode();
   if(starterCode!==undefined){if(typeof starterCode!=='string')throw TypeError('Starter code must be text.');fs.writeText('/index.js',starterCode);}

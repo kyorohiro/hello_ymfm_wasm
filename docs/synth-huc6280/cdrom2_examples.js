@@ -47,6 +47,19 @@ await adpcm.play({loop: true});
 // Rate code 12 = 8 kHz. Raw offsets and lengths use nibbles, not bytes.
 // Stop ends this Code session; Apply keeps the current session.
 `,
+  '/examples/msm5205-selection.js': `const adpcm = await useSoundChip("msm5205");
+// In MSM5205, Save selection and then Load selected sample.
+// Or replace the next line with const path = "/samples/kick.adpcm";
+const path = (await adpcm.getState()).sample?.path;
+if (!path?.endsWith(".adpcm")) {
+  console.log("Load a saved .adpcm file in MSM5205 first.");
+} else {
+  const sample = await adpcm.loadMemory(path);
+  console.log(path, sample.frames, (await adpcm.getState()).defaults);
+  await adpcm.play(); // Rate, Loop and valid length come from the saved pair.
+  // For one pass at 8 kHz instead, use await adpcm.play({rate: 12, loop: false});
+}
+`,
   '/examples/cdda.js': `const cd = await useSoundChip("cdda");
 setBpm(120);
 // To play the track already loaded in the CD-DA tab, use await cd.play().

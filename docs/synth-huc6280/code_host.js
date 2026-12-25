@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
+import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-msm-code-1';
 // Software scheduling over the existing PSG and shared authored CD media.
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 import {setupSynthCodeControls} from '../synth/synth_code_controls.js?v=huc-working-saved-1';
-import {selectHuc6280CodeDeclarations} from './code_declarations.js?v=huc-cdda-ui-1';
-import {createHuc6280CodeAudio} from './code_audio.js?v=huc-working-saved-1';
-import {createHuc6280CodeProject,HUC6280_PROJECT_FILE_BYTES} from './code_project.js?v=huc-working-saved-1';
-import {setupHuc6280CodeFiles} from './code_files.js?v=huc-msm-save-1';
+import {selectHuc6280CodeDeclarations} from './code_declarations.js?v=huc-msm-code-1';
+import {createHuc6280CodeAudio} from './code_audio.js?v=huc-msm-code-1';
+import {createHuc6280CodeProject,HUC6280_PROJECT_FILE_BYTES} from './code_project.js?v=huc-msm-code-1';
+import {setupHuc6280CodeFiles} from './code_files.js?v=huc-msm-code-1';
 import {resolveCddaInputPath,createCddaInputReader} from './cdda_inputs.js';
 
 export const HUC6280_STARTER_CODE=`const pce = await useSoundChip("huc6280");
@@ -41,6 +41,7 @@ export function setupHuc6280CodeHost({ensureAudio,getAudio,getSettings,applySett
   }},getExecutionPath:()=>controls?.executionPath??'/index.js'});
   const audio=createHuc6280CodeAudio({ensureReady:ensureAudio,getAudio,onLog:line=>controls?.appendLog(line),msm5205Source,cddaSource,
     getRestorePreset:getAcceptedSettings,
+    readMsmSelection:path=>project.readSavedMsmSelection(path,controls?.executionPath??'/index.js'),
     readCddaFile:cddaFiles,
     resolveCddaPath:path=>resolveCddaInputPath(path,controls?.executionPath??'/index.js'),
     readFile:path=>project.readSavedFile(path,{type:'arrayBuffer'},{path:controls?.executionPath??'/index.js'})});

@@ -102,11 +102,24 @@ test('PC Engine New Cassette preparation uses original starter and defaults with
   assert.deepEqual(project.snapshot(),before);assert.equal(reads,2);assert.deepEqual(fresh.settings,createDefaultPreset());
   assert.equal(fresh.fs.get('/index.js').data,'// Original starter');assert(!fresh.fs.has('/keep.txt'));
   assert.deepEqual(fresh.getCodeState(),{mode:'keyboard',path:'/index.js'});assert.equal(fresh.selectedPath,'/index.js');
-  assert.deepEqual(fresh.fs.list().map(file=>file.path).sort(),['/examples/cdda.js','/examples/huc6280-timed.js','/examples/huc6280.js','/examples/msm5205.js','/index.js']);
+  assert.deepEqual(fresh.fs.list().map(file=>file.path).sort(),['/examples/cdda.js','/examples/huc6280-timed.js','/examples/huc6280.js','/examples/msm5205-selection.js','/examples/msm5205.js','/index.js']);
   assert.equal(globalThis.newCassetteMustNotRun,undefined);
 });
 
 test('PC Engine failed default preparation keeps all previous Files intact',()=>{
   let fail=false;const project=createHuc6280CodeProject({getStarterCode:()=>{if(fail)throw Error('Starter unavailable');return '// Kept';}});
   const before=project.snapshot();fail=true;assert.throws(()=>project.prepareNew(),/Starter unavailable/);assert.deepEqual(project.snapshot(),before);
+});
+
+test('Code reads a saved ADPCM pair relative to the running file, never a working draft',()=>{
+  const project=createHuc6280CodeProject(),path='/samples/kick.adpcm',bytes=Uint8Array.of(0x70);
+  project.importFiles([{path,type:'binary',data:bytes},{path:path+'.json',type:'text',data:'saved'}]);
+  project.saveFiles([path,path+'.json']);
+  project.setAutoApply(false);
+  project.writeEditorText(path+'.json','draft');
+  const pair=project.readSavedMsmSelection('../samples/kick.adpcm','/examples/demo.js');
+  assert.equal(pair.path,path);assert.equal(pair.metadata,'saved');
+  assert.deepEqual(new Uint8Array(pair.bytes),bytes);
+  assert.throws(()=>project.readSavedMsmSelection('../outside.adpcm'),/escapes/);
+  assert.throws(()=>project.readSavedMsmSelection('/missing.adpcm'),/not found/);
 });

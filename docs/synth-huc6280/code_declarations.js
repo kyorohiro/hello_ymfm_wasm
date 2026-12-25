@@ -52,7 +52,13 @@ type Huc6280CodeClient=Omit<PlaygroundHuc6280,'dispose'|'noteOn'|'noteOff'|'keyO
 type Huc6280CodeMsm5205LoadOptions={rate?:PlaygroundMsm5205Rate;signal?:AbortSignal;name?:string;path?:string};
 type Huc6280CodeMsm5205=Omit<PlaygroundMsm5205API,'loadMemory'|'loadSample'> & {
   readonly id:string;readonly chip:'msm5205';readonly sourceId:string;
-  loadMemory(source:ArrayBuffer|Uint8Array|Blob|string,options?:Huc6280CodeMsm5205LoadOptions):Promise<Readonly<PlaygroundMsm5205Sample>>;
+  /** Load high-first ADPCM. A saved .adpcm path restores rate, loop and valid nibbles from .adpcm.json. Explicit options win. */
+  loadMemory(source:ArrayBuffer|Uint8Array|Blob|string,options?:Huc6280CodeMsm5205LoadOptions & {
+    /** Default for play(). Override for one trigger with play({loop:false}). */
+    loop?:boolean;
+    /** Valid nibbles: twice the byte count, minus one if padded. */
+    packedFrames?:number;
+  }):Promise<Readonly<PlaygroundMsm5205Sample>>;
   loadSample(source:PlaygroundMsm5205PCM|AudioBuffer|ArrayBuffer|Uint8Array|Blob|string,
     options?:Huc6280CodeMsm5205LoadOptions & {decodeAudio?:(bytes:ArrayBuffer)=>Promise<AudioBuffer|PlaygroundMsm5205PCM>}):Promise<Readonly<PlaygroundMsm5205Sample>>;
   /** Release this Code lease; the UI's authored sample and clock remain. */
