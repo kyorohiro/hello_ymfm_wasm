@@ -33,7 +33,7 @@ function fixture(options={}){
         async command(action,timing={}){if(this.dead)throw Error('MSM5205 endpoint closed');events.push([action.type,this.index]);await options.beforeCommand?.(this,action,timing);
           if(options.scheduleFuture&&timing.at>context.currentTime)return{...core.readState(),scheduled:true};
           if(action.type==='state')return core.readState();if(action.type==='play')core.play(action);
-          else if(action.type==='rate')core.setRate(action.rate);else if(action.type==='write-register')core.writeRegister(action.register,action.value);else core[action.type]();return core.readState();},
+          else if(action.type==='range')core.setRange(action);else if(action.type==='rate')core.setRate(action.rate);else if(action.type==='write-register')core.writeRegister(action.register,action.value);else core[action.type]();return core.readState();},
         dispose(){if(this.dead)return;this.dead=true;this.disposals++;this.node.disconnect();core.dispose();events.push(['dispose',this.index]);},
         render(frames=512){const left=new Float32Array(frames),right=new Float32Array(frames);core.render(left,right);return left;}};
       adapters.push(adapter);signal.addEventListener('abort',()=>adapter.dispose(),{once:true});return adapter;
@@ -528,5 +528,61 @@ test('live Rate preserves predictor, fractional position, loop and keyboard rele
     assert(await f.source.stopIfPlaybackGeneration(before.playbackGeneration));
     await f.source.setLiveRate(15);
     assert.equal((await f.source.getState()).state,'ready');
+  }finally{await f.source.dispose();}
+});
+
+test('live boundaries preserve the predictor in range, wrap at an odd offset and stop at exclusive end',async()=>{
+  const f=fixture();
+  try{
+    const bytes=Uint8Array.of(0x23,0x46,0x7a,0xbc,0x9f);
+    await f.source.loadMemory(bytes,{packedFrames:9});
+    await f.source.play({rate:12});
+    const a=f.adapters[0];a.render(20);
+    const before=await f.source.getState();
+    assert.equal(before.cursor,3);
+    await f.source.setLiveRange({offset:1,length:4,loop:true});
+    const after=await f.source.getState();
+    for(const key of ['cursor','phase','signal','step','revision','outputFrames','playbackGeneration'])
+      assert.equal(after[key],before[key],key);
+    // Compare to a single contiguous SDK stream containing the newly looped codes.
+    const reference=await createMSM5205PCM({sampleRate:48000,wasmBinary});
+    reference.prepare(Uint8Array.of(0x23,0x46,0x73,0x46,0x73,0x46,0x70));
+    reference.play({length:13,rate:12});
+    const samples=new Float32Array(78);
+    reference.render(samples,new Float32Array(78));
+    assert.deepEqual(a.render(36),samples.slice(20,56));
+    assert.equal((await f.source.getState()).cursor,1);
+    await f.source.setLiveRange({loop:false});
+    assert.deepEqual(a.render(22),samples.slice(56));
+    assert.equal((await f.source.getState()).state,'ended');
+    await f.source.setLiveRange({loop:true});
+    assert.equal(peak(a.render(80)),0);
+    assert.equal(f.events.filter(([type])=>type==='play').length,1);
+    assert.equal(a.prepares,1);
+  }finally{await f.source.dispose();}
+});
+
+test('moving outside the selection jumps to its start, keeps key ownership and rejects padding',async()=>{
+  const f=fixture();
+  try{
+    await f.source.loadMemory(Uint8Array.of(0x12,0x34,0x50),{packedFrames:5});
+    await f.source.play({rate:15,loop:true});
+    const a=f.adapters[0],generation=f.source.read().playbackGeneration;
+    await f.source.setLiveRange({offset:3,length:1});
+    a.render(999);
+    const state=await f.source.getState();
+    assert.equal(state.cursor,3);
+    assert.equal(state.state,'playing');
+    await assert.rejects(f.source.setLiveRange({offset:3,length:3}),RangeError);
+    await f.source.setLiveRange({offset:0,length:2});
+    assert.equal((await f.source.getState()).cursor,0);
+    assert(await f.source.stopIfPlaybackGeneration(generation));
+    await f.source.setLiveRange({offset:0,length:5,loop:true});
+    assert.equal((await f.source.getState()).state,'ready');
+    await f.source.play({offset:0,length:5,rate:15,loop:false});
+    const expected=await createMSM5205PCM({sampleRate:48000,wasmBinary});
+    expected.prepare(Uint8Array.of(0x12,0x34,0x50));expected.play({length:5});
+    const left=new Float32Array(12);expected.render(left,new Float32Array(12));
+    assert.deepEqual(a.render(12),left);
   }finally{await f.source.dispose();}
 });

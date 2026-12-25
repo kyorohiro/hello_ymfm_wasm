@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createPceMediaKeyboard,MEDIA_KEYBOARD_RELEASE_SECONDS} from './media_keyboard.js';
 
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};};
-function fixture(kind='msm5205',{pending=false,empty=false}={}){
+function fixture(kind='msm5205',{pending=false,empty=false,getSelection}={}){
   const listeners=new Set(),plays=[],stops=[],stopOptions=[],updates=[];
   const value={sourceId:'shared:'+kind,playbackGeneration:0,asset:empty?null:{name:'Authored'},
     defaults:{rate:11,loop:true},selectedTrack:7,track:{number:7,sampleRate:44100},position:.4,state:'ready'};
@@ -20,7 +20,7 @@ function fixture(kind='msm5205',{pending=false,empty=false}={}){
       stops.push(expected);stopOptions.push(options);value.playbackGeneration++;value.state='ready';emit();return Promise.resolve(true);
     },
   };
-  const keyboard=createPceMediaKeyboard({kind,source,onUpdate:state=>updates.push(state)});
+  const keyboard=createPceMediaKeyboard({kind,source,getSelection,onUpdate:state=>updates.push(state)});
   return{keyboard,source,value,plays,stops,stopOptions,updates,listeners,emit};
 }
 
@@ -109,4 +109,15 @@ test('invalid controller/key requests never invoke source playback',async()=>{
   const f=fixture();for(const id of ['',null,'x'.repeat(129)])assert.throws(()=>f.keyboard.press(id,60),/identity/);
   for(const midi of [-1,128,60.5,NaN])assert.throws(()=>f.keyboard.press('valid',midi),/MIDI/);
   assert.equal(f.plays.length,0);await f.keyboard.dispose();
+});
+
+test('MSM keyboard reads the current waveform range on every press',async()=>{
+  let offset=5;
+  const f=fixture('msm5205',{getSelection:()=>({offset,length:9})});
+  try{
+    await f.keyboard.press('a',60);
+    offset=13;
+    await f.keyboard.press('b',63);
+    assert.deepEqual(f.plays.map(p=>p.args),[[{offset:5,length:9}],[{offset:13,length:9}]]);
+  }finally{await f.keyboard.dispose();}
 });

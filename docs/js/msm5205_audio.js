@@ -6,7 +6,7 @@ const nativeFetch=globalThis.fetch?.bind(globalThis);
  * @param {AudioContext} context
  * @param {{liveRate?:boolean,signal?:AbortSignal,onError?:(error:Error)=>void,fetch?:typeof globalThis.fetch,workletUrl?:string|URL,wasmUrl?:string|URL}} [options]
  */
-export async function createMsm5205Audio(context,{liveRate=false,signal,onError,fetch:fetcher=nativeFetch,workletUrl=new URL('./msm5205_worklet.js?v=pce-rate-1',import.meta.url),wasmUrl=new URL('../generated/msm5205_wasm.wasm',import.meta.url)}={}){
+export async function createMsm5205Audio(context,{liveRate=false,signal,onError,fetch:fetcher=nativeFetch,workletUrl=new URL('./msm5205_worklet.js?v=pce-range-1',import.meta.url),wasmUrl=new URL('../generated/msm5205_wasm.wasm',import.meta.url)}={}){
   signal?.throwIfAborted();if(!context?.audioWorklet||context.state==='closed')throw new Error('MSM5205 requires an open AudioContext');
   let module=modules.get(context);if(!module){module=context.audioWorklet.addModule(workletUrl);modules.set(context,module);module.catch(()=>modules.delete(context));}
   const [response]=await Promise.all([fetcher(wasmUrl,{signal}),module]);if(!response.ok)throw new Error(`MSM5205 WASM HTTP ${response.status}`);

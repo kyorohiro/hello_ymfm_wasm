@@ -110,7 +110,7 @@ supersedes an obsolete preview; it cannot restart an already released key.
 
 The keyboard is also available in **MSM5205** and **CD-DA**. First choose a test
 waveform or load a source. Any displayed or computer key then acts as a
-monophonic **software trigger**: MSM plays the current sample with its selected
+monophonic **software trigger**: MSM plays the selected range with its current
 Rate / Loop, and CD-DA restarts the selected track at its original 44.1 kHz.
 Keys do not transpose these sources; Pitch is disabled in their tabs. Releasing
 the latest owned key applies a short 8 ms software fade before stopping it.
@@ -165,8 +165,7 @@ current Rate and Loop remain in effect. **↓ WAV** decodes one pass from the
 selection start to mono PCM16 at the nearest integer Hz, before mixer gain.
 
 During playback the cyan strip marks the active range, **↶** marks its loop
-start, and the white line follows the next code. Orange boundaries select
-the next preview. The RAM bar always covers 64 KiB, even when the waveform
+start, and the white line follows the next code. Orange boundaries mark the editor selection. The RAM bar always covers 64 KiB, even when the waveform
 is zoomed. **RAM $0001 L · 3** means sample 3, the low nibble of byte 1.
 Keyboard, Code and Play use the same monitor. It samples the renderer about
 every 100 ms while visible, so short sounds may finish between updates.
@@ -176,8 +175,12 @@ every 100 ms while visible, so short sounds may finish between updates.
 dragging adjust it without taking the computer keys away from playing.
 **Rate changes speed and pitch immediately** during RAM playback from Play,
 the keyboard or Code. It preserves the decoder position and loop range.
-Loop and range edits apply on the next Play. Raw register playback and VGM
-are independent of this control.
+**Loop** applies immediately. Switch it off to finish at the current end.
+Drag an orange boundary to adjust the playing range live. Drag elsewhere
+and release to replace the selection. **Full range** restores the entire sample.
+The cursor stays in place if possible, otherwise it jumps to the new start.
+These Tetorica editing controls also affect active Code playback. A later
+Code Play uses its own range. Raw register playback and VGM are independent.
 
 The tab and `await useSoundChip("msm5205")` share **one physical authored source**.
 UI Play does not start or stop Code. Code loops and the HuC6280 continue while
@@ -1095,14 +1098,18 @@ Files で `.adpcm` をクリックすると MSM5205 タブが開き、RAM の波
 設定ファイルなしで読み込むとこの4ビットも再生対象になり、Rate・Loop は現在の値を使います。
 **↓ WAV** は範囲の先頭から1回分を復号し、Mixer 適用前のモノラル PCM16 で保存します。周波数は整数 Hz に丸めます。
 
-水色の帯が発音中の範囲、↶ がループの戻り先、白線が次に読む位置です。橙の境界は次の試奏範囲です。
+水色の帯が発音中の範囲、↶ がループの戻り先、白線が次に読む位置です。橙の境界は編集画面で選択した範囲です。
 波形を拡大しても RAM バーは 64 KiB 全体を表示します。例として **RAM $0001 L · 3** は
 先頭を 0 としたサンプル 3、バイト番地 1 の下位 4 ビットを指します。H は上位、L は下位です。
 Play・鍵盤・Code 共通で表示中は約 100 ms ごとに取得するため、短音は更新の間に終わる場合があります。
 
 Rate は 0〜15 と実効 Hz を表示します。Play・鍵盤・Code で RAM の音声を再生中に
 Rate を変えると、位置とループ範囲を保ったまま速度と音程が変わります。
-Loop と範囲の変更は次の再生から反映します。直接レジスター操作と VGM 再生には影響しません。
+Loop をオフにすると今の範囲の末尾で停止します。橙の境界をドラッグするとその場で範囲が変わります。
+別の場所から新しい範囲を描くと、指やマウスを離したときに反映します。Full range で全体に戻ります。
+再生位置が新しい範囲から外れたときだけ、範囲の先頭へ移ります。
+鍵盤と Play は選択範囲を使います。Code の再生中にも変更できますが、次の Code 再生はその命令の範囲を使います。
+これらは Tetorica の編集機能で、直接レジスター操作と VGM 再生には影響しません。
 Codeと画面は同じ編集用MSM5205を共有し、UIのPlayやサンプル変更でCode／HuC6280を止めません。
 Code Stop後もMSM5205素材を保持します。CD-DAも画面とCodeで同じsource／track／cursorを共有し、Code Stop後は音声を保って先頭へ戻します。
 元ファイルはFiles／Cassetteへ保存し、現在のADPCM選択・再生設定はsession限定です。

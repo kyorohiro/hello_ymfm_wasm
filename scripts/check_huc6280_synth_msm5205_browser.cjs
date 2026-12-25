@@ -80,7 +80,7 @@ async function check(browser,name,origin,f){
     // actual server response instead, retaining an ordinary browser fetch.
     holdStartupResponse=true;await page.locator('#msmPlay').click();await until(()=>startupResponses.length===1,'first Worklet module held');assert(await page.locator('#msmStop').isEnabled(),'local Stop stays enabled while Play is starting');await page.locator('#msmStop').click();await wait(100);releaseStartup();await until(()=>page.locator('#msmPlay').isEnabled(),'cancelled startup settles');await stopped(page);assert.equal((await ui(page)).revision,kept.revision);assert.equal((await audio(page)).peak,0,'late first Worklet preparation cannot restart stopped playback');measurements.cancelledStartup=await graph(page);
     await page.locator('#msmLoop').check();await page.locator('#msmPlay').click();await playing(page);measurements.uiPlay=await audio(page);assert(measurements.uiPlay.hz440>.005&&measurements.uiPlay.muted);const route=await graph(page);assert.equal(route.contexts,1);assert.equal(route.destinationConnections,1);assert.equal(route.worklets.filter(x=>x.name==='tetorica-msm5205'&&x.connected).length,1);
-    step('Playback heads advance on RAM and waveform while edits leave the active loop intact');
+    step('Playback heads follow live selections, boundary drags and Full range');
     const monitor=()=>page.evaluate(()=>({
       ram:document.querySelector('#msmRamTrack .msm-play-head').style.left,
       wave:document.querySelector('#msmWaveTrack .msm-play-head').style.left,
@@ -97,13 +97,25 @@ async function check(browser,name,origin,f){
     await page.mouse.move(rect.x+rect.width*.25,rect.y+55);await page.mouse.down();
     await page.mouse.move(rect.x+rect.width*.75,rect.y+55);await page.mouse.up();
     assert(Number(await page.getAttribute('#msmRangeInfo','data-start'))>0);
+    const selectionSpan=async()=> '↶ Loop ['+await page.getAttribute('#msmRangeInfo','data-start')+', '+await page.getAttribute('#msmRangeInfo','data-end')+')';
+    await until(async()=>(await monitor()).span===await selectionSpan(),'apply new selection on release');
+    const selectedSpan=await selectionSpan();
+    assert.notEqual(selectedSpan,loopSpan);
+    await page.mouse.move(rect.x+rect.width*.75,rect.y+55);await page.mouse.down();
+    await page.mouse.move(rect.x+rect.width*.66,rect.y+55);
+    await until(async()=>(await monitor()).span===await selectionSpan()&&await selectionSpan()!==selectedSpan,'move the loop end before releasing');
+    await page.mouse.up();
     await page.click('#msmFocus');
-    assert.equal((await monitor()).span,loopSpan);
-    assert.equal(await page.locator('#msmWaveTrack .is-loop').count(),0);
+    assert.equal((await monitor()).span,await selectionSpan());
     assert(await page.isVisible('#msmRamTrack .msm-play-head'));
     await page.click('#msmFit');await page.click('#msmFull');
-    await rate(page,10);await page.locator('#msmLoop').uncheck();
-    assert.match((await monitor()).span,/Loop/);await until(()=>ui(page).then(x=>x.activeRate==='10'),'live Rate');const pending=await ui(page);assert.equal(pending.defaultRate,'10');assert.equal(pending.activeLoop,'true');assert.match(await page.locator('#msmNextPlayHint').textContent(),/next|Replay|Play/i);assert((await audio(page)).hz293>.005,'Rate changes pitch before replay');
+    await until(async()=>(await monitor()).span===loopSpan,'restore full range during Play');
+    await rate(page,10);
+    await until(()=>ui(page).then(x=>x.activeRate==='10'),'live Rate');
+    assert((await audio(page)).hz293>.005,'Rate changes pitch before replay');
+    await page.locator('#msmLoop').uncheck();
+    await until(()=>ui(page).then(x=>x.activeLoop==='false'),'disable loop without Replay');
+    await stopped(page);
     await page.locator('#msmPlay').click();await playing(page);await until(()=>ui(page).then(x=>x.activeRate==='10'&&x.activeLoop==='false'),'Replay applies Rate and Loop');measurements.replay=await audio(page);assert(measurements.replay.hz293>.005);await mix(page,true);assert.equal((await audio(page)).peak,0);await mix(page,false);assert((await audio(page)).rms>.005);await page.locator('#msmStop').click();await stopped(page);assert.equal((await audio(page)).peak,0);
 
     step('Keyboard owns the physical cursor until key release');
@@ -112,6 +124,8 @@ async function check(browser,name,origin,f){
     try{
       await until(()=>page.isVisible('#msmWaveTrack .msm-play-head'),'keyboard playhead',3000);
       assert.match((await monitor()).span,/Play/);
+      await page.check('#msmLoop');
+      await until(()=>ui(page).then(x=>x.activeLoop==='true'),'enable Loop while holding key');
       await page.click('[data-msm-rate-delta="1"]');
       await until(()=>ui(page).then(x=>x.activeRate==='11'&&x.sourceState==='playing'),'held key live Rate');
       await page.click('[data-msm-rate-delta="-1"]');
@@ -119,6 +133,7 @@ async function check(browser,name,origin,f){
     }finally{await page.keyboard.up('a');}
     await stopped(page);
     assert(await page.isHidden('#msmRamTrack .msm-play-head'));
+    await page.uncheck('#msmLoop');
     step('A saved selection restores the same rate, loop and length in Code');
     await page.click('#msmSaveRange');
     await until(()=>page.inputValue('#msmSampleSelect').then(path=>path.startsWith('/samples/')),'saved ADPCM');
@@ -138,9 +153,17 @@ async function check(browser,name,origin,f){
     await until(async()=>/Loop \[321, 12321\)/.test((await monitor()).span),'Code loop range',3000);
     const address=Number((await monitor()).label.split(' · ')[1]);
     assert(address>=321&&address<12321);
+    assert(await page.isChecked('#msmLoop'));
+    assert(await page.isEnabled('#msmFull'));
     await rate(page,11);
     await until(async()=>(await codeStatus(page)).rate===11,'Rate follows the UI during Code playback');
     assert.match((await monitor()).span,/Loop \[321, 12321\)/);
+    await canvas.scrollIntoViewIfNeeded();
+    const codeRect=await canvas.boundingBox();
+    await page.mouse.move(codeRect.x+codeRect.width*.15,codeRect.y+40);await page.mouse.down();
+    await page.mouse.move(codeRect.x+codeRect.width*.8,codeRect.y+40);await page.mouse.up();
+    await until(async()=>(await monitor()).span===await selectionSpan(),'live range in Code');
+    await page.click('#msmFull');
     await page.evaluate(()=>__msmUiProbe.m.stop());
     await stopped(page);
     assert(await page.isHidden('#msmWaveTrack .msm-play-head'));

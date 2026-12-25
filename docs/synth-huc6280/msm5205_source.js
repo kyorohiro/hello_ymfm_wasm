@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // One authored ADPCM RAM source shared by the UI and revocable Code leases.
 // Loading is passive; only Play/raw register writes borrow the Synth clock.
-import {createMsm5205Audio} from '../js/msm5205_audio.js?v=pce-rate-1';
-import {createMsm5205Player} from '../js/msm5205_player.js?v=pce-rate-1';
+import {createMsm5205Audio} from '../js/msm5205_audio.js?v=pce-range-1';
+import {createMsm5205Player} from '../js/msm5205_player.js?v=pce-range-1';
 import {prepareMsm5205Asset,readMsmSettings} from './msm5205_asset.js?v=huc-msm-files-1';
 import {createPceMediaOutput,readMediaReleaseSeconds} from './media_output.js?v=huc-media-live-1';
 
@@ -264,6 +264,23 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
       return observe(item,token,lease);
     },lease);
   }
+  let rangeRevision=0;
+  async function setLiveRange({offset,length,loop}){
+    const bounds=offset!==undefined||length!==undefined;
+    if(bounds&&(!asset||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(length)||
+        length<1||offset+length>asset.info.frames))throw RangeError('Invalid MSM5205 selection');
+    if(loop!==undefined)setDefaults({loop});
+    const item=existing(),generation=playbackGeneration,edit=bounds?++rangeRevision:0;
+    if(!item||actual?.mode!=='pce'||actual.state!=='playing'||releasing)return;
+    return serial(async token=>{
+      if(endpoint!==item||generation!==playbackGeneration||releasing)return;
+      if(bounds&&edit!==rangeRevision&&loop===undefined)return;
+      const patch=edit===rangeRevision?{offset,length,loop}:{loop};
+      await rpc(item,token,()=>item.player.setRange(patch));
+      check(token);
+      return observe(item,token);
+    });
+  }
   async function setLiveRate(rate){
     setDefaults({rate});
     const item=existing(),generation=playbackGeneration,edit=rateRevision;
@@ -334,7 +351,7 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
     undoTrim:()=>undo?load(null,{},'adpcm',undefined,{restore:undo}):false,
     subscribe(listener){if(typeof listener!=='function')throw TypeError('Expected an MSM5205 source listener');listeners.add(listener);return()=>listeners.delete(listener);},
     loadMemory:(source,options={})=>load(source,options,'adpcm'),loadSample:(source,options={})=>load(source,options,'wav'),previewSample,
-    setDefaults,setLiveRate,play,stop,stopIfPlaybackGeneration,reset,writeRegister,getState,useCodeClient,revokeCode,stopCode,cancelLoad,
+    setDefaults,setLiveRate,setLiveRange,play,stop,stopIfPlaybackGeneration,reset,writeRegister,getState,useCodeClient,revokeCode,stopCode,cancelLoad,
     async clear(){checkLease();const ticket=++authority;cancelLoad();try{await stopCode();}finally{if(authority===ticket){retire(endpoint);asset=null;undo=null;revision++;actual=null;error=null;emit();}}return authority===ticket;},
     async dispose(){if(dead)return;cancelLoad();try{await stopCode();}finally{dead=true;undo=null;retire(starting);retire(endpoint);listeners.clear();}},
   };

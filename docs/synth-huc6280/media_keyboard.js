@@ -4,7 +4,7 @@ const isAbort=error=>error?.name==='AbortError';
 const identity=id=>{if(typeof id!=='string'||!id.length||id.length>128)throw TypeError('Media key identity must contain 1..128 characters');};
 export const MEDIA_KEYBOARD_RELEASE_SECONDS=.008;
 
-export function createPceMediaKeyboard({kind,source,onUpdate=()=>{}}={}){
+export function createPceMediaKeyboard({kind,source,getSelection,onUpdate=()=>{}}={}){
   if(!['msm5205','cdda'].includes(kind)||!source||['read','play','stopIfPlaybackGeneration'].some(name=>typeof source[name]!=='function')||typeof onUpdate!=='function')
     throw TypeError('Media keyboard requires a media kind and its shared source');
   let disposed=false,note=null,error='';
@@ -34,7 +34,7 @@ export function createPceMediaKeyboard({kind,source,onUpdate=()=>{}}={}){
     void retire().catch(()=>{});
     const before=state(),item=note={id,midi,sourceId:before.sourceId,generation:before.playbackGeneration+1,pending:true,promise:null};
     error='';let playing;
-    try{playing=kind==='cdda'?source.play(before.selectedTrack,{offset:0}):source.play();}
+    try{playing=kind==='cdda'?source.play(before.selectedTrack,{offset:0}):getSelection?source.play(getSelection()):source.play();}
     catch(reason){note=null;error=reason?.message??String(reason);emit();return Promise.reject(reason);}
     item.promise=Promise.resolve(playing).then(()=>{
       if(note!==item||!matches(item))return false;

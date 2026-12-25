@@ -68,7 +68,7 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
     readout.textContent=ram?'RAM $'+ram.byte.toString(16).toUpperCase().padStart(4,'0')+' '+ram.half+' · '+ram.next:'RAM $0000–$FFFF';
     playingRange.textContent=ram?(ram.loop?'↶ Loop':'▶ Play')+' ['+ram.start+', '+ram.end+')':'';
   }
-  let exporting=false;
+  let exporting=false,pendingLoop=null;
   function updateRange(){
     const value=source.read(),partial=first!==0||end!==total,span=high-low;
     updatePosition(value.actual);
@@ -78,7 +78,7 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
     compare.hidden=!hasMsmInput(value.asset?.wave);
     compare.setAttribute('aria-pressed',String(overlay));
     const disabled={SaveRange:!total||exporting,Raw:!total||exporting,Wav:!total||exporting,ZoomIn:span<=1,ZoomOut:span===total,Fit:span===total,Earlier:low===0,Later:high===total,
-      Full:!partial,Focus:low===first&&high===end,Trim:!partial,Undo:!source.canUndoTrim()};
+      Full:!partial&&!(value.state==='playing'&&(value.actual.offset!==0||value.actual.length!==total)),Focus:low===first&&high===end,Trim:!partial,Undo:!source.canUndoTrim()};
     for(const [id,off] of Object.entries(disabled))$('msm'+id).disabled=value.busy||off;
   }
   function view(start,size){
@@ -104,11 +104,13 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
       }else download(name+'.adpcm',clip.bytes,'application/octet-stream');
     }finally{exporting=false;if(!disposed)render();}
   }
+  const selection=()=>({offset:first,length:end-first});
+  function applyRange(){void source.setLiveRange(selection()).catch(report);}
   const actions={
     SaveRange:()=>exportRange('save'),Raw:()=>exportRange('raw'),Wav:()=>exportRange('wav'),
     ZoomIn:()=>zoom(.5),ZoomOut:()=>zoom(2),Fit:()=>view(0,total),
     Earlier:()=>view(low-Math.ceil((high-low)/2),high-low),Later:()=>view(low+Math.ceil((high-low)/2),high-low),
-    Focus:()=>view(first,end-first),Full:()=>{first=0;end=total;},Compare:()=>{overlay=!overlay;},
+    Focus:()=>view(first,end-first),Full:()=>{first=0;end=total;applyRange();},Compare:()=>{overlay=!overlay;},
     Trim:()=>{cancelPlay();return source.trim(first,end);},Undo:()=>{cancelPlay();return source.undoTrim();}
   };
   for(const [id,action] of Object.entries(actions)){
@@ -121,25 +123,46 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
     const fraction=((event.clientX-rect.left)*width/rect.width-12)/(width-24);
     return Math.round(low+Math.min(1,Math.max(0,fraction))*(high-low));
   }
+  function edgeAt(anchor){
+    const radius=9*(high-low)/Math.max(1,canvas.getBoundingClientRect().width-24);
+    const distance=p=>p<low||p>high?Infinity:Math.abs(p-anchor);
+    return Math.min(distance(first),distance(end))>radius?null:distance(first)<=distance(end)?'start':'end';
+  }
   function selectRange(event){
-    if(stroke?.id!==event.pointerId)return;
+    if(!stroke){
+      canvas.style.cursor=total&&edgeAt(sampleAt(event))?'ew-resize':'crosshair';
+      return;
+    }
+    if(stroke.id!==event.pointerId)return;
     const point=sampleAt(event);
-    first=Math.min(stroke.anchor,point,high-1);end=Math.max(first+1,stroke.anchor,point);
+    const oldFirst=first,oldEnd=end;
+    if(stroke.handle==='start')first=Math.min(end-1,point);
+    else if(stroke.handle==='end')end=Math.max(first+1,point);
+    else {first=Math.min(stroke.anchor,point,high-1);end=Math.max(first+1,stroke.anchor,point);}
+    if(stroke.handle&&(first!==oldFirst||end!==oldEnd))applyRange();
     updateRange();draw();
   }
   listen(canvas,'pointerdown',event=>{
     if(event.button!==0||stroke||!total||source.read().busy)return;
     event.preventDefault();doc.activeElement?.blur?.();
-    stroke={id:event.pointerId,anchor:sampleAt(event)};
+    const anchor=sampleAt(event),handle=edgeAt(anchor);
+    stroke={id:event.pointerId,anchor,handle,first,end};
     canvas.setPointerCapture(stroke.id);selectRange(event);
   });
   listen(canvas,'pointermove',selectRange);
   for(const type of ['pointerup','pointercancel','lostpointercapture'])listen(canvas,type,event=>{
     if(stroke?.id!==event.pointerId)return;
-    if(type==='pointerup')selectRange(event);
+    if(type==='pointerup'){
+      selectRange(event);
+      if(!stroke.handle)applyRange();
+    }else cancelStroke();
     stroke=null;
   });
-  listen(win,'blur',()=>{stroke=null;});
+  function cancelStroke(){
+    if(stroke&&!stroke.handle){first=stroke.first;end=stroke.end;updateRange();draw();}
+    stroke=null;
+  }
+  listen(win,'blur',cancelStroke);
   function draw(){
     if(!ctx||disposed)return;const value=source.read(),wave=value.asset?.wave;
     const width=Math.max(280,Math.round(canvas.getBoundingClientRect().width||900)),height=180,dpr=Math.min(2,win.devicePixelRatio||1);
@@ -174,7 +197,7 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
     for(const node of [root,stateNode])for(const[key,item]of Object.entries(dataset))node.dataset[key]=String(item);
     rate.textContent=String(value.defaults.rate);rate.setAttribute('aria-valuenow',String(value.defaults.rate));
     hz.textContent=`${rateHz(value.defaults.rate).toLocaleString('en-US',{maximumFractionDigits:1})} Hz`;
-    loop.checked=value.defaults.loop;
+    loop.checked=pendingLoop?.value??(actual?.state==='playing'&&actual.mode==='pce'?actual.loop:value.defaults.loop);
     root.querySelector('[data-msm-rate-delta="-1"]').disabled=value.defaults.rate===0;
     root.querySelector('[data-msm-rate-delta="1"]').disabled=value.defaults.rate===15;
     load.disabled=!selected||value.busy;cancel.hidden=!value.busy;
@@ -184,7 +207,7 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
     info.textContent=asset?`${asset.name??asset.info.name} · ${asset.info.bytes.toLocaleString()} / 65,536 bytes · ${asset.info.frames.toLocaleString()} samples${asset.info.paddedFrames!==asset.info.frames?` (${asset.info.paddedFrames.toLocaleString()} packed)`:''} · ${(asset.info.frames/rateHz(value.defaults.rate)).toFixed(3)} s at the selected Rate`:'No sample loaded · choose a WAV or packed ADPCM file from Files.';
     stateNode.textContent=playPending?'Starting…':value.busy?'Preparing sample…':value.state==='playing'?`Playing${actual?.mode==='raw'?' · raw register input':''}`:value.state==='ended'?'Finished':asset?'Ready':'Empty';
     status.textContent=localError||value.error||'';status.dataset.error=String(Boolean(localError||value.error));
-    hint.textContent='Drag to select. Rate changes live. Range and Loop apply on the next Play. Trim changes RAM only.'+(value.state==='playing'&&actual?` Playing: Rate ${actual.rate} · ${rateHz(actual.rate).toLocaleString('en-US',{maximumFractionDigits:1})} Hz · Loop ${actual.loop?'On':'Off'}.`:'');
+    hint.textContent='Drag to select. Rate changes live. Loop and edge drags apply live. Release to apply a new selection. Trim changes RAM only.'+(value.state==='playing'&&actual?` Playing: Rate ${actual.rate} · ${rateHz(actual.rate).toLocaleString('en-US',{maximumFractionDigits:1})} Hz · Loop ${actual.loop?'On':'Off'}.`:'');
     const waveKey=asset?`${value.sourceId}:${value.revision}`:'empty';
     if(lastWave!==waveKey){lastWave=waveKey;draw();}
     schedulePoll();
@@ -237,7 +260,13 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
     })().catch(error=>{if(serial===playSerial)report(error);}).finally(()=>{if(!disposed&&serial===playSerial){playPending=false;render();}});
   });
   listen(stop,'click',()=>{stop.blur();cancelPlay();cancelPending({all:true});localError='';void source.stop().then(onOutput).catch(report);});
-  listen(loop,'change',()=>{loop.blur();localError='';try{source.setDefaults({loop:loop.checked});}catch(error){report(error);}});
+  listen(loop,'change',async()=>{
+    loop.blur();localError='';
+    const edit=pendingLoop={value:loop.checked};
+    try{await source.setLiveRange({loop:edit.value});}
+    catch(error){report(error);}
+    finally{if(pendingLoop===edit){pendingLoop=null;render();}}
+  });
   for(const button of root.querySelectorAll('[data-msm-rate-delta]')){
     listen(button,'pointerdown',event=>{if(event.button===0){event.preventDefault();doc.activeElement?.blur?.();}});
     listen(button,'click',()=>{button.blur();setRate(source.read().defaults.rate+Number(button.dataset.msmRateDelta));});
@@ -254,7 +283,7 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
   const unwatch=project.onDidChange(refreshFiles),unsubscribe=source.subscribe(render);
   const resize=typeof win.ResizeObserver==='function'?new win.ResizeObserver(draw):null;resize?.observe(canvas);
   refreshFiles();draw();
-  return{refresh:render,refreshFiles,openAdpcm,loadSelected,cancelPlay,
+  return{refresh:render,refreshFiles,selection,openAdpcm,loadSelected,cancelPlay,
     dispose(){if(disposed)return;disposed=true;playSerial++;playPending=false;loading?.controller.abort();loading=null;hostClearTimeout(timer);resize?.disconnect();unwatch();unsubscribe();for(const remove of listeners)remove();},
   };
 }

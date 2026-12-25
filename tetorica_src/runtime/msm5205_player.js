@@ -37,6 +37,7 @@ export function createMsm5205Player(adapter,{readFile,signal,getMix}={}){
       if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(length)||length<1||offset+length>sample.bytes*2||!Number.isInteger(rate)||rate<0||rate>15||parameters.loop!==undefined&&typeof parameters.loop!=='boolean')throw new RangeError('Invalid MSM5205 sample range/rate');
       return adapter.command({type:'play',offset,length,loop:parameters.loop??false,rate},{at});
     });},
+    setRange({offset,length,loop}){return serial(()=>adapter.command({type:'range',offset,length,loop}));},
     /** @param {number} rate */
     setRate(rate){return serial(()=>adapter.command({type:'rate',rate}));},
     /** @param {{at?:number}} [options] */
