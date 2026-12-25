@@ -24,6 +24,7 @@ async function check(engine){
         const pcm=this.buffer.getChannelData(0);
         window.changed=window.previous?.some((v,i)=>pcm[i]!==v);
         window.previous=pcm.slice(0,4096);
+        window.activeSides=[0,1].map(ch=>this.buffer.getChannelData(ch).some(x=>Math.abs(x)>.0001));
         window.good=pcm.every(Number.isFinite)&&pcm.some(x=>Math.abs(x)>.0001);
         return original.apply(this,args);
       };
@@ -50,6 +51,16 @@ async function check(engine){
     await page.click('#loopLab summary');
     assert.equal(await page.locator('#flowRows tr').count(),10);
     assert.match(await page.textContent('#flowStatus'),/END/);
+    for(const [value,sides] of [['00',[false,false]],['01',[false,true]],['02',[true,false]],['03',[true,true]]]){
+      await page.fill('#flowBytes','E6 '+value+' 90 FF');
+      await page.click('#flowPlay');
+      await page.waitForFunction(()=>window.good!==undefined);
+      assert.deepEqual(await page.evaluate(()=>window.activeSides),sides);
+      await page.evaluate(()=>{delete window.good;});
+    }
+    assert.match(await page.textContent('#flowRows'),/NR51=[$]FF/);
+    await page.fill('#flowBytes','E6 04 90 FF');
+    assert.match(await page.textContent('#flowStatus'),/Unverified E6/);
     await page.fill('#flowBytes','D2 90 D8 90 9C FF');
     for(const value of ['$60B','$706','$783'])assert((await page.textContent('#flowRows')).includes(value));
     await page.click('#flowPlay');

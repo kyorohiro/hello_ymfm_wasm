@@ -102,3 +102,16 @@ test('wave playback requires an in-bank E8 and explicit E0',()=>{
   assert.throws(()=>withWave(224,32,144,255),/E8/);
   assert.throws(()=>run(232,0,85,144,255),/Unsupported/);
 });
+
+test('E6 keeps other outputs and orders repeated writes by PLAY and track',()=>{
+  const two=run(230,1,144,230,2,230,2,158,255);
+  const one=run(230,2,144,230,0,158,255);
+  const three=traceFlow(Uint8Array.of(230,0,159,230,1,159,255),0x5400,3);
+  const calls=compilePulseFlow(two,settings,one,three);
+  const routes=i=>calls[i].filter(([r])=>r===21).map(([,v])=>v);
+  assert.deepEqual(routes(1),[0xdf,0xde,0x9a]);
+  assert.deepEqual(routes(9),[0xb8,0xb8,0xa8,0xac]);
+  assert.deepEqual(calls[9].slice(-2),[[7,242],[9,135]]);
+  assert.throws(()=>run(230,4,255),/Unverified E6/);
+  assert.throws(()=>run(230),/outside/);
+});

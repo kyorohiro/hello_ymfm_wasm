@@ -65,3 +65,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 L の Wave RAM
 
 [Pan Docs の Wave レジスター](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) と [同梱 APU の NR30〜34](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L298-L344)。E8 の転送順と発音タイミングは [自作試験列](flow_probe.mjs) で独自に観測。[モデル](flow.js)、[単体テスト](flow.test.mjs)、[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs)。
+
+## 実験 M のステレオ制御
+
+[Pan Docs の NR51](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) と [既存 APU の左右出力選択](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L393-L398) を参照。E6 の値と書き込み順は [両 GBS の比較器](flow_probe.mjs) で独自に照合した。[モデルと試奏](flow.js)、[左右 PCM の回帰試験](output.test.mjs)。

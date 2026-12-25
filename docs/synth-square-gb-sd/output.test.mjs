@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {traceFlow,compilePulseFlow} from "./flow.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {outputEngine,outputTrace,measure,gateTrace,renderWindows} from './output.mjs';
@@ -47,6 +48,27 @@ test('CH2 envelope decay and E0 DAC cut precede the same PLAY 97 boundary',async
         if(level[3]===0)assert.equal(window(17,25).peak,0);
         else assert(window(17,25).ac>0.24);
       }
+    }
+  }finally{engine.dispose();}
+});
+
+test('held CH2 moves right to left without another note trigger',async()=>{
+  const engine=await outputEngine(44100);
+  try{
+    const calls=compilePulseFlow(traceFlow(Uint8Array.of(230,1,144,230,2,158,255),0x5000),{
+      volume:{address:0x5100,bytes:Uint8Array.of(255,240)},
+      vibrato:{address:0x5200,bytes:Uint8Array.of(255,0)}});
+    engine.reset();
+    for(const [r,v] of [[22,128],[20,119],[21,255],[6,128]])engine.writeGameboyApu(r,v);
+    assert.deepEqual(calls[9],[[21,253]]);
+    const frame=i=>Math.round(i*70224*44100/4194304);
+    for(let i=1;i<17;i++){
+      for(const [r,v] of calls[i])engine.writeGameboyApu(r,v);
+      const {left,right}=engine.processFrames(frame(i)-frame(i-1));
+      const [silent,active]=i<9?[left,right]:[right,left];
+      // The first output frame at a route change may straddle both states.
+      assert(silent.subarray(i===9?1:0).every(x=>x===0));
+      assert(active.some(x=>Math.abs(x)>0.01));
     }
   }finally{engine.dispose();}
 });

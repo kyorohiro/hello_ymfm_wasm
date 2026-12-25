@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {gbsTracks} from '../synth-dmg/gbs.js';
-import {traceFlow,compilePulseFlow} from './flow.js';
+import {traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
 import {disassemble} from './sequence.js';
 import {pulseFragment} from './timing.js';
 import {pulse} from './instrument.js';
@@ -189,6 +189,7 @@ function showFlow(){
     track(2,'flowBytes',parseInt(address,16));
     if($('pair').checked)track(1,'oneBytes',0x5300);
     if($('waveOn').checked)track(3,'waveBytes',0x5400);
+    const routing=stereoWrites(...[2,1,3].map(ch=>tracks.find(t=>t.channel===ch)));
     const timeline=tracks.flatMap(track=>track.rows.map(row=>({track,row})));
     timeline.sort((a,b)=>a.row.call-b.row.call);
     for(const {track:{channel,bytes,base},row:step} of timeline.slice(0,1024)){
@@ -196,7 +197,8 @@ function showFlow(){
       const row=body.insertRow();
       const data=bytes.subarray(pc-base,pc-base+size);
       const label=disassemble(data,channel)[0].name.split(' · ')[0];
-      const command=label+' '+Array.from(data,v=>hex(v)).join(' ');
+      const command=label+' '+Array.from(data,v=>hex(v)).join(' ')+
+        (step.op===0xe6?' · '+['Mute','Right','Left','L + R'][step.stereo]+' · NR51=$'+hex(routing.get(step)):'');
       for(const value of [call,channel,'$'+hex(pc,4),command,period===null?'—':'$'+hex(period,3),before+' → '+counter,next===null?'—':'$'+hex(next,4)])
         row.insertCell().textContent=value;
     }
@@ -233,7 +235,7 @@ $('flowPlay').onclick=()=>{
   playBuffer($('flowSound'),(apu,write)=>{
     const frame=intervals=>Math.round(intervals*70224*44100/4194304);
     const buffer=context.createBuffer(2,frame(calls.length-2),44100);
-    write(21,0x22|(one?0x11:0)|(wave?0x44:0));
+    write(21,0xff);
     if(one)write(1,128);
     write(6,128);
     for(let i=1;i<calls.length;i++){

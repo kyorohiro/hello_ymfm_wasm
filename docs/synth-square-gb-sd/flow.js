@@ -18,10 +18,14 @@ export function traceFlow(bytes,base,channel=2){
     seen.add(state);
     const at=pc,before=counter,op=read(),call=1+2*Math.floor(units/2);
     const ready=1+2*Math.ceil(units/2);
-    let target=null,period=null,duty=null,volume=null,wave=null;
+    let target=null,period=null,duty=null,volume=null,wave=null,stereo=null;
     if(channel===3&&op===0xe8)wave=address();
     else if(channel===3&&op===0xe0)volume=read();
     else if(channel!==3&&op===0xe5)duty=read();
+    else if(op===0xe6){
+      stereo=read();
+      if(stereo>3)throw Error('Unverified E6 value at $'+at.toString(16)+' · use 00–03');
+    }
     else if(op===0xe3)counter=read();
     else if(op===0xe1)target=address();
     else if(op===0xe2){
@@ -40,7 +44,7 @@ export function traceFlow(bytes,base,channel=2){
       if(octave<0||octave>7)throw Error('Unverified octave shift');
     }
     else if(op!==0xff)throw Error('Unsupported opcode at $'+at.toString(16));
-    rows.push({call,pc:at,op,before,counter,octave,period,duty,volume,wave,ready,end:1+2*Math.floor(units/2),size:pc-at,next:op===0xff?null:target??pc});
+    rows.push({call,pc:at,op,before,counter,octave,period,duty,volume,wave,stereo,ready,end:1+2*Math.floor(units/2),size:pc-at,next:op===0xff?null:target??pc});
     if(op===0xff)return {rows,reason:'END'};
     if(target!==null)pc=target;
   }
@@ -63,9 +67,26 @@ function pulseTrack({rows,reason},settings,channel){
   return {end,rows,events:pulseFragment(128,notes,settings,events.map(r=>r.octave),channel)};
 }
 
+// NR51 is shared. Stable ordering preserves CH2, CH1, CH3 dispatch and
+// repeated writes in the same PLAY. Key by executed row, not by PC.
+export function stereoWrites(two,one,three){
+  const changes=[];
+  for(const [track,bit] of [[two,2],[one,1],[three,4]]){
+    if(track)for(const row of track.rows)if(row.op===0xe6)changes.push({row,bit});
+  }
+  let nr51=0xff;
+  const writes=new Map();
+  for(const {row,bit} of changes.sort((a,b)=>a.row.call-b.row.call)){
+    nr51=(nr51&~(bit*0x11))|([0,1,16,17][row.stereo]*bit);
+    writes.set(row,nr51);
+  }
+  return writes;
+}
+
 // At a shared boundary the driver dispatches CH2 then CH1, then the
 // scheduled table update. Both FF commands address CH2 (experiment E).
 export function compilePulseFlow(flow,settings,secondFlow=null,waveFlow=null){
+  const stereo=stereoWrites(flow,secondFlow,waveFlow);
   const tracks=[pulseTrack(flow,settings,2)];
   if(secondFlow)tracks.push(pulseTrack(secondFlow,settings,1));
   const calls=Array.from({length:Math.max(...tracks.map(t=>t.end),waveFlow?finiteEnd(waveFlow):0)+1},()=>[]);
@@ -73,12 +94,13 @@ export function compilePulseFlow(flow,settings,secondFlow=null,waveFlow=null){
   for(const [i,{end,rows,events}] of tracks.entries()){
     let note=0;
     for(const row of rows){
+      if(row.op===0xe6)calls[row.call].push([21,stereo.get(row)]);
       if(row.op===0xe5)calls[row.call].push([i===0?6:1,row.duty]);
       if(row.op<0xd0)calls[row.call].push(...map(events[note++].writes,i));
     }
     calls[end].push([8,255],[9,7]);
   }
-  if(waveFlow)writeWave(calls,waveFlow.rows,settings);
+  if(waveFlow)writeWave(calls,waveFlow.rows,settings,stereo);
   for(const [i,{events}] of tracks.entries()){
     for(const event of events)for(const update of event.updates)
       calls[update.call].push(...map(update.writes,i));
@@ -87,11 +109,13 @@ export function compilePulseFlow(flow,settings,secondFlow=null,waveFlow=null){
 }
 
 // Experiment L. E8 triggers the wave channel. Notes only set level and period.
-function writeWave(calls,rows,{wave,vibrato}){
+function writeWave(calls,rows,{wave,vibrato},stereo){
   let loaded=false,volume=null,period,pitch;
-  for(const {op,call,ready,...row} of rows){
+  for(const row of rows){
+    const {op,call,ready}=row;
     const out=calls[call];
-    if(op===0xe8){
+    if(op===0xe6)out.push([21,stereo.get(row)]);
+    else if(op===0xe8){
       const offset=row.wave-wave.address;
       if(offset<0||offset+16>wave.bytes.length)throw Error('CH3 · E8 needs 16 bytes inside the wave bank');
       out.push([10,0]);
