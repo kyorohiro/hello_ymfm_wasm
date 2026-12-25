@@ -17,8 +17,9 @@ export function traceFlow(bytes,base){
     if(seen.has(state))return {rows,reason:'Repeated state'};
     seen.add(state);
     const at=pc,before=counter,op=read(),call=1+2*Math.floor(units/2);
-    let target=null,period=null;
-    if(op===0xe3)counter=read();
+    let target=null,period=null,duty=null;
+    if(op===0xe5)duty=read();
+    else if(op===0xe3)counter=read();
     else if(op===0xe1)target=address();
     else if(op===0xe2){
       const dest=address();
@@ -36,7 +37,7 @@ export function traceFlow(bytes,base){
       if(octave<0||octave>7)throw Error('Unverified octave shift');
     }
     else if(op!==0xff)throw Error('Unsupported opcode at $'+at.toString(16));
-    rows.push({call,pc:at,op,before,counter,octave,period,size:pc-at,next:op===0xff?null:target??pc});
+    rows.push({call,pc:at,op,before,counter,octave,period,duty,size:pc-at,next:op===0xff?null:target??pc});
     if(op===0xff)return {rows,reason:'END'};
     if(target!==null)pc=target;
   }
@@ -44,18 +45,34 @@ export function traceFlow(bytes,base){
 }
 
 // Index by host PLAY call. The host sets duty and mixer before call 1.
-export function compilePulseFlow({rows,reason},settings){
+function pulseTrack({rows,reason},settings,channel){
   if(reason!=='END')throw Error(reason+' · playback requires a finite sequence');
   const end=rows.at(-1).call;
   if(end>601)throw Error('Playback limit is 600 PLAY intervals');
   const events=rows.filter(r=>r.op<0xd0);
   const notes=events.map(r=>r.op);
   if(!notes.length||(notes[0]&15)>=14)throw Error('Start playback with a pulse note (low digit 0–D)');
-  const calls=Array.from({length:end+1},()=>[]);
-  for(const event of pulseFragment(128,notes,settings,events.map(r=>r.octave))){
-    calls[event.start].push(...event.writes);
-    for(const update of event.updates)calls[update.call].push(...update.writes);
+  return {end,rows,events:pulseFragment(128,notes,settings,events.map(r=>r.octave),channel)};
+}
+
+// At a shared boundary the driver dispatches CH2 then CH1, then the
+// scheduled table update. Both FF commands address CH2 (experiment E).
+export function compilePulseFlow(flow,settings,secondFlow=null){
+  const tracks=[pulseTrack(flow,settings,2)];
+  if(secondFlow)tracks.push(pulseTrack(secondFlow,settings,1));
+  const calls=Array.from({length:Math.max(...tracks.map(t=>t.end))+1},()=>[]);
+  const map=(writes,index)=>index===0?writes:writes.map(([r,v])=>[r-5,v]);
+  for(const [i,{end,rows,events}] of tracks.entries()){
+    let note=0;
+    for(const row of rows){
+      if(row.op===0xe5)calls[row.call].push([i===0?6:1,row.duty]);
+      if(row.op<0xd0)calls[row.call].push(...map(events[note++].writes,i));
+    }
+    calls[end].push([8,255],[9,7]);
   }
-  calls[end].push([8,255],[9,7]);
+  for(const [i,{events}] of tracks.entries()){
+    for(const event of events)for(const update of event.updates)
+      calls[update.call].push(...map(update.writes,i));
+  }
   return calls;
 }

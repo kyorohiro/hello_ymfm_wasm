@@ -63,3 +63,23 @@ test('loop executes relative shifts each time and writes the new base pitch',()=
   assert.deepEqual([1,9,17].map(i=>calls[i].slice(1,3)),
     [[[8,22],[9,132]],[[8,11],[9,134]],[[8,6],[9,135]]]);
 });
+
+test('paired pulses dispatch notes before staggered table writes and both end on CH2',()=>{
+  const calls=compilePulseFlow(run(0x90,0xff),settings,run(0xd2,0x90,0xff));
+  assert.deepEqual(calls[1],[[7,242],[8,6],[9,135],[2,242],[3,11],[4,134],
+    [3,139],[4,5],[2,242],[4,134]]);
+  assert.deepEqual(calls[3],[[8,134],[9,6],[7,242],[9,135]]);
+  assert.deepEqual(calls[4],[[2,146],[4,134]]);
+  assert.deepEqual(calls[9],[[8,255],[9,7],[8,255],[9,7]]);
+  assert(!calls.flat().some(([r])=>r===0));
+});
+test('CH1 end precedes a same-call CH2 update',()=>{
+  const calls=compilePulseFlow(run(0x80,255),settings,run(0x90,255));
+  assert.deepEqual(calls[9],[[8,255],[9,7],[7,242],[9,135]]);
+  assert.equal(calls.length,14);
+});
+test('E5 writes all bits on the addressed pulse before the next note or hold',()=>{
+  const calls=compilePulseFlow(run(0x90,0xe5,0x41,0x90,255),settings,run(0x90,0xe5,0xfe,0x9e,255));
+  assert.deepEqual(calls[9].slice(0,5),[[6,65],[7,242],[8,6],[9,135],[1,254]]);
+  assert.throws(()=>run(0xe5),/outside/);
+});

@@ -179,23 +179,35 @@ function showFlow(){
   try{
     const address=$('base').value;
     if(!/^[0-9a-f]{1,4}$/i.test(address))throw Error('Enter a hex start address.');
-    const base=parseInt(address,16),bytes=readHex('flowBytes');
-    currentFlow=traceFlow(bytes,base);
-    const {rows,reason}=currentFlow;
-    for(const {call,pc,size,before,counter,next,period} of rows.slice(0,1024)){
+    const tracks=[];
+    function track(channel,id,base){
+      try{
+        const bytes=readHex(id);
+        tracks.push({channel,bytes,base,...traceFlow(bytes,base)});
+      }catch(error){throw Error('CH'+channel+' · '+error.message);}
+    }
+    track(2,'flowBytes',parseInt(address,16));
+    if($('pair').checked)track(1,'oneBytes',0x5300);
+    const timeline=tracks.flatMap(track=>track.rows.map(row=>({track,row})));
+    timeline.sort((a,b)=>a.row.call-b.row.call);
+    for(const {track:{channel,bytes,base},row:step} of timeline.slice(0,1024)){
+      const {call,pc,size,before,counter,next,period}=step;
       const row=body.insertRow();
       const data=bytes.subarray(pc-base,pc-base+size);
-      const label=disassemble(data,2)[0].name.split(' · ')[0];
+      const label=disassemble(data,channel)[0].name.split(' · ')[0];
       const command=label+' '+Array.from(data,v=>hex(v)).join(' ');
-      for(const value of [call,'$'+hex(pc,4),command,period===null?'—':'$'+hex(period,3),before+' → '+counter,next===null?'—':'$'+hex(next,4)])
+      for(const value of [call,channel,'$'+hex(pc,4),command,period===null?'—':'$'+hex(period,3),before+' → '+counter,next===null?'—':'$'+hex(next,4)])
         row.insertCell().textContent=value;
     }
-    $('flowStatus').textContent=reason+' · '+rows.length+' steps'+(rows.length>1024?' · first 1024 shown':'');
+    currentFlow=tracks;
+    $('flowStatus').textContent=tracks.map(t=>'CH'+t.channel+' · '+t.reason+' · '+t.rows.length+' steps').join(' / ')+
+      (timeline.length>1024?' · first 1024 shown':'');
   }catch(error){
     $('flowStatus').textContent=error.message;
   }
 }
-$('flowBytes').oninput=$('base').oninput=showFlow;
+$('pair').onchange=()=>{$('oneTrack').hidden=!$('pair').checked;showFlow();};
+$('oneBytes').oninput=$('flowBytes').oninput=$('base').oninput=showFlow;
 showFlow();
 
 $('flowStop').onclick=stop;
@@ -203,11 +215,13 @@ $('loopLab').ontoggle=()=>{if(!$('loopLab').open)stop();};
 $('flowPlay').onclick=()=>{
   if(!currentFlow)return;
   let calls;
-  try{calls=compilePulseFlow(currentFlow,tableSettings());}
+  const [two,one]=currentFlow;
+  try{calls=compilePulseFlow(two,tableSettings(),one);}
   catch(error){$('flowSound').textContent=error.message;return;}
   playBuffer($('flowSound'),(apu,write)=>{
     const frame=intervals=>Math.round(intervals*70224*44100/4194304);
     const buffer=context.createBuffer(2,frame(calls.length-2),44100);
+    if(one){write(21,51);write(1,128);}
     write(6,128);
     for(let i=1;i<calls.length;i++){
       for(const [reg,value] of calls[i])write(reg,value);

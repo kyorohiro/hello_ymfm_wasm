@@ -27,3 +27,7 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 ルートから `node --test docs/synth-square-gb-sd/*.test.mjs docs/vgm_analyzer/gbs_driver.test.mjs` と `node scripts/check_square_gb_sd_browser.cjs` を実行。後者は Playwright の Chromium / WebKit が必要。自作のカウンターで既存の captureGbs → VGM パーサーと末尾64書き込みの時刻・値・順序を比較。共通 CPU を使用しており、独立エミュレーターとの照合は未実施。手元の GBS に自作入力を与える比較は [別途実施](PROBES.md)。
 6. 同じ画面で `D2 90 D8 90 9C FF` を入力し、Play を押す。D2 でオクターブを設定し、D8 で1段上げ、9C でさらに1オクターブ上を鳴らす。Pulse period 列は順に $60B、$706、$783。CH2 tables のビブラート初期値は広い音域で試せるよう −1、+1 に変更した。
+
+### 2つの Pulse を試す
+
+Sequence → Loop trace で Add CH1 をオンにして Play を押す。初期例では CH1 が1オクターブ下で同時に鳴る。CH1 の開始は $5300 固定。CH2 の開始は Start address で指定する。CH2 tables の E0 と E4 は共通だが各トラックが独立して読み進める。CH1 に `E5 40 D2 80 80 FF` を入力すると Duty 25% で試せる。CH1 が先に FF に到達すると CH2 の周期が変わる点に注意。[実験 E と K](PROBES.md) に観測結果を記載した。

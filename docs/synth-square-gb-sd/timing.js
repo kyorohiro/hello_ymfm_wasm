@@ -65,15 +65,17 @@ export function createPulseUpdates(settings){
 export function pulsePeriod(octave,key){
   const index=12*octave+key;
   if(!Number.isInteger(octave)||octave<0||!Number.isInteger(key)||key<0||key>13||index>84)
-    throw RangeError('Outside verified CH2 pitch range (12 × octave + key = 0–84)');
+    throw RangeError('Outside verified pulse pitch range (12 × octave + key = 0–84)');
   return 2048-Math.round(131072/440*2**((33-index)/12));
 }
 
 // Attack at PLAY 1 excludes host startup writes.
-export function pulseFragment(tempo,bytes,settings,octaves){
+export function pulseFragment(tempo,bytes,settings,octaves,channel=2){
+  if(channel!==1&&channel!==2)throw RangeError('Expected pulse channel 1 or 2');
+  const phase=channel===1?1:0;
   const notes=Array.from(bytes);
   if(!notes.length||(notes[0]&15)>=14||notes.some(op=>!Number.isInteger(op)||
-    op<0||op>=0xd0))throw Error('Unsupported CH2 fragment');
+    op<0||op>=0xd0))throw Error('Unsupported pulse fragment');
   const starts=markerCalls(tempo,notes.map(op=>op>>4));
   const {volume}=settings;
   let step,units=0;
@@ -91,7 +93,7 @@ export function pulseFragment(tempo,bytes,settings,octaves){
     }else if(key===15)writes.push([8,255],[9,7]);
     const updates=[];
     if(key!==15){
-      for(let call=3*Math.ceil(Math.max(start,ready)/3);call<end;call+=3){
+      for(let call=phase+3*Math.ceil((Math.max(start,ready)-phase)/3);call<end;call+=3){
         const changes=step();
         if(changes.length)updates.push({call,writes:changes});
       }

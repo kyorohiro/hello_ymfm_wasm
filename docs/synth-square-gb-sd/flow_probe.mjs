@@ -144,3 +144,38 @@ export function checkPulseLimits(start,legend){
   }
   return {wrap,gate};
 }
+
+// Experiment K. Keep CH3 waiting and compare every pulse register,
+// including NR10, through the later of the two END commands.
+export function checkPair(start,legend){
+  const prefix=[0xe0,0,81,0xe4,0,82,0xd3];
+  let cases=0;
+  function compare(one,two,raw=255){
+    const level=[1,242,1,146,0,0,81],pitch=[1,raw,1,1,0,0,82];
+    one=[0xe5,128,...one];
+    two=[0xe5,128,...two];
+    const calls=compilePulseFlow(traceFlow(Uint8Array.from(two),0x5009),{
+      volume:{address:0x5100,bytes:Uint8Array.from(level)},
+      vibrato:{address:0x5200,bytes:Uint8Array.from(pitch)}
+    },traceFlow(Uint8Array.from(one),0x5307));
+    const next=start([0xe7,128,...prefix,...two],level,pitch,{
+      pulse:[...prefix,...one],wave:[15,15,15]});
+    if(legend)calls[1].unshift([0,0],[3,255],[8,255],[4,7],[9,7]);
+    next();
+    for(let i=1;i<calls.length;i++){
+      const writes=next().filter(e=>e.register<=9).map(e=>[e.register,e.value]);
+      assert.deepEqual(writes,calls[i],'PLAY '+i+' CH1 '+one+' CH2 '+two);
+    }
+    cases++;
+  }
+  for(let d=0;d<256;d++)
+    compare([0x90,0xe5,d,0x9e,255],[0x90,0xe5,255-d,0x90,255]);
+  for(let o=0;o<=7;o++)for(let k=0;k<14&&o*12+k<=84;k++){
+    for(const raw of [128,127])compare([208+o,144+k,144+k,255],[0x80,0x9e,255],raw);
+  }
+  for(let a=0;a<13;a++)for(let b=0;b<13;b++)for(const tail of [0x90,0x9e,0x9f]){
+    compare([a<<4,tail,0x9e,255],[b<<4,0x90,255]);
+  }
+  compare([0xd2,0xe3,3,0x80,0xe2,12,83,255],[0xe3,3,0x80,0xeb,1,21,80,0xe2,13,80,255]);
+  return cases;
+}

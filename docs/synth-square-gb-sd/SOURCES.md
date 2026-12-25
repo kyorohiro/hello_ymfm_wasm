@@ -57,3 +57,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 J の変調・消音
 
 [GBS 比較器](flow_probe.mjs) で周期の折り返しとレジスターの書き込み順を測定。[Pan Docs](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) と [使用コアの DAC・トリガー処理](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L259-L297) に対応する [出力の回帰テスト](output.test.mjs) を追加した。
+
+## 実験 K の Pulse と Sweep
+
+[Pan Docs の NR10・NR11・NR21](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) と [同梱 APU](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L185-L297) に対応する書き込みを [独自の比較器](flow_probe.mjs) で観測。[発音時刻](timing.js)、[2トラックの統合](flow.js)、[回帰テスト](flow.test.mjs) を参照。

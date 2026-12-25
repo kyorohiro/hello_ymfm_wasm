@@ -22,6 +22,8 @@ async function check(engine){
       AudioBufferSourceNode.prototype.start=function(...args){
         this.disconnect();
         const pcm=this.buffer.getChannelData(0);
+        window.changed=window.previous?.some((v,i)=>pcm[i]!==v);
+        window.previous=pcm.slice(0,4096);
         window.good=pcm.every(Number.isFinite)&&pcm.some(x=>Math.abs(x)>.0001);
         return original.apply(this,args);
       };
@@ -56,6 +58,17 @@ async function check(engine){
     await page.click('#flowStop');
     assert.equal(await page.textContent('#flowSound'),'');
     await page.evaluate(()=>{delete window.good;});
+    await page.check('#pair');
+    await page.fill('#oneBytes','E5 40 D2 80 80 FF');
+    assert.match(await page.textContent('#flowStatus'),/CH1 · END/);
+    await page.click('#flowPlay');
+    await page.waitForFunction(()=>window.good!==undefined);
+    assert(await page.evaluate(()=>window.good));
+    await page.evaluate(()=>{delete window.good;});
+    assert(await page.evaluate(()=>window.changed));
+    await page.fill('#oneBytes','E1 00 50');
+    assert.match(await page.textContent('#flowStatus'),/CH1 · Read outside/);
+    await page.uncheck('#pair');
     await page.fill('#flowBytes','E1 00 50');
     assert.match(await page.textContent('#flowStatus'),/Repeated state/);
     await page.click('#flowPlay');
