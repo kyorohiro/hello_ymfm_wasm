@@ -2,7 +2,7 @@
 const splash = document.querySelector('#hucStartup');
 const message = splash.querySelector('[role=status]');
 try {
-  const {projectReady} = await import('./synth.js?v=preset-target-1');
+  const {projectReady} = await import('./synth.js?v=retrigger-1');
   message.textContent = 'Restoring project and presets…';
   await projectReady;
   document.querySelector("main").inert = false;

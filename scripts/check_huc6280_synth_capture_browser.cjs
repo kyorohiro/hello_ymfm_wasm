@@ -31,7 +31,7 @@ function makeFixture(){
   const sleep=frames=>{while(frames){const count=Math.min(65535,frames);commands.push(0x61,count&255,count>>8);samples+=count;frames-=count;}};
   commands.push(...write(1,255),...write(9,0),...upload(0,wave,{period:500,volume:19,balance:0xe7}),
     ...upload(1,modulatorWave,{period:713,volume:0}),...upload(2,laterWave,{period:360,volume:21,balance:0xbd}),
-    ...write(0,3),...write(2,444&255),...write(3,444>>8),...write(5,0xcb),...write(4,0xc0|20),...write(6,9),
+    ...write(0,2),...write(4,21),...write(0,3),...write(2,444&255),...write(3,444>>8),...write(5,0xcb),...write(4,0xc0|20),...write(6,9),
     ...write(0,4),...write(5,0xf8),...write(7,0x8d),...write(4,0x80|17),
     ...write(0,5),...write(2,666&255),...write(3,666>>8),...write(5,0x9f),...write(4,0x80|12));
   sleep(8820);commands.push(...write(0,0),...write(4,128|25));sleep(35280);
@@ -270,7 +270,17 @@ async function check(browser,name,origin,fixture,loadCassette){
     await phase(page,'stopped');await until(()=>graph(page).then(v=>v.liveWorklets===1),'Code has no audition owner');await page.keyboard.up(c4);await pcm(page);
     assert.equal((await read(page,'observeCode')).registers[2][4]&128,128,'late trial release cannot cut Code');await page.locator('#synthCodeStopButton').click();await pcm(page,false);
     await page.locator('#synthInputKeyboardTab').click();await play(page);await until(()=>state(page).then(v=>v.frame>8820),'Stop trial position');await pause(page);await channel(page,0);await press(page,c4);
+    await page.keyboard.up(c4);await channel(page,2);
+    assert.equal((await view(page)).editor.gate,'false');
+    await page.keyboard.down(c4);await pcm(page);await release(page,c4);
+    await channel(page,0);await press(page,c4);
     await stop(page);await page.keyboard.up(c4);await until(()=>graph(page).then(v=>v.liveWorklets===1),'Stop retires audition');assert.deepEqual((await read(page)).preset,lfo);
+    step('Stop keeps the edited channel playable until Last VGM is turned off');
+    assert.deepEqual((await view(page)).wave,wave);
+    await page.locator('[data-stepper-for="volume"][data-stepper-delta="1"]').click();
+    await press(page,c4);assert.equal((await trial(page)).preset.volume,26);await release(page,c4);
+    await channel(page,2);await press(page,c4);assert.deepEqual((await trial(page)).preset.wave,laterWave);await release(page,c4);
+    await page.locator('#hucLastVgm').click();await until(()=>view(page).then(v=>v.tools.context==='synth'),'back to Synth');
     await play(page);await until(()=>state(page).then(v=>v.frame>8820),'project trial position');await pause(page);await channel(page,0);await press(page,c4);
     await page.locator('#hucProjectFileInput').setInputFiles({name:'captured.cassette.zip',mimeType:'application/zip',buffer:projectBytes});
     await until(()=>page.locator('#hucFilesStatus').textContent().then(text=>/project imported/i.test(text)),'project replaced');await page.keyboard.up(c4);await phase(page,'stopped');await pcm(page,false);

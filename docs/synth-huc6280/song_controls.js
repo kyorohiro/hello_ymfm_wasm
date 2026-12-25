@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createHuc6280SongPreview} from './song_preview.js?v=huc-overview-1';
 import {isHuc6280SongPath} from './code_project.js?v=huc-song-1';
-import {prepareHuc6280SongVoice} from './song_voice.js';
+import {prepareHuc6280SongVoice} from './song_voice.js?v=retrigger-1';
 
 const time=seconds=>{
   const value=Math.max(0,Number.isFinite(seconds)?seconds:0);

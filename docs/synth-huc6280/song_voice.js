@@ -100,7 +100,8 @@ export function prepareHuc6280SongVoice(snapshot,channel,{name}={}) {
   else warnings.push('Keys retrigger Noise at its recorded hardware clock; they do not transpose the Noise pitch.');
   result.preset=readPreset(preset);result.capturable=true;
   const outputAudible=result.pair?level.audible||result.modulatorLevel.audible&&preset.lfo.output.enabled:level.audible;
-  result.reason=!result.gate?'The selected channel gate is off at this position.':!outputAudible?'The recorded channel/global balance mutes both outputs.':!oscillates?'This configured Wave output is constant at this position.':'';
+  // The captured gate describes the song. Audition supplies a fresh key-on.
+  result.reason=!outputAudible?'The recorded channel/global balance mutes both outputs.':!oscillates?'This configured Wave output is constant at this position.':'';
   result.playable=!result.reason;
   result.description=`${result.pair?'LFO CH1 + CH2':`${result.source==='wave'?'Wave':'Noise'} CH${channel+1}`} · configured sound; Software Envelope Off. ${warnings.join(' ')}`;
   return result;

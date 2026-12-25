@@ -32,14 +32,14 @@ function harness({ready=Promise.resolve(),channel=2,running=true,session=1}={}){
       if(engine.readFailure){const error=engine.readFailure;engine.readFailure=null;throw error;}
       return structuredClone(engine.state);},
   };
-  const host={project:{autoApply:true},running,mode:false,phase:{busy:false,stopping:false},files:{recordChannelEdit(ch,next){calls.push(['channelFile',ch,next.volume]);},isAutoApply:()=>true,canEditSound(){},recordSoundEdit(){calls.push(['dirty']);}},getState(){return this.phase;},isRunning(){return this.running;},isCodeMode(){return this.mode;},markSoundDirty(){calls.push(['dirty']);}};
+  const host={project:{autoApply:true},running,mode:false,phase:{busy:false,stopping:false},files:{syncPresetTarget(){},recordChannelEdit(ch,next){calls.push(['channelFile',ch,next.volume]);},isAutoApply:()=>true,canEditSound(){},recordSoundEdit(){calls.push(['dirty']);}},getState(){return this.phase;},isRunning(){return this.running;},isCodeMode(){return this.mode;},markSoundDirty(){calls.push(['dirty']);}};
   const audition={active:false,async noteOn(id,midi,options){calls.push(['auditionOn',id,midi]);audition.lastGuard=options.isCurrent;
       if(audition.pendingOn)await audition.pendingOn;return options.isCurrent();},
     async noteOff(id){calls.push(['auditionOff',id]);},async setPitch(value){calls.push(['auditionPitch',value]);},
     read(){return{active:this.active};},async stop(){calls.push(['auditionStop']);if(audition.pendingStop)await audition.pendingStop;this.active=false;},
   };
   const observer=name=>({async refresh(){calls.push([name+'Refresh']);},setEnabled(){},sync(){},setVoice(value){calls.push([name+'Voice',value]);},read:()=>({liveState:{}})});
-  scope=vm.createContext({Promise,DOMException,Map,Set,Array,Number,JSON,structuredClone,
+  scope=vm.createContext({retainedChannel:()=>false,Promise,DOMException,Map,Set,Array,Number,JSON,structuredClone,
     audio:engine,preset:createDefaultPreset(),playbackPreset:createDefaultPreset(),playbackRevision:1,displayedPreset:createDefaultPreset(),revision:1,epoch:1,sequence:0,importSequence:0,pitch:1,octave:0,
     window:{addEventListener(type,listener){listeners.set(type,listener);}},layout:{entries:[{key:'a',midi:60}]},
     chipView:'huc6280',codeHost:host,songControls:null,songState:null,channelTarget:channel,channelSelection:0,autoUpdate:true,liveSignature:'old',disposed:false,switchingAudioOutput:false,notes,auditionNotes,audition,auditionSelectionKey:null,

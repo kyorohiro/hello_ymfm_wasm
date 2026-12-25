@@ -130,7 +130,7 @@ test('Live toggles forward without acquiring audio or changing the project/trans
 
 function knownSnapshot(frame=123,{dda=false,muted=false}={}){
   const state=createHuc6280RegisterState(),write=state.write;write(1,255);write(9,0);write(0,0);write(4,64);write(4,0);
-  for(const value of wave)write(6,value);write(2,10);write(3,1);write(5,255);write(4,(dda?223:159)&(muted?127:255));
+  for(const value of wave)write(6,value);write(2,10);write(3,1);write(5,255);write(4,(dda?223:159)&(muted?128:255));
   return state.snapshot(frame);
 }
 const pauseAt=(f,frame=123,options={})=>f.emit({playback:'paused',paused:true,playing:false,hasSource:true,busy:false,positionFrames:frame,liveState:knownSnapshot(frame,options),liveActive:true,liveError:false});

@@ -381,11 +381,11 @@ in write order. VGM keeps the final code per output frame. Neither the spacing
 between writes nor the original sample can be recovered from this display.
 A seek checkpoint does not include the display history.
 
-After Stop or the end of a VGM, **Last VGM** lets you inspect the final
-settings until you restart or load another song. If Show all was on, this
-read-only view opens automatically. Click Last VGM again to return to the
-live view. The controls below and the keyboard return to your own instrument.
-To edit or audition the song itself, pause before stopping it.
+After Stop or the end of a VGM, **Last VGM** stays on by default. Select
+CH1–CH6 to edit and play the last recorded settings. **Show all** controls
+only the overview. Turn off **Last VGM** to return to local channels.
+Auto keeps your own instrument. Use **Save to presets** to keep a copy
+before starting another performance.
 
 The header **Code / Synth** buttons beside Files choose the workspace layout.
 **Code** expands the same editor beside Files, with one tab row:
@@ -834,8 +834,9 @@ Only known settings can be captured or auditioned. Incomplete Wave RAM, unknown
 required registers and the active CH2-only LFO view explain what is missing.
 A DDA snapshot contains one changing DAC value, not a complete PCM sample, so
 it cannot be captured or auditioned as a sample. Use static PCM extraction when
-a complete supported interval exists. A known but gated-off or muted sound can
-still be captured, while its paused keyboard audition is disabled. Oscillator
+a complete supported interval exists. The keyboard can retrigger a released Wave or Noise
+when the recorded level is audible. A muted configuration can still be
+captured. Oscillator
 phase and elapsed automation are not captured. Manual hardware edits are
 temporary session changes; the original VGM file is kept intact.
 
@@ -1302,8 +1303,10 @@ keep loudestは初期Onです。Offにすると一覧の全音量バリエーシ
 Setting の5項目はブラウザーごとに保存します。音色の保存先を限定する設定、発音表示、Auto update、Live highlight は初期 On。
 **Show all** は初期 Off。Setting と HuC6280 タブで切り替えられます。
 Wave は32個の設定値、DDA は直近最大32個の DAC 書き込み値を表示します。横軸は書き込み順です。
-Stop／自然終了後は **Last VGM** で最後の6CHを参照できます。Show all が On なら自動で表示します。
-下の編集欄と鍵盤は自分の音色に戻ります。曲の音色を編集・試奏する場合は Pause を使ってください。
+Pause 中は、キーオフ済みでも音量と波形が残っている CH を鍵盤で鳴らせます。
+Stop／自然終了後は **Last VGM** が自動でオンになり、CH1〜6 で最後の設定を編集・試奏できます。
+**Show all** は一覧表示だけを切り替えます。**Last VGM** をオフにすると元の CH に戻ります。
+Auto の音色は維持されます。残したい音は再生を始める前に **Save to presets** で保存してください。
 
 Auto／CH1–CH6とAuto update／Captureは、音源タブ直下で通常時・Code・VGMに共通です。
 Channelの詳細説明・レジスタ表示とSounds from VGMの長い説明は、初期状態で閉じた?へまとめています。

@@ -24,7 +24,9 @@ import {createVgmLibrary} from './vgm_library.js?v=huc-hes-5';
 import {channelPatch,channelPath} from './channel_files.js';
 import {createChannelOverview} from './channel_overview.js';
 import {gateMask,activityMask} from './activity.js';
-import {setupHuc6280SongControls} from './song_controls.js?v=compact-overview-1';
+import {prepareHuc6280SongVoice} from './song_voice.js?v=retrigger-1';
+import {projectHuc6280PausedEdit} from './song_paused_edit.js?v=huc-overview-1';
+import {setupHuc6280SongControls} from './song_controls.js?v=retrigger-1';
 import {huc6280SongLiveView} from './song_live.js?v=huc-live-1';
 import {createHuc6280SongAudition} from './song_audition.js?v=huc-shared-channels-1';
 import {createDefaultPreset, readPreset, presetToCode, isWaveOnlyEdit} from './preset.js?v=wave-held-1';
@@ -77,20 +79,24 @@ const enqueue = action => {
   queue = task.catch(report);
   return task;
 };
-let showAll=false,reviewLast=false;
+let showAll=false,reviewLast=false,lastSnapshot=null,lastSelection=null;
+function retainedChannel(){
+  return reviewLast&&lastSnapshot&&channelTarget!=='synth'&&!codeHost?.isRunning()&&
+    ['stopped','ended'].includes(songState?.playback);
+}
 const drawOverview=createChannelOverview($('hucOverviewGrid'));
 function overviewVisible(){
   return !disposed&&!document.hidden&&chipView==='huc6280'&&!$('hucSynthEditor').hidden;
 }
 function displayOverview(snapshot){
-  const last=channelContext()==='synth'&&songState?.lastVgm;
+  const last=!codeHost?.isRunning()&&lastSnapshot;
   $('hucLastVgm').hidden=!last;
   $('hucLastVgm').setAttribute('aria-pressed',String(Boolean(last&&reviewLast)));
   const root=$('hucOverview');
-  root.hidden=!showAll&&!(last&&reviewLast);
+  root.hidden=!showAll;
   if(root.hidden||!overviewVisible())return;
   if(last&&reviewLast)snapshot=last;
-  const title=last&&reviewLast?'Last VGM · read-only':channelContext()==='vgm'?'VGM':channelContext()==='code'?'Code':'Synth';
+  const title=last&&reviewLast?'Last VGM':channelContext()==='vgm'?'VGM':channelContext()==='code'?'Code':'Synth';
   const label=title+(snapshot?'':' · waiting for channel data');
   if($('hucOverviewTitle').textContent!==label)$('hucOverviewTitle').textContent=label;
   root.dataset.positionFrames=String(snapshot?.positionFrames??'');
@@ -149,7 +155,7 @@ const channelMix=createHuc6280ChannelMix({applyMask:(mask,previous)=>applyHuc628
 const channelMixerUi=setupHuc6280ChannelMix({mix:channelMix,onError:report});
 const unsubscribeChannelMix=channelMix.onChange(()=>visualizer.wake());
 const capacity = () => playbackPreset.source === 'noise' ? 2 : playbackPreset.source === 'wave' && playbackPreset.lfo.enabled ? 1 : 6;
-const channelContext=()=>['starting','seeking','playing','paused'].includes(songState?.playback)?'vgm':codeHost?.isRunning()?'code':'synth';
+const channelContext=()=>retainedChannel()||['starting','seeking','playing','paused'].includes(songState?.playback)?'vgm':codeHost?.isRunning()?'code':'synth';
 function updateKeys() {
   editor.setDdaPreview(notes.has(previewSource));
   const mediaHeld=Object.values(mediaKeyboards??{}).flatMap(controller=>controller.read().heldNotes).map(id=>mediaPressedKeys.get(id)?.key);
@@ -446,7 +452,16 @@ function renderKeyboard() {
   $('octaveDown').disabled = octave<=-2; $('octaveUp').disabled = octave>=2;
   updateKeys();
 }
-function pausedSelection(){return channelContext()==='vgm'&&songState?.paused&&channelTarget!=='synth'?songControls?.getPausedSelection?.()??null:null;}
+function pausedSelection(){
+  if(channelTarget==='synth')return null;
+  if(!retainedChannel())return songState?.paused?songControls?.getPausedSelection?.()??null:null;
+  if(lastSelection?.snapshot!==lastSnapshot||lastSelection.channel!==channelTarget){
+    const snapshot=lastSnapshot,channel=channelTarget;
+    lastSelection={snapshot,channel,key:'last:'+snapshot.revision+':'+channel,
+      prepared:prepareHuc6280SongVoice(snapshot,channel)};
+  }
+  return lastSelection;
+}
 function pausedVoice(){return pausedSelection()?.prepared??null;}
 function playingSelection(){return songState?.playing&&!songState?.busy&&channelTarget!=='synth'?songControls?.getManualSelection?.(channelTarget)??null:null;}
 function syncSongManualState(previous){
@@ -768,10 +783,11 @@ $('hucProtectPresets').onchange=event=>{
 function renderCodeLive() {
   if(disposed)return;
   const context=channelContext(),physical=channelTarget!=='synth',observer=context==='code'?codeLive:editorLive;
-  const observed=context==='vgm'?songState:observer?.read(),snapshot=observed?.liveState;
+  const retained=retainedChannel();
+  const observed=context==='vgm'?songState:observer?.read(),snapshot=retained?lastSnapshot:observed?.liveState;
   displayOverview(snapshot);
   updateEditTarget();
-  const songEditable=physical&&context==='vgm'&&(songState?.playing||songState?.paused)&&songState?.manualReady;
+  const songEditable=retained||physical&&context==='vgm'&&(songState?.playing||songState?.paused)&&songState?.manualReady;
   const readOnly=physical&&context==='vgm'&&!songEditable,waiting=physical&&!snapshot;
   $('keyboardTremolo').hidden=chipView!=='huc6280'||(physical&&context==='vgm');
   const tools=$('hucCodeLiveTools');tools.hidden=chipView!=='huc6280';tools.dataset.origin=context;tools.dataset.context=context;tools.dataset.channel=String(channelTarget);
@@ -810,16 +826,16 @@ function renderCodeLive() {
     owner:context==='vgm'?songControls:audio,epoch:context==='vgm'?songState?.manualEpoch:context==='code'?audio?.codeSession:epoch});
   const paused=pausedVoice();
   const liveVoice=playingSelection();
-  for(const [wheel]of pitchWheels)wheel.disabled=value.source==='noise'||Boolean(readOnly&&(!paused?.playable||paused.source==='noise'))||Boolean(songState?.busy)||Boolean(context==='vgm'&&physical&&(songState?.paused?!paused?.playable:songState?.playing&&!liveVoice?.playable));
+  for(const [wheel]of pitchWheels)wheel.disabled=value.source==='noise'||Boolean(readOnly&&(!paused?.playable||paused.source==='noise'))||Boolean(songState?.busy)||Boolean(context==='vgm'&&physical&&(retained||songState?.paused?!paused?.playable:songState?.playing&&!liveVoice?.playable));
   const mediaPlayable=chipView==='msm5205'||chipView==='cdda'?canPlay(60):null;
   if(layout)for(const button of keyboard.querySelectorAll('.key')){const entry=layout.entries.find(item=>item.key===button.dataset.key);if(entry)button.disabled=!(mediaPlayable??canPlay(entry.midi+octave*12));}
-  const origin=context==='vgm'?`VGM · ${songState?.seeking?'Seeking':songState?.paused?'Paused':'Playing'}`:context==='code'?'Code continues':'Synth';
+  const origin=retained?'Last VGM':context==='vgm'?`VGM · ${songState?.seeking?'Seeking':songState?.paused?'Paused':'Playing'}`:context==='code'?'Code continues':'Synth';
   $('hucChannelStatus').hidden=!physical;
   $('hucChannelAutoTab').title=origin+' · Auto · round robin';
-  $('hucChannelStatus').textContent=physical?`${origin} · CH ${channelTarget+1} · ${readOnly?'read-only':waiting&&!audio?'Enable audio to view and edit this channel.':songEditable?`edit hardware · ${(songState.paused?paused:liveVoice)?.playable?'keyboard: this CH':'keyboard unavailable'}`:'edit and play this channel'}${autoUpdate?'':' · Auto update Off'}`:`${origin} · Auto · round robin`;
+  $('hucChannelStatus').textContent=physical?`${origin} · CH ${channelTarget+1} · ${readOnly?'read-only':waiting&&!audio?'Enable audio to view and edit this channel.':songEditable?`edit hardware · ${(retained||songState.paused?paused:liveVoice)?.playable?'keyboard: this CH':'keyboard unavailable'}`:'edit and play this channel'}${autoUpdate?'':' · Auto update Off'}`:`${origin} · Auto · round robin`;
   $('hucChannelReadout').textContent=observed?.liveError?observed.liveMessage:waiting?audio||context==='vgm'?'Waiting for recorded channel settings…':'Physical channel view starts after Enable audio or a keyboard note.':readout;
-  $('hucSongCaptureButton').hidden=context!=='vgm'||!physical;$('hucSongCaptureStatus').hidden=context!=='vgm'||!physical||!$('hucSongCaptureStatus').textContent;
-  $('hucKeyboardHint').textContent=songState?.seeking||songState?.seekPreparing?'Preparing the VGM position · keyboard audition resumes when ready.':context==='vgm'?physical?songState?.paused?paused?.playable?`Paused VGM CH ${channelTarget+1} · keyboard auditions this configured sound${paused.source==='noise'?' · Noise pitch is fixed':''}.`:paused?.reason??'The selected paused channel cannot be auditioned.':liveVoice?.playable?`Keyboard writes into VGM CH ${channelTarget+1}; later song writes take over${liveVoice.source==='noise'?' · Noise pitch is fixed':''}.`:liveVoice?.reason??'The playing channel is not ready for keyboard input.':songState?.playing?'VGM continues · keyboard plays your edited instrument.':'Reference song paused · keyboard plays your edited instrument.':physical?context==='synth'&&channelTarget===1&&value.lfo.enabled?'CH2 is reserved as the hardware LFO source. Play CH1 for the carrier.':`Keyboard plays CH ${channelTarget+1}.`:'Every key plays the selected source. No keyboard split.';
+  $('hucSongCaptureButton').hidden=Boolean(retained)||context!=='vgm'||!physical;$('hucSongCaptureStatus').hidden=Boolean(retained)||context!=='vgm'||!physical||!$('hucSongCaptureStatus').textContent;
+  $('hucKeyboardHint').textContent=songState?.seeking||songState?.seekPreparing?'Preparing the VGM position · keyboard audition resumes when ready.':context==='vgm'?physical?retained||songState?.paused?paused?.playable?`${retained?'Last':'Paused'} VGM CH ${channelTarget+1} · keyboard auditions this configured sound${paused.source==='noise'?' · Noise pitch is fixed':''}.`:paused?.reason??'The selected paused channel cannot be auditioned.':liveVoice?.playable?`Keyboard writes into VGM CH ${channelTarget+1}; later song writes take over${liveVoice.source==='noise'?' · Noise pitch is fixed':''}.`:liveVoice?.reason??'The playing channel is not ready for keyboard input.':songState?.playing?'VGM continues · keyboard plays your edited instrument.':'Reference song paused · keyboard plays your edited instrument.':physical?context==='synth'&&channelTarget===1&&value.lfo.enabled?'CH2 is reserved as the hardware LFO source. Play CH1 for the carrier.':`Keyboard plays CH ${channelTarget+1}.`:'Every key plays the selected source. No keyboard split.';
   $('hucKeyboardControls').hidden=false;
   if(chipView==='msm5205'||chipView==='cdda'){
     for(const [wheel]of pitchWheels)wheel.disabled=true;
@@ -832,6 +848,12 @@ async function editVisiblePreset(value,previous,patch=createHuc6280CodeEdit) {
   if(channelTarget==='synth')return applyPreset(next);
   const context=channelContext();
   if(context==='vgm'){
+    if(retainedChannel()){
+      const edit=patch(previous??displayedPreset??preset,next,channelTarget);
+      if(!edit)return;
+      lastSnapshot=projectHuc6280PausedEdit(lastSnapshot,edit);
+      liveSignature=null;syncAuditionSelection();renderCodeLive();return true;
+    }
     if(!(songState?.playing||songState?.paused)||!songState?.manualReady||songState?.busy)return false;
     const edit=patch(previous??displayedPreset??preset,next,channelTarget);if(!edit)return;
     const owner=songControls,manualEpoch=songState.manualEpoch,token=epoch,channel=channelTarget,editingPaused=Boolean(songState.paused);
@@ -1010,13 +1032,17 @@ songControls=setupHuc6280SongControls({project:codeHost.project,getAudio:()=>enq
   onCapture:capturePausedVoice,onViewChange:(target)=>{void setChannelTarget(target,{fromSong:true}).catch(report);},
   beforePlay:async({isCurrent=()=>true}={})=>{if(!isCurrent())return;msmControls?.cancelPlay();cddaControls?.cancelPlay();await codeHost.stop();if(!isCurrent())return;await Promise.all([msmSource.stop(),cddaSource.stop()]);if(!isCurrent())return;setPitchUi(0);await stopNotes();},
   onState(state){const previousState=songState,previous=songState?.playback;songState=state;
-    if(state.lastVgm!==previousState?.lastVgm)reviewLast=Boolean(state.lastVgm&&showAll);
+    if(state.lastVgm!==previousState?.lastVgm){
+      lastSnapshot=state.lastVgm??null;lastSelection=null;
+      reviewLast=Boolean(lastSnapshot&&!codeHost?.isRunning());
+    }
     loading('vgm',state.seeking?'Seeking VGM…':state.loading||state.playback==='starting'?'Loading VGM…':undefined);
     syncSongManualState(previousState);syncAuditionSelection();syncChannelObservers();renderCodeLive();if(state.playing)visualizer.wake();
     if(state.playback!==previous){
       if(state.seeking)status('Seeking VGM · Cancel keeps the previous position.');
       else if(state.playing)status('VGM playing · edit a CH or play your own Synth instrument.');
       else if(state.paused)status('VGM paused · edit or play a CH, or save it to presets/. Resume continues the song.');
+      else if(reviewLast&&lastSnapshot)status('Last VGM · select CH1–CH6 to play. Turn off Last VGM to return to Synth.');
       else if(state.playback==='ended')status('VGM finished · your instrument is retained.');
       else if(state.playback==='stopped'&&previous!=null)status(state.seekMessage||'VGM stopped · your instrument is retained.');
     }
@@ -1055,7 +1081,7 @@ $('hucSaveSelectedPreset').addEventListener('pointerdown',event=>{if(event.butto
 $('hucSaveSelectedPreset').addEventListener('click',()=>{
   $('hucSaveSelectedPreset').blur();if(savingSelectedPreset||disposed)return;
   const context=channelContext(),observer=context==='code'?codeLive:editorLive;
-  const snapshot=context==='vgm'?songState?.liveState:observer?.read().liveState;
+  const snapshot=retainedChannel()?lastSnapshot:context==='vgm'?songState?.liveState:observer?.read().liveState;
   const selected=selectedPresetFor(context,snapshot);if(!selected.sound){status(selected.reason,true);return;}
   savingSelectedPreset=true;renderCodeLive();
   void codeHost.files.saveSound({sound:selected.sound,select:false}).then(path=>{if(path&&!disposed)status(`Saved to ${path}. Channel and playback kept.`);}).catch(report).finally(()=>{savingSelectedPreset=false;renderCodeLive();});
@@ -1083,11 +1109,12 @@ function syncOverviewSwitches(){
 }
 syncOverviewSwitches();
 $('hucShowAll').onchange=$('hucSettingShowAll').onchange=event=>{
-  showAll=event.target.checked;reviewLast=false;event.target.blur();
+  showAll=event.target.checked;event.target.blur();
   savePreference('show-all',showAll);syncOverviewSwitches();refreshActivity();
 };
 $('hucLastVgm').onclick=event=>{
-  reviewLast=!reviewLast;event.currentTarget.blur();refreshActivity();
+  reviewLast=!reviewLast;event.currentTarget.blur();
+  void setChannelTarget(channelTarget).catch(report);refreshActivity();
 };
 $('hucActivityEnabled').onchange=event=>{
   activityEnabled=event.target.checked;savePreference('activity',activityEnabled);refreshActivity();

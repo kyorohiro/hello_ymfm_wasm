@@ -66,8 +66,12 @@ test('active LFO pairs require known control, pan, both waves, frequency and per
   }
 });
 
+test('a released Wave can be keyed again without changing its recorded gate',()=>{
+  const f=fixture();f.voice(0,{control:31});const result=f.read(0);
+  assert.equal(result.gate,false);assert(result.playable);assert(result.capturable);
+});
 test('known muted/constant configurations remain capturable but do not audition a misleading or DC-only sound',()=>{
-  for(const options of [{control:31},{control:159,pan:0},{control:159,values:Array(32).fill(16)}]){
+  for(const options of [{control:159,pan:0},{control:159,values:Array(32).fill(16)}]){
     const f=fixture();f.voice(0,options);const result=f.read(0);assert(result.capturable);assert.equal(result.playable,false);assert(result.reason);
   }
   const f=fixture();f.voice();f.write(1,0);const muted=f.read(0);assert(muted.capturable);assert.equal(muted.playable,false);assert.match(muted.reason,/mutes both/);
