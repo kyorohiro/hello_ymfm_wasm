@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {msmRangeBins,hasMsmInput,msmSettings,readMsmSettings,encodeMsmWav} from './msm5205_asset.js?v=code-1';
+import {msmRangeBins,hasMsmInput,msmSettings,readMsmSettings,encodeMsmWav} from './msm5205_asset.js?v=huc-msm-files-1';
 // The authored ADPCM sample, independent of the VGM reference decoder.
 const hostTimeout=globalThis.setTimeout.bind(globalThis),hostClearTimeout=globalThis.clearTimeout.bind(globalThis);
 const rateHz=rate=>1536000/(48*(16-rate));

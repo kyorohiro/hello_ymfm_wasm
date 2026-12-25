@@ -1,4 +1,5 @@
 // Compact HuC6280 Files adapter for the shared Synth Code editor.
+import {msmFilePair,readMsmSettings} from './msm5205_settings.js';
 import {channelPath} from './channel_files.js';
 import {renderFileTree} from '../playground/playground_file_tree.js';
 import {transferVirtualFiles,isCheckpointPath} from '../js/tetorica_virtual_files/filesystem.js';
@@ -59,10 +60,11 @@ const foldedPath=path=>path.normalize('NFC').toLowerCase();
 const occupied=(project,path)=>[...project.fs.list().map(file=>file.path),...project.fs.listDirectories()].some(item=>foldedPath(item)===foldedPath(path));
 function copyPath(project,path){
   const name=basename(path),directory=dirname(path),folder=project.fs.stat(path).type==='directory';
-  const extension=folder?'':name.match(/\.huc6280\.json$/i)?.[0]??name.match(/\.[^./]+$/)?.[0]??'';
+  const pair=msmFilePair(project.fs,path);
+  const extension=pair?name.match(/\.adpcm(?:\.json)?$/i)[0]:folder?'':name.match(/\.huc6280\.json$/i)?.[0]??name.match(/\.[^./]+$/)?.[0]??'';
   const stem=extension?name.slice(0,-extension.length):name;
   let index=1,result;
-  do{result=`${directory==='/'?'':directory}/${stem}-copy${index===1?'':`-${index}`}${extension}`;index++;}while(occupied(project,result));
+  do{result=`${directory==='/'?'':directory}/${stem}-copy${index===1?'':`-${index}`}${extension}`;index++;}while(occupied(project,result)||pair&&occupied(project,path===pair[0]?result+'.json':result.slice(0,-5)));
   return result;
 }
 export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSettings=()=>project.settings,applySettings=async()=>{},
@@ -147,7 +149,10 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
   }
   function expandedSavePaths(paths){
     const result=new Set(paths);
-    for(const path of paths)for(const[source,destination]of pendingMoves()){
+    for(const path of paths){
+      for(const fs of [project.fs,project.savedFs])for(const member of msmFilePair(fs,path)??[])result.add(member);
+    }
+    for(const path of [...result])for(const[source,destination]of pendingMoves()){
       if(inside(path,destination))result.add(source+path.slice(destination.length));
       if(inside(path,source))result.add(destination+path.slice(source.length));
       if(inside(source,path)||inside(destination,path)){result.add(source);result.add(destination);}
@@ -437,6 +442,16 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     project.select(path);render();schedule();
     if(file.type==='text')await openInCurrentMode(path);
     if(disposed||token!==operation)return false;
+    if(/\.adpcm(?:\.json)?$/i.test(path)){
+      const pair=msmFilePair(project.fs,path);
+      if(pair){
+        try{readMsmSettings(project.fs.get(pair[1]).data,project.fs.get(pair[0]).data);}
+        catch(error){say(error.message);return true;}
+        say('Linked ADPCM + settings · '+(path===pair[0]?pair[1]:pair[0]));return true;
+      }
+      if(/\.adpcm$/i.test(path)){say('Raw ADPCM · no linked settings. Load uses the current Rate and Loop and both nibbles per byte.');return true;}
+      if(file.type==='text'&&file.data.includes('tetorica-msm5205-v1')){say('Check the settings JSON and matching file: '+path.slice(0,-5));return true;}
+    }
     say(sound&&protectedEdits()?'Preset loaded. Auto controls edit '+channelPath('synth')+'.':sound?(project.autoApply?'HuC6280 sound loaded. Controls and valid JSON edits update this file automatically.':'Sound draft selected. Saved sound plays; Save applies your edits.'):soundError?`JSON was not applied; current sound kept. Edit it in Code: ${soundError.message}`:isHuc6280SongPath(path)?'VGM reference song selected. Press Play in the song player; current instrument and Code are kept.':file.type==='text'?'Text edits save to Files from Code; valid edits to the active sound follow Auto apply.':`Binary file · ${file.data.byteLength} bytes. Export it to use it elsewhere.`);return true;
   }
   async function importFiles(files,{isCurrent=()=>true,announce=true}={}){
@@ -658,28 +673,51 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     try{
       if(occupied(project,destination)&&(copy||foldedPath(source)!==foldedPath(destination)))throw Error('That path already exists.');
       for(const file of project.fs.list())if(inside(file.path,source)&&isHuc6280CodePath(destination+file.path.slice(source.length))&&(file.type!=='text'||file.data.length>HUC6280_PROJECT_CODE_LENGTH))throw Error('JavaScript files must be UTF-8 text no larger than 2 MiB.');
-      let copied=null;
-      if(copy){const candidate=createHuc6280CodeProject({snapshot:project.snapshot()});transferVirtualFiles(candidate.fs,source,destination,{copy:true});candidate.restore(candidate.snapshot());copied=candidate.fs.snapshot();}
+      const pair=msmFilePair(project.fs,source);
+      const transfers=[[source,destination]];
+      if(pair){
+        const audio=source===pair[0];
+        if(!(audio?/\.adpcm$/i:/\.adpcm\.json$/i).test(destination)||(!audio&&!destination.endsWith('.json')))
+          throw Error('Keep the .adpcm and .adpcm.json extensions together.');
+        const other=audio?pair[1]:pair[0],target=allowed(audio?destination+'.json':destination.slice(0,-5));
+        if(occupied(project,target)&&(copy||foldedPath(other)!==foldedPath(target)))throw Error('The paired path already exists: '+target);
+        transfers.push([other,target]);
+      }
+      // Stage both changes before publishing one filesystem update and one Undo.
+      let staged=null;
+      if(copy||pair){
+        const candidate=createHuc6280CodeProject({snapshot:project.snapshot()});
+        for(const [from,to] of transfers)transferVirtualFiles(candidate.fs,from,to,{copy});
+        if(copy)candidate.restore(candidate.snapshot());
+        staged=candidate.fs.snapshot();
+      }
       const runningPath=executionPath(),movedCodePath=inside(runningPath,source)?destination+runningPath.slice(source.length):null;
       if(!copy&&project.autoApply&&movedCodePath&&!isHuc6280CodePath(movedCodePath))if(await code?.stop?.()===false||disposed||token!==operation)return false;
       if(disposed||token!==operation)return false;
       const previous=capture(),previousApplied=appliedPreset,active=soundPath();
       let moves=null;
       if(!copy&&!project.autoApply){
-        const prior=pendingMoves(),covered=prior.some(([,to])=>inside(source,to));
-        if(prior.some(([,to])=>source!==to&&inside(source,to)))throw Error('Save or Discard the parent folder rename before moving files inside it.');
-        moves=prior.map(([from,to])=>[from,inside(to,source)?destination+to.slice(source.length):to]);
-        if(hasPath(project.savedFs,source)&&!covered&&!moves.some(([from])=>from===source))moves.push([source,destination]);
+        moves=pendingMoves();
+        for(const [from,to] of transfers){
+          const covered=moves.some(([,target])=>inside(from,target));
+          if(moves.some(([,target])=>from!==target&&inside(from,target)))throw Error('Save or Discard the parent folder rename before moving files inside it.');
+          moves=moves.map(([original,target])=>[original,inside(target,from)?to+target.slice(from.length):target]);
+          if(hasPath(project.savedFs,from)&&!covered&&!moves.some(([original])=>original===from))moves.push([from,to]);
+        }
+        moves=moves.filter(([from,to])=>from!==to);
         // Metadata rejection must happen before mutating the live filesystem.
         createHuc6280CodeProject().setPendingMoves(moves);
       }
       if(!copy&&appliedPreset&&inside(appliedPreset.path,source))appliedPreset={...appliedPreset,path:destination+appliedPreset.path.slice(source.length)};
-      try{if(copy)project.fs.restore(copied);else transferVirtualFiles(project.fs,source,destination);}
+      try{if(staged)project.fs.restore(staged);else transferVirtualFiles(project.fs,source,destination);}
       catch(error){appliedPreset=previousApplied;throw error;}
       if(!copy){
         if(moves)project.setPendingMoves(moves);
         if(active&&inside(active,source)){const path=destination+active.slice(source.length);project.setActiveSoundPath(isHuc6280TextPath(path)?path:null);}
-        if(inside(project.selectedPath,source))project.select(destination+project.selectedPath.slice(source.length));code?.pathChanged?.(source,destination,{preserveExecution:!project.autoApply});
+        for(const [from,to] of transfers){
+          if(inside(project.selectedPath,from))project.select(to+project.selectedPath.slice(from.length));
+          code?.pathChanged?.(from,to,{preserveExecution:!project.autoApply});
+        }
       }
       pushHistory(previous);protectSound();render();await persistCode();return true;
     }finally{if(!disposed)setBusy(false);}
@@ -694,8 +732,14 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
   async function remove(path){
     if(disposed||busy)return false;const token=++operation;await code?.flush?.();if(disposed||token!==operation)return false;path=allowed(path);setBusy(true);
     try{const previous=capture();if(project.autoApply&&inside(executionPath(),path))await code.stop();if(disposed||token!==operation)return false;
-      if(inside(project.selectedPath,path))project.select(null);
-      project.fs.remove(path,{recursive:true});code?.pathChanged?.(path,null,{preserveExecution:!project.autoApply});
+      const pair=msmFilePair(project.fs,path),paths=pair??[path];
+      if(paths.some(item=>inside(project.selectedPath,item)))project.select(null);
+      if(pair){
+        const candidate=createHuc6280CodeProject({snapshot:previous.project});
+        for(const item of pair)candidate.fs.remove(item);
+        project.fs.restore(candidate.fs.snapshot());
+      }else project.fs.remove(path,{recursive:true});
+      for(const item of paths)code?.pathChanged?.(item,null,{preserveExecution:!project.autoApply});
       if(project.autoApply&&inside(soundPath(),path))project.setActiveSoundPath(null);
       pushHistory(previous);protectSound();render();await persistCode();return true;
     }finally{if(!disposed)setBusy(false);}
@@ -776,6 +820,9 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     const directory=path&&project.fs.stat(path).type==='directory'?path:path?dirname(path):'/';
     label.textContent={delete:'Delete this project path?',rename:'New file path',instrument:'New instrument · .huc6280.json path',folder:'New folder path',new:'New JavaScript file path'}[action];
     nameInput.value=action==='new'?`${directory==='/'?'':directory}/untitled.js`:action==='folder'?`${directory==='/'?'':directory}/New folder/`:action==='instrument'?`${directory==='/'?'/presets':directory}/Untitled.huc6280.json`:(path??'');
+    if((action==='delete'||action==='rename')&&msmFilePair(project.fs,path)){
+      label.textContent=action==='delete'?'Delete both ADPCM and settings JSON?':'New path · ADPCM and settings JSON move together';
+    }
     nameInput.readOnly=action==='delete';confirm.textContent=action==='delete'?'Delete':action==='rename'?'Rename':'Create';dialog.showModal();nameInput.focus();nameInput.select?.();
   }
   const contextMenu=installHuc6280FileContextMenu({root:tree,document:doc,isBusy:()=>disposed||busy,onError:report,

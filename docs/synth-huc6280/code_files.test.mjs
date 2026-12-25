@@ -764,3 +764,62 @@ test('DDA saves create independent samples without switching the active preset o
   await f.files.undo();
   assert(!f.project.fs.has('/samples/hit (2).wav'));assert(f.project.fs.has('/samples/Hit.wav'));
 });
+
+test('MSM5205 Files operations preserve the pair, avoid collisions and undo both members',async t=>{
+  const f=fixture(t);await f.files.ready;
+  const {fs}=f.project,bytes=Uint8Array.of(0x12,0x30);
+  const path=await f.files.saveSample('Hit',bytes,{format:'tetorica-msm5205-v1',rate:7,frames:3,loop:true});
+  const metadata=fs.get(path+'.json').data;
+  f.project.importFiles([{path:'/samples/Hit-copy.adpcm.json',type:'text',data:'{}'}]);
+  await assert.rejects(f.files.move(path,'/samples/Hit-copy.adpcm'),/already exists/);
+  assert(!fs.has('/samples/Hit-copy.adpcm'));
+  assert.equal(await f.files.duplicate(path),'/samples/Hit-copy-2.adpcm');
+  assert.equal(fs.get('/samples/Hit-copy-2.adpcm.json').data,metadata);
+  await f.files.undo();
+  assert(!fs.has('/samples/Hit-copy-2.adpcm.json'));
+  const copy=await f.files.duplicate(path+'.json');
+  assert.equal(copy,'/samples/Hit-copy-2.adpcm.json');
+  assert.deepEqual(fs.get(copy.slice(0,-5)).data,bytes);
+  await f.files.remove(copy);
+  assert(!fs.has(copy)&&!fs.has(copy.slice(0,-5)));
+  await f.files.undo();
+  assert.equal(fs.get(copy).data,metadata);
+  assert.deepEqual(fs.get(copy.slice(0,-5)).data,bytes);
+  await f.files.move(path+'.json','/samples/New.adpcm.json');
+  assert.deepEqual(fs.get('/samples/New.adpcm').data,bytes);
+  assert(!fs.has(path)&&!fs.has(path+'.json'));
+  await f.files.remove('/samples/New.adpcm');
+  assert(!fs.has('/samples/New.adpcm.json'));
+  assert.equal(fs.get('/samples/Hit-copy.adpcm.json').data,'{}');
+});
+
+test('MSM5205 paired renames save and discard together without Auto apply',async t=>{
+  const f=fixture(t);await f.files.ready;
+  const path=await f.files.saveSample('Hit',Uint8Array.of(1),{format:'tetorica-msm5205-v1',rate:2,frames:2,loop:false});
+  await f.files.setAutoApply(false);
+  const next='/samples/Next.adpcm',last='/samples/Last.adpcm';
+  await f.files.move(path,next);
+  f.project.select(next+'.json');
+  await f.files.discardCurrent();
+  for(const suffix of ['','.json']){
+    assert(f.project.fs.has(path+suffix));
+    assert(!f.project.fs.has(next+suffix));
+  }
+  await f.files.move(path,next);
+  await f.files.move(next,last);
+  f.project.select(last);
+  await f.files.saveCurrent();
+  for(const suffix of ['','.json']){
+    assert(f.project.savedFs.has(last+suffix));
+    assert(!f.project.savedFs.has(path+suffix));
+  }
+  assert.deepEqual(f.project.getDirtyPaths(),[]);
+});
+
+test('raw ADPCM leaves unrelated JSON alone',async t=>{
+  const f=fixture(t);await f.files.ready;
+  const path='/samples/raw.adpcm';
+  f.project.importFiles([{path,type:'binary',data:Uint8Array.of(0)},{path:path+'.json',type:'text',data:'{}'}]);
+  await f.files.remove(path);
+  assert.equal(f.project.fs.get(path+'.json').data,'{}');
+});

@@ -172,3 +172,12 @@ test('decoded WAV matches a fresh decoder at a nonzero offset and excludes paddi
     }finally{core.dispose();}
   }
 });
+
+test('MSM5205 selection checks only the saved bytes and accepts legacy settings',()=>{
+  const bytes=Uint8Array.of(9,1,2,3).subarray(1,3);
+  const settings=msmSettings({bytes,frames:3,rate:7,loop:false});
+  assert.deepEqual(readMsmSettings(JSON.stringify(settings),Uint8Array.of(1,2)),settings);
+  assert.throws(()=>readMsmSettings(JSON.stringify(settings),Uint8Array.of(1,3)),/does not match/);
+  delete settings.crc32;
+  assert.deepEqual(readMsmSettings(JSON.stringify(settings),Uint8Array.of(1,3)),settings);
+});

@@ -123,20 +123,7 @@ export async function prepareMsm5205Asset(source,{format='wav',rate=12,name='MSM
   return Object.freeze({data,info,wave});
 }
 
-// A companion JSON keeps raw ADPCM usable independently of the Synth.
-export function msmSettings({frames,rate,loop}){
-  return {format:'tetorica-msm5205-v1',frames,rate,loop};
-}
-export function readMsmSettings(text,bytes){
-  if(typeof text!=='string'||!text.includes('tetorica-msm5205-v1'))return null;
-  const settings=JSON.parse(text);
-  if(settings?.format!=='tetorica-msm5205-v1')return null;
-  const {frames,rate,loop}=settings;
-  if(!Number.isInteger(frames)||frames<1||Math.ceil(frames/2)!==bytes.byteLength||
-    !Number.isInteger(rate)||rate<0||rate>15||typeof loop!=='boolean')
-    throw RangeError('Invalid MSM5205 settings or ADPCM length mismatch.');
-  return settings;
-}
+export {msmSettings,readMsmSettings} from './msm5205_settings.js';
 
 export async function encodeMsmWav({bytes,frames,rate},options={}){
   // Reset the predictor at the selected offset, just like Play selection.

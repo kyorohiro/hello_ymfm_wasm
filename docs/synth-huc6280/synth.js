@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {encodeDdaSelection} from './dda_wav.js';
 import {createAudio} from './audio.js?v=huc-preview-1';
-import {createMsm5205Source} from './msm5205_source.js?v=code-1';
-import {setupMsm5205Controls} from './msm5205_controls.js?v=head-1';
+import {createMsm5205Source} from './msm5205_source.js?v=huc-msm-files-1';
+import {setupMsm5205Controls} from './msm5205_controls.js?v=huc-msm-files-1';
 import {createCddaSource} from './cdda_source.js?v=huc-media-live-1';
 import {createPceMediaKeyboard} from './media_keyboard.js?v=huc-media-live-1';
 import {createCddaSessionFiles} from './cdda_session_files.js';
@@ -15,7 +15,7 @@ import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1'
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-msm-code-1';
 import {createEditor} from './editor.js?v=huc-samples-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
-import {setupHuc6280CodeHost} from './code_host.js?v=huc-msm-code-1';
+import {setupHuc6280CodeHost} from './code_host.js?v=huc-msm-files-1';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
 import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_edit.js?v=huc-working-saved-1';
 import {setupSynthMenu} from '../synth/synth_menu.js';

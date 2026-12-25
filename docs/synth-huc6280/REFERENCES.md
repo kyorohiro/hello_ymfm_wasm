@@ -284,7 +284,11 @@ Speed を変更してから Load WAV を押し、44,100 Hz、Speed 100%、15,031
 Tetorica 独自の付随 JSON。外部資料の追加参照はなし。形式名は `tetorica-msm5205-v1`。
 `frames` は有効な4ビット符号数で、バイト数はその半分の切り上げ。`rate` は 0〜15 の整数、
 `loop` は真偽値。MSM5205 タブで同名の .adpcm.json を読み取る。生データにヘッダーは追加しない。
-対応は名前と長さで判定するため、同じ長さの別素材への差し替えは検出できない。
+新規保存時は末尾の詰め物を含む ADPCM 全バイトの [CRC32](../vgm_analyzer/stored_zip.js) を
+JSON の `crc32` に整数で記録。[Synth と Code の共通処理](msm5205_settings.js)で照合する。
+旧版の CRC32 なしの設定は従来どおり名前と長さで対応付けるため、同じ長さの差し替えは検出できない。
+[Files](code_files.js) では同名の設定が上記形式の場合に限り、音声と設定をまとめて操作する。
+[テスト](code_files.test.mjs)で複製先の衝突、JSON 側からの移動・削除、Undo、手動保存・破棄を確認。
 
 - [選択範囲の切り出し](msm5205_source.js)は Trim と保存で共通。上位4ビットから詰め直す。
 - [WAV 書き出し](msm5205_asset.js)は既存の [WASM 復号処理](../js/msm5205_pcm.js) と [PCM16 出力](../js/wav.js) を使用。

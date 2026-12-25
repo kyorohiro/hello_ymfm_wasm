@@ -3,7 +3,7 @@
 // Loading is passive; only Play/raw register writes borrow the Synth clock.
 import {createMsm5205Audio} from '../js/msm5205_audio.js';
 import {createMsm5205Player} from '../js/msm5205_player.js';
-import {prepareMsm5205Asset,readMsmSettings} from './msm5205_asset.js?v=code-1';
+import {prepareMsm5205Asset,readMsmSettings} from './msm5205_asset.js?v=huc-msm-files-1';
 import {createPceMediaOutput,readMediaReleaseSeconds} from './media_output.js?v=huc-media-live-1';
 
 let nextSource=0;

@@ -152,8 +152,10 @@ result can differ from the corresponding part of the continuous waveform.
 
 Use **Save selection** without trimming to keep the selected codes in
 `samples/<name>.adpcm`. Its companion `.adpcm.json` records Rate, Loop and
-the exact number of samples. Keep both files together when moving or renaming
-them. Export the Cassette to keep both. After import, choose the ADPCM file
+the exact number of samples. In Files, renaming, moving, duplicating or deleting
+either member affects both. One Undo restores the pair. Update paths in
+JavaScript yourself after a move. New selections include a CRC32 checksum
+in the JSON so Synth and Code can detect mismatched audio. Export the Cassette to keep both. After import, choose the ADPCM file
 and press **Load selected sample** to restore these settings in the MSM5205 tab.
 **↓ ADPCM** downloads just the high-first codes. An odd length leaves a zero
 in the last low nibble. With no settings file, both nibbles count and the
@@ -1077,7 +1079,10 @@ Overlay WAV は変換直前のモノラル波形（橙）と ADPCM 復号結果�
 Play selection では範囲の先頭で復号を開始するため、全体を通して復号した波形とは異なる場合があります。
 Trim は選択した4ビット符号だけを RAM に残します。Files の原本は変更しません。別の素材を読み込むまでは直前の Trim を Undo できます。
 Trim 前でも **Save selection** で選択範囲を `samples/名前.adpcm` に保存できます。
-同名の `.adpcm.json` に Rate・Loop・有効サンプル数を記録します。移動や名前変更は両方に行ってください。
+同名の `.adpcm.json` に Rate・Loop・有効サンプル数を記録します。
+Files ではどちらを選んでも移動・名前変更・複製・削除が両方に適用され、Undo も1回で戻せます。
+Code に直接書いたパスは移動後に更新してください。新規保存時は JSON に CRC32 も記録し、
+Synth と Code で読み込むときに音声の取り違えを検出します。
 Cassette を書き出して再度読み込んだら、MSM5205 タブで対象の .adpcm を選び **Load selected sample** を押すと設定が戻ります。
 **↓ ADPCM** は符号だけを保存します。奇数長では末尾の下位4ビットを 0 で埋めます。
 設定ファイルなしで読み込むとこの4ビットも再生対象になり、Rate・Loop は現在の値を使います。

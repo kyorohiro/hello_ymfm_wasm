@@ -970,7 +970,8 @@ async function checkEngine(name, engine, origin) {
       const cassette=await exportProject(page);
       assert.deepEqual(Buffer.from(cassette.project.files.get(clip.slice(1))),raw);
       const metadata=JSON.parse(Buffer.from(cassette.project.files.get(clip.slice(1)+'.json')).toString());
-      assert.deepEqual(metadata,{format:'tetorica-msm5205-v1',frames:length,rate:0,loop:true});
+      const {crc32}=await import(pathToFileURL(path.join(__dirname,'../docs/vgm_analyzer/stored_zip.js')).href);
+      assert.deepEqual(metadata,{crc32:crc32(raw),format:'tetorica-msm5205-v1',frames:length,rate:0,loop:true});
       await page.click('#msmTrim');
       await page.waitForFunction(n=>Number(document.querySelector('#msmSourceState').dataset.assetFrames)===n,length);
       assert.equal(await page.getAttribute('#msmSourceState','data-asset-bytes'),String(Math.ceil(length/2)));
