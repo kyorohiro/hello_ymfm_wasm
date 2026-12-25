@@ -318,6 +318,12 @@ and does not turn tracks into pitched keyboard instruments.
 
 ## Code and Files
 
+Open **API Reference** beside Run to search by chip or method. Expand an entry
+for its parameters and return type. **.d.ts** previews, copies or downloads the
+declarations used for Monaco completion. **Copy for AI** includes those types
+and examples, without your project files. **Console** shows the unread message
+count when closed and opens automatically on execution errors.
+
 Choose **Code**, then **Run** to play the same physical HuC6280 used by the
 controls above. The starter `index.js` uses `await useSoundChip("huc6280")`,
 `liveLoop`, musical scales and the chip object's methods. **Apply** updates code
@@ -1119,6 +1125,8 @@ imports without bundling or minification. Compiler-generated artifacts remain
 unchanged under `generated/`, with corresponding C/C++ under `sources/`.
 
 ## 日本語での概要
+
+Code の **API Reference** では音源名・メソッド名で検索して引数と戻り値を確認できます。**.d.ts** から Monaco と同じ型定義をコピー・保存できます。**Copy for AI** は説明、使用例、型定義だけをコピーします。**Console** は閉じている間に未読件数を表示し、実行エラー時に開きます。
 
 **波形描画の反映タイミング** は Main と LFO CH2 で共通です。
 

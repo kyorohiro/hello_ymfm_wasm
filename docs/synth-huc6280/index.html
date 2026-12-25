@@ -10,7 +10,7 @@
   <title>Tetorica HuC6280 Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_huc6280_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_huc6280_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=huc-cdda-range-1">
+  <link rel="stylesheet" href="./synth.css?v=huc-code-reference-1">
 </head>
 <body>
   <div id="hucStartup"><section>
@@ -370,14 +370,20 @@
         </div>
         </div>
         <div id="synthCodePanel" class="spu-code-panel" role="tabpanel" aria-labelledby="synthInputCodeTab" hidden>
-          <div class="spu-code-toolbar"><button id="synthCodeRunButton" class="primary" type="button">Run</button><button id="synthCodeApplyButton" type="button" disabled>Apply</button><button id="synthCodeStopButton" type="button" disabled>Stop</button><span id="synthCodeState" role="status">Idle</span></div>
-          <p class="huc-help spu-code-caption">Software performance · HuC6280 / MSM5205 / CD-DA share this output. Run: Ctrl/Cmd+Enter · Apply: Ctrl/Cmd+Shift+Enter.</p>
-          <div id="synthCodeEditorHost" class="spu-code-editor-host"></div>
-          <textarea id="synthCodeEditor" class="spu-code-editor" spellcheck="false" aria-label="HuC6280 performance JavaScript" rows="12" readonly></textarea>
-          <p id="synthCodeEditorNote" class="huc-help">Auto apply saves edits by default. With it Off, Save in Files before Run / Apply. Saving never runs Code.</p>
-          <pre id="synthCodeError" class="spu-code-error" role="alert"></pre>
-          <details class="spu-code-console"><summary>Console</summary><pre id="synthCodeLog" aria-live="polite"></pre></details>
-          <details class="spu-code-help"><summary aria-label="About HuC6280 Code">?</summary><p>Use <code>await useSoundChip("huc6280")</code>, <code>"msm5205"</code> or <code>"cdda"</code> and await its methods. MSM5205 plays ADPCM samples; CD-DA shares its transport with the CD-DA tab, using stereo PCM16 / 44.1 kHz WAV tracks or manifests. Session WAVs are outside Project exports. The Mixer applies to all three sources. CH1–CH6 share one PSG. Hardware LFO connects CH2 to CH1; Noise uses CH5 / CH6. noteOn / noteOff use the authored Software Envelope and DDA sample; keyOn / keyOff are raw hardware gates. Run starts fresh; Apply keeps context and named loops. Switching Keyboard / Code keeps the performance running. Typing in the editor changes code; click a control or the page background to play keys while Code stays visible. Stop fades the software output and restores your edited instrument. Wave uploads reset channel phase. Timing, envelope, DDA playback and liveFx are software features.</p></details>
+          <div class="spu-code-toolbar"><button id="synthCodeRunButton" class="primary" type="button">Run</button><button id="synthCodeApplyButton" type="button" disabled>Apply</button><button id="synthCodeStopButton" type="button" disabled>Stop</button><span id="synthCodeState" role="status">Idle</span>
+            <button type="button" id="codeRefToggle" aria-controls="codeRef" aria-expanded="false">API Reference</button>
+            <button type="button" id="codeConsoleToggle" aria-controls="codeConsole" aria-expanded="false">Console<span id="codeUnread"></span></button>
+          </div>
+          <div class="huc-code-body">
+            <div id="synthCodeEditorHost" class="spu-code-editor-host"></div>
+            <textarea id="synthCodeEditor" class="spu-code-editor" spellcheck="false" aria-label="HuC6280 performance JavaScript" rows="12" readonly></textarea>
+            <aside id="codeRef" aria-label="API Reference" hidden></aside>
+          </div>
+          <p id="synthCodeEditorNote" class="huc-help" hidden></p>
+          <div id="codeConsole" class="spu-code-console" hidden>
+            <pre id="synthCodeError" class="spu-code-error" role="alert"></pre>
+            <pre id="synthCodeLog" aria-live="polite"></pre>
+          </div>
         </div>
       </section>
         <div id="synthExpandedCodeSlot" class="spu-expanded-code" hidden></div>
@@ -390,7 +396,15 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./startup.js?v=huc-cdda-range-1"></script>
+  <script type="module" src="./startup.js?v=huc-code-reference-1"></script>
+  <dialog id="refDialog" aria-labelledby="refTitle">
+    <strong id="refTitle"></strong>
+    <textarea readonly aria-label="TypeScript declarations" spellcheck="false"></textarea>
+    <output></output>
+    <button id="refCopy" type="button">Copy</button>
+    <button id="refSave" type="button">Download</button>
+    <button id="refClose" type="button">Close</button>
+  </dialog>
   <dialog id="hesDialog" aria-labelledby="hesTitle">
     <form id="hesForm">
       <h2 id="hesTitle">Import HES · PC Engine</h2>

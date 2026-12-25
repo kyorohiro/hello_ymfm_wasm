@@ -32,6 +32,7 @@ const CODE='/index.js',SONG='/vgm/workspace.vgm',DB='tetorica-huc6280-synth-file
 const TAB_IDS=['synthInputCodeTab','huc6280ChipTab','msm5205ChipTab','cddaChipTab','mixerChipTab','settingChipTab','synthInputKeyboardTab'];
 const HOLD=`const pce = await useSoundChip('huc6280');
 context.starts = (context.starts ?? 0) + 1;
+console.log("workspace ready");
 const prepared = await livePrepare('workspace-motion', () => ({visits: 0}));
 globalThis.__hucWorkspaceProbe = {pce, context, prepared, ticks: 0};
 await pce.noteOn(CH1, 'A3');
@@ -142,6 +143,42 @@ async function check(browser,name,origin,fixture){
     await until(()=>draft(page).then(value=>fileText(value,'working')===HOLD),'Imported workspace');
     await page.locator('#synthWorkspaceCodeButton').click();await editorReady();await assertTabs('synthInputCodeTab');
     assert.equal(await page.locator('#hucFilesPanel').isVisible(),true);assert.equal((await audit()).contexts,0,'Opening layout does not start audio');
+    const ref=page.locator('#codeRef'),consolePanel=page.locator('#codeConsole');
+    const editor=page.locator(config.editor==='fallback'?'#synthCodeEditor':'#synthCodeEditorHost');
+    assert.equal(await consolePanel.isVisible(),false);
+    assert.equal(await page.locator('#synthCodeEditorNote').isVisible(),config.editor==='fallback');
+    const full=await editor.boundingBox();
+    await page.locator('#codeRefToggle').click();
+    await ref.locator('input').fill('fadeOut');
+    assert.deepEqual((await ref.locator('summary').allTextContents()).filter(name=>name.endsWith('.fadeOut')),['adpcm.fadeOut','cd.fadeOut']);
+    await ref.getByText('.d.ts',{exact:true}).click();
+    const types=await page.locator('#refDialog textarea').inputValue();
+    assert(types.includes('Huc6280CodeClient')&&types.includes('fadeOut(seconds:2.5|6)'));
+    if(config.editor==='monaco')assert.equal(types,await page.evaluate(()=>monaco.editor.getModel(monaco.Uri.parse('file:///tetorica-playground-globals.d.ts')).getValue()));
+    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#refSave').click()]);
+    assert.equal(await fs.readFile(await download.path(),'utf8'),types);
+    await page.locator('#refClose').click();
+    // Simulate an embedded browser without write access to the system clipboard.
+    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined})&&true);
+    await ref.getByText('Copy for AI',{exact:true}).click();
+    await page.locator('#refDialog').waitFor();
+    const guide=await page.locator('#refDialog textarea').evaluate(node=>node.value.slice(node.selectionStart,node.selectionEnd));
+    assert(guide.endsWith(types)&&guide.includes('await cd.play()')&&!guide.includes('__hucWorkspaceProbe'));
+    await page.locator('#refClose').click();
+    await page.evaluate(()=>delete navigator.clipboard);
+    await page.locator('#codeRefToggle').click();
+    await page.evaluate(()=>{const log=document.getElementById('synthCodeLog');log.textContent='first';log.textContent+='\nsecond';});
+    assert.equal(await page.locator('#codeUnread').textContent(),'2');
+    await page.locator('#codeConsoleToggle').click();
+    assert.equal(await page.locator('#codeUnread').textContent(),'');
+    assert((await editor.boundingBox()).height<full.height);
+    await page.locator('#codeConsoleToggle').click();
+    await page.evaluate(()=>{document.getElementById('synthCodeError').textContent='test error';});
+    assert(await consolePanel.isVisible());
+    await page.locator('#codeConsoleToggle').click();
+    assert.equal((await editor.boundingBox()).height,full.height);
+    await page.evaluate(()=>{for(const id of ['synthCodeError','synthCodeLog'])document.getElementById(id).textContent='';});
+    step('Reference search and type download, unread logs, error expansion and editor height');
     const initialGraph=await audit();
     await page.evaluate(()=>{globalThis.__hucWorkspaceDom={input:document.getElementById('masterVolume'),code:document.getElementById('synthCodeEditor'),host:document.getElementById('synthCodeEditorHost'),
       editor:window.monaco?.editor?.getEditors().find(editor=>document.getElementById('synthCodeEditorHost').contains(editor.getDomNode()))??null};if(__hucWorkspaceDom.editor)__hucWorkspaceDom.model=__hucWorkspaceDom.editor.getModel();});
@@ -165,6 +202,8 @@ async function check(browser,name,origin,fixture){
     await returnCode();assert(await page.evaluate(()=>document.getElementById('masterVolume')===__hucWorkspaceDom.input&&document.getElementById('synthCodeEditor')===__hucWorkspaceDom.code&&document.getElementById('synthCodeEditorHost')===__hucWorkspaceDom.host&&
       (!__hucWorkspaceDom.editor||__hucWorkspaceDom.editor===monaco.editor.getEditors().find(editor=>document.getElementById('synthCodeEditorHost').contains(editor.getDomNode()))&&__hucWorkspaceDom.editor.getModel()===__hucWorkspaceDom.model)));
     await page.locator('#synthCodeRunButton').click();await until(()=>page.evaluate(()=>Boolean(globalThis.__hucWorkspaceProbe)),'Code runs saved source');
+    assert.equal(await page.locator('#codeUnread').textContent(),'1');
+    assert.match(await page.locator('#synthCodeLog').textContent(),/workspace ready/);
     await page.evaluate(()=>globalThis.__hucWorkspaceIdentity=__hucWorkspaceProbe);await running();
     await save('Control+s');assert.equal(await currentSource(),pending);assert.equal(await page.evaluate(()=>__hucWorkspaceProbe.context.starts),1);
     await setSource(pending+'// Cmd save\n');await choose('mixerChipTab');await save('Meta+s');await running();await returnCode();

@@ -3,6 +3,7 @@ import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-msm-code-1';
 // Software scheduling over the existing PSG and shared authored CD media.
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 import {setupSynthCodeControls} from '../synth/synth_code_controls.js?v=huc-working-saved-1';
+import {setupCodeTools} from './code_tools.js';
 import {selectHuc6280CodeDeclarations} from './code_declarations.js?v=huc-msm-code-1';
 import {createHuc6280CodeAudio} from './code_audio.js?v=huc-msm-code-1';
 import {createHuc6280CodeProject,HUC6280_PROJECT_FILE_BYTES} from './code_project.js?v=huc-msm-code-1';
@@ -82,9 +83,10 @@ export function setupHuc6280CodeHost({ensureAudio,getAudio,getSettings,applySett
       },
     });return runtime;
   }
+  const tools=setupCodeTools(selectHuc6280CodeDeclarations);
   controls=setupSynthCodeControls({project,files,getRuntime,keepRunningOnKeyboard:true,persistentExpanded:true,
     allowTextFiles:true,maxTextLength:HUC6280_PROJECT_FILE_BYTES,writeText:(path,source)=>project.writeEditorText(path,source),
-    editorChip:'huc6280',transformDeclarations:selectHuc6280CodeDeclarations,
+    editorChip:'huc6280',transformDeclarations:tools.declarations,
     journalKey:'tetorica-huc6280-synth-pending-code',getStarterCode:()=>HUC6280_STARTER_CODE,
     async onBeforeRun(){modeEpoch++;await stopSong();if(!runtime?.getState().running)await stopKeyboard();},
     async onModeChange(){modeEpoch++;openOutput();onActivity();},onViewChange,onExpandedChange,setStatus,
@@ -92,6 +94,6 @@ export function setupHuc6280CodeHost({ensureAudio,getAudio,getSettings,applySett
   return {project,files,controls,ready:controls.ready,isCodeMode:()=>controls.isCodeMode(),
     isRunning:()=>Boolean(runtime?.getState().running),getState:()=>runtime?.getState()??{state:'idle',running:false},
     stop,openOutput,markSoundDirty:()=>files.markSoundDirty(),
-    async dispose(){if(disposed)return;await stop();disposed=true;epoch++;controls.dispose();await files.dispose();await audio.dispose();},
+    async dispose(){if(disposed)return;await stop();disposed=true;epoch++;tools.dispose();controls.dispose();await files.dispose();await audio.dispose();},
   };
 }
