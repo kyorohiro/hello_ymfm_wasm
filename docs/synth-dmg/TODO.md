@@ -9,7 +9,7 @@
 - [x] Show all で4CHの Pulse、Sweep、Envelope、Wave RAM、Noise、周波数を表示。GSF は取得できる値に限定
 - [x] VGM の Pause 中に個別 CH を編集・試奏し、Stop・自然終了後も保持。元の CH へ戻す操作と直接保存
 - [x] Keyboard・Code・VGM の CH ミュート共通化、VGM シークキャッシュ
-- [x] GBS v1 / ZIP 読み込み、曲番号選択、120秒の再生とレジスター表示
+- [x] GBS v1 / ZIP 読み込み、曲番号選択、時間制限なしの逐次再生・シークとレジスター表示
 
 ## 保留（今回の対象外）
 

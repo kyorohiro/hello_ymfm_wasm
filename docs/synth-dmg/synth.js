@@ -14,7 +14,7 @@ import {createGameboyChannelBank,readGameboyChannelBank,applyGameboyChannelEdit,
 import {setupGameboyVgmImport} from './vgm_library.js?v=dmg-vgm-manual-1';
 import {setupSynthMenu} from '../synth/synth_menu.js';
 import {setupSynthExpandedTabs} from '../synth/synth_expanded_tabs.js?v=huc-code-workspace-1';
-import {setupGameboySongControls} from './song_controls.js?v=dmg-gbs-1';
+import {setupGameboySongControls} from './song_controls.js?v=dmg-stream-1';
 import {createGameboySongAudition} from './song_audition.js?v=dmg-vgm-manual-1';
 import {prepareGameboySongVoice} from './song_voice.js?v=dmg-vgm-manual-1';
 import {createDefaultPreset, readPreset, presetToCode} from './preset.js';
@@ -1046,7 +1046,7 @@ $('gbsFile').onchange=async event=>{
     const session=await gbsTracks(file);
     if(disposed||token!==gbsRequest)return;
     showReferenceFormat('vgm');
-    if(await songControls.loadGbs(session))status('GBS · choose a subtune in Song and press Play · 120 s');
+    if(await songControls.loadGbs(session))status('GBS · choose a subtune in Song and press Play');
     syncReferenceList();
   }catch(error){report(error);}
 };

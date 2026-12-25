@@ -2,6 +2,7 @@
 import {createSongCache} from './song_cache.js';
 import {Ym2612VGM} from '../js/ym2612vgm.js';
 import {parseVgmMetadata} from '../js/vgm_file.js';
+import {createGbsParser} from './gbs_parser.js';
 import {VgmPlayer} from '../js/vgmplayer.js';
 import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
 import factory from '../generated/gameboy_apu_wasm.js';
@@ -97,6 +98,16 @@ export async function prepareGameboySongSource(source,{signal,yieldTask=()=>new 
     warnings:header.loopOffset?['Reference playback plays this VGM once; its loop is not repeated.']:[]};
 }
 
+function createPlayer(engine,source){
+  const player=new VgmPlayer(engine);
+  player.setPrefetchFactor(1);
+  player.setLoopEnabled(false);
+  if(source.gbs)player.parser=createGbsParser(source.gbs);
+  else player.load(source.bytes,{logger:null});
+  player.reset();
+  return player;
+}
+
 const createPreviewEngine = header => GameboyApuAudioEngine.create({moduleFactory:factory,
   clock:header.gameBoyDmgClock,outputSampleRate:44100,masterVolume:1});
 
@@ -166,7 +177,7 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
       hasSource:Boolean(source),name,errorMessage,sampleRate,positionFrames:frame,consumedFrames:frame,positionSeconds:frame/sampleRate,
       activityMask:active && playback==='playing' ? active.timeline.channelActivity(frame) & ~channelMuteMask : 0,
       channelEnabled:Array.from({length:4},(_,channel)=>!(channelMuteMask&(1<<channel))),channelMuteMask,
-      durationSeconds:(source?.totalSamples??0)/44100,totalSamples:source?.totalSamples??0,metadata:source?.metadata??null,warnings:source?.warnings??[],
+      durationSeconds:source?.gbs?null:(source?.totalSamples??0)/44100,totalSamples:source?.gbs?null:source?.totalSamples??0,metadata:source?.metadata??null,warnings:source?.warnings??[],
       liveKind:'song',liveEnabled,liveVoice,liveActive:Boolean(present&&liveSnapshot),liveWaiting:Boolean(playback==='starting'||present&&!liveSnapshot),
       retained:Boolean(liveSnapshot && (playback==='ended'||playback==='stopped')),liveState:liveSnapshot,liveError:false,liveMessage:'',
       canInteract:!message,interactionMessage:message,interaction,
@@ -222,12 +233,12 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
     const old=active;active=null;release(old);positionFrames=0;liveSnapshot=last;playback='stopped';errorMessage='';emit();
     return true;
   }
-  async function load(bytes,nextName='') {
+  async function load(bytes,nextName='',gbs=null) {
     checkOpen();const ticket=++loadGeneration;loadController?.abort();
     const controller=loadController=new AbortController();loading=true;emit();
     try {
       if(seeking){seeking.controller.abort();await seekCleanup;checkAbort(controller.signal);}
-      const prepared=await prepareGameboySongSource(bytes,{signal:controller.signal});
+      const prepared=gbs?{gbs,header:{gameBoyDmgClock:4194304}}:await prepareGameboySongSource(bytes,{signal:controller.signal});
       if(disposed||ticket!==loadGeneration)throw aborted();
       generation++;const old=active;active=null;release(old);
       cache.clear();source=prepared;name=String(nextName);positionFrames=0;liveSnapshot=null;playback='stopped';errorMessage='';
@@ -241,7 +252,7 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
   function fail(error,run=null) {
     if(run&&active!==run)return;
     positionFrames=position(run??active);const old=run??active;active=null;release(old);liveSnapshot=null;
-    playback='error';errorMessage=error?.message??String(error);onStatus(`VGM playback failed: ${errorMessage}`);emit();
+    playback='error';errorMessage=error?.message??String(error);onStatus(`${source?.gbs?'GBS':'VGM'} playback failed: ${errorMessage}`);emit();
   }
   function scheduleSegment(run,segment) {
     const offset=Math.max(0,run.basePosition-segment.firstFrame);if(offset>=segment.frames)return;
@@ -319,7 +330,7 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
       const rate=engine.sampleRate();if(!Number.isInteger(rate)||rate<8000||rate>96000)throw new Error('Invalid DMG reference sample rate');sampleRate=rate;
       timeline=createGameboySongTimeline(engine,selected.header.gameBoyDmgClock);
       interaction=createGameboySongInteraction(engine);
-      const player=new VgmPlayer(engine);player.setPrefetchFactor(1);player.setLoopEnabled(false);player.load(selected.bytes,{logger:null});player.reset();
+      const player=createPlayer(engine,selected);
       applyChannelMask(engine,channelMuteMask,true);
       gain=context.createGain();gain.gain.value=1;gain.connect(output);
       const run={engine,timeline,interaction,player,context,output,gain,runId:++nextRunId,sampleRate:rate,basePosition:0,renderedFrames:0,clockStart:null,segments:[],pendingEdits:new Map(),timer:null,eof:false,released:false,lastEmitTime:null};
@@ -392,7 +403,7 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
       job.rate=rate;job.targetFrame=Math.round(job.targetSeconds*rate);
       timeline=createGameboySongTimeline(engine,job.source.header.gameBoyDmgClock);
       interaction=createGameboySongInteraction(engine);
-      const player=new VgmPlayer(engine);player.setPrefetchFactor(1);player.setLoopEnabled(false);player.load(job.source.bytes,{logger:null});player.reset();player.play();
+      const player=createPlayer(engine,job.source);player.play();
       applyChannelMask(engine,channelMuteMask,true);
       candidate={engine,timeline,interaction,player,context,output,gain:null,runId:++nextRunId,sampleRate:rate,basePosition:job.targetFrame,renderedFrames:job.targetFrame,clockStart:null,segments:[],pendingEdits:new Map(),timer:null,eof:false,released:false,lastEmitTime:null};
       engine=timeline=interaction=null;
@@ -452,7 +463,7 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
     const previous=oldJob?.previous??{run:active,phase:playback,position:position(active),snapshot:liveSnapshot,error:errorMessage};
     oldJob?.controller.abort();
     if(!oldJob){previous.position=freezeRun(active);previous.snapshot??=liveSnapshot;liveSnapshot=previous.snapshot;}
-    const targetSeconds=Math.max(0,Math.min(source.totalSamples/44100,seconds));
+    const targetSeconds=Math.max(0,source.gbs?seconds:Math.min(source.totalSamples/44100,seconds));
     const job={ticket:++generation,source,previous,targetSeconds,targetFrame:Math.round(targetSeconds*sampleRate),progressFrame:0,rate:sampleRate,controller:new AbortController(),started:nowMs(),promise:null};
     seeking=job;playback='seeking';seekMessage='Seeking…';
     job.promise=runSeek(job,seekCleanup);seekCleanup=job.promise.then(()=>undefined,()=>undefined);

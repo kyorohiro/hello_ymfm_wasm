@@ -117,7 +117,7 @@ export function createCpu(read, write, stack, rstBase, song) {
     }
     throw Error('Unsupported GBS instruction 0x'+op.toString(16)+' at 0x'+((pc-1)&65535).toString(16));
   }
-  return function call(address) {
+  function call(address) {
     const before=sp;
     push(0xffff);pc=address;
     for(let budget=100000;budget>0;budget--){
@@ -125,5 +125,9 @@ export function createCpu(read, write, stack, rstBase, song) {
       if(pc===0xffff && sp===before)return;
     }
     throw Error('GBS driver did not return within its instruction budget');
-  };
+  }
+  // Private checkpoints between complete host calls. No external state files.
+  call.save=()=>({registers:r.slice(),f,sp,pc});
+  call.restore=state=>{r.set(state.registers);({f,sp,pc}=state);};
+  return call;
 }

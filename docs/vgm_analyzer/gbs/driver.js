@@ -34,7 +34,7 @@ export function createGbsDriver(bytes, track) {
   const call=createCpu(read,write,stack,load,track-1);
   call(init);
   let initial=events;
-  return function next(){
+  function next(){
     if(initial){const result=initial;initial=null;return result;}
     const tac=ram[0xff07];
     const ticks=tac&4 ? (256-ram[0xff06])*[1024,16,64,256][tac&3]/(bytes[15]&128?2:1) : 70224;
@@ -43,7 +43,13 @@ export function createGbsDriver(bytes, track) {
     events=[{type:'wait',samples:target-frame}];frame=target;
     call(play);
     return events;
+  }
+  next.save=()=>({cpu:call.save(),ram:ram.slice(),bank,elapsed,frame,initial});
+  next.restore=state=>{
+    ram.set(state.ram);call.restore(state.cpu);
+    ({bank,elapsed,frame,initial}=state);
   };
+  return next;
 }
 
 export function captureGbs(bytes,track,seconds,fadeSeconds=0) {

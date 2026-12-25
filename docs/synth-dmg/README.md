@@ -553,11 +553,14 @@ Sample Editor workflows.
 Choose **Menu → Import → Game Boy · GBS / ZIP**, select a subtune in **Song**,
 then press **Play**. The initial selection follows the GBS v1 default track.
 Opening a new GBS file or ZIP replaces the session list. No game file is
-added to the project. Each selection runs the Analyzer's
+added to the project. Playback runs the Analyzer's
 [GBS driver](../vgm_analyzer/gbs/driver.js) and [CPU](../vgm_analyzer/gbs/cpu.js)
-in a [worker](../vgm_analyzer/gbs/worker.js) for 120 seconds of register events.
+on demand through the [streaming parser](gbs_parser.js). The driver controls
+loops. A silent driver continues running until Stop or a track change.
+The clock shows elapsed time only. The seek range grows by a minute at
+a time. Checkpoints include the CPU, RAM, bank, timer and pending writes.
 The existing DMG APU plays the events. Use Show all, Pause, Capture and Stop
-as with VGM. This is a fixed preview length. M3U timing, unsupported interrupt
+as with VGM. M3U timing, unsupported interrupt
 modes and full console emulation are outside this player. ZIP limits are
 16 MiB input and 16 MiB extracted GBS data, 32 programs and 1024 subtunes.
 

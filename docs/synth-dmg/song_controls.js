@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {createGameboySongPreview} from './song_preview.js?v=dmg-gbs-1';
-import {renderGbs} from './gbs.js';
+import {createGameboySongPreview} from './song_preview.js?v=dmg-stream-1';
 import {isGameboySongPath} from './code_project.js?dmg-json-code=1';
 import {prepareGameboySongVoice} from './song_voice.js';
 
@@ -52,7 +51,7 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
   const requestedView=normalizeView(initialView??(/^[0-3]$/.test(String(channel?.value))?Number(channel.value):0)),requestedLive=initialLiveEnabled??(live?.checked!==false);
   if(typeof requestedLive!=='boolean')throw new TypeError('Song Live must be boolean');
   let disposed = false, selectedPath = null, selectedRevision = -1;
-  let tracks=new Map(),sessionRevision=0,pendingGbs=null;
+  let tracks=new Map(),sessionRevision=0,pendingGbs=false;
   let attempted = '', listSignature = '', selection = 0, choosing = false, selectionError = '';
   let viewTarget = requestedView === 'synth' ? 'synth' : 'song', captureOperation = 0, capturing = false;
   let seekDraft=null,seekPointer=false,seekCancelled=false;
@@ -114,11 +113,12 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     text(status, message); status.dataset.error = String(Boolean(selectionError || state.playback === 'error' || state.seekMessage?.startsWith('Seek failed:')));
     text(position, `${time(seekDraft??(state.seeking?state.seekTargetSeconds:state.positionSeconds))}${state.durationSeconds != null ? ` / ${time(state.durationSeconds)}` : ''}`);
     if(seek){
-      const duration=Math.max(0,state.durationSeconds??0);
+      // GBS has no known end. Extend the seek window in whole minutes.
+      const duration=state.durationSeconds??(Math.floor((state.positionSeconds??0)/60)+3)*60;
       const displayed=seekDraft??(state.seeking?state.seekTargetSeconds:state.positionSeconds)??0;
       seek.max=String(duration);seek.value=String(Math.max(0,Math.min(duration,displayed)));
       seek.disabled=capturing||choosing||Boolean(state.loading||state.seekPreparing)||!state.hasSource||!duration||state.canSeek===false;
-      seek.ariaValueText=`${preciseTime(displayed)} of ${preciseTime(duration)}`;
+      seek.ariaValueText=state.durationSeconds==null?preciseTime(displayed):`${preciseTime(displayed)} of ${preciseTime(duration)}`;
       text(seekPosition,preciseTime(displayed));
     }
     const voice = Number.isInteger(state.liveVoice) ? state.liveVoice : 0;
@@ -156,7 +156,7 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     attempted = key;
     cancelPendingCapture();
     seekDraft=null;seekCancelled=true;
-    pendingGbs?.abort();pendingGbs=null;
+    pendingGbs=false;
     const token = ++selection;
     if (!path) {
       choosing = false; selectedPath = null; selectedRevision = -1; selectionError = '';
@@ -164,12 +164,10 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     }
     const file = track ? null : project.fs.get(path);
     if (!track && file?.type!=='binary')return false;
-    if(track)pendingGbs=new AbortController();
+    pendingGbs=Boolean(track);
     choosing = true; selectionError = ''; showState(preview.read());
     try {
-      const data=track?await renderGbs(track,pendingGbs.signal):file.data;
-      if(disposed||token!==selection)return false;
-      const accepted=await preview.load(data,path.slice(5));
+      const accepted=await preview.load(file?.data,path.slice(5),track);
       if (disposed || token !== selection) return false;
       if (accepted === false) throw Error(preview.read().errorMessage || `Could not load ${path}. Current song kept.`);
       selectedPath = path; selectedRevision = revision; select.value = path;
@@ -178,7 +176,7 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
       if (!disposed && token === selection) {select.value = selectedPath || ''; if (error?.name !== 'AbortError') report(error);}
       return false;
     } finally {
-      if (!disposed && token === selection) {pendingGbs=null;choosing = false; showState(preview.read());}
+      if (!disposed && token === selection) {pendingGbs=false;choosing = false; showState(preview.read());}
     }
   }
   function refresh(preferred=null) {
@@ -209,7 +207,7 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
   function cancelPendingCapture() {captureOperation++; capturing = false;}
   function stopCurrent(retain=false) {
     if (disposed) return;
-    pendingGbs?.abort();pendingGbs=null;attempted='';cancelPendingCapture(); selection++; choosing = false; selectionError = ''; select.value = selectedPath || '';
+    pendingGbs=false;attempted='';cancelPendingCapture(); selection++; choosing = false; selectionError = ''; select.value = selectedPath || '';
     seekDraft=null;seekCancelled=true;
     preview.stop({retain}); showState(preview.read());
   }
@@ -331,6 +329,6 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     },
     stop: stopCurrent,
     seek:seekTo,whenIdle:()=>preview.whenIdle?.()??Promise.resolve(),
-    dispose() {if (disposed) return; disposed = true; pendingGbs?.abort();cancelPendingCapture(); selection++; unsubscribe(); for (const remove of listeners) remove(); preview.dispose();},
+    dispose() {if (disposed) return; disposed = true; cancelPendingCapture(); selection++; unsubscribe(); for (const remove of listeners) remove(); preview.dispose();},
   };
 }

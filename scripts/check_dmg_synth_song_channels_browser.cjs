@@ -190,6 +190,14 @@ async function check(browser,name,origin,fixture,loadCassette){
     await pause(page);assert.match((await state(page)).live,/GBS/);
     await seek(page,12);await seek(page,11);
     assert.match(await page.locator('#dmgCacheStats').textContent(),/reused/);
+    step('GBS crosses two minutes without restarting and resumes beyond the old limit');
+    await seek(page,119.8);await play(page);
+    await until(()=>state(page).then(s=>s.phase==='playing'&&s.frame>120*44100),'past two minutes');
+    await pcm(page);await pause(page);
+    const held=(await state(page)).frame;
+    await wait(100);assert.equal((await state(page)).frame,held);
+    assert(Number(await page.locator('#dmgSongSeek').getAttribute('max'))>180);
+    await play(page);await until(()=>state(page).then(s=>s.frame>held),'resume after two minutes');
     await stop(page);
     assert.deepEqual(pageErrors,[]);assert.deepEqual(consoleErrors,[]);return{browser:name,passed:true,checks,measurements,graph,pageErrors,consoleErrors};
   }catch(error){const diagnostic={stage,state:await state(page).catch(()=>null),mask:await mask(page).catch(()=>null),audio:await page.locator('#audioStatus').textContent().catch(()=>''),code:await page.locator('#synthCodeState').textContent().catch(()=>''),codeError:await page.locator('#synthCodeError').textContent().catch(()=>''),commands:await page.evaluate(()=>__dmgSongAudit.drain()).catch(()=>[])};
