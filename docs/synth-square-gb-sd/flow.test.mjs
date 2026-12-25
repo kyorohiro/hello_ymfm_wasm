@@ -137,3 +137,20 @@ test('E4 selection is local to each channel',()=>{
   assert.deepEqual(calls[2],[[13,9],[14,7]]);
   assert.deepEqual(calls[3].slice(0,2),[[8,7],[9,7]]);
 });
+
+test('E0 redirects a held CH2 after its countdown but CH1 keeps the old volume loop until attack',()=>{
+  const bank={volume:{address:0x5100,bytes:Uint8Array.of(5,240,1,160,0,0,81,1,80,2,64,0,7,81)},
+    vibrato:{address:0x5200,bytes:Uint8Array.of(255,0)}};
+  const track=run(144,224,7,81,158,158,144,255);
+  const calls=compilePulseFlow(track,bank,track);
+  assert.deepEqual(calls[9],[]);
+  assert.deepEqual(calls[16],[[2,160],[4,135]]);
+  assert.deepEqual(calls[18],[[7,80],[9,135]]);
+  assert.deepEqual(calls[19],[[2,240],[4,135]]);
+  assert.deepEqual(calls[25].slice(0,6),[[7,80],[8,6],[9,135],[2,80],[3,6],[4,135]]);
+});
+test('Pulse E0 uses a bounded little-endian pointer, Wave E0 uses a byte',()=>{
+  assert.throws(()=>run(224,7),/outside/);
+  assert.throws(()=>compilePulseFlow(run(144,224,0,82,158,255),settings),/volume bank/);
+  assert.equal(traceFlow(Uint8Array.of(224,64,255),0x5400,3).rows[0].volume,64);
+});

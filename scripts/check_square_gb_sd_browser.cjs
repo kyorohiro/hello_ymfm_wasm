@@ -61,6 +61,17 @@ async function check(engine){
     assert.match(await page.textContent('#flowRows'),/NR51=[$]FF/);
     await page.fill('#flowBytes','E6 04 90 FF');
     assert.match(await page.textContent('#flowStatus'),/Unverified E6/);
+    await page.check('#pair');
+    for(const id of ['#flowBytes','#oneBytes'])await page.fill(id,'90 E0 07 51 9E 90 FF');
+    assert.match(await page.textContent('#flowRows'),/[$]5107 · next volume update/);
+    assert.match(await page.textContent('#flowRows'),/[$]5107 · next note/);
+    await page.click('#flowPlay');
+    await page.waitForFunction(()=>window.good===true);
+    await page.evaluate(()=>{delete window.good;});
+    await page.uncheck('#pair');
+    await page.fill('#flowBytes','90 E0 00 52 9E FF');
+    await page.click('#flowPlay');
+    assert.match(await page.textContent('#flowSound'),/outside the volume bank/);
     await page.fill('#flowBytes','90 E4 07 52 8E FF');
     assert.match(await page.textContent('#flowRows'),/VIBRATO E4 07 52 · [$]5207/);
     await page.click('#flowPlay');

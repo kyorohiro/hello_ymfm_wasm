@@ -20,7 +20,7 @@ export function traceFlow(bytes,base,channel=2){
     const ready=1+2*Math.ceil(units/2);
     let target=null,period=null,duty=null,volume=null,wave=null,stereo=null,vibrato=null;
     if(channel===3&&op===0xe8)wave=address();
-    else if(channel===3&&op===0xe0)volume=read();
+    else if(op===0xe0)volume=channel===3?read():address();
     else if(channel!==3&&op===0xe5)duty=read();
     else if(op===0xe4)vibrato=address();
     else if(op===0xe6){
@@ -64,7 +64,11 @@ function pulseTrack({rows,reason},settings,channel){
   const end=finiteEnd({rows,reason});
   const events=[],targets=[];
   for(const row of rows){
-    if(row.op===0xe4)targets[events.length]=row.vibrato;
+    if(row.op===0xe4||row.op===0xe0){
+      const change=targets[events.length]??={};
+      if(row.op===0xe4)change.vibrato=row.vibrato;
+      else change.volume=row.volume;
+    }
     if(row.op<0xd0)events.push(row);
   }
   const notes=events.map(r=>r.op);

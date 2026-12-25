@@ -180,9 +180,8 @@ export function checkPair(start,legend){
   return cases;
 }
 
-function compareThree(start,legend,bytes,raw,two,one,pitch=[1,raw,1,1,0,0,82]){
+function compareThree(start,legend,bytes,two,one,pitch=[1,255,1,1,0,0,82],level=[1,242,1,146,0,0,81]){
   const bank=Uint8Array.from({length:32},(_,i)=>(i*37+5)&255);
-  const level=[1,242,1,146,0,0,81];
   const settings={volume:{address:0x5100,bytes:Uint8Array.from(level)},
     vibrato:{address:0x5200,bytes:Uint8Array.from(pitch)},wave:{address:0x5500,bytes:bank}};
   const prefix=[0xe0,0,81,0xe4,0,82,0xd3];
@@ -202,7 +201,7 @@ export function checkWave(start,legend){
   let count=0;
   function check(bytes,raw=255){
     const two=[0xe5,128,0x80,0x9e,255],one=[0xe5,64,0xd2,0x90,0x90,255];
-    compareThree(start,legend,bytes,raw,two,one);
+    compareThree(start,legend,bytes,two,one,[1,raw,1,1,0,0,82]);
     count++;
   }
   for(let v=0;v<256;v++)check([232,0,85,224,v,144,232,16,85,145,255]);
@@ -222,7 +221,7 @@ export function checkStereo(start,legend){
       const a=(from>>shift)&3,b=(to>>shift)&3;
       return [...setup,230,a,144,230,b,230,b,158,255];
     }
-    compareThree(start,legend,track(4,232,0,85,224,64),255,track(2,229,128),track(0,229,64));
+    compareThree(start,legend,track(4,232,0,85,224,64),track(2,229,128),track(0,229,64));
     count++;
   }
   return count;
@@ -237,14 +236,39 @@ export function checkVibratoSwitch(start,legend){
       [228,7,82],[228,0,82],[228,7,82,228,0,82],[228,0,82,228,7,82]
     ]){
       const body=[length<<4,...change,action,0x8e,0x90,255];
-      compareThree(start,legend,[232,0,85,224,64,...body],1,[229,128,...body],[229,64,...body],pitch);
+      compareThree(start,legend,[232,0,85,224,64,...body],[229,128,...body],[229,64,...body],pitch);
       count++;
     }
   }
   for(let mask=0;mask<8;mask++){
     const part=bit=>[144,...(mask&bit?[228,7,82]:[]),0x8e,255];
-    compareThree(start,legend,[232,0,85,224,64,...part(4)],255,
+    compareThree(start,legend,[232,0,85,224,64,...part(4)],
       [229,128,...part(2)],[229,64,...part(1)],[3,255,1,1,0,0,82,1,248,1,8,0,7,82]);
+    count++;
+  }
+  return count;
+}
+
+// Experiment O. Distinct NR12 / NR22 values identify each volume cursor.
+export function checkVolumeSwitch(start,legend){
+  let count=0;
+  const wave=[232,0,85,224,64,0x90,0x9e,255];
+  const pitch=[1,255,1,1,0,0,82,1,248,1,8,0,7,82];
+  for(let length=0;length<13;length++)for(const duration of [1,2,5,17]){
+    const level=[duration,240,1,160,0,0,81,1,80,2,64,0,7,81];
+    for(const action of [144,158,159])for(const change of [
+      [224,7,81],[224,0,81],[224,7,81,224,0,81],[224,0,81,224,7,81],
+      [224,7,81,228,7,82],[228,7,82,224,7,81]
+    ]){
+      const body=[length<<4,...change,action,0x8e,0x90,255];
+      compareThree(start,legend,wave,[229,128,...body],[229,64,...body],pitch,level);
+      count++;
+    }
+  }
+  for(let value=0;value<256;value++)for(let mask=0;mask<4;mask++){
+    const part=bit=>[229,128,144,...(mask&bit?[224,7,81]:[]),158,144,255];
+    const level=[1,242,1,146,0,0,81,1,value,2,64,0,7,81];
+    compareThree(start,legend,wave,part(2),part(1),pitch,level);
     count++;
   }
   return count;

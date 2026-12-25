@@ -39,7 +39,7 @@ export function readTable(bytes,address,kind){
   step.seek=(target,restart=false)=>{
     const offset=target-address;
     if(!Number.isInteger(offset)||offset<0||offset+1>=bytes.length)
-      throw Error('E4 address outside the vibrato bank');
+      throw Error(kind==='volume'?'E0 address outside the volume bank':'E4 address outside the vibrato bank');
     cursor=offset;
     if(restart)remaining=0;
   };
@@ -56,9 +56,8 @@ export function vibratoReader({bytes,address}){
   };
 }
 
-function tableStep({period,volume,vibrato},pitch=vibratoReader(vibrato)){
+function tableStep({period,volume,vibrato},pitch=vibratoReader(vibrato),level=readTable(volume.bytes,volume.address,'volume')){
   if(!Number.isInteger(period)||period<0||period>2047)throw RangeError('Invalid Pulse period');
-  const level=readTable(volume.bytes,volume.address,'volume');
   pitch.restart();
   return function step(){
     const writes=[];
@@ -98,9 +97,16 @@ export function pulseFragment(tempo,bytes,settings,octaves,channel=2,targets=[])
   const starts=markerCalls(tempo,notes.map(op=>op>>4));
   const {volume}=settings;
   const pitch=vibratoReader(settings.vibrato);
-  let step,units=0;
+  const level=readTable(volume.bytes,volume.address,'volume');
+  let levelTarget=volume.address,step,units=0;
   return notes.map((op,i)=>{
-    if(targets[i]!=null)pitch.select(targets[i]);
+    const change=targets[i];
+    if(change?.vibrato!=null)pitch.select(change.vibrato);
+    if(change?.volume!=null){
+      levelTarget=change.volume;
+      // Experiment O: CH1 only switches on attack. CH2 keeps its countdown.
+      if(channel===2)level.seek(levelTarget);
+    }
     const key=op&15,start=starts[i],end=starts[i+1];
     // Odd cumulative lengths start the next command on the lower tick,
     // but table reads wait for the upper tick (experiment C).
@@ -108,9 +114,11 @@ export function pulseFragment(tempo,bytes,settings,octaves,channel=2,targets=[])
     const writes=[];
     if(key<14){
       const period=pulsePeriod(octaves?.[i]??3,key);
-      step=tableStep({...settings,period},pitch);
-      if(!volume.bytes[0]||volume.bytes.length<2)throw Error('Expected an initial volume pair');
-      writes.push([7,volume.bytes[1]],[8,period&255],[9,128|(period>>8)]);
+      level.seek(levelTarget,true);
+      step=tableStep({...settings,period},pitch,level);
+      const offset=levelTarget-volume.address;
+      if(!volume.bytes[offset])throw Error('Expected an initial volume pair');
+      writes.push([7,volume.bytes[offset+1]],[8,period&255],[9,128|(period>>8)]);
     }else if(key===15)writes.push([8,255],[9,7]);
     const updates=[];
     if(key!==15){

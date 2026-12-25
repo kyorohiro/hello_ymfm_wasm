@@ -73,3 +73,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 N の E4
 
 [自作の比較条件](flow_probe.mjs) と [既存の GBS 実行環境](../vgm_analyzer/gbs/driver.js) から独自に観測した。[表の待ち時間](timing.js)、[各トラックの参照先](flow.js)、[回帰試験](flow.test.mjs)、[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) を参照。外部コードやゲームの変調表は追加していない。
+
+## 実験 O の E0
+
+[Pan Docs の Audio Registers](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) は NR12 / NR22 とトリガービットの意味を参照。E0 の反映時点は [自作の比較条件](flow_probe.mjs) と [GBS 実行環境](../vgm_analyzer/gbs/driver.js) による観測。[命令解析](flow.js)、[表の更新](timing.js)、[回帰試験](flow.test.mjs)、[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs)。
