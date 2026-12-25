@@ -83,3 +83,22 @@ test('E5 writes all bits on the addressed pulse before the next note or hold',()
   assert.deepEqual(calls[9].slice(0,5),[[6,65],[7,242],[8,6],[9,135],[1,254]]);
   assert.throws(()=>run(0xe5),/outside/);
 });
+
+const bank=Uint8Array.from({length:32},(_,i)=>i);
+const withWave=(...data)=>compilePulseFlow(run(0x90,255),{...settings,wave:{address:0x5500,bytes:bank}},
+  null,traceFlow(Uint8Array.from(data),0x5400,3));
+test('E8 gates the DAC around 16 bytes and triggers once, CH3 notes only change level and pitch',()=>{
+  const calls=withWave(232,16,85,224,64,144,145,159,255);
+  assert.deepEqual(calls[1].slice(3),[[10,0],...Array.from({length:16},(_,i)=>[32+i,16+i]),
+    [10,128],[12,0],[14,135],[12,64],[12,64],[13,6],[14,7]]);
+  assert.deepEqual(calls[2],[[13,134],[14,6]]);
+  assert.deepEqual(calls[9],[[8,255],[9,7],[12,64],[13,20],[14,7]]);
+  assert.deepEqual(calls[17],[[12,0]]);
+  assert.deepEqual(calls[25],[[13,255],[14,7]]);
+});
+test('wave playback requires an in-bank E8 and explicit E0',()=>{
+  assert.throws(()=>withWave(232,17,85,224,32,144,255),/wave bank/);
+  assert.throws(()=>withWave(232,0,85,144,255),/E0/);
+  assert.throws(()=>withWave(224,32,144,255),/E8/);
+  assert.throws(()=>run(232,0,85,144,255),/Unsupported/);
+});

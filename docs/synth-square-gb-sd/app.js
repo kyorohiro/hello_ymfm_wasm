@@ -183,11 +183,12 @@ function showFlow(){
     function track(channel,id,base){
       try{
         const bytes=readHex(id);
-        tracks.push({channel,bytes,base,...traceFlow(bytes,base)});
+        tracks.push({channel,bytes,base,...traceFlow(bytes,base,channel)});
       }catch(error){throw Error('CH'+channel+' · '+error.message);}
     }
     track(2,'flowBytes',parseInt(address,16));
     if($('pair').checked)track(1,'oneBytes',0x5300);
+    if($('waveOn').checked)track(3,'waveBytes',0x5400);
     const timeline=tracks.flatMap(track=>track.rows.map(row=>({track,row})));
     timeline.sort((a,b)=>a.row.call-b.row.call);
     for(const {track:{channel,bytes,base},row:step} of timeline.slice(0,1024)){
@@ -206,6 +207,9 @@ function showFlow(){
     $('flowStatus').textContent=error.message;
   }
 }
+$('waveOn').onchange=()=>{$('waveTrack').hidden=!$('waveOn').checked;showFlow();};
+$('waveBank').oninput=stop;
+$('waveBytes').oninput=showFlow;
 $('pair').onchange=()=>{$('oneTrack').hidden=!$('pair').checked;showFlow();};
 $('oneBytes').oninput=$('flowBytes').oninput=$('base').oninput=showFlow;
 showFlow();
@@ -215,13 +219,22 @@ $('loopLab').ontoggle=()=>{if(!$('loopLab').open)stop();};
 $('flowPlay').onclick=()=>{
   if(!currentFlow)return;
   let calls;
-  const [two,one]=currentFlow;
-  try{calls=compilePulseFlow(two,tableSettings(),one);}
+  const two=currentFlow[0],one=currentFlow.find(t=>t.channel===1),wave=currentFlow.find(t=>t.channel===3);
+  try{
+    const settings=tableSettings();
+    if(wave){
+      const bytes=readHex('waveBank');
+      if(bytes.length%16)throw Error('CH3 · enter 16 bytes per waveform');
+      settings.wave={address:0x5500,bytes};
+    }
+    calls=compilePulseFlow(two,settings,one,wave);
+  }
   catch(error){$('flowSound').textContent=error.message;return;}
   playBuffer($('flowSound'),(apu,write)=>{
     const frame=intervals=>Math.round(intervals*70224*44100/4194304);
     const buffer=context.createBuffer(2,frame(calls.length-2),44100);
-    if(one){write(21,51);write(1,128);}
+    write(21,0x22|(one?0x11:0)|(wave?0x44:0));
+    if(one)write(1,128);
     write(6,128);
     for(let i=1;i<calls.length;i++){
       for(const [reg,value] of calls[i])write(reg,value);

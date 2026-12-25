@@ -7,7 +7,7 @@ import {createGbsDriver,readGbsHeader} from '../vgm_analyzer/gbs/driver.js';
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {tempoMarkers,pulseFragment,lengthUnits,markerCalls,createPulseUpdates} from './timing.js';
 import {outputTrace,outputEngine,measure} from './output.mjs';
-import {checkFlow,checkPulseFlow,checkPitch,checkPulseLimits,checkPair} from './flow_probe.mjs';
+import {checkFlow,checkPulseFlow,checkPitch,checkPulseLimits,checkPair,checkWave} from './flow_probe.mjs';
 import {endingTrace} from './endings.mjs';
 import {songEntry} from './sequence.js';
 
@@ -42,7 +42,7 @@ function fixture(original){
     image.set([0,0x50,255,0x4f,255,0x4f],entry);
   }
   image[at(0x4fff)]=0xff;
-  function start(sequence,level,pitch,{pulse,wave,onRomRead}={}){
+  function start(sequence,level,pitch,{pulse,wave,waveBank,onRomRead}={}){
     const bytes=image.slice();
     for(const [track,address,offset] of [[pulse,0x5300,2],[wave,0x5400,4]]){
       if(!track)continue;
@@ -52,6 +52,7 @@ function fixture(original){
     bytes.set([...sequence,255],at(0x5000));
     bytes.set(level,at(0x5100));
     bytes.set(pitch,at(0x5200));
+    if(waveBank)bytes.set(waveBank,at(0x5500));
     return createGbsDriver(bytes,1,{onRomRead});
   }
   return {title,start,run(sequence,level=defaultLevel,pitch=defaultPitch){
@@ -244,6 +245,7 @@ for(const path of process.argv.slice(2)){
     const {title,start,run}=fixture(bytes);
     console.log(title,'CH2 duty 50% · 44100 Hz · PLAY 15–24');
     const legend=title==='Final Fantasy Legend II';
+    console.log("Wave cases",checkWave(start,legend));
     console.log("Pair cases",checkPair(start,legend));
     console.log("Limit cases",checkPulseLimits(start,legend));
     console.log("Pitch cases",checkPitch(start,legend));

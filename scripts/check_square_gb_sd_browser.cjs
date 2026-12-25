@@ -66,6 +66,16 @@ async function check(engine){
     assert(await page.evaluate(()=>window.good));
     await page.evaluate(()=>{delete window.good;});
     assert(await page.evaluate(()=>window.changed));
+    await page.check('#waveOn');
+    assert.match(await page.textContent('#flowStatus'),/CH3 · END/);
+    await page.click('#flowPlay');
+    await page.waitForFunction(()=>window.good!==undefined);
+    assert(await page.evaluate(()=>window.good&&window.changed));
+    await page.evaluate(()=>{delete window.good;});
+    await page.fill('#waveBytes','E8 20 55 E0 40 80 FF');
+    await page.click('#flowPlay');
+    assert.match(await page.textContent('#flowSound'),/wave bank/);
+    await page.uncheck('#waveOn');
     await page.fill('#oneBytes','E1 00 50');
     assert.match(await page.textContent('#flowStatus'),/CH1 · Read outside/);
     await page.uncheck('#pair');

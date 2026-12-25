@@ -48,10 +48,17 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 <label>CH2 bytes<textarea id="flowBytes" rows="2" maxlength="12000" spellcheck="false">E3 03 80 EB 01 0A 50 E2 02 50 FF</textarea></label>
 <label><input type="checkbox" id="pair"> Add CH1</label>
 <label id="oneTrack" hidden>CH1 bytes · start $5300<textarea id="oneBytes" rows="2" maxlength="12000" spellcheck="false">D2 E3 03 80 E2 03 53 FF</textarea></label>
+<label><input type="checkbox" id="waveOn"> Add CH3 Wave</label>
+<div id="waveTrack" hidden>
+<label>CH3 bytes · start $5400<textarea id="waveBytes" rows="2" maxlength="12000" spellcheck="false">E8 00 55 E0 40 D3 80 E8 10 55 80 80 FF</textarea></label>
+<label>Wave bank · $5500 · 16 bytes per waveform<textarea id="waveBank" rows="2" maxlength="1500" spellcheck="false">01 23 45 67 89 AB CD EF FE DC BA 98 76 54 32 10
+FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
+<p>E8 loads and triggers a waveform. E0 sets level (00 mute, 20 full, 40 half, 60 quarter). CH3 uses the vibrato from CH2 tables.</p>
+</div>
 <button id="flowPlay">Play</button> <button id="flowStop">Stop</button> <output id="flowSound"></output>
 <output id="flowStatus"></output>
 <div class="scroll" style="max-height:320px"><table>
-<thead><tr><th>PLAY</th><th>CH</th><th>PC</th><th>Instruction</th><th>Pulse period</th><th>Counter</th><th>Next PC</th></tr></thead>
+<thead><tr><th>PLAY</th><th>CH</th><th>PC</th><th>Instruction</th><th>Period code</th><th>Counter</th><th>Next PC</th></tr></thead>
 <tbody id="flowRows"></tbody></table></div>
 </details>
 </section>

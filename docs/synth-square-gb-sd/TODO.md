@@ -20,4 +20,5 @@
 - [ ] 共有 Virtual Files と JS Runtime、VGM 比較・出力、Pause / Step、PC と Hex の連動、表編集、Piano Roll
 - [ ] パッケージのライセンスと非同梱検査。Sa・Ga1/3 は別調査
 - [x] [実験 K](PROBES.md) で CH1 と CH2 の同時発音、E5、更新位相、NR10 書き込みを比較
-- [ ] CH3 の E8 による Wave RAM 転送と発音順を確認。NR10 を操作する専用命令の有無は未確定
+- [x] [実験 L](PROBES.md) で CH3 の E8 と E0、発音順、3トラック同時試奏を確認
+- [ ] E6 のステレオ制御と他 CH の出力保持を調査。NR10 を操作する専用命令の有無は未確定

@@ -61,3 +61,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 K の Pulse と Sweep
 
 [Pan Docs の NR10・NR11・NR21](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) と [同梱 APU](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L185-L297) に対応する書き込みを [独自の比較器](flow_probe.mjs) で観測。[発音時刻](timing.js)、[2トラックの統合](flow.js)、[回帰テスト](flow.test.mjs) を参照。
+
+## 実験 L の Wave RAM
+
+[Pan Docs の Wave レジスター](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) と [同梱 APU の NR30〜34](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L298-L344)。E8 の転送順と発音タイミングは [自作試験列](flow_probe.mjs) で独自に観測。[モデル](flow.js)、[単体テスト](flow.test.mjs)、[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs)。

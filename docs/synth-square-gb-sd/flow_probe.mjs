@@ -179,3 +179,33 @@ export function checkPair(start,legend){
   compare([0xd2,0xe3,3,0x80,0xe2,12,83,255],[0xe3,3,0x80,0xeb,1,21,80,0xe2,13,80,255]);
   return cases;
 }
+
+export function checkWave(start,legend){
+  const bank=Uint8Array.from({length:32},(_,i)=>(i*37+5)&255);
+  const level=[1,242,1,146,0,0,81];
+  let count=0;
+  function check(bytes,raw=255){
+    const pitch=[1,raw,1,1,0,0,82];
+    const settings={volume:{address:0x5100,bytes:Uint8Array.from(level)},
+      vibrato:{address:0x5200,bytes:Uint8Array.from(pitch)},wave:{address:0x5500,bytes:bank}};
+    const prefix=[0xe0,0,81,0xe4,0,82,0xd3];
+    const two=[0xe5,128,0x80,0x9e,255],one=[0xe5,64,0xd2,0x90,0x90,255];
+    const calls=compilePulseFlow(traceFlow(Uint8Array.from(two),0x5009),settings,
+      traceFlow(Uint8Array.from(one),0x5307),traceFlow(Uint8Array.from(bytes),0x5404,3));
+    if(legend)calls[1].unshift([0,0],[3,255],[8,255],[11,255],[13,255],[4,7],[9,7],[14,7],[17,0],[19,128]);
+    const next=start([231,128,...prefix,...two],level,pitch,{
+      pulse:[...prefix,...one],wave:[228,0,82,211,...bytes],waveBank:bank});
+    next();
+    for(let i=1;i<calls.length;i++){
+      const writes=next().filter(e=>e.register!==undefined).map(e=>[e.register,e.value]);
+      assert.deepEqual(writes,calls[i],'PLAY '+i+' CH3 '+bytes);
+    }
+    count++;
+  }
+  for(let v=0;v<256;v++)check([232,0,85,224,v,144,232,16,85,145,255]);
+  for(let o=0;o<=7;o++)for(let k=0;k<14&&o*12+k<=84;k++)
+    for(const raw of [128,127])check([224,64,232,0,85,208+o,144+k,158,255],raw);
+  for(let a=0;a<13;a++)for(const b of [144,158,159])
+    check([232,0,85,224,32,a<<4,b,158,255]);
+  return count;
+}
