@@ -40,6 +40,8 @@
                       <button id="cancelVgm" type="button" hidden>Cancel VGM import</button>
                       <p id="vgmStatus" class="subtext" role="status" aria-live="polite">Originals go to /vgm; extracted sounds go to /presets. Select a sound in Files to load it.</p>
                     </div>
+                    <button id="loadGbs" type="button" data-close-synth-menu>Game Boy · GBS / ZIP…</button>
+                    <input id="gbsFile" class="file-input" type="file" accept=".gbs,.zip" aria-label="Choose a GBS file or ZIP">
                     <button id="import-reference" type="button" data-close-synth-menu>GBA · GSF / miniGSF / GSFLIB…</button>
                     <input id="reference-files" type="file" multiple class="file-input" accept=".gsf,.minigsf,.gsflib" aria-label="Choose GSF tracks and libraries">
                     <button id="loadPreset" type="button" data-close-synth-menu>Instrument · DMG JSON…</button>
@@ -71,7 +73,7 @@
                   <a href="../js/gameboysynth.js">JavaScript source</a>
                 </nav>
                 <details class="dmg-about"><summary>About DMG Synth</summary>
-                  <p>One Game Boy APU: two Pulse channels, one Wave and one Noise. Pulse Sweep uses CH1 only. Round robin, pitch bend, waveform drawing and preset files are software tools. Envelope and Sweep edits write to the APU while you play. VGM playback uses a separate APU through the same Master. GBS playback is not included.</p>
+                  <p>One Game Boy APU: two Pulse channels, one Wave and one Noise. Pulse Sweep uses CH1 only. Round robin, pitch bend, waveform drawing and preset files are software tools. Envelope and Sweep edits write to the APU while you play. VGM playback uses a separate APU through the same Master. GBS v1 subtunes use the DMG reference player.</p>
                 </details>
               </div>
             </details>
@@ -104,11 +106,11 @@
           <div id="dmgSynthEditor">
       <section id="dmgSongPlayer" class="dmg-song-player" aria-label="Reference playback">
         <div class="dmg-song-transport">
-          <label for="dmgSongSelect">Song <select id="dmgSongSelect" aria-label="VGM and GSF tracks"><option value="">No songs in /vgm</option></select></label>
+          <label for="dmgSongSelect">Song <select id="dmgSongSelect" aria-label="VGM, GBS and GSF tracks"><option value="">No songs in /vgm</option></select></label>
           <button id="dmgSongPlayButton" class="primary" type="button" disabled>Play</button>
           <button id="dmgSongStopButton" type="button" disabled>Stop</button>
         <div class="dmg-song-seek">
-          <input id="dmgSongSeek" type="range" min="0" max="0" step="0.01" value="0" aria-label="VGM song position in seconds" disabled>
+          <input id="dmgSongSeek" type="range" min="0" max="0" step="0.01" value="0" aria-label="VGM / GBS song position in seconds" disabled>
           <output hidden id="dmgSongSeekPosition" for="dmgSongSeek">0:00.00</output>
         </div>
           <output id="dmgSongPosition" aria-label="Song position">0:00</output>
@@ -116,7 +118,7 @@
           <button id="reference-stop" type="button" disabled>Stop</button>
           <input id="reference-seek" type="range" min="0" max="0" step=".01" value="0" aria-label="GSF song position in seconds" disabled>
           <output id="reference-position"></output>
-          <details class="dmg-inline-help"><summary aria-label="About VGM reference playback">?</summary><p>Import a Game Boy VGM / VGZ from Menu → Import, or add it to Files. Extracted sounds are saved under /presets; choose one in Files to load it. Original bytes are saved under /vgm within the project size limit. Play uses a separate reference APU through the same Master. Mixer → Song channels controls the software playback mute. It does not change the recorded settings, channel view, paused keyboard audition or Capture. While playing, hand-played keys share the same channel mute. Changes reach the output after its short pre-rendered audio buffer; already queued sound is retained to keep the song position and APU phase intact. All four switches stay set across Stop, source changes and seeks in this session. Drag the position bar and release to seek; Arrow keys and Home / End also work. Seek keeps Play / Pause, and updates all four channels at the destination even with Auto update Off. Seeking from Stop prepares the position paused. Escape cancels a seek or an unfinished drag. Auto update follows the audible position; Off freezes all four channels, and Pause holds its exact position. Pause and select CH1–4 to audition that configured voice on the keyboard. Capture to Synth preserves the paused song and saves both your original and new sound in Files. While playing, select a CH to edit and play that same song channel; the next VGM write can change it again. Synth edits and loaded presets also update your authored sound without stopping the song. Select Synth during Pause to edit your sound, or a numbered CH to edit and audition its sound. Foreground playback targets 35 ms of lookahead; queued sound is retained. Finishing song disables new intervention once its final samples have been generated. Values are recorded register settings, not current hardware Envelope volume or Sweep progress.</p></details>
+          <details class="dmg-inline-help"><summary aria-label="About VGM reference playback">?</summary><p>GBS / ZIP loads subtunes in Song for this session. Each selection prepares 120 seconds of DMG register writes. Import a Game Boy VGM / VGZ from Menu → Import, or add it to Files. Extracted sounds are saved under /presets; choose one in Files to load it. Original bytes are saved under /vgm within the project size limit. Play uses a separate reference APU through the same Master. Mixer controls the shared DMG channel mute. It does not change the recorded settings, channel view or Capture. While playing, hand-played keys share the same channel mute. Changes reach the output after its short pre-rendered audio buffer; already queued sound is retained to keep the song position and APU phase intact. All four switches stay set across Stop, source changes and seeks in this session. Drag the position bar and release to seek; Arrow keys and Home / End also work. Seek keeps Play / Pause, and updates all four channels at the destination even with Auto update Off. Seeking from Stop prepares the position paused. Escape cancels a seek or an unfinished drag. Auto update follows the audible position; Off freezes all four channels, and Pause holds its exact position. Pause and select CH1–4 to audition that configured voice on the keyboard. Capture to Synth preserves the paused song and saves both your original and new sound in Files. While playing, select a CH to edit and play that same song channel; the next VGM write can change it again. Synth edits and loaded presets also update your authored sound without stopping the song. Select Synth during Pause to edit your sound, or a numbered CH to edit and audition its sound. Foreground playback targets 35 ms of lookahead; queued sound is retained. Finishing song disables new intervention once its final samples have been generated. Values are recorded register settings, not current hardware Envelope volume or Sweep progress.</p></details>
         </div>
 
         <select id="vgm-track" hidden></select><select id="reference-track" hidden></select>
@@ -154,8 +156,8 @@
               <input id="directSoundVolume" type="range" min="0" max="3.8" step="0.01" value="1">
               <output id="directSoundVolumeValue" for="directSoundVolume">100%</output>
             </label>
-            <div class="dmg-song-channels" role="group" aria-label="Song channels, software playback mute">
-              <span>Song channels · software mute</span>
+            <div class="dmg-song-channels" role="group" aria-label="DMG output channels">
+              <span>DMG channels · Keyboard / Code / VGM / GBS</span>
               <div class="dmg-song-channel-buttons">
                 <button id="dmgSongChannel1Toggle" type="button" data-dmg-song-channel="0" aria-pressed="true">CH1 · Pulse · On</button>
                 <button id="dmgSongChannel2Toggle" type="button" data-dmg-song-channel="1" aria-pressed="true">CH2 · Pulse · On</button>
@@ -167,6 +169,7 @@
           <div id="dmgSettingPanel" role="tabpanel" aria-labelledby="dmgSettingTab" hidden>
             <label><input id="dmgSettingProtect" type="checkbox" checked> Save edits to Auto and CH1–CH4 presets only</label>
             <label><input id="dmgSettingShowAll" type="checkbox"> Show all DMG channels</label>
+            <div><label><input id="dmgSeekCache" type="checkbox" checked> VGM / GBS seek cache</label> <button id="dmgClearCache" type="button">Clear</button> <span id="dmgCacheStats"></span></div>
             <label><input id="dmgSettingActivity" type="checkbox" checked> Light up active channels and sound chips</label>
             <label><input id="dmgSettingHighlight" type="checkbox" checked> Live highlight · mark changed channel values</label>
             <label><input id="dmgSettingAutoUpdate" type="checkbox" checked> Auto update channel values</label>
@@ -285,6 +288,6 @@
     <button id="refSave" type="button">Download</button>
     <button id="refClose" type="button">Close</button>
   </dialog>
-  <script type="module" src="./startup.js?v=dmg-review-1"></script>
+  <script type="module" src="./startup.js?v=dmg-gbs-1"></script>
 </body>
 </html>

@@ -116,3 +116,23 @@ test('real manual Pause/Resume preserves its exact heard prefix, while a success
   const pcm=scheduled(afterSeek,afterSeek[0].buffer.length),original=await direct(t,originalEvents(source),startFrame+pcm.left.length);
   assert.deepEqual(pcm.left,original.left.slice(startFrame,startFrame+pcm.left.length));assert.deepEqual(pcm.right,original.right.slice(startFrame,startFrame+pcm.right.length));
 });
+
+test('DMG cache restores equivalent registers and native stereo PCM on a separate seek engine',async t=>{
+  const f=await setup(t),p=f.preview;
+  const bytes=new Uint8Array(256+18+3*18+1);
+  bytes.set([86,103,109,32]);const view=new DataView(bytes.buffer);
+  for(const [offset,value] of [[4,bytes.length-4],[8,0x171],[24,18*RATE],[52,204],[128,4194304]])view.setUint32(offset,value,true);
+  bytes.set([179,22,128,179,21,17,179,1,128,179,2,160,179,3,50,179,4,134],256);
+  for(let i=0;i<18;i++)bytes.set([97,68,172],274+i*3);
+  bytes[bytes.length-1]=102;
+  await p.load(bytes);assert(await p.seek(13));assert.equal(p.read().seekCache.count,2);
+  const compare=async()=>{
+    const start=f.starts.length;assert(await p.seek(11.21));const snapshot=p.read();
+    await p.resume();f.advance(.06);p.pause();
+    return {snapshot,pcm:scheduled(f.starts.slice(start),2048)};
+  };
+  const reused=await compare();assert(reused.snapshot.seekCache.restoredFrame>=10*RATE);
+  p.setCacheEnabled(false);const cold=await compare();
+  assert.equal(cold.snapshot.seekCache.count,0);assert.deepEqual(reused.snapshot.liveState,cold.snapshot.liveState);
+  assert(reused.pcm.left.some(v=>v!==0));assert.deepEqual(reused.pcm,cold.pcm);
+});

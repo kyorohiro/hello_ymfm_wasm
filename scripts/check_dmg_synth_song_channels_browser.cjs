@@ -105,7 +105,7 @@ async function check(browser,name,origin,fixture,loadCassette){
     assert.equal(await page.locator('#dmgSongPlayer [data-dmg-song-channel]').count(),0);
     await page.locator('#dmgMixerTab').click();
     assert.equal(await page.locator('#dmgMixerPanel [data-dmg-song-channel]:visible').count(),4);
-    assert.match(await page.locator('.dmg-song-channels').textContent(),/software mute/);
+    assert.match(await page.locator('.dmg-song-channels').textContent(),/DMG channels/);
     for(let channel=0;channel<4;channel++)assert.equal(await page.locator('#dmgSongChannel'+(channel+1)+'Toggle').getAttribute('aria-pressed'),'true');
     await page.locator('#dmgSongChannel2Toggle').focus();await page.keyboard.press('Space');assert.equal(await page.locator('#dmgSongChannel2Toggle').getAttribute('aria-pressed'),'false');assert.equal(await page.evaluate(()=>document.activeElement.id),'dmgSongChannel2Toggle');
     await page.locator('#dmgSongChannel4Toggle').focus();await page.keyboard.press('Enter');assert.equal(await mask(page),10);assert.equal((await page.evaluate(()=>__dmgSongAudit.graph())).contexts,0);
@@ -143,25 +143,28 @@ async function check(browser,name,origin,fixture,loadCassette){
     await until(()=>state(page).then(value=>value.phase==='paused'&&value.frame===143325),'seek committed latest all-Off mask');assert.equal(await mask(page),15);
     await play(page);await drained(page,false);await pause(page);
 
-    step('An Off song channel remains available for paused keyboard audition and Capture');
+    step('Mute suppresses paused keyboard audio while retaining Capture');
     await page.locator('#dmgChannelSelect button[value="2"]').click();const frozen=await state(page);assert(await page.locator('#dmgSongCaptureButton').isEnabled());
-    await page.keyboard.down('z');await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-audition-sounding').then(value=>value==='1'),'muted-channel trial');await pcm(page);
+    await page.keyboard.down('z');await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-audition-sounding').then(value=>value==='1'),'muted-channel trial');await pcm(page,false);
     assert.equal((await state(page)).frame,frozen.frame);assert.equal(await mask(page),15);assert.deepEqual((await read(page)).preset,author.preset);
     await page.keyboard.up('z');await pcm(page,false);await page.locator('#dmgSongCaptureButton').click();
     await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-view').then(value=>value==='synth'),'captured author view');const captured=(await read(page)).preset;
     assert.equal(captured.source,'wave');assert.deepEqual(captured.wave.samples,fixture.wave);assert(!Object.hasOwn(captured,'channelEnabled'));assert(!Object.hasOwn(captured,'channelMuteMask'));assert.equal(await mask(page),15);
-    await page.keyboard.down('z');await until(async()=>(await read(page)).voices.length===1,'captured author key');await pcm(page);await page.keyboard.up('z');await pcm(page,false);
+    await page.keyboard.down('z');await until(async()=>(await read(page)).voices.length===1,'captured author key');await pcm(page,false);await page.keyboard.up('z');await pcm(page,false);
     assert.equal((await state(page)).frame,frozen.frame);
 
-    step('Code output and authored presets are independent of the all-Off reference monitor');
+    step('Code obeys shared channel mute without changing authored presets');
     await files(page);await page.locator('#synthInputCodeTab').click();for(let i=0;i<12;i++){const closed=page.locator('#dmgFilesTree details:not([open]) > summary');if(!await closed.count())break;await closed.first().click();}
     await page.locator('#dmgFilesTree button[data-file-path="/index.js"]').click();await page.locator('#synthCodeEditor').waitFor({state:'visible'});
     await until(async()=>await page.locator('#synthCodePanel').getAttribute('data-editor-kind')==='javascript'&&await page.locator('#synthCodeRunButton').isEnabled(),'JavaScript model ready after captured JSON');
     await page.locator('#synthCodeEditor').fill(CODE_HOLD);
-    await page.locator('#synthCodeRunButton').click();await until(()=>page.locator('#synthCodeState').textContent().then(value=>/Running|Playing/.test(value)),'Code with reference muted');await pcm(page);assert.equal(await mask(page),15);assert.equal((await state(page)).phase,'stopped');
+    await page.locator('#synthCodeRunButton').click();await until(()=>page.locator('#synthCodeState').textContent().then(value=>/Running|Playing/.test(value)),'Code with reference muted');await pcm(page,false);assert.equal(await mask(page),15);assert.equal((await state(page)).phase,'stopped');
+    await channels(page,[2]);await pcm(page);
+    await channels(page,[]);await pcm(page,false);
+    await page.locator('#synthInputCodeTab').click();
     await page.locator('#synthCodeStopButton').click();await until(()=>page.locator('#synthCodeState').textContent().then(value=>/Stopped|Idle/.test(value)),'Code stopped');await pcm(page,false);assert.deepEqual((await read(page)).preset,captured);await page.locator('#synthInputKeyboardTab').click();
     const projectBytes=await download(page,'#dmgProjectExportButton'),project=await loadCassette(projectBytes);
-    const sounds=[...project.files].filter(([filename])=>/^presets\/.*\.json$/.test(filename)).map(([,bytes])=>JSON.parse(Buffer.from(bytes).toString('utf8')));assert.equal(sounds.length,2);assert(sounds.every(value=>!Object.hasOwn(value,'channelEnabled')&&!Object.hasOwn(value,'channelMuteMask')));
+    const sounds=[...project.files].filter(([filename])=>/^presets\/.*\.json$/.test(filename)).map(([,bytes])=>JSON.parse(Buffer.from(bytes).toString('utf8')));assert.equal(sounds.length,5);assert(sounds.every(value=>!Object.hasOwn(value,'channelEnabled')&&!Object.hasOwn(value,'channelMuteMask')));
     const graph=await page.evaluate(()=>__dmgSongAudit.graph());assert.equal(graph.contexts,1);assert.equal(graph.editorWorklets,1);assert.equal(graph.destinationConnections,1);assert(graph.muted);measurements.graph=graph;
 
     step('390px buttons fit; channel monitor settings are session-only and restore defaults without autoplay');
@@ -173,6 +176,21 @@ async function check(browser,name,origin,fixture,loadCassette){
       await page.screenshot({path:path.join(config.screenshots,name+'-'+width+'.png'),fullPage:true});}
     await page.reload();await files(page);assert.equal(await mask(page),0);assert.equal((await page.evaluate(()=>__dmgSongAudit.graph())).contexts,0);assert.notEqual((await state(page)).phase,'playing');
     for(let channel=0;channel<4;channel++)assert.equal(await page.locator('#dmgSongChannel'+(channel+1)+'Toggle').getAttribute('aria-pressed'),'true');
+    step('GBS subtunes use the DMG transport, CH1 registers, PCM and seek cache');
+    await page.setViewportSize({width:1240,height:900});
+    const gbs=Buffer.alloc(160);
+    gbs.set([71,66,83,1,2,2,0,4,0,4,32,4,254,255]);
+    gbs.set([0x3e,128,0xe0,17,0x3e,160,0xe0,18,0x3e,11,0xe0,19,0x3e,134,0xe0,20,201],112);
+    gbs[144]=201;
+    await page.locator('#gbsFile').setInputFiles({name:'test.gbs',mimeType:'application/octet-stream',buffer:gbs});
+    await until(async()=>await page.locator('#dmgSongSelect').inputValue()==='/gbs/test.gbs #2'&&await page.locator('#dmgSongPlayButton').isEnabled(),'GBS default');
+    await choose(page,'/gbs/test.gbs #1');
+    await page.locator('#dmgChannelSelect button[value="0"]').click();
+    await play(page);await pcm(page);
+    await pause(page);assert.match((await state(page)).live,/GBS/);
+    await seek(page,12);await seek(page,11);
+    assert.match(await page.locator('#dmgCacheStats').textContent(),/reused/);
+    await stop(page);
     assert.deepEqual(pageErrors,[]);assert.deepEqual(consoleErrors,[]);return{browser:name,passed:true,checks,measurements,graph,pageErrors,consoleErrors};
   }catch(error){const diagnostic={stage,state:await state(page).catch(()=>null),mask:await mask(page).catch(()=>null),audio:await page.locator('#audioStatus').textContent().catch(()=>''),code:await page.locator('#synthCodeState').textContent().catch(()=>''),codeError:await page.locator('#synthCodeError').textContent().catch(()=>''),commands:await page.evaluate(()=>__dmgSongAudit.drain()).catch(()=>[])};
     await fs.mkdir(config.screenshots,{recursive:true});await page.screenshot({path:path.join(config.screenshots,name+'-failure.png'),fullPage:true}).catch(()=>{});error.receipt={browser:name,passed:false,error:error.stack,checks,measurements,diagnostic,pageErrors,consoleErrors};throw error;

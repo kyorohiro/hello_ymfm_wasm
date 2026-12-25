@@ -434,13 +434,11 @@ Resume continues from the retained song position. Capture recreates configured
 registers for a new trigger; it does not recover game note history, length
 counters or the elapsed Envelope / Sweep phase.
 
-**Mixer → Song channels · software mute** provides separate On / Off switches for
-CH1 Pulse (+ hardware Sweep), CH2 Pulse, CH3 Wave and CH4 Noise. Leave only the
-channels you want to hear On. This is a reference-playback output control:
-recorded registers, channel observation, paused keyboard audition, Code and Capture keep
-their original settings. While playing, manual keys share the reference APU and
-follow the same channel mute. An Off channel can still be selected and auditioned
-while paused, or captured into an editable instrument.
+**Mixer → DMG channels** controls CH1 Pulse (+ hardware Sweep), CH2 Pulse,
+CH3 Wave and CH4 Noise. Keyboard, Code, paused auditions, VGM, GBS and
+the DMG channels of GSF share these output switches. Unmute a channel to
+hear its current sound. The registers and captured presets stay unchanged.
+GBA Direct Sound has its own level.
 
 All four channels start On. Switches work before loading a song and stay set
 through Stop, source changes and seeks for the current page session. They are
@@ -550,7 +548,24 @@ Use **Files → Save sound** / **Menu → Export → Project · ZIP** for the lo
 or **Menu → Export → Instrument · DMG JSON** for an individual instrument download. Analyzer-exported voice
 JSON and audio recordings are not imported directly. The existing Analyzer and Playground provide separate extraction /
 Sample Editor workflows.
-GBS song playback and full Game Boy emulation are outside this APU Synth.
+### GBS and seeking
+
+Choose **Menu → Import → Game Boy · GBS / ZIP**, select a subtune in **Song**,
+then press **Play**. The initial selection follows the GBS v1 default track.
+Opening a new GBS file or ZIP replaces the session list. No game file is
+added to the project. Each selection runs the Analyzer's
+[GBS driver](../vgm_analyzer/gbs/driver.js) and [CPU](../vgm_analyzer/gbs/cpu.js)
+in a [worker](../vgm_analyzer/gbs/worker.js) for 120 seconds of register events.
+The existing DMG APU plays the events. Use Show all, Pause, Capture and Stop
+as with VGM. This is a fixed preview length. M3U timing, unsupported interrupt
+modes and full console emulation are outside this player. ZIP limits are
+16 MiB input and 16 MiB extracted GBS data, 32 programs and 1024 subtunes.
+
+**Setting → VGM / GBS seek cache** keeps up to 32 checkpoints at five-second
+intervals. Clear releases the points. Switching tracks or changing channel
+mute clears them too. Keyboard and manual changes during playback are excluded
+from new checkpoints. Seeking always reconstructs the original track.
+
 
 ## API, source and licenses
 

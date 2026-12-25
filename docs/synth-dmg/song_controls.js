@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {createGameboySongPreview} from './song_preview.js?v=dmg-review-1';
+import {createGameboySongPreview} from './song_preview.js?v=dmg-gbs-1';
+import {renderGbs} from './gbs.js';
 import {isGameboySongPath} from './code_project.js?dmg-json-code=1';
 import {prepareGameboySongVoice} from './song_voice.js';
 
@@ -51,10 +52,11 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
   const requestedView=normalizeView(initialView??(/^[0-3]$/.test(String(channel?.value))?Number(channel.value):0)),requestedLive=initialLiveEnabled??(live?.checked!==false);
   if(typeof requestedLive!=='boolean')throw new TypeError('Song Live must be boolean');
   let disposed = false, selectedPath = null, selectedRevision = -1;
+  let tracks=new Map(),sessionRevision=0,pendingGbs=null;
   let attempted = '', listSignature = '', selection = 0, choosing = false, selectionError = '';
   let viewTarget = requestedView === 'synth' ? 'synth' : 'song', captureOperation = 0, capturing = false;
   let seekDraft=null,seekPointer=false,seekCancelled=false;
-  const decorate = state => ({...state, selectedPath, view: viewTarget === 'synth' ? 'synth' : 'song',
+  const decorate = state => ({...state, selectedPath,format:selectedPath?.startsWith('/gbs/')?'GBS':'VGM', view: viewTarget === 'synth' ? 'synth' : 'song',
     viewTarget: viewTarget === 'synth' ? 'synth' : state.liveVoice, capturing});
   function pausedPayload() {
     const state = preview.read();
@@ -70,6 +72,10 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
   const listen = (node, type, fn) => {if (!node) return; node.addEventListener(type, fn); listeners.push(() => node.removeEventListener(type, fn));};
   function showState(state) {
     if (disposed) return;
+    if(state.seekCache){
+      const {count,restoredFrame}=state.seekCache;
+      text(doc.getElementById('dmgCacheStats'),count+' / 32'+(restoredFrame?' · reused '+preciseTime(restoredFrame/state.sampleRate):''));
+    }
     root.dataset.state = state.playback;
     root.dataset.loading = String(Boolean(choosing || state.loading));
     root.dataset.positionFrames = String(state.positionFrames ?? 0);
@@ -89,7 +95,7 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
       const on=channelEnabled[index]!==false;
       text(button,`${channelNames[index]} · ${on?'On':'Off'}`);
       button.setAttribute('aria-pressed',String(on));
-      button.setAttribute('aria-label',`VGM ${channelNames[index]} ${on?'On':'Off'}`);
+      button.setAttribute('aria-label',`DMG ${channelNames[index]} ${on?'On':'Off'}`);
     });
     text(play, state.seeking ? 'Seeking…' : state.playing ? 'Pause' : state.paused ? 'Resume' : 'Play');
     play.disabled = capturing || choosing || state.loading || state.busy || !state.hasSource;
@@ -97,7 +103,7 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     select.disabled = capturing;
     if(live)live.disabled = capturing||Boolean(state.seeking);
     if(channel)channel.disabled = capturing||Boolean(state.seeking);
-    const message = selectionError || (choosing || state.loading ? 'Validating VGM…' :
+    const message = selectionError || (choosing || state.loading ? pendingGbs?'Preparing GBS…':'Validating VGM…' :
       state.seeking ? `Seeking to ${preciseTime(state.seekTargetSeconds)} · ${preciseTime(state.seekProgressSeconds)} prepared…` :
       state.seekPreparing ? 'Finishing the cancelled seek…' :
       state.seekMessage ? state.seekMessage :
@@ -136,27 +142,34 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     onLiveView(decorate(state)); onState(decorate(state));
   }
   const preview = createPreview({getAudio, beforePlay, onState: showState, onStatus});
+  listen(doc.getElementById('dmgSeekCache'),'change',e=>preview.setCacheEnabled(e.target.checked));
+  listen(doc.getElementById('dmgClearCache'),'click',()=>preview.clearCache());
   preview.setLiveEnabled(requestedLive);
   preview.setLiveVoice(requestedView==='synth'?0:requestedView);
 
   async function choose(path) {
-    const revision = path ? project.fs.getRevision(path) : -1;
+    const track=tracks.get(path);
+    const revision = track ? sessionRevision : path ? project.fs.getRevision(path) : -1;
     if (path === selectedPath && revision === selectedRevision) {select.value = path || ''; return true;}
     const key = `${path ?? ''}:${revision}`;
     if (key === attempted) {select.value = selectedPath || ''; return false;}
     attempted = key;
     cancelPendingCapture();
     seekDraft=null;seekCancelled=true;
+    pendingGbs?.abort();pendingGbs=null;
     const token = ++selection;
     if (!path) {
       choosing = false; selectedPath = null; selectedRevision = -1; selectionError = '';
       preview.clear(); showState(preview.read()); return true;
     }
-    const file = project.fs.get(path);
-    if (!file || file.type !== 'binary') return false;
+    const file = track ? null : project.fs.get(path);
+    if (!track && file?.type!=='binary')return false;
+    if(track)pendingGbs=new AbortController();
     choosing = true; selectionError = ''; showState(preview.read());
     try {
-      const accepted = await preview.load(file.data, path.slice('/vgm/'.length));
+      const data=track?await renderGbs(track,pendingGbs.signal):file.data;
+      if(disposed||token!==selection)return false;
+      const accepted=await preview.load(data,path.slice(5));
       if (disposed || token !== selection) return false;
       if (accepted === false) throw Error(preview.read().errorMessage || `Could not load ${path}. Current song kept.`);
       selectedPath = path; selectedRevision = revision; select.value = path;
@@ -165,13 +178,14 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
       if (!disposed && token === selection) {select.value = selectedPath || ''; if (error?.name !== 'AbortError') report(error);}
       return false;
     } finally {
-      if (!disposed && token === selection) {choosing = false; showState(preview.read());}
+      if (!disposed && token === selection) {pendingGbs=null;choosing = false; showState(preview.read());}
     }
   }
-  function refresh() {
+  function refresh(preferred=null) {
     if (disposed) return;
     const entries = project.listEntries().filter(entry => entry.fileType === 'binary' && isGameboySongPath(entry.path))
       .sort((a, b) => a.path.localeCompare(b.path));
+    for(const path of tracks.keys())entries.push({path,revision:sessionRevision});
     const signature = JSON.stringify(entries.map(entry => [entry.path, entry.revision]));
     if (signature !== listSignature) {
       listSignature = signature;
@@ -182,21 +196,26 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
         option.textContent = entry.path.slice('/vgm/'.length); option.title = entry.path; return option;
       }));
     }
+    if(typeof preferred==='string'&&tracks.has(preferred))return choose(preferred);
+    if(choosing&&pendingGbs)return;
+    if(tracks.has(selectedPath)&&project.selectedPath===projectPathAtGbs){select.value=selectedPath;return;}
     const next = entries.some(entry => entry.path === project.selectedPath) ? project.selectedPath :
       entries.some(entry => entry.path === selectedPath) ? selectedPath : entries[0]?.path ?? null;
     select.value = selectedPath || next || '';
     void choose(next);
   }
-  const unsubscribe = project.onDidChange(refresh);
+  let projectPathAtGbs;
+  const unsubscribe = project.onDidChange(()=>refresh());
   function cancelPendingCapture() {captureOperation++; capturing = false;}
   function stopCurrent(retain=false) {
     if (disposed) return;
-    cancelPendingCapture(); selection++; choosing = false; selectionError = ''; select.value = selectedPath || '';
+    pendingGbs?.abort();pendingGbs=null;attempted='';cancelPendingCapture(); selection++; choosing = false; selectionError = ''; select.value = selectedPath || '';
     seekDraft=null;seekCancelled=true;
     preview.stop({retain}); showState(preview.read());
   }
   listen(select, 'change', () => {
     select.blur(); const path = select.value; selectionError = ''; attempted = '';
+    if(tracks.has(path)){projectPathAtGbs=project.selectedPath;void choose(path);return;}
     if (project.fs.has(path) && isGameboySongPath(path)) {void choose(path); project.select(path);}
   });
   listen(play, 'click', () => {
@@ -296,12 +315,22 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     noteOff:(...args)=>preview.noteOff(...args),
     releaseKeyboard:(...args)=>preview.releaseKeyboard(...args),
     setPitch:(...args)=>preview.setPitch(...args),
+    async loadGbs(session){
+      if(disposed||capturing)return false;
+      const previous=tracks;
+      tracks=session.tracks;sessionRevision++;projectPathAtGbs=project.selectedPath;
+      attempted='';
+      const revision=sessionRevision;
+      const ok=await refresh(session.first);
+      if(!ok&&!disposed&&revision===sessionRevision&&!choosing){tracks=previous;listSignature='';refresh();}
+      return ok;
+    },
     async selectPath(path) {
       if (disposed || !isGameboySongPath(path) || !project.fs.has(path)) return false;
       attempted = ''; const pending = choose(path); project.select(path); return pending;
     },
     stop: stopCurrent,
     seek:seekTo,whenIdle:()=>preview.whenIdle?.()??Promise.resolve(),
-    dispose() {if (disposed) return; disposed = true; cancelPendingCapture(); selection++; unsubscribe(); for (const remove of listeners) remove(); preview.dispose();},
+    dispose() {if (disposed) return; disposed = true; pendingGbs?.abort();cancelPendingCapture(); selection++; unsubscribe(); for (const remove of listeners) remove(); preview.dispose();},
   };
 }

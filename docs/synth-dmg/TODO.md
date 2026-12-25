@@ -8,6 +8,9 @@
 - [x] Setting で発音表示と変更箇所の強調を個別に切り替え
 - [x] Show all で4CHの Pulse、Sweep、Envelope、Wave RAM、Noise、周波数を表示。GSF は取得できる値に限定
 - [x] VGM の Pause 中に個別 CH を編集・試奏し、Stop・自然終了後も保持。元の CH へ戻す操作と直接保存
-- [ ] Keyboard・Code・VGM の CH ミュート共通化、VGM シークキャッシュ
-- [ ] GBS 再生とレジスター表示の検討
-- [ ] Event Rec・Looper の検討
+- [x] Keyboard・Code・VGM の CH ミュート共通化、VGM シークキャッシュ
+- [x] GBS v1 / ZIP 読み込み、曲番号選択、120秒の再生とレジスター表示
+
+## 保留（今回の対象外）
+
+Event Rec・Looper は方針未決定。

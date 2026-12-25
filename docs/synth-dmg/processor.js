@@ -6,7 +6,7 @@ import {GameboyInstrument} from './instrument.js?v=dmg-timed-1';
 import {createProcessorPerformance} from '../js/playground_performance_processor.js';
 import {createGameboyTimedProcessor,gameboyTimedCommandCost} from '../js/gameboy_timed_processor.js';
 
-const COMMANDS = new Set(['read', 'observeCode', 'observeEditor', 'setPreset', 'loadPreset', 'loadChannelBank', 'applyChannelEdit', 'applyCodePreset', 'applyCodeEdit', 'releaseKeyboard', 'keyboardGate', 'noteOn', 'noteOff', 'setPitch', 'stop', 'beginCode', 'code', 'codeTimed']);
+const COMMANDS = new Set(['setChannelMask','read', 'observeCode', 'observeEditor', 'setPreset', 'loadPreset', 'loadChannelBank', 'applyChannelEdit', 'applyCodePreset', 'applyCodeEdit', 'releaseKeyboard', 'keyboardGate', 'noteOn', 'noteOff', 'setPitch', 'stop', 'beginCode', 'code', 'codeTimed']);
 const cancelled = () => {const error = new Error('Game Boy command cancelled by Stop or a newer Code session');error.name='AbortError';return error;};
 
 class GameboySynthProcessor extends AudioWorkletProcessor {
@@ -111,10 +111,14 @@ class GameboySynthProcessor extends AudioWorkletProcessor {
         if (!COMMANDS.has(data?.method)) throw new Error('Unknown DMG Synth command');
         if (data.args !== undefined && !Array.isArray(data.args)) throw new TypeError('Game Boy command arguments must be an array');
         if (data.method === 'stop' && !validStop) throw new TypeError('Game Boy Stop takes no arguments');
-        if (!['read','observeCode','observeEditor','stop'].includes(data.method) && epoch !== this.commandEpoch) throw cancelled();
+        if (!['setChannelMask','read','observeCode','observeEditor','stop'].includes(data.method) && epoch !== this.commandEpoch) throw cancelled();
         const args = data.args ?? [];
         let value;
-        if (data.method === 'beginCode') {
+        if (data.method === 'setChannelMask') {
+          if(!Number.isInteger(args[0])||args[0]<0||args[0]>15)throw RangeError('Invalid DMG channel mask');
+          this.channelMask=args[0];
+          this.instrument.core.setMuteMask(this.channelMask);
+        } else if (data.method === 'beginCode') {
           if (args.length) throw new TypeError('Game Boy Code begin takes no arguments');
           this.clearTimed();
           const metadata = this.instrument.beginCode();
@@ -163,6 +167,8 @@ class GameboySynthProcessor extends AudioWorkletProcessor {
     if (!this.instrument) { left.fill(0); right?.fill(0); return true; }
     try {
       this.performance.render(left,right??new Float32Array(left.length),(l,r)=>{
+        // Code and audition can restore older APU snapshots.
+        if(this.channelMask!==undefined)this.instrument.core.setMuteMask(this.channelMask);
         const pcm=this.instrument.generateStereo(l.length);l.set(pcm.left);r.set(pcm.right);
       });
       const mask=this.instrument.gateMask;

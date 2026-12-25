@@ -10,7 +10,7 @@ const nativeClearTimer = globalThis.clearTimeout.bind(globalThis);
 
 const DEFAULT_APU_VOLUME = .28;
 const DEADLINE_MS = 15000;
-const COMMANDS = new Set(['read', 'observeCode', 'observeEditor', 'setPreset', 'loadPreset', 'loadChannelBank', 'applyChannelEdit', 'applyCodePreset', 'applyCodeEdit', 'releaseKeyboard', 'keyboardGate', 'noteOn', 'noteOff', 'setPitch', 'stop', 'beginCode', 'code', 'codeTimed']);
+const COMMANDS = new Set(['setChannelMask','read', 'observeCode', 'observeEditor', 'setPreset', 'loadPreset', 'loadChannelBank', 'applyChannelEdit', 'applyCodePreset', 'applyCodeEdit', 'releaseKeyboard', 'keyboardGate', 'noteOn', 'noteOff', 'setPitch', 'stop', 'beginCode', 'code', 'codeTimed']);
 
 function validateVolume(value, label='Master') {
   if (!Number.isFinite(value) || value < 0 || value > 3.8) throw new RangeError(`Game Boy ${label} must be from 0 to 3.8`);
@@ -103,7 +103,7 @@ export async function createAudio({volume = .7, apuVolume = DEFAULT_APU_VOLUME, 
         if (!response.ok) throw new Error(`Game Boy WASM could not load (HTTP ${response.status})`);
         return response.arrayBuffer();
       }),
-      context.audioWorklet.addModule(new URL('./processor.js?v=dmg-timed-1', import.meta.url)),
+      context.audioWorklet.addModule(new URL('./processor.js?v=dmg-gbs-1', import.meta.url)),
       resumed,
     ]));
     assertOpen();

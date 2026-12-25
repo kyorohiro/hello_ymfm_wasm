@@ -25,7 +25,10 @@ export function createGameboyRegisterState(clock = 4194304) {
       observation:Object.freeze({registers:'sent',voice:'configured',power:'sent-register',hardwareEnvelope:false,hardwareSweep:false})});
     return Object.freeze({...cached,positionFrames:frame});
   }
-  return {write,reset,snapshot};
+  function restore(saved){
+    registers.set(saved.registers);voice.set(saved.voice);revision=saved.revision;cached=null;
+  }
+  return {write,reset,snapshot,restore};
 }
 
 /** Stamp writes with engine-generated frames, including VgmPlayer's internal
@@ -86,6 +89,14 @@ export function createGameboySongTimeline(engine,clock = 4194304) {
       if (head === events.length) {events=[];head=0;}
       else if (head > 256) {events=events.slice(head);head=0;}
       return state.snapshot(next);
+    },
+    save(){
+      return {generated,readFrame,events:events.slice(head),gateEnd:[...gateEnd],lastKeys:[...lastKeys],state:state.snapshot(readFrame)};
+    },
+    restore(saved){
+      generated=saved.generated;readFrame=saved.readFrame;events=saved.events.slice();head=0;
+      for(let i=0;i<4;i++){gateEnd[i]=saved.gateEnd[i];lastKeys[i]=saved.lastKeys[i];}
+      state.restore(saved.state);
     },
     lastKey(channel){return lastKeys[channel];},
     channelActivity(frame) {

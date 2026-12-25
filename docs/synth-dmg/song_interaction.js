@@ -151,5 +151,8 @@ export function createGameboySongInteraction(engine){
     if(engine.reset===reset)engine.reset=originalReset;
     synth.dispose();
   }
-  return{applyEdit,applyPreset,noteOn,keyboardGate,noteOff,releaseKeyboard,setPitch,read,dispose};
+  function restore({initialized,registers,voice}){
+    open();clear();synth._adoptState({initialized,registers:[...registers],voice:[...voice]});
+  }
+  return{restore,applyEdit,applyPreset,noteOn,keyboardGate,noteOff,releaseKeyboard,setPitch,read,dispose};
 }
