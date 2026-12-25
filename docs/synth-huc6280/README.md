@@ -160,6 +160,13 @@ in the last low nibble. With no settings file, both nibbles count and the
 current Rate and Loop remain in effect. **↓ WAV** decodes one pass from the
 selection start to mono PCM16 at the nearest integer Hz, before mixer gain.
 
+During playback the cyan strip marks the active range, **↶** marks its loop
+start, and the white line follows the next code. Orange boundaries select
+the next preview. The RAM bar always covers 64 KiB, even when the waveform
+is zoomed. **RAM $0001 L · 3** means sample 3, the low nibble of byte 1.
+Keyboard, Code and Play use the same monitor. It samples the renderer about
+every 100 ms while visible, so short sounds may finish between updates.
+
 **Rate** uses the hardware code **0–15**, with its effective frequency displayed:
 `1,536,000 / (48 × (16 − Rate))` Hz, from 2,000 to 32,000 Hz. Buttons and horizontal
 dragging adjust it without taking the computer keys away from playing.
@@ -1075,6 +1082,11 @@ Cassette を書き出して再度読み込んだら、MSM5205 タブで対象の
 **↓ ADPCM** は符号だけを保存します。奇数長では末尾の下位4ビットを 0 で埋めます。
 設定ファイルなしで読み込むとこの4ビットも再生対象になり、Rate・Loop は現在の値を使います。
 **↓ WAV** は範囲の先頭から1回分を復号し、Mixer 適用前のモノラル PCM16 で保存します。周波数は整数 Hz に丸めます。
+
+水色の帯が発音中の範囲、↶ がループの戻り先、白線が次に読む位置です。橙の境界は次の試奏範囲です。
+波形を拡大しても RAM バーは 64 KiB 全体を表示します。例として **RAM $0001 L · 3** は
+先頭を 0 としたサンプル 3、バイト番地 1 の下位 4 ビットを指します。H は上位、L は下位です。
+Play・鍵盤・Code 共通で表示中は約 100 ms ごとに取得するため、短音は更新の間に終わる場合があります。
 
 Rateは0–15と実効Hzを表示し、Loopとともに次のPlayから反映します。再生中の値をその場で変更しません。
 Codeと画面は同じ編集用MSM5205を共有し、UIのPlayやサンプル変更でCode／HuC6280を止めません。

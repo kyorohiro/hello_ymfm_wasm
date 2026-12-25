@@ -7,6 +7,20 @@ const rawPath=path=>/\.(?:adpcm|adp|msm|msm5205|bin)$/i.test(path);
 const wavPath=path=>/\.wav$/i.test(path);
 export const isMsm5205SamplePath=path=>typeof path==='string'&&(wavPath(path)||rawPath(path));
 
+// The decoder reports the absolute next nibble, including on loop wrap.
+export function msmPlaybackView(actual,low,high){
+  if(actual?.state!=='playing'||actual.mode!=='pce'||high<=low)return null;
+  const {offset,length,positionNibbles:next,loop}=actual,end=offset+length;
+  if(![offset,length,next].every(Number.isInteger)||offset<0||next<offset||next>=end||end>131072)return null;
+  const left=Math.max(low,offset),right=Math.min(high,end);
+  const percent=point=>100*(point-low)/(high-low)+'%';
+  return {
+    start:offset,end,next,loop,byte:next>>>1,half:next%2?'L':'H',
+    span:left<right?{left:percent(left),width:100*(right-left)/(high-low)+'%',wrap:loop&&offset>=low}:null,
+    head:next>=low&&next<high?percent(next):null
+  };
+}
+
 export function setupMsm5205Controls({root,source,project,files,download,addFiles,onStatus=()=>{},onOutput=()=>{},beforePlay=()=>{},afterPlay=()=>{},isVisible=()=>!root.hidden}={}){
   const doc=root.ownerDocument,win=doc.defaultView??globalThis,$=id=>root.querySelector('#'+id),listeners=[];
   const select=$('msmSampleSelect'),format=$('msmSampleFormat'),load=$('msmLoadSample'),cancel=$('msmCancelLoad');
@@ -35,9 +49,29 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
   }
   let first=0,end=0,low=0,high=0,total=0,stroke=null,overlay=false;
   const range=$('msmRangeInfo'),compare=$('msmCompare');
+  const readout=$('msmReadout'),playingRange=$('msmPlayingRange');
+  function monitor(track){
+    const span=track.querySelector('.msm-play-span'),head=track.querySelector('.msm-play-head');
+    return view=>{
+      span.hidden=!view?.span;head.hidden=view?.head==null;
+      if(!span.hidden){
+        span.style.left=view.span.left;span.style.width=view.span.width;
+        span.classList.toggle('is-loop',track.id==='msmWaveTrack'&&view.span.wrap);
+      }
+      if(!head.hidden)head.style.left=view.head;
+    };
+  }
+  const showRam=monitor($('msmRamTrack')),showWave=monitor($('msmWaveTrack'));
+  function updatePosition(actual){
+    const ram=msmPlaybackView(actual,0,131072);
+    showRam(ram);showWave(msmPlaybackView(actual,low,high));
+    readout.textContent=ram?'RAM $'+ram.byte.toString(16).toUpperCase().padStart(4,'0')+' '+ram.half+' · '+ram.next:'RAM $0000–$FFFF';
+    playingRange.textContent=ram?(ram.loop?'↶ Loop':'▶ Play')+' ['+ram.start+', '+ram.end+')':'';
+  }
   let exporting=false;
   function updateRange(){
     const value=source.read(),partial=first!==0||end!==total,span=high-low;
+    updatePosition(value.actual);
     range.dataset.start=String(first);range.dataset.end=String(end);
     range.textContent=total?`[${first}, ${end}) · ${end-first} samples · ${Math.ceil((end-first)/2)} bytes · ×${(total/span).toFixed(1)}`:'';
     play.textContent=(value.state==='playing'?'Replay':'Play')+(partial?' selection':'');

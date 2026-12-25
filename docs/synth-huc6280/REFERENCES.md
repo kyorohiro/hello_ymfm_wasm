@@ -302,3 +302,19 @@ HuC6280 Synth 独自の Files 連携。新規外部資料はなし。
 - [共有ソーステスト](msm5205_source.test.mjs) で3符号・Rate 9・Loop 有効の同じ素材を UI と Code から再生し、共有 WASM の左出力 1,000 フレームの完全一致と非無音を確認。付属例の実行も検査。
 - [プロジェクトテスト](code_project.test.mjs) で Auto apply 無効時の未保存 JSON を除外。[型テスト](code_declarations.test.mjs) で loadMemory の loop と packedFrames を検査。
 - [配布版の連携テスト](../../scripts/check_huc6280_synth_msm5205_browser.cjs) は Chromium・WebKit で保存後に画面設定を変更し、Code から Rate 10・Loop 無効・元の長さが復元されることを確認。物理出力はミュート。
+
+### MSM5205 の再生範囲と RAM 読み出し位置
+
+[既存の再生 API](../msm5205.md) と [WASM の状態読み出し](../js/msm5205_pcm.js) を使用。
+表示対象は Synth で共有する PC Engine 方式のプレイヤー。RAM とループは再生制御側の状態で、
+MSM5205 単体の内部 RAM や VGM 側のデコーダーを観測したものではない。
+raw レジスター入力には RAM カーソルを表示しない。
+
+- [単体テスト](msm5205_controls.test.mjs) では 32 kHz、Rate 15、開始 3、長さ 3 で
+  1 フレームずつ復号。次の絶対位置は 3 → 4 → 5、ループ時は 3 に戻り、単発時は 6 で終了。
+  3 はバイト $0001 の下位、4 は $0002 の上位。末尾 $FFFF の下位と拡大時のクリッピングも検査。
+- [画面](msm5205_controls.js) は既存の状態取得を共用。表示中の約 100 ms 間隔に通信時間が加わる。
+  波形を毎回描き直さず、帯と白線を重ねる。画面外の位置は波形の端に固定しない。
+  出力機器までの遅延は測定していない。
+- [ブラウザーテスト](../../scripts/check_huc6280_synth_msm5205_browser.cjs) では物理出力をミュート。
+  Play 時の進行、鍵盤を離したときの解除、Code から開始 321・長さ 12000 のループと Stop を確認。

@@ -142,3 +142,4 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] 波形拡大・移動、範囲試奏、選択バイト数と64 KiB使用量、RAM の Trim と1段階 Undo、WAV 変換前後の波形比較。[検証記録](REFERENCES.md)
 - [x] MSM5205 の選択範囲を samples/ に ADPCM と設定 JSON の組で保存。ADPCM と復号 WAV のダウンロード、Cassette 再取込時の有効長・Rate・Loop 復元を確認。[検証記録](REFERENCES.md)
 - [x] Code の loadMemory で保存済み .adpcm と設定を同時に読み込み、明示オプションを優先。Monaco 用宣言、msm5205-selection.js、Synth と Code の復号 PCM 比較を追加。[検証記録](REFERENCES.md)
+- [x] Play・Keyboard・Code 共通の再生範囲、ループ先、次の読み出し位置を波形と 64 KiB RAM に表示。拡大中の範囲外、上位・下位の切り替え、停止と自然終了を確認。[検証記録](REFERENCES.md)

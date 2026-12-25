@@ -80,9 +80,41 @@ async function check(browser,name,origin,f){
     // actual server response instead, retaining an ordinary browser fetch.
     holdStartupResponse=true;await page.locator('#msmPlay').click();await until(()=>startupResponses.length===1,'first Worklet module held');assert(await page.locator('#msmStop').isEnabled(),'local Stop stays enabled while Play is starting');await page.locator('#msmStop').click();await wait(100);releaseStartup();await until(()=>page.locator('#msmPlay').isEnabled(),'cancelled startup settles');await stopped(page);assert.equal((await ui(page)).revision,kept.revision);assert.equal((await audio(page)).peak,0,'late first Worklet preparation cannot restart stopped playback');measurements.cancelledStartup=await graph(page);
     await page.locator('#msmLoop').check();await page.locator('#msmPlay').click();await playing(page);measurements.uiPlay=await audio(page);assert(measurements.uiPlay.hz440>.005&&measurements.uiPlay.muted);const route=await graph(page);assert.equal(route.contexts,1);assert.equal(route.destinationConnections,1);assert.equal(route.worklets.filter(x=>x.name==='tetorica-msm5205'&&x.connected).length,1);
-    await rate(page,10);await page.locator('#msmLoop').uncheck();const pending=await ui(page);assert.equal(pending.defaultRate,'10');assert.equal(pending.activeRate,'12');assert.equal(pending.activeLoop,'true');assert.match(await page.locator('#msmNextPlayHint').textContent(),/next|Replay|Play/i);assert((await audio(page)).hz440>.005,'Rate change does not rewrite the running player');
+    step('Playback heads advance on RAM and waveform while edits leave the active loop intact');
+    const monitor=()=>page.evaluate(()=>({
+      ram:document.querySelector('#msmRamTrack .msm-play-head').style.left,
+      wave:document.querySelector('#msmWaveTrack .msm-play-head').style.left,
+      label:document.querySelector('#msmReadout').textContent,
+      span:document.querySelector('#msmPlayingRange').textContent
+    }));
+    const firstHead=await monitor();
+    await until(async()=>{const next=await monitor();return next.ram!==firstHead.ram&&next.wave!==firstHead.wave;},'cursor advance',3000);
+    assert.match((await monitor()).label,/RAM \$[0-9A-F]{4} [HL]/);
+    const loopSpan=(await monitor()).span;
+    const canvas=page.locator('#msmSampleWave');
+    await canvas.scrollIntoViewIfNeeded();
+    const rect=await canvas.boundingBox();
+    await page.mouse.move(rect.x+rect.width*.25,rect.y+55);await page.mouse.down();
+    await page.mouse.move(rect.x+rect.width*.75,rect.y+55);await page.mouse.up();
+    assert(Number(await page.getAttribute('#msmRangeInfo','data-start'))>0);
+    await page.click('#msmFocus');
+    assert.equal((await monitor()).span,loopSpan);
+    assert.equal(await page.locator('#msmWaveTrack .is-loop').count(),0);
+    assert(await page.isVisible('#msmRamTrack .msm-play-head'));
+    await page.click('#msmFit');await page.click('#msmFull');
+    await rate(page,10);await page.locator('#msmLoop').uncheck();
+    assert.match((await monitor()).span,/Loop/);const pending=await ui(page);assert.equal(pending.defaultRate,'10');assert.equal(pending.activeRate,'12');assert.equal(pending.activeLoop,'true');assert.match(await page.locator('#msmNextPlayHint').textContent(),/next|Replay|Play/i);assert((await audio(page)).hz440>.005,'Rate change does not rewrite the running player');
     await page.locator('#msmPlay').click();await playing(page);await until(()=>ui(page).then(x=>x.activeRate==='10'&&x.activeLoop==='false'),'Replay applies Rate and Loop');measurements.replay=await audio(page);assert(measurements.replay.hz293>.005);await mix(page,true);assert.equal((await audio(page)).peak,0);await mix(page,false);assert((await audio(page)).rms>.005);await page.locator('#msmStop').click();await stopped(page);assert.equal((await audio(page)).peak,0);
 
+    step('Keyboard owns the physical cursor until key release');
+    await page.locator('#synthTitle').click();
+    await page.keyboard.down('a');
+    try{
+      await until(()=>page.isVisible('#msmWaveTrack .msm-play-head'),'keyboard playhead',3000);
+      assert.match((await monitor()).span,/Play/);
+    }finally{await page.keyboard.up('a');}
+    await stopped(page);
+    assert(await page.isHidden('#msmRamTrack .msm-play-head'));
     step('A saved selection restores the same rate, loop and length in Code');
     await page.click('#msmSaveRange');
     await until(()=>page.inputValue('#msmSampleSelect').then(path=>path.startsWith('/samples/')),'saved ADPCM');
@@ -97,6 +129,15 @@ async function check(browser,name,origin,f){
     },clipPath);
     assert.equal(restored.rate,10);assert.equal(restored.loop,false);
     assert.equal(restored.length,f.raw.length*2);assert.equal(restored.sample.path,clipPath);
+    step('Code loop offset is absolute and its stop clears both monitors');
+    await page.evaluate(()=>__msmUiProbe.m.play({offset:321,length:12000,loop:true}));
+    await until(async()=>/Loop \[321, 12321\)/.test((await monitor()).span),'Code loop range',3000);
+    const address=Number((await monitor()).label.split(' · ')[1]);
+    assert(address>=321&&address<12321);
+    await page.evaluate(()=>__msmUiProbe.m.stop());
+    await stopped(page);
+    assert(await page.isHidden('#msmWaveTrack .msm-play-head'));
+    assert(await page.isHidden('#msmRamTrack .msm-play-span'));
     const beforeCodeWave=(await wave(page)).data;await page.evaluate(async()=>{await __msmUiProbe.m.loadSample({sampleRate:8000,channels:[Float32Array.from({length:8000},(_,i)=>.25*Math.sin(i*2*Math.PI*660/8000))]},{rate:12});});await until(()=>ui(page).then(x=>x.revision!==String(shared.revision)),'Code load reflected in UI');assert.notEqual((await wave(page)).data,beforeCodeWave);assert.equal((await ui(page)).assetBytes,'4000');assert.equal((await codeStatus(page)).sourceId,shared.sourceId);
 
     step('Rate, Loop, UI sample replacement, Play/Stop and Apply preserve running Code loops and source ownership');
