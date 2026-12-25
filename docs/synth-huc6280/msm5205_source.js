@@ -3,7 +3,7 @@
 // Loading is passive; only Play/raw register writes borrow the Synth clock.
 import {createMsm5205Audio} from '../js/msm5205_audio.js';
 import {createMsm5205Player} from '../js/msm5205_player.js';
-import {prepareMsm5205Asset} from './msm5205_asset.js?v=range-1';
+import {prepareMsm5205Asset} from './msm5205_asset.js?v=save-1';
 import {createPceMediaOutput,readMediaReleaseSeconds} from './media_output.js?v=huc-media-live-1';
 
 let nextSource=0;
@@ -117,7 +117,7 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
     ...actual,
     sourceId,revision,playbackGeneration,sample:asset?.info??null,defaults:{...defaults}};}
   let undo=null;
-  async function trim(start,end){
+  function selection(start,end){
     if(!asset||!Number.isInteger(start)||!Number.isInteger(end)||start<0||start>=end||end>asset.info.frames)
       throw RangeError('Invalid ADPCM selection');
     const previous=asset,bytes=new Uint8Array(Math.ceil((end-start)/2));
@@ -126,7 +126,11 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
       const code=(previous.data[i>>1]>>(i%2?0:4))&15;
       bytes[(i-start)>>1]|=code<<((i-start)%2?0:4);
     }
-    return load(bytes,{name:previous.info.name,packedFrames:end-start},'adpcm',undefined,{previous});
+    return {bytes,name:previous.info.name,frames:end-start,rate:defaults.rate,loop:defaults.loop};
+  }
+  async function trim(start,end){
+    const {bytes,name,frames}=selection(start,end);
+    return load(bytes,{name,packedFrames:frames},'adpcm',undefined,{previous:asset});
   }
   async function load(source,options,format,lease,edit){
     checkLease(lease);authority++;cancelPreview();cancelLoad();error=null;
@@ -301,7 +305,7 @@ export function createMsm5205Source({ensureAudio,getAudio,readFile,onState=()=>{
     for(const key of ['id','chip','sourceId'])Object.defineProperty(client,key,{writable:false});
     return Object.seal(client);
   }
-  return{read,trim,canUndoTrim:()=>Boolean(undo),
+  return{read,selection,trim,canUndoTrim:()=>Boolean(undo),
     undoTrim:()=>undo?load(null,{},'adpcm',undefined,{restore:undo}):false,
     subscribe(listener){if(typeof listener!=='function')throw TypeError('Expected an MSM5205 source listener');listeners.add(listener);return()=>listeners.delete(listener);},
     loadMemory:(source,options={})=>load(source,options,'adpcm'),loadSample:(source,options={})=>load(source,options,'wav'),previewSample,

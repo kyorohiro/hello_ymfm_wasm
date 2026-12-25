@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {msmRangeBins,hasMsmInput} from './msm5205_asset.js?v=range-1';
+import {msmRangeBins,hasMsmInput,msmSettings,readMsmSettings,encodeMsmWav} from './msm5205_asset.js?v=save-1';
 // The authored ADPCM sample, independent of the VGM reference decoder.
 const hostTimeout=globalThis.setTimeout.bind(globalThis),hostClearTimeout=globalThis.clearTimeout.bind(globalThis);
 const rateHz=rate=>1536000/(48*(16-rate));
@@ -7,7 +7,7 @@ const rawPath=path=>/\.(?:adpcm|adp|msm|msm5205|bin)$/i.test(path);
 const wavPath=path=>/\.wav$/i.test(path);
 export const isMsm5205SamplePath=path=>typeof path==='string'&&(wavPath(path)||rawPath(path));
 
-export function setupMsm5205Controls({root,source,project,addFiles,onStatus=()=>{},onOutput=()=>{},beforePlay=()=>{},afterPlay=()=>{},isVisible=()=>!root.hidden}={}){
+export function setupMsm5205Controls({root,source,project,files,download,addFiles,onStatus=()=>{},onOutput=()=>{},beforePlay=()=>{},afterPlay=()=>{},isVisible=()=>!root.hidden}={}){
   const doc=root.ownerDocument,win=doc.defaultView??globalThis,$=id=>root.querySelector('#'+id),listeners=[];
   const select=$('msmSampleSelect'),format=$('msmSampleFormat'),load=$('msmLoadSample'),cancel=$('msmCancelLoad');
   const play=$('msmPlay'),stop=$('msmStop'),loop=$('msmLoop'),rate=$('msmRate'),hz=$('msmRateHz');
@@ -19,10 +19,12 @@ export function setupMsm5205Controls({root,source,project,addFiles,onStatus=()=>
   const entries=()=>project.listEntries().filter(entry=>entry.fileType==='binary'&&isMsm5205SamplePath(entry.path));
   function cancelPlay(){playSerial++;playPending=false;render();}
   function cancelPending({all=false}={}){loadSerial++;loading?.controller.abort();loading=null;if(all)source.cancelLoad();}
+  function settingsText(path){const file=project.fs.get(path+'.json');return file?.type==='text'?file.data:null;}
   function refreshFiles(){
     if(disposed)return;
     const files=entries(),nextSignature=JSON.stringify(files.map(file=>[file.path,file.revision]));
-    if(loading&&!files.some(file=>file.path===loading.path&&file.revision===loading.revision))cancelPending();
+    if(loading&&(!files.some(file=>file.path===loading.path&&file.revision===loading.revision)||
+      (!loading.wav&&settingsText(loading.path)!==loading.metadata)))cancelPending();
     if(signature!==nextSignature){
       signature=nextSignature;const placeholder=doc.createElement('option');placeholder.value='';placeholder.textContent=files.length?'Choose a sample…':'No WAV / ADPCM files';placeholder.disabled=true;
       select.replaceChildren(placeholder,...files.map(file=>{const option=doc.createElement('option');option.value=file.path;option.textContent=file.path.slice(1);return option;}));
@@ -33,6 +35,7 @@ export function setupMsm5205Controls({root,source,project,addFiles,onStatus=()=>
   }
   let first=0,end=0,low=0,high=0,total=0,stroke=null,overlay=false;
   const range=$('msmRangeInfo'),compare=$('msmCompare');
+  let exporting=false;
   function updateRange(){
     const value=source.read(),partial=first!==0||end!==total,span=high-low;
     range.dataset.start=String(first);range.dataset.end=String(end);
@@ -40,7 +43,7 @@ export function setupMsm5205Controls({root,source,project,addFiles,onStatus=()=>
     play.textContent=(value.state==='playing'?'Replay':'Play')+(partial?' selection':'');
     compare.hidden=!hasMsmInput(value.asset?.wave);
     compare.setAttribute('aria-pressed',String(overlay));
-    const disabled={ZoomIn:span<=1,ZoomOut:span===total,Fit:span===total,Earlier:low===0,Later:high===total,
+    const disabled={SaveRange:!total||exporting,Raw:!total||exporting,Wav:!total||exporting,ZoomIn:span<=1,ZoomOut:span===total,Fit:span===total,Earlier:low===0,Later:high===total,
       Full:!partial,Focus:low===first&&high===end,Trim:!partial,Undo:!source.canUndoTrim()};
     for(const [id,off] of Object.entries(disabled))$('msm'+id).disabled=value.busy||off;
   }
@@ -52,7 +55,23 @@ export function setupMsm5205Controls({root,source,project,addFiles,onStatus=()=>
     const size=Math.max(1,Math.round((high-low)*scale));
     view((low+high-size)/2,size);
   }
+  async function exportRange(kind){
+    if(exporting||disposed)return;
+    const clip=source.selection(first,end);
+    const name=files.sampleName(clip.name.replace(/\.(adpcm|adp|msm|msm5205|bin)$/i,'')).slice(0,-4);
+    exporting=true;localError='';
+    try{
+      if(kind==='save'){
+        const path=await files.saveSample(name,clip.bytes,msmSettings(clip));
+        if(!disposed&&project.fs.has(path)){project.select(path);refreshFiles();}
+      }else if(kind==='wav'){
+        const bytes=await encodeMsmWav(clip);
+        if(!disposed)download(name+'.wav',bytes,'audio/wav');
+      }else download(name+'.adpcm',clip.bytes,'application/octet-stream');
+    }finally{exporting=false;if(!disposed)render();}
+  }
   const actions={
+    SaveRange:()=>exportRange('save'),Raw:()=>exportRange('raw'),Wav:()=>exportRange('wav'),
     ZoomIn:()=>zoom(.5),ZoomOut:()=>zoom(2),Fit:()=>view(0,total),
     Earlier:()=>view(low-Math.ceil((high-low)/2),high-low),Later:()=>view(low+Math.ceil((high-low)/2),high-low),
     Focus:()=>view(first,end-first),Full:()=>{first=0;end=total;},Compare:()=>{overlay=!overlay;},
@@ -143,11 +162,16 @@ export function setupMsm5205Controls({root,source,project,addFiles,onStatus=()=>
   async function loadSelected(){
     if(disposed||!selected)return false;
     const entry=entries().find(file=>file.path===selected),file=project.fs.get(selected);if(!entry||file?.type!=='binary')return false;
-    cancelPending();const serial=++loadSerial,controller=new AbortController(),path=selected;loading={controller,path,revision:entry.revision};localError='';
+    cancelPending();const serial=++loadSerial,controller=new AbortController(),path=selected;
+    const wav=format.value==='wav',metadata=wav?null:settingsText(path);
+    loading={controller,path,revision:entry.revision,wav,metadata,loopChanged:false};localError='';
     try{
       const options={name:path.split('/').pop(),path,rate:source.read().defaults.rate,signal:controller.signal};
-      await source[format.value==='wav'?'loadSample':'loadMemory'](file.data,options);
+      const settings=readMsmSettings(metadata,file.data);
+      if(settings){options.rate=settings.rate;options.packedFrames=settings.frames;}
+      await source[wav?'loadSample':'loadMemory'](file.data,options);
       if(disposed||serial!==loadSerial||controller.signal.aborted)return false;
+      if(settings&&!loading.loopChanged)source.setDefaults({loop:settings.loop});
       onStatus(`Loaded ${path} into MSM5205 · press Play to hear it. Code and HuC6280 continue.`);return true;
     }catch(error){if(serial===loadSerial)report(error);return false;}
     finally{if(serial===loadSerial){loading=null;render();}}
@@ -171,7 +195,7 @@ export function setupMsm5205Controls({root,source,project,addFiles,onStatus=()=>
     })().catch(error=>{if(serial===playSerial)report(error);}).finally(()=>{if(!disposed&&serial===playSerial){playPending=false;render();}});
   });
   listen(stop,'click',()=>{stop.blur();cancelPlay();cancelPending({all:true});localError='';void source.stop().then(onOutput).catch(report);});
-  listen(loop,'change',()=>{loop.blur();localError='';try{source.setDefaults({loop:loop.checked});}catch(error){report(error);}});
+  listen(loop,'change',()=>{loop.blur();if(loading)loading.loopChanged=true;localError='';try{source.setDefaults({loop:loop.checked});}catch(error){report(error);}});
   for(const button of root.querySelectorAll('[data-msm-rate-delta]')){
     listen(button,'pointerdown',event=>{if(event.button===0){event.preventDefault();doc.activeElement?.blur?.();}});
     listen(button,'click',()=>{button.blur();setRate(source.read().defaults.rate+Number(button.dataset.msmRateDelta));});

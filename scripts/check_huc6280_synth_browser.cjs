@@ -950,12 +950,44 @@ async function checkEngine(name, engine, origin) {
       await page.click('#msmFocus');
       await page.click('#msmPlay');
       await page.waitForFunction(()=>['playing','ended'].includes(document.querySelector('#msmSourceState').dataset.sourceState));
+      check('MSM5205 selection downloads and paired ADPCM settings survive Cassette export and import');
+      await page.click('#msmStop');
+      await page.locator('#msmRate').press('Home');
+      await page.check('#msmLoop');
+      const downloadRange=async selector=>{
+        const pending=page.waitForEvent('download');
+        await page.click(selector);
+        const file=await pending;
+        return fs.readFile(await file.path());
+      };
+      const raw=await downloadRange('#msmRaw'),decoded=await downloadRange('#msmWav');
+      assert.equal(raw.length,Math.ceil(length/2));
+      assert.equal(decoded.length,44+2*length);
+      assert.equal(decoded.readUInt32LE(24),2000);
+      await page.click('#msmSaveRange');
+      await page.waitForFunction(()=>document.querySelector('#msmSampleSelect').value.endsWith('.adpcm'));
+      const clip=await page.inputValue('#msmSampleSelect');
+      const cassette=await exportProject(page);
+      assert.deepEqual(Buffer.from(cassette.project.files.get(clip.slice(1))),raw);
+      const metadata=JSON.parse(Buffer.from(cassette.project.files.get(clip.slice(1)+'.json')).toString());
+      assert.deepEqual(metadata,{format:'tetorica-msm5205-v1',frames:length,rate:0,loop:true});
       await page.click('#msmTrim');
       await page.waitForFunction(n=>Number(document.querySelector('#msmSourceState').dataset.assetFrames)===n,length);
       assert.equal(await page.getAttribute('#msmSourceState','data-asset-bytes'),String(Math.ceil(length/2)));
       await page.click('#msmUndo');
       await page.waitForFunction(n=>Number(document.querySelector('#msmSourceState').dataset.assetFrames)===n,msmFrames);
       assert(await page.isVisible('#msmCompare'));
+      await page.locator('#hucProjectFileInput').setInputFiles({name:'msm.zip',mimeType:'application/zip',buffer:cassette.bytes});
+      await page.waitForFunction(()=>/project imported/i.test(document.querySelector('#hucFilesStatus').textContent));
+      await page.click('#msm5205ChipTab');
+      await page.locator('#msmRate').press('End');
+      await page.uncheck('#msmLoop');
+      await page.selectOption('#msmSampleSelect',clip);
+      await page.click('#msmLoadSample');
+      await page.waitForFunction(n=>Number(document.querySelector('#msmSourceState').dataset.assetFrames)===n,length);
+      assert.equal(await page.textContent('#msmRate'),'0');
+      assert(await page.isChecked('#msmLoop'));
+      assert.deepEqual(await downloadRange('#msmWav'),decoded);
     }
 
     assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(external,[]);assert(await page.evaluate(()=>window.audit.mutes.every(mute=>mute.gain.value===0)));

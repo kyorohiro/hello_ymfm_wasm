@@ -715,18 +715,21 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
   function sampleName(name){
     return soundFileStem(name,/\.(wav|wave|aiff?|flac|mp3|ogg|m4a)$/i)+'.wav';
   }
-  async function saveSample(name,bytes){
-    if(disposed||busy)throw Error('Wait for Files to finish before saving a WAV.');
-    if(!(bytes instanceof Uint8Array))throw TypeError('Expected WAV bytes.');
-    const stem=sampleName(name).slice(0,-4);
+  async function saveSample(name,bytes,msmSettings=null){
+    if(disposed||busy)throw Error('Wait for Files to finish before saving a sample.');
+    if(!(bytes instanceof Uint8Array))throw TypeError('Expected sample bytes.');
+    const stem=sampleName(name).slice(0,-4),ext=msmSettings?'.adpcm':'.wav';
     const used=new Set([...project.fs.list().map(file=>file.path),...project.fs.listDirectories()].map(foldedPath));
-    let path='/samples/'+stem+'.wav',index=1;
-    while(used.has(foldedPath(path)))path='/samples/'+stem+' ('+(++index)+').wav';
+    let path='/samples/'+stem+ext,index=1;
+    while(used.has(foldedPath(path))||(msmSettings&&used.has(foldedPath(path+'.json'))))
+      path='/samples/'+stem+' ('+(++index)+')'+ext;
+    const files=[{path,type:'binary',data:bytes}];
+    if(msmSettings)files.push({path:path+'.json',type:'text',data:JSON.stringify(msmSettings,null,2)+'\n'});
     const token=++operation;setBusy(true,{lockMain:false});
     try{
       const previous=capture();
-      project.importFiles([{path,type:'binary',data:bytes}]);
-      project.saveFiles([path]);
+      project.importFiles(files);
+      project.saveFiles(files.map(file=>file.path));
       pushHistory(previous);reveal(path);setVisible(true);render();
       const persisted=await persistCode();
       if(!disposed&&token===operation)say('Saved to '+path+(persisted===false?' in Files. Export the project to keep it.':''));

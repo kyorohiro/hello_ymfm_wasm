@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createMSM5205PCM} from '../js/msm5205_pcm.js';
 import {prepareMSM5205Sample} from '../js/msm5205_sample.js';
-import {msmRangeBins,hasMsmInput,prepareMsm5205Asset,MSM5205_ASSET_WAVE_SAMPLE_RATE,MSM5205_ASSET_WAVE_BINS,
+import {encodeMsmWav,readMsmSettings,msmSettings,msmRangeBins,hasMsmInput,prepareMsm5205Asset,MSM5205_ASSET_WAVE_SAMPLE_RATE,MSM5205_ASSET_WAVE_BINS,
   MSM5205_ASSET_MAX_WAVE_FRAMES} from './msm5205_asset.js';
 
 const wasmBinary=await readFile(new URL('../generated/msm5205_wasm.wasm',import.meta.url));
@@ -142,4 +142,33 @@ test('zoom aligns encoder input with decoded nibbles, excluding the padding nibb
   assert.deepEqual(msmRangeBins(wave,0,3,100),[3,7,11].map(i=>wave.bins[i]));
   const raw=await prepareMsm5205Asset(Uint8Array.of(0x12),{...options,format:'adpcm'});
   assert(!hasMsmInput(raw.wave));
+});
+
+test('MSM selection metadata restores odd lengths and accepts unaccompanied raw files',()=>{
+  const bytes=Uint8Array.of(0x23,0x40),settings=msmSettings({frames:3,rate:0,loop:true});
+  assert.deepEqual(readMsmSettings(JSON.stringify(settings),bytes),settings);
+  assert.equal(readMsmSettings(undefined,bytes),null);
+  assert.equal(readMsmSettings('{"format":"other"}',bytes),null);
+  for(const patch of [{frames:2},{frames:5},{frames:3.5},{loop:1},{rate:16},{rate:-1}])
+    assert.throws(()=>readMsmSettings(JSON.stringify({...settings,...patch}),bytes),RangeError);
+});
+
+test('decoded WAV matches a fresh decoder at a nonzero offset and excludes padding',async()=>{
+  for(const rate of [0,9,15]){
+    const bytes=await encodeMsmWav({bytes:Uint8Array.of(0x23,0x40),frames:3,rate},options);
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    assert.equal(bytes.length,50);
+    assert.equal(view.getUint32(24,true),Math.round(32000/(16-rate)));
+    const core=await createMSM5205PCM({sampleRate:32000,wasmBinary});
+    try{
+      core.prepare(Uint8Array.of(0x12,0x34,0x56));
+      core.play({offset:1,length:3,rate});
+      const left=new Float32Array(3*(16-rate));
+      core.render(left,new Float32Array(left.length));
+      for(let i=0;i<3;i++){
+        const value=left[(i+1)*(16-rate)-1];
+        assert.equal(view.getInt16(44+2*i,true),Math.round(value*(value<0?32768:32767)));
+      }
+    }finally{core.dispose();}
+  }
 });

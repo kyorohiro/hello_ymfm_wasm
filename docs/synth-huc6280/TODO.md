@@ -140,3 +140,4 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 ## 9. MSM5205 波形編集（未公開）
 
 - [x] 波形拡大・移動、範囲試奏、選択バイト数と64 KiB使用量、RAM の Trim と1段階 Undo、WAV 変換前後の波形比較。[検証記録](REFERENCES.md)
+- [x] MSM5205 の選択範囲を samples/ に ADPCM と設定 JSON の組で保存。ADPCM と復号 WAV のダウンロード、Cassette 再取込時の有効長・Rate・Loop 復元を確認。[検証記録](REFERENCES.md)

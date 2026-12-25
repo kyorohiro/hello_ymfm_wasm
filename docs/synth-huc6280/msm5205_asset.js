@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Passive sample preparation and actual shared-core waveform observation.
 // No AudioContext, AudioBuffer allocation, clock, worklet or speaker route.
+import {encodeWav} from '../js/wav.js';
 import {prepareMSM5205Sample,MSM5205_MAX_SAMPLE_BYTES} from '../js/msm5205_sample.js?v=range-1';
 import {createMSM5205PCM,MSM5205_PCM_DEFAULT_CLOCK} from '../js/msm5205_pcm.js';
 import {MSM5205_WASM_URL} from '../generated/msm5205_wasm.js';
@@ -120,4 +121,26 @@ export async function prepareMsm5205Asset(source,{format='wav',rate=12,name='MSM
   const wave=await waveform(data,frames,rate,{signal,wasmBinary,yieldTask});signal?.throwIfAborted();
   if(prepared.input)inputs.set(wave,prepared.input);
   return Object.freeze({data,info,wave});
+}
+
+// A companion JSON keeps raw ADPCM usable independently of the Synth.
+export function msmSettings({frames,rate,loop}){
+  return {format:'tetorica-msm5205-v1',frames,rate,loop};
+}
+export function readMsmSettings(text,bytes){
+  if(typeof text!=='string'||!text.includes('tetorica-msm5205-v1'))return null;
+  const settings=JSON.parse(text);
+  if(settings?.format!=='tetorica-msm5205-v1')return null;
+  const {frames,rate,loop}=settings;
+  if(!Number.isInteger(frames)||frames<1||Math.ceil(frames/2)!==bytes.length||
+    !Number.isInteger(rate)||rate<0||rate>15||typeof loop!=='boolean')
+    throw RangeError('Invalid MSM5205 settings or ADPCM length mismatch.');
+  return settings;
+}
+
+export async function encodeMsmWav({bytes,frames,rate},options={}){
+  // Reset the predictor at the selected offset, just like Play selection.
+  const {wave,info}=await prepareMsm5205Asset(bytes,{...options,format:'adpcm',packedFrames:frames,rate});
+  const left=decoded.get(wave);
+  return encodeWav({sampleRate:Math.round(info.sampleRate),left});
 }

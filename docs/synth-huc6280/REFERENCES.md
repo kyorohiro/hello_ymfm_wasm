@@ -278,3 +278,16 @@ Speed を変更してから Load WAV を押し、44,100 Hz、Speed 100%、15,031
 - [asset テスト](msm5205_asset.test.mjs) は奇数長 WAV の表示範囲から末尾のパディングを除外することを確認。
 - [source テスト](msm5205_source.test.mjs) は 12 34 56（16進）の [1,4) を 23 40 の先頭3符号として復号し、Undo 後の元波形と Rate を確認。
 - [配布版ブラウザーテスト](../../scripts/check_huc6280_synth_browser.cjs) は Chromium と WebKit で WAV 読込、重ね表示、拡大、範囲再生、Trim 後の RAM 使用量と Undo を確認。物理出力はミュート。
+
+### MSM5205 選択範囲の保存
+
+Tetorica 独自の付随 JSON。外部資料の追加参照はなし。形式名は `tetorica-msm5205-v1`。
+`frames` は有効な4ビット符号数で、バイト数はその半分の切り上げ。`rate` は 0〜15 の整数、
+`loop` は真偽値。MSM5205 タブで同名の .adpcm.json を読み取る。生データにヘッダーは追加しない。
+対応は名前と長さで判定するため、同じ長さの別素材への差し替えは検出できない。
+
+- [選択範囲の切り出し](msm5205_source.js)は Trim と保存で共通。上位4ビットから詰め直す。
+- [WAV 書き出し](msm5205_asset.js)は既存の [WASM 復号処理](../js/msm5205_pcm.js) と [PCM16 出力](../js/wav.js) を使用。
+  [単体テスト](msm5205_asset.test.mjs) で Rate 0・9・15 の奇数開始・奇数長について元データの途中から試奏した復号値と照合。
+- [ブラウザーテスト](../../scripts/check_huc6280_synth_browser.cjs) は Chromium と WebKit で物理出力をミュートし、
+  生データと Cassette 内のバイト列、付随 JSON、再取込後の Rate と Loop、復号 WAV 全体の一致を検査。

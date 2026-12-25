@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {encodeDdaSelection} from './dda_wav.js';
 import {createAudio} from './audio.js?v=huc-preview-1';
-import {createMsm5205Source} from './msm5205_source.js?v=range-1';
-import {setupMsm5205Controls} from './msm5205_controls.js?v=range-1';
+import {createMsm5205Source} from './msm5205_source.js?v=save-1';
+import {setupMsm5205Controls} from './msm5205_controls.js?v=save-1';
 import {createCddaSource} from './cdda_source.js?v=huc-media-live-1';
 import {createPceMediaKeyboard} from './media_keyboard.js?v=huc-media-live-1';
 import {createCddaSessionFiles} from './cdda_session_files.js';
@@ -15,7 +15,7 @@ import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1'
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-channel-ui-1';
 import {createEditor} from './editor.js?v=huc-samples-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
-import {setupHuc6280CodeHost} from './code_host.js?v=huc-wav-1';
+import {setupHuc6280CodeHost} from './code_host.js?v=huc-msm-save-1';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
 import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_edit.js?v=huc-working-saved-1';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -899,7 +899,7 @@ codeHost=setupHuc6280CodeHost({msm5205Source:msmSource,cddaSource,
   onActivity(){loading('code', codeHost?.getState().state==='preparing' ? 'Preparing Code…' : undefined);const running=Boolean(codeHost?.isRunning());if(running!==codeWasRunning){if(!running){msmControls?.cancelPlay();cddaControls?.cancelPlay();}epoch++;notes.clear();setPitchUi(0);if(running)reviewLast=false;codeWasRunning=running;updateKeys();}syncChannelObservers();renderCodeLive();msmControls?.refresh();cddaControls?.refresh();visualizer.wake();},setStatus:status});
 editor.connectSamples(codeHost.project);
 cddaReader=createCddaInputReader({project:codeHost.project,session:cddaSession});
-msmControls=setupMsm5205Controls({root:$('msm5205Controls'),source:msmSource,project:codeHost.project,
+msmControls=setupMsm5205Controls({root:$('msm5205Controls'),source:msmSource,project:codeHost.project,files:codeHost.files,download:saveFile,
   addFiles:()=>{$('hucFileImportButton').click();},onStatus:status,onOutput:()=>{updateKeys();visualizer.wake();},
   isVisible:()=>chipView==='msm5205'&&!document.hidden,
   beforePlay(){const phase=codeHost.getState();if(disposed||switchingAudioOutput||phase.busy||phase.stopping)throw Error('Wait for the current audio operation before playing ADPCM.');return mediaKeyboards?.msm5205?.relinquish();},

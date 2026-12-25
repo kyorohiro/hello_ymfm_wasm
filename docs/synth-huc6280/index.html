@@ -223,6 +223,9 @@
             <button id="msmTrim" type="button">Trim</button>
             <button id="msmUndo" type="button">Undo</button>
             <button id="msmCompare" type="button" aria-pressed="false" hidden>Overlay WAV</button>
+            <button id="msmSaveRange" type="button" title="Save ADPCM and playback settings to samples/">Save selection</button>
+            <button id="msmRaw" type="button" title="Download packed codes without playback settings">↓ ADPCM</button>
+            <button id="msmWav" type="button" title="Download decoded selection as mono PCM16">↓ WAV</button>
             <output id="msmRangeInfo"></output>
           </div>
           <canvas id="msmSampleWave" title="Drag to select decoded samples. Play starts the ADPCM decoder at the selection. Trim edits RAM only." width="900" height="180" role="img" aria-label="Actual decoded ADPCM sample waveform"></canvas>
@@ -347,7 +350,7 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./startup.js?v=huc-msm-range-1"></script>
+  <script type="module" src="./startup.js?v=huc-msm-save-1"></script>
   <dialog id="hesDialog" aria-labelledby="hesTitle">
     <form id="hesForm">
       <h2 id="hesTitle">Import HES · PC Engine</h2>
