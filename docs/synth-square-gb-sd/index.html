@@ -35,15 +35,16 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 </section>
 <section id="sequence" hidden>
 <h2>Track fragment · experimental disassembly</h2>
-<p>Enter one track starting at an opcode. The GBS profile selects how CH1 and CH3 interpret E7. Branches are not executed.</p>
+<p>Enter one track starting at an opcode. The GBS profile selects how CH1 and CH3 interpret E7 and sets the starting value of Counter 2 in Loop trace. Branches are not executed.</p>
 <div class="row">
 <label>GBS profile <select id="profile"><option value="unknown">Unspecified</option><option value="ffa">Final Fantasy Adventure</option><option value="ffl2">Final Fantasy Legend II</option></select></label>
 <select id="channel" aria-label="Track type"><option value="1">CH1 · Pulse</option><option value="2" selected>CH2 · Pulse</option><option value="3">CH3 · Wave</option></select></div>
 <textarea id="hex" aria-label="Sequence bytes" spellcheck="false" rows="3" maxlength="12000">D3 E5 80 E7 30 FF</textarea>
 <pre id="listing"></pre>
 <details id="loopLab">
-<summary>Loop trace · E1 / E2 / E3 / EB</summary>
+<summary>Loop trace · E1 / E2 / E3 / E9 / EA / EB</summary>
 <p>E7 fixed at $80 · D3 start · 50% initial duty. E5 sets duty (00, 40, 80 or C0). Both pulses read CH2 tables with independent timing. D0–D7 set octave, D8–DB raise it by 1–4, DC–DF lower it by 1–4. Low digits 0–D select pitch, E continues, F rests. End with FF. Targets are absolute addresses, low byte first.</p>
+<p>EA sets Counter 2. E9 decrements it and jumps if nonzero. Without EA, select a GBS profile above.</p>
 <p><strong>E0 · Pulse volume</strong>　Try 90 E0 07 51 9E 90 FF on both pulses. CH1 switches on the next note, CH2 on the next volume update or note.</p>
 <p><strong>E4 · Vibrato</strong>　Try 90 E4 07 52 8E FF to switch tables during a held note. Edit both tables in CH2 tables.</p>
 <p><strong>E6 · Stereo</strong>　00 Mute · 01 Right · 02 Left · 03 Both. Each track controls its own output.</p>
@@ -61,7 +62,7 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <button id="flowPlay">Play</button> <button id="flowStop">Stop</button> <output id="flowSound"></output>
 <output id="flowStatus"></output>
 <div class="scroll" style="max-height:320px"><table>
-<thead><tr><th>PLAY</th><th>CH</th><th>PC</th><th>Instruction</th><th>Period code</th><th>Counter</th><th>Next PC</th></tr></thead>
+<thead><tr><th>PLAY</th><th>CH</th><th>PC</th><th>Instruction</th><th>Period code</th><th>Counter 1</th><th>Counter 2</th><th>Next PC</th></tr></thead>
 <tbody id="flowRows"></tbody></table></div>
 </details>
 </section>

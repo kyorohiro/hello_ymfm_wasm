@@ -8,6 +8,7 @@ export function songEntry(bytes,offset=0){
 }
 const controls=new Map([
   [0xe1,['JUMP',2]],[0xe2,['REPEAT',2]],[0xe3,['COUNTER',1]],
+  [0xe9,['REPEAT 2',2]],[0xea,['COUNTER 2',1]],
   [0xe4,['VIBRATO',2]],[0xe5,['DUTY',1]],[0xe6,['STEREO',1]],
   [0xe7,['TEMPO',1]],[0xe8,['WAVE',2]],[0xeb,['JUMPIF',3]],[0xff,['END',0]]
 ]);

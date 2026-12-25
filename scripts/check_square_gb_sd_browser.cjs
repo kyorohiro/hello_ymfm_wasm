@@ -51,6 +51,15 @@ async function check(engine){
     await page.click('#loopLab summary');
     assert.equal(await page.locator('#flowRows tr').count(),10);
     assert.match(await page.textContent('#flowStatus'),/END/);
+    await page.fill('#flowBytes','BF E9 00 50 FF');
+    for(const [profile,count] of [['ffa',513],['ffl2',21]]){
+      await page.selectOption('#profile',profile);
+      assert.equal(await page.locator('#flowRows tr').count(),count);
+    }
+    await page.fill('#flowBytes','EA 02 E3 03 90 E2 04 50 E9 02 50 FF');
+    assert.equal(await page.locator('#flowRows tr').count(),18);
+    assert.match(await page.textContent('#flowRows'),/REPEAT 2 E9 02 50/);
+    assert.equal(await page.locator('#flowRows tr').nth(8).locator('td').nth(6).textContent(),'2 → 1');
     for(const [value,sides] of [['00',[false,false]],['01',[false,true]],['02',[true,false]],['03',[true,true]]]){
       await page.fill('#flowBytes','E6 '+value+' 90 FF');
       await page.click('#flowPlay');

@@ -154,3 +154,27 @@ test('Pulse E0 uses a bounded little-endian pointer, Wave E0 uses a byte',()=>{
   assert.throws(()=>compilePulseFlow(run(144,224,0,82,158,255),settings),/volume bank/);
   assert.equal(traceFlow(Uint8Array.of(224,64,255),0x5400,3).rows[0].volume,64);
 });
+
+test('EA/E9 nest around E3/E2 without a false cycle',()=>{
+  const {rows,reason}=run(0xea,2,0xe3,3,0x90,0xe2,4,80,0xe9,2,80,255);
+  assert.equal(reason,'END');
+  assert.deepEqual(rows.filter(r=>r.op===0x90).map(r=>[r.second,r.counter]),
+    [[2,3],[2,2],[2,1],[1,3],[1,2],[1,1]]);
+  assert.equal(rows.at(-1).call,49);
+});
+test('E9 wraps independently and EB compares only the first counter',()=>{
+  const {rows,reason}=run(0xea,0,0xbf,0xe9,2,80,0xea,1,0xeb,0,13,80,0x90,255);
+  assert.equal(reason,'END');
+  assert.equal(rows[2].second,255);
+  assert.equal(rows.filter(r=>r.op===0xbf).length,256);
+  assert.equal(rows.at(-1).second,1);
+  assert.equal(rows.at(-2).op,0xeb);
+});
+test('implicit E9 counter requires a known GBS layout',()=>{
+  const bytes=Uint8Array.of(191,233,0,80,255);
+  assert.throws(()=>traceFlow(bytes,0x5000),/profile/);
+  for(const [profile,count] of [['ffa',256],['ffl2',10]]){
+    const {rows}=traceFlow(bytes,0x5000,2,profile);
+    assert.equal(rows.filter(r=>r.op===191).length,count);
+  }
+});

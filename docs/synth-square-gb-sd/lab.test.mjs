@@ -15,7 +15,9 @@ test('channel determines E0 size and unknown bytes stop decoding',()=>{
   const data=Uint8Array.of(224,1,211,255);
   assert.deepEqual(disassemble(data,3).map(r=>r.pc),[0,2,3]);
   assert.deepEqual(disassemble(data,1)[0].args,[54017]);
-  assert.equal(disassemble(Uint8Array.of(233,255),2).length,1);
+  assert.equal(disassemble(Uint8Array.of(236,255),2).length,1);
+  assert.throws(()=>disassemble(Uint8Array.of(233,255),2),/Truncated/);
+  assert.deepEqual(disassemble(Uint8Array.of(234,3,233,2,80),2).map(r=>r.args),[[3],[0x5002]]);
   assert.throws(()=>disassemble(Uint8Array.of(235,0,2),1));
   assert.deepEqual(disassemble(Uint8Array.of(235,1,2,3),2)[0].args,[1,770]);
 });

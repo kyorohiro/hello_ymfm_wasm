@@ -55,3 +55,7 @@ Sequence → Loop trace の CH2 bytes に `90 E4 07 52 8E FF` を入れて Play�
 Sequence → Loop trace で CH1 を追加し、CH1 と CH2 の両方に `90 E0 07 51 9E 90 FF` を入力。E0 欄は初期値のまま Play する。
 
 PLAY 9 で CH2 は新しい表の 50 を NR22 に書く。CH1 は PLAY 10 でも元の表の 92 を NR12 に書き、PLAY 17 の再発音で 50 に切り替わる。値は16進数。[実験 O](PROBES.md) に待ち時間を延ばした例も記載した。
+
+### 反復を入れ子にする
+
+Sequence → Loop trace の CH2 bytes に `EA 02 E3 03 90 E2 04 50 E9 02 50 FF` を入力（開始番地 $5000）。Counter 1 が3回の内側の反復、Counter 2 が2回の外側の反復を担当する。PLAY 1、9、17、25、33、41 に同じ音を発音し、49 で終了する。

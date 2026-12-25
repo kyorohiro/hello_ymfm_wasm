@@ -183,7 +183,7 @@ function showFlow(){
     function track(channel,id,base){
       try{
         const bytes=readHex(id);
-        tracks.push({channel,bytes,base,...traceFlow(bytes,base,channel)});
+        tracks.push({channel,bytes,base,...traceFlow(bytes,base,channel,$('profile').value)});
       }catch(error){throw Error('CH'+channel+' · '+error.message);}
     }
     track(2,'flowBytes',parseInt(address,16));
@@ -201,7 +201,7 @@ function showFlow(){
         (step.op===0xe0&&channel!==3?' · $'+hex(step.volume,4)+(channel===1?' · next note':' · next volume update'):'')+
         (step.op===0xe4?' · $'+hex(step.vibrato,4):'')+
         (step.op===0xe6?' · '+['Mute','Right','Left','L + R'][step.stereo]+' · NR51=$'+hex(routing.get(step)):'');
-      for(const value of [call,channel,'$'+hex(pc,4),command,period===null?'—':'$'+hex(period,3),before+' → '+counter,next===null?'—':'$'+hex(next,4)])
+      for(const value of [call,channel,'$'+hex(pc,4),command,period===null?'—':'$'+hex(period,3),before+' → '+counter,(step.priorSecond??'—')+' → '+(step.second??'—'),next===null?'—':'$'+hex(next,4)])
         row.insertCell().textContent=value;
     }
     currentFlow=tracks;
@@ -215,6 +215,7 @@ $('waveOn').onchange=()=>{$('waveTrack').hidden=!$('waveOn').checked;showFlow();
 $('waveBank').oninput=stop;
 $('waveBytes').oninput=showFlow;
 $('pair').onchange=()=>{$('oneTrack').hidden=!$('pair').checked;showFlow();};
+$('profile').addEventListener('change',showFlow);
 $('oneBytes').oninput=$('flowBytes').oninput=$('base').oninput=showFlow;
 showFlow();
 

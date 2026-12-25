@@ -7,7 +7,7 @@ import {createGbsDriver,readGbsHeader} from '../vgm_analyzer/gbs/driver.js';
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {tempoMarkers,pulseFragment,lengthUnits,markerCalls,createPulseUpdates} from './timing.js';
 import {outputTrace,outputEngine,measure} from './output.mjs';
-import {checkFlow,checkPulseFlow,checkPitch,checkPulseLimits,checkPair,checkWave,checkStereo,checkVibratoSwitch,checkVolumeSwitch} from './flow_probe.mjs';
+import {checkSweep,checkNested,checkFlow,checkPulseFlow,checkPitch,checkPulseLimits,checkPair,checkWave,checkStereo,checkVibratoSwitch,checkVolumeSwitch} from './flow_probe.mjs';
 import {endingTrace} from './endings.mjs';
 import {songEntry} from './sequence.js';
 
@@ -245,6 +245,8 @@ for(const path of process.argv.slice(2)){
     const {title,start,run}=fixture(bytes);
     console.log(title,'CH2 duty 50% · 44100 Hz · PLAY 15–24');
     const legend=title==='Final Fantasy Legend II';
+    console.log("Sweep cases",checkSweep(start,legend));
+    console.log("Nested cases",checkNested(start,legend));
     console.log("Volume switch cases",checkVolumeSwitch(start,legend));
     console.log("Vibrato switch cases",checkVibratoSwitch(start,legend));
     console.log("Stereo cases",checkStereo(start,legend));

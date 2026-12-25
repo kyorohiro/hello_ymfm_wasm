@@ -7,7 +7,7 @@ function compare(start,legend,make){
   const tracks=[0x5002,0x5300,0x5400].map((base,i)=>{
     const ptr=offset=>[(base+offset)&255,(base+offset)>>8];
     const bytes=Uint8Array.from(make(ptr,i));
-    const {rows,reason}=traceFlow(bytes,base);
+    const {rows,reason}=traceFlow(bytes,base,[2,1,3][i],legend?'ffl2':'ffa');
     assert.equal(reason,'END');
     return {bytes,rows};
   });
@@ -270,6 +270,58 @@ export function checkVolumeSwitch(start,legend){
     const level=[1,242,1,146,0,0,81,1,value,2,64,0,7,81];
     compareThree(start,legend,wave,part(2),part(1),pitch,level);
     count++;
+  }
+  return count;
+}
+
+export function checkNested(start,legend){
+  let count=0;
+  const check=make=>{compare(start,legend,make);count++;};
+  check(ptr=>[0xbf,0xe9,...ptr(0),0xff]);
+  for(let n=0;n<256;n++){
+    check((ptr,i)=>[0xea,(n+i)&255,0xbf,0xe9,...ptr(2),0xff]);
+    check((ptr,i)=>[0xe3,(n+i)&255,0xea,(n+i+1)&255,0xeb,(n+i)&255,...ptr(9),0x8f,0xbf,0xff]);
+  }
+  for(const [outer,inner] of [[0xea,0xe3],[0xe3,0xea]])
+    for(let a=1;a<=5;a++)for(let b=1;b<=5;b++){
+      check((ptr,i)=>[outer,a+i,inner,b,0xbf,inner-1,...ptr(4),outer-1,...ptr(2),0xff]);
+    }
+  return count;
+}
+
+// Stop at the table read, before an out-of-table target can run.
+export function checkSweep(start,legend){
+  const table=legend?0x45ab:0x45c7;
+  const boundary=Symbol('dispatch');
+  const init=[0xe0,0,81,0xe4,0,82,0xd3];
+  const make=(part,onRomRead)=>start([0xe7,128,...init,0x00,255],[255,130],[255,0],
+    {pulse:[...init,...part],onRomRead});
+  for(let op=0xe0;op<0xff;op++){
+    let armed=false;
+    const next=make([op],addr=>{
+      if(addr===0x5307)armed=true;
+      if(armed&&addr>=table&&addr<table+32){
+        assert.equal(addr,table+2*(op&15));
+        throw boundary;
+      }
+    });
+    next();
+    assert.throws(next,e=>e===boundary);
+  }
+  const nr10=events=>events.filter(e=>e.register===0).map(e=>e.value);
+  let count=0;
+  function check(part){
+    let reached=false;
+    const next=make([...part,0x90,255],addr=>{if(addr===0x5307)reached=true;});
+    assert.deepEqual(nr10(next()),[0]);
+    for(let i=1;i<=40;i++)assert.deepEqual(nr10(next()),i===1&&legend?[0]:[],part.join(','));
+    assert(reached);
+    count++;
+  }
+  for(let op=0;op<0xe0;op++)check([op]);
+  for(const part of [[0xe0,0,81],[0xe1,10,83],[0xe3,1,0xe2,12,83],[0xe4,0,82],
+      [0xe5,128],[0xe6,3],[0xea,1,0xe9,12,83],[0xeb,0,11,83],[255]]){
+    check(part);
   }
   return count;
 }

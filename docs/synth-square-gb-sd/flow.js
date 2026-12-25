@@ -2,10 +2,10 @@
 import {lengthUnits,pulseFragment,pulsePeriod,vibratoReader} from './timing.js';
 
 // One synthetic track at fixed E7=$80. Only execute addresses within the fragment.
-export function traceFlow(bytes,base,channel=2){
+export function traceFlow(bytes,base,channel=2,profile="unknown"){
   if(!(bytes instanceof Uint8Array)||!Number.isInteger(base)||base<0||base+bytes.length>65536)
     throw RangeError('Expected a fragment within the 16-bit address space');
-  let pc=base,counter=0,units=0,octave=3;
+  let pc=base,counter=0,second=profile==="ffl2"?10:profile==="ffa"?0:null,units=0,octave=3;
   const rows=[],seen=new Set();
   function read(){
     if(pc<base||pc>=base+bytes.length)throw Error('Read outside fragment at $'+pc.toString(16));
@@ -13,10 +13,10 @@ export function traceFlow(bytes,base,channel=2){
   }
   const address=()=>read()|(read()<<8);
   for(let i=0;i<4096;i++){
-    const state=pc*512+counter*2+(units%2);
+    const state=(pc*257+(second??256))*512+counter*2+(units%2);
     if(seen.has(state))return {rows,reason:'Repeated state'};
     seen.add(state);
-    const at=pc,before=counter,op=read(),call=1+2*Math.floor(units/2);
+    const at=pc,before=counter,priorSecond=second,op=read(),call=1+2*Math.floor(units/2);
     const ready=1+2*Math.ceil(units/2);
     let target=null,period=null,duty=null,volume=null,wave=null,stereo=null,vibrato=null;
     if(channel===3&&op===0xe8)wave=address();
@@ -29,6 +29,13 @@ export function traceFlow(bytes,base,channel=2){
     }
     else if(op===0xe3)counter=read();
     else if(op===0xe1)target=address();
+    else if(op===0xea)second=read();
+    else if(op===0xe9){
+      const dest=address();
+      if(second===null)throw Error("Select a GBS profile or set Counter 2 with EA before E9");
+      second=(second-1)&255;
+      if(second!==0)target=dest;
+    }
     else if(op===0xe2){
       const dest=address();
       counter=(counter-1)&255;
@@ -45,7 +52,7 @@ export function traceFlow(bytes,base,channel=2){
       if(octave<0||octave>7)throw Error('Unverified octave shift');
     }
     else if(op!==0xff)throw Error('Unsupported opcode at $'+at.toString(16));
-    rows.push({call,pc:at,op,before,counter,octave,period,duty,volume,wave,stereo,vibrato,ready,end:1+2*Math.floor(units/2),size:pc-at,next:op===0xff?null:target??pc});
+    rows.push({call,pc:at,op,before,counter,priorSecond,second,octave,period,duty,volume,wave,stereo,vibrato,ready,end:1+2*Math.floor(units/2),size:pc-at,next:op===0xff?null:target??pc});
     if(op===0xff)return {rows,reason:'END'};
     if(target!==null)pc=target;
   }
