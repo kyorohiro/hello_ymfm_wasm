@@ -10,7 +10,7 @@
   <title>Tetorica DMG Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_dmg_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_dmg_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=dmg-slots-1">
+  <link rel="stylesheet" href="./synth.css?v=dmg-lights-1">
 </head>
 <body>
   <div id="dmgStartup"><section>
@@ -166,6 +166,8 @@
           </div>
           <div id="dmgSettingPanel" role="tabpanel" aria-labelledby="dmgSettingTab" hidden>
             <label><input id="dmgSettingProtect" type="checkbox" checked> Save edits to Auto and CH1–CH4 presets only</label>
+            <label><input id="dmgSettingActivity" type="checkbox" checked> Light up active channels and sound chips</label>
+            <label><input id="dmgSettingHighlight" type="checkbox" checked> Live highlight · mark changed channel values</label>
             <label><input id="dmgSettingAutoUpdate" type="checkbox" checked> Auto update channel values</label>
           </div>
           <div id="dmgApuPanel" role="tabpanel" aria-labelledby="dmgChipTab">
@@ -279,6 +281,6 @@
     <button id="refSave" type="button">Download</button>
     <button id="refClose" type="button">Close</button>
   </dialog>
-  <script type="module" src="./startup.js?v=dmg-slots-1"></script>
+  <script type="module" src="./startup.js?v=dmg-lights-1"></script>
 </body>
 </html>

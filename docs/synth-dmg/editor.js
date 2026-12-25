@@ -361,6 +361,16 @@ export function createEditor({root, sourceControls, tremolo, onChange = () => {}
       if (next.wave.samples.some((sample, index) => sample !== preset.wave.samples[index])) {draft=null;cancelStroke();}
       preset = next; liveChannel = channel; liveOrigin = origin; render();
     },
+    getLiveHighlightControls(){
+      const controls=[];
+      for(const [id,{input,get}] of fields){
+        if(!/^(pulse|sweep|waveLevel|noise|pan)/.test(id))continue;
+        const element=input.type==='checkbox'||input.tagName==='OUTPUT'?input.parentElement:input;
+        controls.push({element,read:({snapshot})=>get(snapshot.preset)});
+      }
+      controls.push({element:canvas,read:({snapshot})=>snapshot.preset.wave.samples.join(',')});
+      return controls;
+    },
     discardWaveDraft() {draft=null;cancelStroke();render();},
     isInteracting:()=>Boolean(stroke||dragging),
     dispose() {if (disposed) return; disposed = true; clearLiveTimer(); stroke = null; for (const cleanup of cleanups) cleanup(); sourceBar.remove(); body.remove();},

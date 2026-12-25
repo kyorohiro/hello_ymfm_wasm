@@ -28,6 +28,17 @@ control in Synth applies only that touched field across the relevant channels;
 it does not replace their other settings. A mixed-settings indication explains
 when the physical channels differ.
 
+Two independent display preferences in **Setting** start enabled and stay
+in the browser across reloads.
+
+- **Light up active channels and sound chips** marks active CH1–CH4 and
+  DMG APU tabs, reference channels in Mixer and Direct Sound for GSF FIFO
+  activity. Turning it off leaves keyboard input, mute and playback unchanged.
+- **Live highlight** briefly outlines changes in the selected channel's
+  controls, including Wave RAM and routing. It uses the same snapshots as
+  Auto update. Select a numbered channel and enable Auto update to see it.
+  The first view after switching channels establishes the comparison values.
+
 **Auto update** starts On. Change it in **Setting**. The browser remembers this preference across sessions. It updates the displayed physical-CH values;
 Off freezes automatic observation; deliberate edits still update their touched
 fields. It does not change the selected CH, keyboard routing,

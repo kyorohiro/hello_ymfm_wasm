@@ -166,6 +166,8 @@ async function check(browser,name,origin,fixture){
   const returnCode=async()=>{await choose('synthInputCodeTab');await editorReady();};
   try{
     await page.goto(origin+config.entry);await ready();
+    const lights=page.locator('#dmgSettingActivity'),highlight=page.locator('#dmgSettingHighlight');
+    assert(await lights.isChecked());assert(await highlight.isChecked());
     const protect=page.locator('#dmgSettingProtect');
     assert(await protect.isChecked());
     for(const [ch,source] of ['Pulse','Pulse','Wave','Noise'].entries()){
@@ -182,8 +184,10 @@ async function check(browser,name,origin,fixture){
     const setting=page.locator('#dmgSettingAutoUpdate');
     assert.equal(await page.locator('#dmgChannelTools #dmgSettingAutoUpdate').count(),0);
     await choose('dmgSettingTab');assert(await setting.isChecked());
-    await protect.uncheck();await setting.uncheck();
+    await protect.uncheck();await setting.uncheck();await lights.uncheck();await highlight.uncheck();
     await page.reload();await ready();await choose('dmgSettingTab');assert.equal(await setting.isChecked(),false);assert.equal(await protect.isChecked(),false);await protect.check();
+    assert(!await lights.isChecked());assert(!await highlight.isChecked());
+    await lights.check();await highlight.check();
     await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="0"]').click();
     assert.match(await page.locator('#dmgChannelStatus').textContent(),/Auto update Off/);
     await choose('dmgSettingTab');await setting.check();
@@ -236,6 +240,26 @@ async function check(browser,name,origin,fixture){
     step('Working/saved source and editor model survive every view; Run shortcut executes once, and Ctrl/Cmd+S saves without running or restarting Code');
 
     await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="1"]').click();
+    const lit=()=>page.locator('#dmgVoiceTab1').evaluate(el=>el.hasAttribute('data-song-active'));
+    await until(lit,'Code CH1 lights up');
+    await choose('dmgSettingTab');await lights.uncheck();assert.equal(await lit(),false);
+    assert.equal(await page.locator('#dmgChipTab[data-song-active]').count(),0);
+    await choose('dmgChipTab');
+    const duty=page.locator('#pulseDuty');
+    const changeDuty=async value=>{
+      await page.evaluate(v=>__dmgWorkspaceProbe.gb.pulse.setDuty(1,v),value);
+      await until(()=>duty.locator('[aria-checked=true]').getAttribute('data-choice-value').then(v=>Number(v)===value),'CH2 duty '+value);
+    };
+    await until(()=>page.locator('#voiceEditor').evaluate(el=>!el.inert),'Live controls available');
+    await changeDuty(.25);
+    assert(await duty.evaluate(el=>el.classList.contains('is-live-changed')));
+    assert.equal(await lit(),false);
+    await choose('dmgSettingTab');await lights.check();await highlight.uncheck();
+    assert(await lit());await choose('dmgChipTab');await changeDuty(.5);
+    assert.equal(await duty.evaluate(el=>el.classList.contains('is-live-changed')),false);
+    await choose('dmgSettingTab');await highlight.check();await choose('dmgChipTab');
+    assert.equal(await duty.evaluate(el=>el.classList.contains('is-live-changed')),false);
+    step('Activity and value highlighting persist independently and preserve the held Code note');
     const before=await read('observeCode'),graph=await audit();await until(async()=>{const value=await output();return value?.finite&&value.muted&&value.acRms>1e-5;},'Held PCM');measurements.initialOutput=await output();
     for(const id of TAB_IDS){await choose(id);await assertTabs(id);await running();await identity();assert.equal(await page.locator('#dmgChannelSelect [aria-selected=true]').getAttribute('value'),'1');
       const current=await read('observeCode');assert.deepEqual(current.registers,before.registers);assert.deepEqual(current.voice,before.voice);await sameGraph(graph);}

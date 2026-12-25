@@ -347,3 +347,12 @@ main:has(.is-code-expanded) { height:100dvh; }
 #dmgPresetSelect { width:min(340px,50vw); min-width:0; font-size:.8rem; }
 #dmgEditTarget { color:var(--muted); overflow-wrap:anywhere; }
 .dmg-preset-row[hidden] { display:none; }
+#dmgSettingPanel:not([hidden]) { display:grid; gap:8px; justify-items:start; }
+#voiceEditor .is-live-changed { animation:synth-live-change 420ms ease-out; }
+@keyframes synth-live-change {
+  0%,25% { outline:2px solid #c87727; background-color:#ffd595; }
+  100% { outline:2px solid transparent; }
+}
+@media(prefers-reduced-motion:reduce) {
+  #voiceEditor .is-live-changed { animation-duration:1ms; }
+}
