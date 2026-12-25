@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {encodeDdaSelection} from './dda_wav.js';
 import {createAudio} from './audio.js?v=huc-preview-1';
-import {createMsm5205Source} from './msm5205_source.js?v=huc-msm-files-1';
-import {setupMsm5205Controls} from './msm5205_controls.js?v=huc-msm-files-1';
+import {createMsm5205Source} from './msm5205_source.js?v=huc-msm-rate-1';
+import {setupMsm5205Controls} from './msm5205_controls.js?v=huc-msm-rate-1';
 import {createCddaSource} from './cdda_source.js?v=huc-media-live-1';
 import {createPceMediaKeyboard} from './media_keyboard.js?v=huc-media-live-1';
 import {createCddaSessionFiles} from './cdda_session_files.js';
@@ -15,7 +15,7 @@ import {setupTestPcmControls} from './test_pcm_controls.js?v=huc-test-default-1'
 import {addPcEngineCodeExamples} from './cdrom2_examples.js?v=huc-msm-code-1';
 import {createEditor} from './editor.js?v=huc-samples-1';
 import {createHuc6280LiveHighlighter} from './live_highlight.js?v=huc-live-highlight-1';
-import {setupHuc6280CodeHost} from './code_host.js?v=huc-msm-files-1';
+import {setupHuc6280CodeHost} from './code_host.js?v=huc-msm-rate-1';
 import {createHuc6280CodeLive,huc6280CodeLiveView} from './code_live.js?v=huc-live-1';
 import {createHuc6280CodeEdit,createHuc6280CodeChanges} from './code_parameter_edit.js?v=huc-working-saved-1';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -890,6 +890,10 @@ async function capturePausedVoice(payload,{isCurrent=()=>true}={}){
   return applyPreset(payload.preset,{load:true,keepSongPaused:true,keepChannelView:true,atomic:true,isCurrent,message:'Captured VGM sound · song stays paused. Edit the Synth or save it to Files.'});
 }
 codeHost=setupHuc6280CodeHost({msm5205Source:msmSource,cddaSource,
+  onOpenAdpcm(path){
+    if(!msmControls||!selectChip($('msm5205ChipTab')))return false;
+    return msmControls.openAdpcm(path);
+  },
   readCddaFile:(...args)=>cddaReader(...args),getExportNotice:()=>cddaSession.list().length?'Session WAVs are not included; keep the original WAVs and reopen them after restoring the Project.':'',
   onBeforeWorkspaceReplace:()=>{editor.cancelDdaLoad();for(const controls of testPcmControls)controls.cancel({reset:true});testWaveFiles?.clear();cddaSession.clear();},ensureAudio:()=>enqueue(ensureAudio),getAudio:()=>audio,
   getSettings:()=>readPreset(preset),getAcceptedSettings:()=>readPreset(playbackPreset),applySettings:(value,options={})=>applyPreset(value,{load:true,...options}),stopKeyboard:()=>stopNotes(),

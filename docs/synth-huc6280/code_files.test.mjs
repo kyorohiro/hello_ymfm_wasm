@@ -823,3 +823,26 @@ test('raw ADPCM leaves unrelated JSON alone',async t=>{
   await f.files.remove(path);
   assert.equal(f.project.fs.get(path+'.json').data,'{}');
 });
+
+test('only explicitly opening packed .adpcm in Files requests MSM5205 RAM loading',async t=>{
+  const loads=[];
+  const f=fixture(t,{onOpenAdpcm:path=>{loads.push([path,f.project.selectedPath]);return true;}});
+  await f.files.ready;
+  const path=await f.files.saveSample('Hit',Uint8Array.of(1),{format:'tetorica-msm5205-v1',rate:2,frames:2,loop:false});
+  f.project.select(path);
+  await f.files.selectFile(path+'.json');
+  const wav=await f.files.saveSample('Hit.wav',Uint8Array.of(1));
+  await f.files.selectFile(wav);
+  assert.deepEqual(loads,[]);
+  assert(await f.files.selectFile(path));
+  assert.deepEqual(loads,[[path,path]]);
+  await f.files.duplicate(path);
+  assert.equal(loads.length,1);
+});
+
+test('a rejected MSM5205 open does not announce a successful linked selection',async t=>{
+  const f=fixture(t,{onOpenAdpcm:()=>false});await f.files.ready;
+  const path=await f.files.saveSample('Hit',Uint8Array.of(1),{format:'tetorica-msm5205-v1',rate:2,frames:2,loop:false});
+  assert.equal(await f.files.selectFile(path),false);
+  assert(!f.statuses.some(message=>message.startsWith('Linked ADPCM')));
+});

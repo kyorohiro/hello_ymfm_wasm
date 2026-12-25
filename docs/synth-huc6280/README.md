@@ -155,8 +155,10 @@ Use **Save selection** without trimming to keep the selected codes in
 the exact number of samples. In Files, renaming, moving, duplicating or deleting
 either member affects both. One Undo restores the pair. Update paths in
 JavaScript yourself after a move. New selections include a CRC32 checksum
-in the JSON so Synth and Code can detect mismatched audio. Export the Cassette to keep both. After import, choose the ADPCM file
-and press **Load selected sample** to restore these settings in the MSM5205 tab.
+in the JSON so Synth and Code can detect mismatched audio. Export the Cassette to keep both. Click an `.adpcm` file in **Files** to open the MSM5205 tab and replace the
+sample in RAM, including any unsaved trim. The matching JSON restores Rate,
+Loop and the sample count. Press **Play** or use the keyboard to hear it.
+Opening the JSON alone does not load audio.
 **↓ ADPCM** downloads just the high-first codes. An odd length leaves a zero
 in the last low nibble. With no settings file, both nibbles count and the
 current Rate and Loop remain in effect. **↓ WAV** decodes one pass from the
@@ -172,8 +174,10 @@ every 100 ms while visible, so short sounds may finish between updates.
 **Rate** uses the hardware code **0–15**, with its effective frequency displayed:
 `1,536,000 / (48 × (16 − Rate))` Hz, from 2,000 to 32,000 Hz. Buttons and horizontal
 dragging adjust it without taking the computer keys away from playing.
-Changing Rate changes speed and pitch together. **Rate and Loop take effect on
-the next Play**, without changing a sample already playing.
+**Rate changes speed and pitch immediately** during RAM playback from Play,
+the keyboard or Code. It preserves the decoder position and loop range.
+Loop and range edits apply on the next Play. Raw register playback and VGM
+are independent of this control.
 
 The tab and `await useSoundChip("msm5205")` share **one physical authored source**.
 UI Play does not start or stop Code. Code loops and the HuC6280 continue while
@@ -1083,7 +1087,10 @@ Trim 前でも **Save selection** で選択範囲を `samples/名前.adpcm` に�
 Files ではどちらを選んでも移動・名前変更・複製・削除が両方に適用され、Undo も1回で戻せます。
 Code に直接書いたパスは移動後に更新してください。新規保存時は JSON に CRC32 も記録し、
 Synth と Code で読み込むときに音声の取り違えを検出します。
-Cassette を書き出して再度読み込んだら、MSM5205 タブで対象の .adpcm を選び **Load selected sample** を押すと設定が戻ります。
+Files で `.adpcm` をクリックすると MSM5205 タブが開き、RAM の波形を置き換えます。
+未保存の Trim を残すには先に **Save selection** を押してください。
+同名の設定 JSON があれば Rate・Loop・有効サンプル数も復元します。試奏には **Play** または鍵盤を使います。
+設定 JSON だけを開いても波形は変わりません。
 **↓ ADPCM** は符号だけを保存します。奇数長では末尾の下位4ビットを 0 で埋めます。
 設定ファイルなしで読み込むとこの4ビットも再生対象になり、Rate・Loop は現在の値を使います。
 **↓ WAV** は範囲の先頭から1回分を復号し、Mixer 適用前のモノラル PCM16 で保存します。周波数は整数 Hz に丸めます。
@@ -1093,7 +1100,9 @@ Cassette を書き出して再度読み込んだら、MSM5205 タブで対象の
 先頭を 0 としたサンプル 3、バイト番地 1 の下位 4 ビットを指します。H は上位、L は下位です。
 Play・鍵盤・Code 共通で表示中は約 100 ms ごとに取得するため、短音は更新の間に終わる場合があります。
 
-Rateは0–15と実効Hzを表示し、Loopとともに次のPlayから反映します。再生中の値をその場で変更しません。
+Rate は 0〜15 と実効 Hz を表示します。Play・鍵盤・Code で RAM の音声を再生中に
+Rate を変えると、位置とループ範囲を保ったまま速度と音程が変わります。
+Loop と範囲の変更は次の再生から反映します。直接レジスター操作と VGM 再生には影響しません。
 Codeと画面は同じ編集用MSM5205を共有し、UIのPlayやサンプル変更でCode／HuC6280を止めません。
 Code Stop後もMSM5205素材を保持します。CD-DAも画面とCodeで同じsource／track／cursorを共有し、Code Stop後は音声を保って先頭へ戻します。
 元ファイルはFiles／Cassetteへ保存し、現在のADPCM選択・再生設定はsession限定です。

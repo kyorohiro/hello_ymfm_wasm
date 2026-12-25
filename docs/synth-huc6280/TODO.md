@@ -144,3 +144,5 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] Code の loadMemory で保存済み .adpcm と設定を同時に読み込み、明示オプションを優先。Monaco 用宣言、msm5205-selection.js、Synth と Code の復号 PCM 比較を追加。[検証記録](REFERENCES.md)
 - [x] Play・Keyboard・Code 共通の再生範囲、ループ先、次の読み出し位置を波形と 64 KiB RAM に表示。拡大中の範囲外、上位・下位の切り替え、停止と自然終了を確認。[検証記録](REFERENCES.md)
 - [x] Files で ADPCM と設定 JSON の移動・名前変更・複製・削除・Undo を連動。新規保存時の CRC32 で同じ長さの音声の取り違えも検出。[検証記録](REFERENCES.md)
+- [x] Files から .adpcm を開くと MSM5205 の RAM と設定を読み込み、Play・鍵盤で試奏できるようにする。[検証記録](REFERENCES.md)
+- [x] MSM5205 の RAM 再生中に Rate を反映。Play・鍵盤・Code で位置と復号状態を維持。Loop と範囲は次回再生時に適用。[検証記録](REFERENCES.md)

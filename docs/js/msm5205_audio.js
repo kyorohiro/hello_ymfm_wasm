@@ -4,14 +4,14 @@ const nativeFetch=globalThis.fetch?.bind(globalThis);
 /** One ADPCM source on the existing AudioContext; it never creates a second clock.
  * The main thread prepares/transfers packed four-bit ADPCM; the Worklet renders from those bytes.
  * @param {AudioContext} context
- * @param {{signal?:AbortSignal,onError?:(error:Error)=>void,fetch?:typeof globalThis.fetch,workletUrl?:string|URL,wasmUrl?:string|URL}} [options]
+ * @param {{liveRate?:boolean,signal?:AbortSignal,onError?:(error:Error)=>void,fetch?:typeof globalThis.fetch,workletUrl?:string|URL,wasmUrl?:string|URL}} [options]
  */
-export async function createMsm5205Audio(context,{signal,onError,fetch:fetcher=nativeFetch,workletUrl=new URL('./msm5205_worklet.js?v=pcengine-cd-1',import.meta.url),wasmUrl=new URL('../generated/msm5205_wasm.wasm',import.meta.url)}={}){
+export async function createMsm5205Audio(context,{liveRate=false,signal,onError,fetch:fetcher=nativeFetch,workletUrl=new URL('./msm5205_worklet.js?v=pce-rate-1',import.meta.url),wasmUrl=new URL('../generated/msm5205_wasm.wasm',import.meta.url)}={}){
   signal?.throwIfAborted();if(!context?.audioWorklet||context.state==='closed')throw new Error('MSM5205 requires an open AudioContext');
   let module=modules.get(context);if(!module){module=context.audioWorklet.addModule(workletUrl);modules.set(context,module);module.catch(()=>modules.delete(context));}
   const [response]=await Promise.all([fetcher(wasmUrl,{signal}),module]);if(!response.ok)throw new Error(`MSM5205 WASM HTTP ${response.status}`);
   const wasmBinary=await response.arrayBuffer();signal?.throwIfAborted();
-  const node=new AudioWorkletNode(context,'tetorica-msm5205',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{wasmBinary}});
+  const node=new AudioWorkletNode(context,'tetorica-msm5205',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{wasmBinary,liveRate}});
   let disposed=false,next=0;const pending=new Map();
   const dispose=()=>{if(disposed)return;disposed=true;for(const p of pending.values()){clearTimeout(p.timer);p.reject(new DOMException('MSM5205 endpoint closed','AbortError'));}pending.clear();try{node.port.postMessage({action:{type:'dispose'}});node.disconnect();}catch{}node.onprocessorerror=null;node.port.onmessage=null;node.port.close();context.removeEventListener('statechange',closed);signal?.removeEventListener('abort',dispose);};
   const closed=()=>{if(context.state==='closed')dispose();};

@@ -26,14 +26,14 @@ function fixture(options={}){
     readFile:options.readFile??(async()=>new Uint8Array([0x77,0x11,0xff,0x22])),
     onState:state=>states.push(state),onError:error=>errors.push(error),
     createAudio:async(context,{signal})=>{
-      const core=await createMSM5205PCM({sampleRate:context.sampleRate,wasmBinary});
+      const core=await createMSM5205PCM({sampleRate:context.sampleRate,liveRate:true,wasmBinary});
       const adapter={index:adapters.length,node:node(context),core,prepares:0,disposals:0,dead:false,
         async prepare(bytes){this.prepares++;const copy=bytes.slice();events.push(['prepare',this.index]);await options.beforePrepare?.(this);
           if(this.dead||signal.aborted)throw new DOMException('Adapter retired','AbortError');core.prepare(copy);},
         async command(action,timing={}){if(this.dead)throw Error('MSM5205 endpoint closed');events.push([action.type,this.index]);await options.beforeCommand?.(this,action,timing);
           if(options.scheduleFuture&&timing.at>context.currentTime)return{...core.readState(),scheduled:true};
           if(action.type==='state')return core.readState();if(action.type==='play')core.play(action);
-          else if(action.type==='write-register')core.writeRegister(action.register,action.value);else core[action.type]();return core.readState();},
+          else if(action.type==='rate')core.setRate(action.rate);else if(action.type==='write-register')core.writeRegister(action.register,action.value);else core[action.type]();return core.readState();},
         dispose(){if(this.dead)return;this.dead=true;this.disposals++;this.node.disconnect();core.dispose();events.push(['dispose',this.index]);},
         render(frames=512){const left=new Float32Array(frames),right=new Float32Array(frames);core.render(left,right);return left;}};
       adapters.push(adapter);signal.addEventListener('abort',()=>adapter.dispose(),{once:true});return adapter;
@@ -483,5 +483,50 @@ test('selection example reloads the displayed file and shares the restored loop 
     assert.equal(state.length,3);
     assert.equal(state.rate,7);
     assert.equal(state.loop,true);
+  }finally{await f.source.dispose();}
+});
+
+test('live clock matches fixed-rate SDK PCM across block boundaries, loops and EOF',async()=>{
+  for(const sampleRate of [8000,44100,48000,96000]){
+    const pair=await Promise.all([false,true].map(liveRate=>createMSM5205PCM({sampleRate,liveRate,wasmBinary})));
+    for(const core of pair)core.prepare(Uint8Array.of(0x1f,0x32,0x4a,0xb3,0x94));
+    for(let rate=0;rate<16;rate++)for(const loop of [true,false]){
+      for(const core of pair)core.play({rate,offset:1,length:7,loop});
+      for(const n of [1,13,127,128,511]){
+        const result=pair.map(core=>{
+          const left=new Float32Array(n),right=new Float32Array(n);
+          core.render(left,right);
+          return {left,right,state:core.readState()};
+        });
+        assert.deepEqual(result[1],result[0],JSON.stringify({sampleRate,rate,loop,n}));
+      }
+    }
+    for(const core of pair){core.writeRegister(1,5);core.render(new Float32Array(50),new Float32Array(50));}
+    assert.deepEqual(pair[1].readState(),pair[0].readState());
+  }
+});
+
+test('live Rate preserves predictor, fractional position, loop and keyboard release ownership',async()=>{
+  const f=fixture();try{
+    await f.source.setLiveRate(1);
+    assert.equal(f.ensures,0);
+    await f.source.loadMemory(Uint8Array.of(0x72,0x45,0xa6,0x1f));
+    await f.source.play({offset:1,length:6,loop:true,rate:12});
+    const a=f.adapters[0];a.render(21);
+    const before=await f.source.getState();
+    assert.equal(before.cursor,4);
+    await f.source.setLiveRate(10);
+    const after=await f.source.getState();
+    for(const key of ['cursor','step','signal','offset','length','loop','revision','playbackGeneration','outputFrames'])
+      assert.equal(after[key],before[key],key);
+    assert.equal(after.phase,before.phase*1.5);
+    assert.equal(after.rate,10);
+    a.render(4);assert.equal((await f.source.getState()).cursor,4);
+    a.render(1);assert.equal((await f.source.getState()).cursor,5);
+    assert.equal(a.prepares,1);
+    assert.equal(f.events.filter(([type])=>type==='play').length,1);
+    assert(await f.source.stopIfPlaybackGeneration(before.playbackGeneration));
+    await f.source.setLiveRate(15);
+    assert.equal((await f.source.getState()).state,'ready');
   }finally{await f.source.dispose();}
 });

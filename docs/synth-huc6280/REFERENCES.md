@@ -322,3 +322,31 @@ raw レジスター入力には RAM カーソルを表示しない。
   出力機器までの遅延は測定していない。
 - [ブラウザーテスト](../../scripts/check_huc6280_synth_msm5205_browser.cjs) では物理出力をミュート。
   Play 時の進行、鍵盤を離したときの解除、Code から開始 321・長さ 12000 のループと Stop を確認。
+
+### Files から MSM5205 素材を開く
+
+Tetorica の操作仕様。外部資料の追加参照なし。[Files](code_files.js) でバイナリの
+`.adpcm` を明示的に開いた場合に [MSM5205 の既存の読込処理](msm5205_controls.js) を使用。
+[Files テスト](code_files.test.mjs) で保存・選択状態の変更・複製・WAV・設定 JSON が
+自動読込を起こさないことを確認。[配布版テスト](../../scripts/check_huc6280_synth_browser.cjs)
+では Chromium と WebKit で Cassette 再取込後に WAV モードから Files の ADPCM を開き、
+タブ切替、Rate・Loop・パスの復元、再生停止状態と復号 WAV のバイト一致を確認。物理出力はミュート。
+
+### MSM5205 RAM 再生中の Rate
+
+- 根拠は同梱の [C レンダラー](../sources/native/msm5205/msm5205_pcm.c) と
+  [WASM の公開関数](../sources/native/msm5205/msm5205_wasm.c)。
+  `msm5205_pcm_play` は呼び直すと復号器を初期化する。`msm5205_pcm_write_register` は
+  raw モードに移るので、RAM の速度変更には使わない。外部資料の追加参照なし。
+- [ブラウザー側のクロック](../js/msm5205_pcm.js)は HuC6280 Synth でのみ有効。
+  WASM が1フレームで1符号進むように設定し、出力の各フレームで位相に 1,536,000 を加算。
+  閾値は出力周波数 × 48 × (16 − Rate)。閾値を越えた回数だけ同じ WASM 復号器を進める。
+  Rate 変更時は位相を新旧閾値の比で換算し、小数部を切り捨てる。これは Tetorica の実装判断で、
+  実機の分周器が変更時にどのように位相を扱うかは未検証。
+- [自動比較](msm5205_source.test.mjs)は 8,000・44,100・48,000・96,000 Hz × 全16段階 ×
+  ループあり／なしの128条件で、固定 Rate の SDK と左右 PCM・状態を比較。
+  途中変更は再生位置・予測値・ステップ・ループ範囲・鍵盤の発音識別子を保持し、次の符号へ進む
+  フレームと離鍵停止を確認。raw モードに戻った後の状態も比較。
+- [ブラウザー検査](../../scripts/check_huc6280_synth_msm5205_browser.cjs) は物理出力をミュートし、
+  Rate 12 で 440 Hz、10 に切り替えた後に再生し直さず約293 Hz の成分を検出。
+  Code が指定した範囲と、鍵盤を押しながらの変更・離鍵停止も確認する。

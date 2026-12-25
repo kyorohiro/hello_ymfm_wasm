@@ -1,8 +1,8 @@
 // Original Tetorica transport. BSD-3-Clause; see LICENSE.
-import {createMSM5205PCM} from './msm5205_pcm.js?v=pcengine-cd-1';
+import {createMSM5205PCM} from './msm5205_pcm.js?v=pce-rate-1';
 class Msm5205Processor extends AudioWorkletProcessor{
   constructor(options){super();this.queue=[];this.order=0;this.dead=false;this.failed=null;this.pan=0;
-    this.ready=createMSM5205PCM({sampleRate,wasmBinary:options.processorOptions.wasmBinary,clock:1536000}).then(core=>{if(this.dead){core.dispose();return;}this.core=core;core.stop();}).catch(error=>{this.failed=error;});
+    this.ready=createMSM5205PCM({sampleRate,liveRate:options.processorOptions.liveRate,wasmBinary:options.processorOptions.wasmBinary,clock:1536000}).then(core=>{if(this.dead){core.dispose();return;}this.core=core;core.stop();}).catch(error=>{this.failed=error;});
     this.port.onmessage=({data})=>{this.receive(data).catch(error=>this.reply(data.id,undefined,error));};
   }
   reply(id,value,error){if(id!==undefined)this.port.postMessage({id,value,...(error?{error:String(error.message??error)}:{})});}
@@ -16,10 +16,11 @@ class Msm5205Processor extends AudioWorkletProcessor{
       this.core.prepare(a.data);this.reply(id,this.status());return;
     }
     if(a.type==='state'||a.type==='ready'){this.reply(id,this.status());return;}
-    if(!['play','stop','reset','mix','write-register'].includes(a.type))throw new Error('Unknown MSM5205 action');
+    if(!['play','rate','stop','reset','mix','write-register'].includes(a.type))throw new Error('Unknown MSM5205 action');
     if(a.frame!==undefined&&(!Number.isSafeInteger(a.frame)||a.frame<0))throw new RangeError('Invalid MSM5205 output frame');
     if(a.type==='mix'&&(a.volume!==undefined&&(!Number.isFinite(a.volume)||a.volume<0||a.volume>16)||a.mute!==undefined&&typeof a.mute!=='boolean'||a.pan!==undefined&&(!Number.isFinite(a.pan)||a.pan< -1||a.pan>1)))throw new RangeError('Invalid MSM5205 mix');
     if(a.type==='write-register'&&(!Number.isInteger(a.register)||a.register<0||a.register>7||!Number.isInteger(a.value)||a.value<0||a.value>15))throw new RangeError('Invalid MSM5205 register write');
+    if(a.type==='rate'&&(!Number.isInteger(a.rate)||a.rate<0||a.rate>15))throw new RangeError('Invalid MSM5205 Rate');
     if(a.type==='play'){
       const bytes=this.status().sourceBytes,offset=a.offset??0,length=a.length??bytes*2-offset,rate=a.rate??15;
       if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(length)||length<1||offset+length>bytes*2||!Number.isInteger(rate)||rate<0||rate>15||a.loop!==undefined&&typeof a.loop!=='boolean')throw new RangeError('Invalid MSM5205 playback');
@@ -32,6 +33,7 @@ class Msm5205Processor extends AudioWorkletProcessor{
   apply(item){const a=item.action;try{
     if(['stop','reset'].includes(a.type))this.queue=this.queue.filter(queued=>{if(queued.order<item.order&&queued.action.type!=='mix'){this.reply(queued.id,undefined,new Error('MSM5205 stopped'));return false;}return true;});
     if(a.type==='mix'){if(a.volume!==undefined)this.core.setGain(a.volume);if(a.mute!==undefined)this.core.setMuted(a.mute);if(a.pan!==undefined)this.pan=a.pan;}
+    else if(a.type==='rate')this.core.setRate(a.rate);
     else if(a.type==='play')this.core.play(a);
     else if(a.type==='write-register')this.core.writeRegister(a.register,a.value);
     else {this.core[a.type]();if(a.type==='reset'&&!this.core.readState().sourceBytes)this.core.stop();}

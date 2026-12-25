@@ -103,7 +103,7 @@ async function check(browser,name,origin,f){
     assert(await page.isVisible('#msmRamTrack .msm-play-head'));
     await page.click('#msmFit');await page.click('#msmFull');
     await rate(page,10);await page.locator('#msmLoop').uncheck();
-    assert.match((await monitor()).span,/Loop/);const pending=await ui(page);assert.equal(pending.defaultRate,'10');assert.equal(pending.activeRate,'12');assert.equal(pending.activeLoop,'true');assert.match(await page.locator('#msmNextPlayHint').textContent(),/next|Replay|Play/i);assert((await audio(page)).hz440>.005,'Rate change does not rewrite the running player');
+    assert.match((await monitor()).span,/Loop/);await until(()=>ui(page).then(x=>x.activeRate==='10'),'live Rate');const pending=await ui(page);assert.equal(pending.defaultRate,'10');assert.equal(pending.activeLoop,'true');assert.match(await page.locator('#msmNextPlayHint').textContent(),/next|Replay|Play/i);assert((await audio(page)).hz293>.005,'Rate changes pitch before replay');
     await page.locator('#msmPlay').click();await playing(page);await until(()=>ui(page).then(x=>x.activeRate==='10'&&x.activeLoop==='false'),'Replay applies Rate and Loop');measurements.replay=await audio(page);assert(measurements.replay.hz293>.005);await mix(page,true);assert.equal((await audio(page)).peak,0);await mix(page,false);assert((await audio(page)).rms>.005);await page.locator('#msmStop').click();await stopped(page);assert.equal((await audio(page)).peak,0);
 
     step('Keyboard owns the physical cursor until key release');
@@ -112,6 +112,10 @@ async function check(browser,name,origin,f){
     try{
       await until(()=>page.isVisible('#msmWaveTrack .msm-play-head'),'keyboard playhead',3000);
       assert.match((await monitor()).span,/Play/);
+      await page.click('[data-msm-rate-delta="1"]');
+      await until(()=>ui(page).then(x=>x.activeRate==='11'&&x.sourceState==='playing'),'held key live Rate');
+      await page.click('[data-msm-rate-delta="-1"]');
+      await until(()=>ui(page).then(x=>x.activeRate==='10'&&x.sourceState==='playing'),'restore held key Rate');
     }finally{await page.keyboard.up('a');}
     await stopped(page);
     assert(await page.isHidden('#msmRamTrack .msm-play-head'));
@@ -134,6 +138,9 @@ async function check(browser,name,origin,f){
     await until(async()=>/Loop \[321, 12321\)/.test((await monitor()).span),'Code loop range',3000);
     const address=Number((await monitor()).label.split(' · ')[1]);
     assert(address>=321&&address<12321);
+    await rate(page,11);
+    await until(async()=>(await codeStatus(page)).rate===11,'Rate follows the UI during Code playback');
+    assert.match((await monitor()).span,/Loop \[321, 12321\)/);
     await page.evaluate(()=>__msmUiProbe.m.stop());
     await stopped(page);
     assert(await page.isHidden('#msmWaveTrack .msm-play-head'));

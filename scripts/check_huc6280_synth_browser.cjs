@@ -989,6 +989,20 @@ async function checkEngine(name, engine, origin) {
       assert.equal(await page.textContent('#msmRate'),'0');
       assert(await page.isChecked('#msmLoop'));
       assert.deepEqual(await downloadRange('#msmWav'),decoded);
+      await page.locator('#msmRate').press('End');
+      await page.uncheck('#msmLoop');
+      await page.selectOption('#msmSampleFormat','wav');
+      await page.click('#huc6280ChipTab');
+      if(!await page.isVisible('#hucFilesPanel'))await page.click('#hucFilesToggle');
+      const entry=page.locator('#hucFilesTree button[data-file-path="'+clip+'"]');
+      if(!await entry.isVisible())await page.click('#hucFilesTree summary[data-file-path="/samples"]');
+      await entry.click();
+      await page.waitForSelector('#msm5205ChipTab[aria-selected="true"]');
+      await page.waitForSelector('#msmSourceState[data-default-rate="0"][data-default-loop="true"]');
+      assert.equal(await page.inputValue('#msmSampleFormat'),'adpcm');
+      assert.equal(await page.getAttribute('#msmSourceState','data-asset-path'),clip);
+      assert.notEqual(await page.getAttribute('#msmSourceState','data-source-state'),'playing');
+      assert.deepEqual(await downloadRange('#msmWav'),decoded);
     }
 
     assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(external,[]);assert(await page.evaluate(()=>window.audit.mutes.every(mute=>mute.gain.value===0)));

@@ -251,9 +251,9 @@
               </div><output id="msmRateHz" for="msmRate">8,000 Hz</output>
             </div>
           </div>
-          <p id="msmNextPlayHint" class="huc-help">Rate and Loop apply on the next Play. Replay starts from the beginning.</p>
+          <p id="msmNextPlayHint" class="huc-help">Rate changes live. Loop applies on the next Play. Replay starts from the beginning.</p>
           <p id="msmSourceStatus" class="huc-help" role="status"></p>
-          <details class="spu-code-help"><summary aria-label="About MSM5205 sample playback">?</summary><p>This is your authored sample, shared with <code>await useSoundChip("msm5205")</code>. VGM playback has a separate reference decoder. WAV conversion is software: channels are mixed to mono, resampled at the selected Rate and encoded as four-bit ADPCM. Packed data uses the high nibble first and fits in 64 KiB. Rate changes playback speed and pitch together; Loop and Rate take effect at the next Play. Replacing a sample stops only this ADPCM player. Code loops and the HuC6280 continue. Code Stop keeps the loaded sample for another Play. Orange marks the next selection. Cyan marks the playing range and the white line shows the next code. Loop returns to the range start. RAM addresses are hexadecimal, with high (H) then low (L) nibbles. Save selection stores the codes and settings in Files.</p></details>
+          <details class="spu-code-help"><summary aria-label="About MSM5205 sample playback">?</summary><p>This is your authored sample, shared with <code>await useSoundChip("msm5205")</code>. VGM playback has a separate reference decoder. WAV conversion is software: channels are mixed to mono, resampled at the selected Rate and encoded as four-bit ADPCM. Packed data uses the high nibble first and fits in 64 KiB. Rate changes playback speed and pitch together; Rate applies immediately during RAM playback. Loop applies on the next Play. Replacing a sample stops only this ADPCM player. Code loops and the HuC6280 continue. Code Stop keeps the loaded sample for another Play. Orange marks the next selection. Cyan marks the playing range and the white line shows the next code. Loop returns to the range start. RAM addresses are hexadecimal, with high (H) then low (L) nibbles. Save selection stores the codes and settings in Files.</p></details>
           <button type="button" data-add-cdrom2-examples>Add Code examples to Files</button>
         </div>
       </section>
@@ -360,7 +360,7 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./startup.js?v=huc-msm-files-1"></script>
+  <script type="module" src="./startup.js?v=huc-msm-rate-1"></script>
   <dialog id="hesDialog" aria-labelledby="hesTitle">
     <form id="hesForm">
       <h2 id="hesTitle">Import HES · PC Engine</h2>

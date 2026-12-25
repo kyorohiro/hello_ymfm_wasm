@@ -68,7 +68,7 @@ function copyPath(project,path){
   return result;
 }
 export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSettings=()=>project.settings,applySettings=async()=>{},
-  onBeforeWorkspaceReplace=async()=>{},onBeforeSoundApply=async()=>{},getExportNotice=()=>'',setStatus=()=>{},store=createHuc6280ProjectStore(),storage=globalThis.localStorage,document:doc=globalThis.document,downloadFile}={}){
+  onOpenAdpcm,onBeforeWorkspaceReplace=async()=>{},onBeforeSoundApply=async()=>{},getExportNotice=()=>'',setStatus=()=>{},store=createHuc6280ProjectStore(),storage=globalThis.localStorage,document:doc=globalThis.document,downloadFile}={}){
   const panel=doc.getElementById('hucFilesPanel'),toggle=doc.getElementById('hucFilesToggle'),workspace=doc.getElementById('synthWorkspace');
   const presetSelect=doc.getElementById('hucPresetSelect'),presetCache=new Map();let presetSignature='',appliedPreset=null,presetOptions=new Map();
   if(!panel||!toggle||!workspace)throw Error('HuC6280 Files mount is missing.');
@@ -444,12 +444,17 @@ export function setupHuc6280CodeFiles({project=createHuc6280CodeProject(),getSet
     if(disposed||token!==operation)return false;
     if(/\.adpcm(?:\.json)?$/i.test(path)){
       const pair=msmFilePair(project.fs,path);
+      const audio=file.type==='binary'&&/\.adpcm$/i.test(path);
+      if(audio&&onOpenAdpcm){
+        const loaded=await onOpenAdpcm(path);
+        if(!loaded||disposed||token!==operation)return false;
+      }
       if(pair){
         try{readMsmSettings(project.fs.get(pair[1]).data,project.fs.get(pair[0]).data);}
         catch(error){say(error.message);return true;}
         say('Linked ADPCM + settings · '+(path===pair[0]?pair[1]:pair[0]));return true;
       }
-      if(/\.adpcm$/i.test(path)){say('Raw ADPCM · no linked settings. Load uses the current Rate and Loop and both nibbles per byte.');return true;}
+      if(/\.adpcm$/i.test(path)){say('Raw ADPCM · no linked settings. Uses the current Rate and Loop and both nibbles per byte.');return true;}
       if(file.type==='text'&&file.data.includes('tetorica-msm5205-v1')){say('Check the settings JSON and matching file: '+path.slice(0,-5));return true;}
     }
     say(sound&&protectedEdits()?'Preset loaded. Auto controls edit '+channelPath('synth')+'.':sound?(project.autoApply?'HuC6280 sound loaded. Controls and valid JSON edits update this file automatically.':'Sound draft selected. Saved sound plays; Save applies your edits.'):soundError?`JSON was not applied; current sound kept. Edit it in Code: ${soundError.message}`:isHuc6280SongPath(path)?'VGM reference song selected. Press Play in the song player; current instrument and Code are kept.':file.type==='text'?'Text edits save to Files from Code; valid edits to the active sound follow Auto apply.':`Binary file · ${file.data.byteLength} bytes. Export it to use it elsewhere.`);return true;

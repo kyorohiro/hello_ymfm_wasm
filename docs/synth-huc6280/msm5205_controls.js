@@ -184,7 +184,7 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
     info.textContent=asset?`${asset.name??asset.info.name} · ${asset.info.bytes.toLocaleString()} / 65,536 bytes · ${asset.info.frames.toLocaleString()} samples${asset.info.paddedFrames!==asset.info.frames?` (${asset.info.paddedFrames.toLocaleString()} packed)`:''} · ${(asset.info.frames/rateHz(value.defaults.rate)).toFixed(3)} s at the selected Rate`:'No sample loaded · choose a WAV or packed ADPCM file from Files.';
     stateNode.textContent=playPending?'Starting…':value.busy?'Preparing sample…':value.state==='playing'?`Playing${actual?.mode==='raw'?' · raw register input':''}`:value.state==='ended'?'Finished':asset?'Ready':'Empty';
     status.textContent=localError||value.error||'';status.dataset.error=String(Boolean(localError||value.error));
-    hint.textContent='Drag to select. Range, Rate and Loop apply on the next Play. Trim changes RAM only.'+(value.state==='playing'&&actual?` Playing: Rate ${actual.rate} · ${rateHz(actual.rate).toLocaleString('en-US',{maximumFractionDigits:1})} Hz · Loop ${actual.loop?'On':'Off'}.`:'');
+    hint.textContent='Drag to select. Rate changes live. Range and Loop apply on the next Play. Trim changes RAM only.'+(value.state==='playing'&&actual?` Playing: Rate ${actual.rate} · ${rateHz(actual.rate).toLocaleString('en-US',{maximumFractionDigits:1})} Hz · Loop ${actual.loop?'On':'Off'}.`:'');
     const waveKey=asset?`${value.sourceId}:${value.revision}`:'empty';
     if(lastWave!==waveKey){lastWave=waveKey;draw();}
     schedulePoll();
@@ -192,6 +192,15 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
   function schedulePoll(){
     if(disposed||timer!==null||polling||source.read().state!=='playing'||doc.hidden)return;
     timer=hostTimeout(async()=>{timer=null;if(disposed)return;polling=true;try{await source.getState();}catch(error){report(error);}finally{polling=false;if(!disposed){render();onOutput();}}},isVisible()?100:300);
+  }
+  // Only a deliberate Files open loads RAM. Project selection also changes on save and restore.
+  function openAdpcm(path){
+    if(disposed||path!==project.selectedPath||!/\.adpcm$/i.test(path))return false;
+    refreshFiles();
+    if(selected!==path)return false;
+    format.value='adpcm';
+    cancelPlay();
+    return loadSelected();
   }
   async function loadSelected(){
     if(disposed||!selected)return false;
@@ -209,7 +218,7 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
     }catch(error){if(serial===loadSerial)report(error);return false;}
     finally{if(serial===loadSerial){loading=null;render();}}
   }
-  function setRate(value){localError='';try{source.setDefaults({rate:Math.max(0,Math.min(15,Math.round(value)))});}catch(error){report(error);}}
+  function setRate(value){localError='';void source.setLiveRate(Math.max(0,Math.min(15,Math.round(value)))).catch(report);}
   listen(select,'change',()=>{select.blur();cancelPending();selected=select.value;format.value=wavPath(selected)?'wav':'adpcm';localError='';project.select(selected);render();});
   listen(format,'change',()=>{format.blur();localError='';});
   listen(load,'click',()=>{load.blur();void loadSelected();});
@@ -245,7 +254,7 @@ export function setupMsm5205Controls({root,source,project,files,download,addFile
   const unwatch=project.onDidChange(refreshFiles),unsubscribe=source.subscribe(render);
   const resize=typeof win.ResizeObserver==='function'?new win.ResizeObserver(draw):null;resize?.observe(canvas);
   refreshFiles();draw();
-  return{refresh:render,refreshFiles,loadSelected,cancelPlay,
+  return{refresh:render,refreshFiles,openAdpcm,loadSelected,cancelPlay,
     dispose(){if(disposed)return;disposed=true;playSerial++;playPending=false;loading?.controller.abort();loading=null;hostClearTimeout(timer);resize?.disconnect();unwatch();unsubscribe();for(const remove of listeners)remove();},
   };
 }
