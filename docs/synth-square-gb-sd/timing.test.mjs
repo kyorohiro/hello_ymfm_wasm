@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {markerCalls,lengthUnits,readTable,createPulseUpdates} from './timing.js';
+import {pulseFragment,markerCalls,lengthUnits,readTable,createPulseUpdates} from './timing.js';
 
 test('E7 boundary predictions retain half units',()=>{
   assert.deepEqual(markerCalls(128,[12,12,12,12]),[1,3,7,9,13]);
@@ -29,4 +29,24 @@ test('reject malformed or unverified table operations',()=>{
   const t={bytes:Uint8Array.of(2,255),address:0};
   const next=createPulseUpdates({period:0,volume:t,vibrato:t});
   next();next();assert.throws(next,/overflow/);
+});
+
+const settings={period:0x706,volume:{address:0x5100,bytes:Uint8Array.of(2,242,1,146,4,82,0,0,81)},
+  vibrato:{address:0x5200,bytes:Uint8Array.of(1,1,3,2,2,3,0,0,82)}};
+test('note resets both tables before a coincident update, E continues and F suspends',()=>{
+  const middle=op=>pulseFragment(128,[0x90,op,0x80],settings)[1];
+  const note=middle(0x90),hold=middle(0x9e),rest=middle(0x9f);
+  assert.deepEqual(note.writes,[[7,242],[8,6],[9,135]]);
+  assert.deepEqual(note.updates[0],{call:9,writes:[[8,7],[9,7],[7,242],[9,135]]});
+  assert.deepEqual(hold.writes,[]);
+  assert.deepEqual(hold.updates[0],{call:9,writes:[[7,146],[9,135]]});
+  assert.deepEqual(rest,{start:9,end:17,writes:[[8,255],[9,7]],updates:[]});
+  const after=pulseFragment(128,[0x90,0x9f,0x9e],settings)[2];
+  assert.deepEqual(after.updates[0],{call:18,writes:hold.updates[0].writes});
+});
+test('odd lengths defer updates but leave the attack on the early boundary',()=>{
+  const second=pulseFragment(24,[0xc0,0x80],settings)[1];
+  assert.equal(second.start,10);
+  assert.equal(second.updates[0].call,21);
+  for(const bad of [[],[0x9f],[0x01],[0xd0]])assert.throws(()=>pulseFragment(128,bad,settings));
 });

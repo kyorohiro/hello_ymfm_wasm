@@ -7,12 +7,13 @@ export function lengthUnits(code){
   return lengths[code];
 }
 
+const tickCall=(tempo,tick)=>1+Math.ceil((tick*256-59)/tempo);
 export function markerCalls(tempo,codes){
   if(!Number.isInteger(tempo)||tempo<1||tempo>255)throw RangeError('Expected E7 value 1–255');
   let units=0;
   return [1,...codes.map(code=>{
     units+=lengthUnits(code);
-    return 1+Math.ceil((Math.floor(units/2)*256-59)/tempo);
+    return tickCall(tempo,Math.floor(units/2));
   })];
 }
 
@@ -36,23 +37,57 @@ export function readTable(bytes,address,kind){
   };
 }
 
-export function createPulseUpdates({period,volume,vibrato}){
+function tableStep({period,volume,vibrato}){
   if(!Number.isInteger(period)||period<0||period>2047)throw RangeError('Invalid Pulse period');
   const level=readTable(volume.bytes,volume.address,'volume');
   const pitch=readTable(vibrato.bytes,vibrato.address,'vibrato');
-  let call=0;
-  return function advance(){
+  return function step(){
     const writes=[];
-    if(++call%3===0){
-      const offset=pitch(),nr22=level();
-      if(offset!==null){
-        const p=period+offset;
-        if(p<0||p>2047)throw RangeError('Period overflow is unverified');
-        writes.push([8,p&255],[9,p>>8]);
-      }
-      // Observed CH2 retrigger uses the base high byte, even across a pitch carry.
-      if(nr22!==null)writes.push([7,nr22],[9,128|(period>>8)]);
+    const offset=pitch(),nr22=level();
+    if(offset!==null){
+      const p=period+offset;
+      if(p<0||p>2047)throw RangeError('Period overflow is unverified');
+      writes.push([8,p&255],[9,p>>8]);
     }
+    // Observed CH2 retrigger uses the base high byte, even across a pitch carry.
+    if(nr22!==null)writes.push([7,nr22],[9,128|(period>>8)]);
     return writes;
   };
+}
+
+export function createPulseUpdates(settings){
+  const step=tableStep(settings);
+  let call=0;
+  return ()=>++call%3===0?step():[];
+}
+
+// Synthetic D3 CH2 fragments only. Attack at PLAY 1 excludes host startup writes.
+export function pulseFragment(tempo,bytes,settings){
+  const notes=Array.from(bytes);
+  if(!notes.length||(notes[0]&15)!==0||notes.some(op=>!Number.isInteger(op)||
+    op<0||op>=0xd0||![0,14,15].includes(op&15)))throw Error('Unsupported CH2 fragment');
+  const starts=markerCalls(tempo,notes.map(op=>op>>4));
+  const {period,volume}=settings;
+  let step,units=0;
+  return notes.map((op,i)=>{
+    const key=op&15,start=starts[i],end=starts[i+1];
+    // Odd cumulative lengths start the next command on the lower tick,
+    // but table reads wait for the upper tick (experiment C).
+    const ready=tickCall(tempo,Math.ceil(units/2));
+    const writes=[];
+    if(key===0){
+      step=tableStep(settings);
+      if(!volume.bytes[0]||volume.bytes.length<2)throw Error('Expected an initial volume pair');
+      writes.push([7,volume.bytes[1]],[8,period&255],[9,128|(period>>8)]);
+    }else if(key===15)writes.push([8,255],[9,7]);
+    const updates=[];
+    if(key!==15){
+      for(let call=3*Math.ceil(Math.max(start,ready)/3);call<end;call+=3){
+        const changes=step();
+        if(changes.length)updates.push({call,writes:changes});
+      }
+    }
+    units+=lengthUnits(op>>4);
+    return {start,end,writes,updates};
+  });
 }

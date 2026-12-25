@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createGbsDriver,readGbsHeader} from '../vgm_analyzer/gbs/driver.js';
 import {gbsTracks} from '../synth-dmg/gbs.js';
-import {lengthUnits,markerCalls,createPulseUpdates} from './timing.js';
+import {pulseFragment,lengthUnits,markerCalls,createPulseUpdates} from './timing.js';
 import {songEntry} from './sequence.js';
 
 const profiles={
@@ -83,6 +83,24 @@ function tables(run,tempo,[volume,vibrato]){
   }
 }
 
+function boundaries(run,tempo,notes,markers){
+  const volume=[2,242,1,146,4,82,0,0,81],vibrato=[1,1,3,2,2,3,0,0,82];
+  const next=run([...prefix(tempo),...notes.flatMap((op,i)=>markers?[duty,i%4*64,op]:[op])],volume,vibrato);
+  const expected=pulseFragment(tempo,notes,{period:1798,
+    volume:{bytes:Uint8Array.from(volume),address:0x5100},
+    vibrato:{bytes:Uint8Array.from(vibrato),address:0x5200}});
+  next();
+  for(const [i,{start,end,writes,updates}] of expected.entries()){
+    let pos=0;
+    for(let call=Math.max(2,start);call<end;call++){
+      const row=call===start?(markers?[[6,i%4*64],...writes]:writes.slice()):[];
+      if(updates[pos]?.call===call)row.push(...updates[pos++].writes);
+      assert.deepEqual(next(),row,'T='+tempo+' notes='+notes+' markers='+markers+' PLAY '+call);
+    }
+  }
+  assert.deepEqual(next(),[[8,255],[9,7]],'END '+tempo+' '+notes);
+}
+
 if(process.argv.length<3)throw Error('Pass paths to local GBS / ZIP files');
 for(const path of process.argv.slice(2)){
   const {tracks}=await gbsTracks(new File([await readFile(path)],path));
@@ -97,7 +115,21 @@ for(const path of process.argv.slice(2)){
       timing(run,t,[12,12,8,5,12,11],bounds);timings++;
     }
     for(const tempo of [64,128,192])for(const pair of cases){tables(run,tempo,pair);modulations++;}
+    let transitions=0;
+    for(const t of [24,64,100,128,192,255])for(let code=0;code<13;code++){
+      for(const key of [0,14,15])for(const markers of [true,false]){
+        boundaries(run,t,[0x90,code*16+key,0x80],markers);
+        transitions++;
+      }
+    }
+    for(let t=1;t<=255;t++)for(const markers of [true,false]){
+      for(const notes of [[0xc0,0xc0,0x80],[0xc0,0x9e,0x80],[0xc0,0x9f,0x80],
+                          [0x90,0x9f,0x9e,0x80],[0x90,0xcf,0xcf,0x80]]){
+        boundaries(run,t,notes,markers);
+        transitions++;
+      }
+    }
     const sha256=createHash('sha256').update(bytes).digest('hex');
-    console.log({title,sha256,timings,modulations,bounds});
+    console.log({title,sha256,timings,modulations,transitions,bounds});
   }
 }

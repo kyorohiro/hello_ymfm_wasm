@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {disassemble} from './sequence.js';
-import {createPulseUpdates} from './timing.js';
+import {pulseFragment} from './timing.js';
 import {pulse} from './instrument.js';
 import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
 import moduleFactory from '../generated/gameboy_apu_wasm.js';
@@ -132,23 +132,32 @@ function preview(){
   const rows=$('updates');
   rows.replaceChildren();
   try{
-    const advance=createPulseUpdates({period:0x706,
+    const notes=readHex('fragment');
+    if(notes.length>8)throw Error('Enter up to 8 notes or rests.');
+    const events=pulseFragment(Number($('tempo').value),notes,{period:0x706,
       volume:{address:0x5100,bytes:readHex('levels')},
       vibrato:{address:0x5200,bytes:readHex('offsets')}});
-    advance(); // PLAY 1 is the attack, outside the update model.
-    for(let call=2;call<=48;call++){
-      const writes=advance();
-      if(!writes.length)continue;
+    let total=0;
+    function add(call,label,writes){
+      if(++total>256)return;
       const row=rows.insertRow();
       row.insertCell().textContent=call;
       row.insertCell().textContent=((call-1)*70224*1000/4194304).toFixed(2)+' ms';
-      row.insertCell().textContent=writes.map(([r,v])=>'NR'+(15+r)+'='+hex(v)).join(' → ');
+      row.insertCell().textContent=label;
+      row.insertCell().textContent=writes.map(([r,v])=>'NR'+(15+r)+'='+hex(v)).join(' → ')||'—';
     }
-    $('previewStatus').textContent='Predicted updates only · NR24 bit 7 retriggers the pulse.';
+    for(const [i,event] of events.entries()){
+      const action={0:'Note',14:'Continue',15:'Rest'}[notes[i]&15];
+      add(event.start,hex(notes[i])+' · '+action,event.writes);
+      for(const {call,writes} of event.updates)add(call,'Table',writes);
+    }
+    add(events.at(-1).end,'FF · End',[[8,255],[9,7]]);
+    $('previewStatus').textContent=(total>256?'First 256 rows · ':'')+
+      'Prediction · startup writes omitted · NR24 bit 7 retriggers the pulse.';
   }catch(error){
     rows.replaceChildren();
     $('previewStatus').textContent=error.message;
   }
 }
-$('levels').oninput=$('offsets').oninput=preview;
+for(const id of ['levels','offsets','tempo','fragment'])$(id).oninput=preview;
 preview();
