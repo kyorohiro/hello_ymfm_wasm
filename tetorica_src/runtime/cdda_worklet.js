@@ -29,7 +29,7 @@ class CddaProcessor extends AudioWorkletProcessor{
   apply(item){const a=item.action;try{
     if(a.type==='stop'){this.queue=this.queue.filter(queued=>{if(queued.order<item.order){this.reply(queued.id,undefined,new Error('CD-DA playback stopped'));return false;}return true;});}
     if(a.type==='mix'){if(a.volume!==undefined)this.core.setGain(a.volume);if(a.mute!==undefined)this.core.setMuted(a.mute);this.pan=a.pan??this.pan??0;}
-    else if(a.type==='play'){this.core.play();if(a.sourceFrame)this.core.seek(a.sourceFrame);}
+    else if(a.type==='play'){this.core.play(a);if(a.sourceFrame)this.core.seek(a.sourceFrame);}
     else if(a.type==='seek')this.core.seek(a.sourceFrame);else this.core[a.type]();
     this.reply(item.id,this.status());
   }catch(error){if(item.id===undefined)this.port.postMessage({type:'cdda-error',error:String(error.message??error)});else this.reply(item.id,undefined,error);}}

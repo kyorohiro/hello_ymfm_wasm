@@ -137,7 +137,7 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 
 - [x] [itch.io](https://kyorohiro.itch.io/tetorica-huc6280-synth) 0.100.3 公開。Web 0da308f6、Tauri 46a9939。butler status で html 2866226、source 2866227、mac-arm64 2866229、mac-x64 2866235、win-x64 2866239、linux-x64-deb 2866242、linux-x64 2866244、linux-arm64-deb 2866246、linux-arm64 2866248 の処理完了を確認。
 
-## 9. MSM5205 波形編集（未公開）
+## 9. MSM5205 波形編集（0.100.4 公開済み）
 
 - [x] 波形拡大・移動、範囲試奏、選択バイト数と64 KiB使用量、RAM の Trim と1段階 Undo、WAV 変換前後の波形比較。[検証記録](REFERENCES.md)
 - [x] MSM5205 の選択範囲を samples/ に ADPCM と設定 JSON の組で保存。ADPCM と復号 WAV のダウンロード、Cassette 再取込時の有効長・Rate・Loop 復元を確認。[検証記録](REFERENCES.md)
@@ -147,3 +147,14 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] Files から .adpcm を開くと MSM5205 の RAM と設定を読み込み、Play・鍵盤で試奏できるようにする。[検証記録](REFERENCES.md)
 - [x] MSM5205 の RAM 再生中に Rate を反映。Play・鍵盤・Code で位置と復号状態を維持。[検証記録](REFERENCES.md)
 - [x] MSM5205 再生中の Loop 切替と範囲編集。橙の境界はドラッグ中、新規選択は離した時点で反映。鍵盤も選択範囲を試奏。[検証記録](REFERENCES.md)
+
+- [x] 0.100.4 公開。Web 26d52816、Tauri bb49a2d。署名・公証確認済みの Mac 版を含む全9チャンネルを確認。
+
+## 10. CD-DA 編集と CD-ROM² の同時演奏（未公開）
+
+- [x] Files／Session に音声用 CUE と WAV をまとめて読み込む。
+- [x] ステレオ波形、範囲指定、拡大、指定区間の試聴とループ。
+- [x] 選択範囲を MSM5205 または Auto DDA に転送。
+- [x] Code の CD-DA 区間再生と PSG・ADPCM 同時演奏例。
+- [x] 再生位置、区間、相対セクター、3音源の発音表示。
+- [ ] 配布版の検証と一括公開。

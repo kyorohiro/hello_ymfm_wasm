@@ -32,7 +32,7 @@ export function createCddaPlayer(adapter,{readFile,signal,getMix}={}) {
       await adapter.command({type:'stop'});check(token);await tail;check(token);
       source=next;selected=null;return next.tracks;
     },
-    /** @param {number} [number] @param {{offset?:number,at?:number}} [options] */
+    /** @param {number} [number] @param {{offset?:number,at?:number,selection?:{start:number,end:number,loop:boolean}}} [options] */
     play(number,options={}){return serial(async token=>{
       if(!source)throw new Error('Load CD-DA tracks before playback');
       const sourceFrame=secondsFrame(options.offset??0);
@@ -45,7 +45,7 @@ export function createCddaPlayer(adapter,{readFile,signal,getMix}={}) {
         await adapter.prepare(track.pcm,String(track.number),{signal:operationSignal});check(token);selected=track;
       }
       if(sourceFrame>selected.frames)throw new RangeError('CD-DA position is outside the track');
-      return adapter.command({type:'play',sourceFrame},options);
+      return adapter.command({type:'play',sourceFrame,...(options.selection?{selection:options.selection}:{})},options);
     });},
     /** @param {{at?:number}} [options] */
     pause:options=>serial(()=>adapter.command({type:'pause'},options)),

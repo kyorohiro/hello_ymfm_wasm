@@ -409,3 +409,16 @@ button.is-sounding::before { background:#ff9c25; opacity:1; box-shadow:0 0 0 1px
 .huc-dda-head { position:absolute; top:0; bottom:0; border-left:2px solid #ffca70; color:#ffca70; font:bold 12px monospace; text-shadow:0 1px 2px #000; }
 #ddaZoom { gap:5px; }
 #ddaVisible { font-size:.75rem; font-variant-numeric:tabular-nums; }
+
+#cddaRange { min-width:0; margin:6px 0; padding:6px; font-variant-numeric:tabular-nums; }
+#cddaRange legend { font-size:.85rem; }
+.cd-wave { position:relative; overflow:hidden; background:#112129; }
+#cddaWave { display:block; width:100%; height:clamp(88px,16vh,160px); touch-action:none; cursor:crosshair; }
+.cd-wave span { position:absolute; top:0; bottom:0; pointer-events:none; }
+#cddaMark { background:#61dccc22; border-inline:2px solid #6dd6ce; }
+#cddaCursor { width:2px; background:#fff; }
+.cd-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; }
+.cd-actions input[type=number] { width:11ch; }
+#cdMonitor { display:flex; gap:12px; font-size:.78rem; margin-bottom:4px; }
+#cdMonitor span::before { content:""; display:inline-block; width:.65em; height:.65em; border-radius:50%; margin-right:4px; background:#8888; }
+#cdMonitor .active::before { background:#20c992; box-shadow:0 0 5px #20c992; }

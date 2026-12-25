@@ -10,7 +10,7 @@
   <title>Tetorica HuC6280 Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_huc6280_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_huc6280_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=huc-msm-head-1">
+  <link rel="stylesheet" href="./synth.css?v=huc-cdda-range-1">
 </head>
 <body>
   <div id="hucStartup"><section>
@@ -266,8 +266,8 @@
             <label for="cddaSourceSelect">Source in Files or session <select id="cddaSourceSelect"><option value="">No CD audio sources</option></select></label>
             <button id="cddaLoadSource" type="button" disabled>Load selected source</button>
             <button id="cddaAddFiles" type="button">Add to Files…</button>
-            <button id="cddaOpenSession" type="button">Open session WAVs…</button>
-            <input id="cddaSessionInput" class="file-input" type="file" accept=".wav,audio/wav,audio/x-wav" multiple aria-label="Open temporary session WAV tracks">
+            <button id="cddaOpenSession" type="button">Open session WAVs / CUE…</button>
+            <input id="cddaSessionInput" class="file-input" type="file" accept=".cue,.wav,audio/wav,audio/x-wav" multiple aria-label="Open temporary session WAV tracks">
             <button id="cddaClearSession" type="button" disabled>Clear session WAVs</button>
             <button id="cddaCancelLoad" type="button" hidden>Cancel load</button>
           </div>
@@ -277,10 +277,24 @@
             <button id="cddaPlay" class="primary" type="button" disabled>Play</button>
             <button id="cddaStop" type="button" disabled>Stop</button>
           </div>
+          <fieldset id="cddaRange" hidden>
+            <legend>CD-ROM² · <output id="cddaFrame"></output></legend>
+            <div id="cdMonitor" aria-label="Output activity"><span>PSG</span><span>ADPCM</span><span>CD-DA</span></div>
+            <div class="cd-wave"><canvas id="cddaWave" width="1200" height="160" aria-label="Stereo PCM, drag to select frames"></canvas><span id="cddaMark"></span><span id="cddaCursor"></span></div>
+            <div class="cd-actions">
+              <label>Start <input type="number" id="cddaFrom" min="0"></label>
+              <label>End <input type="number" id="cddaTo" min="1"></label>
+              <output id="cddaSpan"></output>
+              <button type="button" id="cddaZoom">Zoom selection</button><button type="button" id="cddaFull">Zoom out</button>
+              <button type="button" id="cddaAll">Select all</button>
+              <button type="button" id="cddaPreview">Play range</button><label><input type="checkbox" id="cddaLoop"> Loop</label>
+              <button type="button" id="cddaToMsm">Send to MSM5205</button><button type="button" id="cddaToDda">Send to Auto DDA</button>
+            </div>
+          </fieldset>
           <div class="huc-cdda-seek"><input id="cddaSeek" type="range" min="0" max="0" step="0.01" value="0" aria-label="CD-DA playback position in seconds" disabled><output id="cddaPosition" for="cddaSeek">0:00.00 / 0:00.00</output></div>
           <p id="cddaSourceInfo" class="huc-help">Choose a 44.1 kHz stereo PCM16 WAV or a track manifest, then Load.</p>
           <p id="cddaSourceStatus" class="huc-help" role="status"></p>
-          <details class="spu-code-help"><summary aria-label="About CD audio tracks and storage">?</summary><p>This authored CD-DA source is shared with <code>await useSoundChip("cdda")</code>. UI and Code use the same track and cursor. Code Stop keeps the source and rewinds it. Project Files and Cassette exports retain their 16 MiB total budget. Open session WAVs keeps local File references outside Project storage: they are not saved, exported or recovered on reload. Reopen the original WAVs to use them again. Up to 99 session files / 512 MiB total; one track contains at most 256 MiB of PCM. Only the selected track is read. Track manifests use <code>{"tracks":[{"number":3,"file":"song.wav","title":"Song"}]}</code>; file paths are relative to the manifest. CD-DA is separate from VGM and this does not open a game disc, ISO or CUE. Keyboard keys can trigger the selected track at its original rate. Compressed audio and pitch shifting remain outside this player.</p></details>
+          <details class="spu-code-help"><summary aria-label="About CD audio tracks and storage">?</summary><p>This authored CD-DA source is shared with <code>await useSoundChip("cdda")</code>. UI and Code use the same track and cursor. Code Stop keeps the source and rewinds it. Project Files and Cassette exports retain their 16 MiB total budget. Open session WAVs keeps local File references outside Project storage: they are not saved, exported or recovered on reload. Reopen the original WAVs to use them again. Up to 99 session files / 512 MiB total; one track contains at most 256 MiB of PCM. Only the selected track is read. Track manifests use <code>{"tracks":[{"number":3,"file":"song.wav","title":"Song"}]}</code>; file paths are relative to the manifest. CD-DA is separate from VGM and supports UTF-8 audio CUE sheets. Select a CUE and its WAV files together. Drag across the waveform to select audio. End is exclusive. Play range uses Loop when pressed. Sending replaces the loaded MSM5205 sample or Auto DDA. Keyboard keys can trigger the selected track at its original rate. Compressed audio and pitch shifting remain outside this player.</p></details>
           <button type="button" data-add-cdrom2-examples>Add Code examples to Files</button>
         </div>
       </section>
@@ -360,7 +374,7 @@
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>
-  <script type="module" src="./startup.js?v=huc-msm-range-1"></script>
+  <script type="module" src="./startup.js?v=huc-cdda-range-1"></script>
   <dialog id="hesDialog" aria-labelledby="hesTitle">
     <form id="hesForm">
       <h2 id="hesTitle">Import HES · PC Engine</h2>

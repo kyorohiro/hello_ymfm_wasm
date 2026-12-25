@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // One selected authored CD-DA track and cursor, shared by UI and Code leases.
 // Parsing/selection never opens audio; long albums retain only selected PCM.
+import {stereoWav} from './cdda_wave.js';
+import {parseCddaCue} from './cdda_cue.js';
 import {createCddaAudio} from '../js/cdda_audio.js';
 import {createCddaPlayer} from '../js/cdda_player.js';
 import {createPceMediaOutput,readMediaReleaseSeconds} from './media_output.js?v=huc-media-live-1';
@@ -22,8 +24,7 @@ function relativeFile(file,path){
 // shared player use its original validated WAV path without a second PCM copy.
 function ownTrack(track){
   if(!(track.pcm instanceof Uint8Array)||!track.pcm.length||track.pcm.length>CDDA_MAX_TRACK_BYTES)throw RangeError('CD-DA selected PCM exceeds 256 MiB');
-  const wav=new Uint8Array(44+track.pcm.length),v=new DataView(wav.buffer),tag=(offset,text)=>wav.set(new TextEncoder().encode(text),offset);
-  tag(0,'RIFF');v.setUint32(4,wav.length-8,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);v.setUint32(24,44100,true);v.setUint32(28,176400,true);v.setUint16(32,4,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,track.pcm.length,true);wav.set(track.pcm,44);
+  const wav=stereoWav(track.pcm);
   const {pcm,...metadata}=track;
   return{wav,info:{...metadata,frames:track.pcm.length/4,duration:track.pcm.length/176400,bytes:track.pcm.length,sampleRate:44100,channels:2}};
 }
@@ -106,6 +107,7 @@ export function createCddaSource({ensureAudio,getAudio,readFile,onState=()=>{},o
       if(input instanceof ArrayBuffer||input instanceof Uint8Array)bytes=input;
       else if(typeof input==='string'&&!input.trimStart().startsWith('{')){if(!reader)throw Error('CD-DA file loading requires readFile');const data=await reader(path??input,{signal:item.signal});checkLoad(item);
         if(/\.json$/i.test(input))manifest=new TextDecoder().decode(data);else bytes=data;}
+      if(bytes&&/\.cue$/i.test(path??'')){manifest=parseCddaCue(bytes);bytes=null;}
       if(bytes&&/\.json$/i.test(path??'')){manifest=new TextDecoder().decode(bytes);bytes=null;}
       let next,track;
       if(bytes){const source=createCddaWavTrackSource(bytes,{title:name});track=ownTrack(await source.getTrack(1,{signal:item.signal}));next={name,path,format:'wav',tracks:copyTracks(source.tracks),source:null};}
@@ -132,12 +134,22 @@ export function createCddaSource({ensureAudio,getAudio,readFile,onState=()=>{},o
   }
   function transportTask(run,lease,token=operation){const ticket={};transport.add(ticket);emit();return serial(run,lease,token).finally(()=>{transport.delete(ticket);emit();});}
   async function play(number,options={},lease){
-    checkLease(lease);const token=operation;const schedule=timing(options),offset=frame(options.offset??0);if(!asset)throw Error('Load CD-DA tracks before playback');
+    checkLease(lease);const token=operation;const schedule=timing(options),offset=frame(options.offset??0);
+    const ranged=options.end!==undefined||options.loop!==undefined;
+    if(options.loop!==undefined&&typeof options.loop!=='boolean')throw TypeError('CD-DA loop must be boolean');
+    const end=options.end===undefined?undefined:frame(options.end);
+    if(end!==undefined&&end<=offset)throw RangeError('CD-DA end must follow offset');
+    if(!asset)throw Error('Load CD-DA tracks before playback');
     const chosen=number??selected?.info.number??asset.tracks[0].number;
     if(!Number.isInteger(chosen)||!asset.tracks.some(track=>track.number===chosen))throw RangeError('Unknown CD-DA track number');
     // Select/validate a different track before touching the current transport.
-    if(chosen!==selected?.info.number)await selectTrack(chosen,{},lease,offset);check(token,lease);
+    if(chosen!==selected?.info.number)await selectTrack(chosen,{},lease,end??(ranged?offset+1:offset));check(token,lease);
     if(offset>selected.info.frames)throw RangeError('CD-DA position is outside the track');
+    if(ranged){
+      const limit=end??selected.info.frames;
+      if(limit>selected.info.frames||offset>=limit)throw RangeError('Invalid CD-DA selection');
+      schedule.selection={start:offset,end:limit,loop:options.loop??false};
+    }
     const priorRelease=releasing;authority++;cancelPreview();cancelRelease();const playback=lastPlayback={generation:++playbackGeneration,cancelled:false};
     const checkPlayback=()=>{if(playback.cancelled)throw abort();};
     return transportTask(async token=>{checkPlayback();const item=await ensureEndpoint(token,lease);check(token,lease);checkPlayback();
@@ -239,7 +251,8 @@ export function createCddaSource({ensureAudio,getAudio,readFile,onState=()=>{},o
       async dispose(){checkLease(lease);lease.closed=true;leases.delete(lease);if(pending?.lease===lease)cancelLoad();await stopPhysical();onDispose();}};
     for(const key of ['id','sourceId','chip'])Object.defineProperty(client,key,{writable:false});return Object.seal(client);
   }
-  return{read,list,load,preview,selectTrack,readySeek,play,pause,resume,stop,stopIfPlaybackGeneration,seek,getState,useCodeClient,revokeCode,stopCode,cancelLoad,
+  // Borrowed, read-only view for the local inspector; never exposed to user Code.
+  return{pcmView:()=>selected?new DataView(selected.wav.buffer,44):null,read,list,load,preview,selectTrack,readySeek,play,pause,resume,stop,stopIfPlaybackGeneration,seek,getState,useCodeClient,revokeCode,stopCode,cancelLoad,
     subscribe(listener){if(typeof listener!=='function')throw TypeError('Expected a CD-DA source listener');listeners.add(listener);return()=>listeners.delete(listener);},
     async clear(){checkLease();const ticket=++authority;cancelLoad();try{await stopCode();}finally{if(authority===ticket){retire(starting);retire(endpoint);asset=null;selected=null;positionFrame=0;actual=null;revision++;error=null;emit();}}return authority===ticket;},
     async dispose(){if(dead||closing)return;closing=true;cancelLoad();try{await stopCode();}finally{dead=true;closing=false;retire(starting);retire(endpoint);transport.clear();listeners.clear();}},

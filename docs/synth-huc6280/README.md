@@ -212,6 +212,45 @@ the selected source. The position bar shows elapsed / total time. Seeking a
 ready track sets its next starting position without opening audio; seeking a
 playing or paused track retains its transport state.
 
+### CUE sheets and range playback
+
+Choose a UTF-8 audio CUE sheet and its stereo WAVs together. In **Add to Files**,
+pick the CUE in the source list and press **Load selected source**. In **Open
+session WAVs / CUE**, the first CUE opens automatically. Session files match
+by unique WAV basename in the same batch. Project paths are relative to the
+CUE and case-sensitive. Use matching names in one folder for a flat import.
+CUE counts toward the session file limit and has a 1 MiB maximum.
+
+```text
+FILE "stereo.wav" WAVE
+  TRACK 01 AUDIO
+    INDEX 01 00:00:00
+  TRACK 02 AUDIO
+    INDEX 01 00:10:00
+```
+
+Each track begins at INDEX 01. An optional INDEX 00 in the same WAV ends
+the preceding track before the gap. A new FILE starts a new timeline.
+Binary disc images, mixed-mode tracks and synthetic gap commands are unsupported.
+
+Drag across the stereo waveform or enter **Start** and **End** in PCM frames
+relative to the track. **Zoom selection** magnifies the region. **Play range**
+uses the current boundaries and Loop checkbox on each press. Pause and Resume
+keep the range. Stop rewinds the track. Seeking outside a range exits it.
+The cursor shows the track-relative frame and CD sector. PSG, ADPCM and CD-DA
+indicators follow the same activity setting and mute rules as the chip tabs.
+
+**Send to MSM5205** replaces the sample at its current ADPCM rate within
+64 KiB. **Send to Auto DDA** replaces the shared instrument's DDA with 5-bit
+mono at 44.1 kHz. Choose a shorter interval if the conversion exceeds the
+destination capacity or the 32 MiB transfer limit. Save separately to keep it.
+The original WAV is unchanged.
+
+In Code, `await cd.load("/album.cue")` uses Files. For example,
+`await cd.play(2,{offset:0.25,end:1.75,loop:true})` loops 1.5 seconds
+of track 2. Time values are in seconds, end exclusive. See
+`/examples/cdrom2.js` for three-source playback with generated test signals.
+
 Manifests use the existing format, for example `album.cdda.json`:
 
 ```json
@@ -228,7 +267,7 @@ validates its candidate before replacing the current track. It does not cache
 every WAV in an album or convert whole tracks into Float32 arrays.
 
 **Files / Cassette retain their 16 MiB total limit.** For a longer song, use
-**Open session WAVs…** to choose local WAV files. This retains File references
+**Open session WAVs / CUE…** to choose local WAV files. This retains File references
 outside the Project, then loads the selected WAV without starting playback.
 Unselected files are not read. The session limits are **99 files**, **512 MiB
 of referenced files in total**, and **256 MiB of PCM per track**. The per-file
@@ -253,7 +292,7 @@ For example, after loading a long session WAV in the tab, Code can simply call
 `const cd = await useSoundChip("cdda"); await cd.play();` without importing it
 into Files. Pending old Code operations cannot replace a newer UI source.
 CD-DA uses the existing Mixer / Master / monitor route and remains separate
-from a VGM recording. This player does not open CDs, ISO, CUE, BIOS or games,
+from a VGM recording. This player does not open CDs, ISO, BIOS or games,
 and does not turn tracks into pitched keyboard instruments.
 
 ## Code and Files
@@ -389,7 +428,7 @@ changes do not create extra players. Types and source navigation cover all
 three objects.
 
 **Files → Examples** adds missing scripts under `examples/`, including
-`huc6280.js`, `huc6280-timed.js`, `msm5205.js`, `msm5205-selection.js` and `cdda.js`. The existing **Add Code examples to
+`huc6280.js`, `huc6280-timed.js`, `msm5205.js`, `msm5205-selection.js`, `cdda.js` and `cdrom2.js`. The existing **Add Code examples to
 Files** buttons in the MSM5205 and CD-DA tabs use the same action. The HuC6280
 example plays the current instrument. The selection example uses your saved
 sample. The other media examples generate tones locally. Only missing paths are added. Existing user files,
@@ -1114,10 +1153,16 @@ Codeと画面は同じ編集用MSM5205を共有し、UIのPlayやサンプル変
 Code Stop後もMSM5205素材を保持します。CD-DAも画面とCodeで同じsource／track／cursorを共有し、Code Stop後は音声を保って先頭へ戻します。
 元ファイルはFiles／Cassetteへ保存し、現在のADPCM選択・再生設定はsession限定です。
 VGMのMSM5205は別の参照decoderで、この画面へのLive表示ではありません。
-CD-DAタブはFilesのWAV／track manifestをLoadし、Track選択とPlay／Pause／Resume／Stop／時間表示／Seekを使えます。
+CD-DAタブはFilesのWAV／CUE／track manifestをLoadし、Track選択とPlay／Pause／Resume／Stop／時間表示／Seekを使えます。
 source読込とtrack選択だけでは再生せず、Ready中のSeekも音源を開きません。UI操作でCodeや他の音源は止めません。
 WAVは44.1kHz stereo PCM16のみ。manifestのWAV相対パスはmanifest基準、Codeのsource相対パスは読込時の実行ファイル基準で固定します。
-長い音声はOpen session WAVs…でFile参照を保持し、選択したtrackだけを読み込みます。Files／Cassetteの合計16MiB制限は変えません。
+UTF-8 の CUE と参照する WAV を一緒に選びます。Files では同じ階層でファイル名の大文字・小文字を合わせ、CUE を選んで Load します。Session では同時に選んだ WAV の名前で照合し、最初の CUE が開きます。CUE は最大 1 MiB でファイル数に含みます。FILE WAVE と TRACK AUDIO に対応し、INDEX 01 を曲頭、同じ WAV 内の INDEX 00 を前曲の終点として扱います。混在ディスクや BIN は対象外です。
+
+波形のドラッグまたは Start／End で範囲を指定します。単位は曲頭からの PCM フレームで End は含みません。Zoom selection で拡大、Play range を押した時点の範囲と Loop 設定で試聴します。範囲外にシークすると区間再生を解除します。現在のフレームと曲頭からのセクター数、各音源タブと連動する発音ランプを表示します。
+
+Send to MSM5205 は現在のレートで ADPCM に変換して RAM を置き換え、Send to Auto DDA は 44.1 kHz の 5 ビットモノラルとして Auto の DDA を置き換えます。転送用 WAV は最大 32 MiB、MSM5205 は変換後 64 KiB までです。元の WAV は保持されます。3音源を Code から同時に鳴らす例は `/examples/cdrom2.js` にあります。
+
+長い音声はOpen session WAVs / CUE…でFile参照を保持し、選択したtrackだけを読み込みます。Files／Cassetteの合計16MiB制限は変えません。
 sessionは最大99ファイル・参照合計512MiB、1trackのPCMは256MiB。1WAV全体の上限は256MiB＋header余裕1MiBです。
 256MiBを超えるFileは本文を読む前にheaderだけで容量を確認し、その大きいFileの非音声headerを1MiB・header walkを256chunkまでに制限します。
 session音声はProject保存・export・local recovery・再読込に含まれません。元WAVを保管して、必要時に再度開いてください。
@@ -1134,7 +1179,7 @@ Files保存は操作終了時にまとめます。MSM5205／CD-DAの鍵盤離鍵
 VGM1.72のMSM5205 clock／flags／0x32命令を含む曲をHuC6280と一緒に再生でき、MSM単独も受け付けます。
 MSMを含むVGMは完全なペア状態がないためSeekを先頭から再構築し、Pause／Resumeは同じ再生状態を保ちます。
 CD-DAはVGMには含まれず、Filesやsessionから読み込んだ音声トラックとして再生します。
-MSM5205の読み込んだサンプル全体の波形お絵描き・鍵盤音程・専用preset、圧縮音声の変換、ディスク／ISO／CUE／BIOS／ゲーム実行は今回の範囲外です。
+MSM5205の読み込んだサンプル全体の波形お絵描き・鍵盤音程・専用preset、圧縮音声の変換、ディスク／ISO／BIOS／ゲーム実行は今回の範囲外です。
 Waveは6声、Noiseは実機のCH5／CH6を使う2声。波形は32点・5bitで、
 Main／LFOを切り替えて1つのcanvasで描きます。
 Hardware LFOはCH2→CH1の専用配線で、有効時はCH1の単音へ切り替わります。

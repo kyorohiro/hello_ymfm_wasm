@@ -38,6 +38,7 @@ export function createCddaInputReader({project,session,getExecutionPath=()=>'/in
 export function isCddaProjectEntry(entry,data) {
   const path=entry?.path,type=entry?.fileType??entry?.type;
   if(typeof path!=='string'||entry?.session||isCddaSessionPath(path))return false;
+  if(/\.cue$/i.test(path))return ['binary','text'].includes(type);
   if(/\.wav$/i.test(path))return type==='binary';
   if(!/\.json$/i.test(path)||!['text','binary'].includes(type))return false;
   if(/\.cdda\.json$/i.test(path))return true;

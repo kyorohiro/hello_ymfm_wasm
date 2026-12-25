@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Authored CD audio transport; session files deliberately stay outside Cassette.
+import {setupCddaWave} from './cdda_wave.js';
 import {isCddaProjectEntry,isCddaSessionPath} from './cdda_inputs.js';
 const setHostTimer=globalThis.setTimeout.bind(globalThis),clearHostTimer=globalThis.clearTimeout.bind(globalThis);
 const clock=seconds=>{const centis=Math.round(Math.max(0,seconds??0)*100);return `${Math.floor(centis/6000)}:${((centis%6000)/100).toFixed(2).padStart(5,'0')}`;};
 const label=value=>String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,160);
 
-export function setupCddaControls({root,source,session,project,addFiles,onStatus=()=>{},onOutput=()=>{},beforePlay=()=>{},afterPlay=()=>{},isVisible=()=>true}={}){
+export function setupCddaControls({root,source,session,project,addFiles,transfer,onStatus=()=>{},onOutput=()=>{},beforePlay=()=>{},afterPlay=()=>{},isVisible=()=>true}={}){
   const doc=root.ownerDocument,win=doc.defaultView??globalThis,$=id=>root.querySelector('#'+id),listeners=[];
   const select=$('cddaSourceSelect'),trackSelect=$('cddaTrackSelect'),load=$('cddaLoadSource'),play=$('cddaPlay'),stop=$('cddaStop'),seek=$('cddaSeek');
   const stateNode=$('cddaSourceState'),info=$('cddaSourceInfo'),status=$('cddaSourceStatus'),position=$('cddaPosition'),storage=$('cddaStorageNote'),input=$('cddaSessionInput');
@@ -14,6 +15,7 @@ export function setupCddaControls({root,source,session,project,addFiles,onStatus
   const jsonCache=new Map();
   const listen=(node,type,fn)=>{node.addEventListener(type,fn);listeners.push(()=>node.removeEventListener(type,fn));};
   const report=error=>{if(disposed||error?.name==='AbortError')return;localError=error?.message??String(error);render();onStatus('CD-DA: '+localError,true);};
+  const renderWave=setupCddaWave({$,source,listen,preview:options=>startPlayback(options),transfer,report,isVisible});
   function cancelPlay(){playSerial++;playPending=false;render();}
   function cancelLoad({all=false}={}){loadSerial++;loading?.controller.abort();loading=null;if(all)source.cancelLoad();}
   function projectEntries(){
@@ -29,7 +31,7 @@ export function setupCddaControls({root,source,session,project,addFiles,onStatus
     if(loading?.path&&!files.some(entry=>entry.path===loading.path&&entry.revision===loading.revision))cancelLoad();
     const nextSignature=JSON.stringify(files.map(entry=>[entry.path,entry.revision]));
     if(signature!==nextSignature){
-      signature=nextSignature;const empty=doc.createElement('option');empty.value='';empty.textContent=files.length?'Choose WAV / track manifest…':'No CD audio sources';empty.disabled=true;
+      signature=nextSignature;const empty=doc.createElement('option');empty.value='';empty.textContent=files.length?'Choose WAV / CUE / track manifest…':'No CD audio sources';empty.disabled=true;
       const groups=['Project Files','Session WAVs'].map(text=>{const group=doc.createElement('optgroup');group.label=text;return group;});
       for(const entry of files){const option=doc.createElement('option');option.value=entry.path;option.textContent=label(entry.session?entry.name:entry.path.slice(1));groups[entry.session?1:0].append(option);}
       select.replaceChildren(empty,...groups.filter(group=>group.children.length));
@@ -40,6 +42,7 @@ export function setupCddaControls({root,source,session,project,addFiles,onStatus
   }
   function render(){
     if(disposed)return;const value=source.read(),track=value.track,asset=value.asset,tracks=asset?.tracks??[],duration=track?.frames/44100||0;
+    renderWave(value);
     if(lastRevision!==value.revision){lastRevision=value.revision;localError='';seekDraft=null;seekCancelled=true;}
     const origin=asset?(isCddaSessionPath(asset.path)||tracks.some(item=>isCddaSessionPath(item.file))?'session':asset.path?'project':'memory'):'none';
     const data={sourceId:value.sourceId,revision:value.revision,state:value.state,sourceState:value.state,busy:value.busy||sessionBusy,playPending,selectedTrack:value.selectedTrack??'',trackFrames:track?.frames??0,positionFrames:Math.round(value.position*44100),duration,sessionCount:session.list().length,sourcePath:asset?.path??'',sourceKind:origin};
@@ -53,7 +56,7 @@ export function setupCddaControls({root,source,session,project,addFiles,onStatus
     stop.disabled=!(playPending||value.transportPending||value.busy||['playing','paused'].includes(value.state));
     $('cddaClearSession').disabled=!session.list().length||sessionBusy;
     stateNode.textContent=playPending?pendingLabel:sessionBusy?'Clearing session…':value.busy?'Loading track…':value.state==='empty'?'Empty':value.state==='ready'?'Ready':value.state==='playing'?'Playing':value.state==='paused'?'Paused':'Finished';
-    info.textContent=asset&&track?`${label(asset.name)} · Track ${track.number} · ${label(track.title||track.file?.split('/').pop()||'Audio')} · ${clock(duration)} · ${track.bytes.toLocaleString()} PCM bytes · 44.1 kHz stereo PCM16`:'Choose a 44.1 kHz stereo PCM16 WAV or a track manifest, then Load.';
+    info.textContent=asset&&track?`${label(asset.name)} · Track ${track.number} · ${label(track.title||track.file?.split('/').pop()||'Audio')} · ${clock(duration)} · ${track.bytes.toLocaleString()} PCM bytes · 44.1 kHz stereo PCM16`:'Choose a 44.1 kHz stereo PCM16 WAV, CUE or track manifest, then Load.';
     const shown=Math.max(0,Math.min(duration,seekDraft??value.position));seek.max=String(duration);seek.value=String(shown);seek.disabled=!track||value.busy||sessionBusy||playPending;
     seek.setAttribute('aria-valuetext',`${clock(shown)} of ${clock(duration)}`);position.textContent=`${clock(shown)} / ${clock(duration)}`;
     const files=session.list(),bytes=files.reduce((sum,file)=>sum+file.size,0);
@@ -85,7 +88,7 @@ export function setupCddaControls({root,source,session,project,addFiles,onStatus
   listen(trackSelect,'change',()=>{const number=Number(trackSelect.value);trackSelect.blur();void chooseTrack(number);});
   listen($('cddaAddFiles'),'click',()=>{doc.activeElement?.blur?.();addFiles();});
   listen($('cddaOpenSession'),'click',()=>{doc.activeElement?.blur?.();input.value='';input.click();});
-  listen(input,'change',()=>{const files=[...input.files];input.value='';if(!files.length)return;localError='';try{const paths=session.addFiles(files);selected=paths[0]??selected;refreshSources();void loadSelected();}catch(error){report(error);}});
+  listen(input,'change',()=>{const files=[...input.files];input.value='';if(!files.length)return;localError='';try{const paths=session.addFiles(files);selected=paths.find(path=>path.endsWith('.cdda.json'))??paths[0]??selected;refreshSources();void loadSelected();}catch(error){report(error);}});
   listen($('cddaClearSession'),'click',()=>{
     doc.activeElement?.blur?.();const asset=source.read().asset;
     const sessionDependent=asset&&(isCddaSessionPath(asset.path)||asset.tracks.some(track=>isCddaSessionPath(track.file)));
@@ -97,18 +100,19 @@ export function setupCddaControls({root,source,session,project,addFiles,onStatus
     })().catch(report).finally(()=>{sessionBusy=false;render();});
   });
   listen($('cddaCancelLoad'),'click',()=>{doc.activeElement?.blur?.();cancelLoad({all:true});localError='';render();onStatus('CD-DA load cancelled · previous track kept.');});
-  listen(play,'click',()=>{
+  listen(play,'click',()=>startPlayback());
+  function startPlayback(range){
     play.blur();localError='';const value=source.read(),serial=++playSerial;
-    pendingLabel=value.state==='playing'?'Pausing…':value.state==='paused'?'Resuming…':'Starting…';playPending=true;render();
+    pendingLabel=range?'Starting…':value.state==='playing'?'Pausing…':value.state==='paused'?'Resuming…':'Starting…';playPending=true;render();
     void(async()=>{
-      if(value.state==='playing')await source.pause();
+      if(!range&&value.state==='playing')await source.pause();
       else {
         const ready=beforePlay();if(ready&&typeof ready.then==='function')await ready;if(disposed||serial!==playSerial)return;
-        if(value.state==='paused')await source.resume();else await source.play(value.selectedTrack,{offset:value.position>=value.track.frames/44100?0:value.position});
+        if(!range&&value.state==='paused')await source.resume();else await source.play(value.selectedTrack,range??{offset:value.state==='ended'||value.position>=value.track.frames/44100?0:value.position});
       }
-      if(disposed||serial!==playSerial)return;if(value.state!=='playing')await afterPlay();onOutput();
+      if(disposed||serial!==playSerial)return;if(range||value.state!=='playing')await afterPlay();onOutput();
     })().catch(error=>{if(serial===playSerial)report(error);}).finally(()=>{if(!disposed&&serial===playSerial){playPending=false;render();}});
-  });
+  }
   listen(stop,'click',()=>{stop.blur();cancelPlay();cancelLoad({all:true});seekDraft=null;localError='';void source.stop().then(onOutput).catch(report);});
   listen(seek,'pointerdown',()=>{seekPointer=true;seekCancelled=false;seekRevision=source.read().revision;});
   listen(seek,'input',()=>{

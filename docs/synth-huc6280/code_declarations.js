@@ -64,7 +64,9 @@ type Huc6280CodeMsm5205=Omit<PlaygroundMsm5205API,'loadMemory'|'loadSample'> & {
   /** Release this Code lease; the UI's authored sample and clock remain. */
   dispose():Promise<void>;
 };
-type Huc6280CodeCdda=Omit<PlaygroundCddaAPI,'list'> & {
+type Huc6280CodeCdda=Omit<PlaygroundCddaAPI,'list'|'play'> & {
+  /** Track-relative seconds. End is exclusive. Loop repeats offset..end at 44.1 kHz. */
+  play(track?:number,options?:PlaygroundCddaTiming & {offset?:number,end?:number,loop?:boolean}):Promise<unknown>;
   readonly id:string;readonly chip:'cdda';readonly sourceId:string;
   list():ReadonlyArray<PlaygroundCddaTrack>;
   /** Release this Code lease; the UI's track selection and Synth clock remain. */

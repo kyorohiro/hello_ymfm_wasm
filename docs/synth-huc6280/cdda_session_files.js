@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Disk-backed session references only. Nothing enters Files, IndexedDB,
 // Cassette, a Float32 decoder, an AudioContext or an output route here.
+import {parseCddaCue} from './cdda_cue.js';
 import {CDDA_MAX_TRACK_BYTES} from '../js/cdda_source.js';
 
 export const CDDA_SESSION_ROOT='/session-cdda';
@@ -53,6 +54,10 @@ function metadata(file) {
   const size=file.size;
   if(!Number.isSafeInteger(size)||size<1||size>CDDA_SESSION_MAX_FILE_BYTES)throw new RangeError('CD-DA session WAV must contain 1..269484032 bytes (256 MiB PCM plus up to 1 MiB of headers)');
   const original=file.name===undefined?'Session.wav':file.name;
+  if(typeof original==='string'&&/\.cue$/i.test(original)){
+    if(size>1024*1024)throw invalid('CUE exceeds 1 MiB');
+    return {file,name:original,size,stem:'cue',cue:true};
+  }
   if(typeof original!=='string'||!/\.wav$/i.test(original))throw invalid('choose WAV files; compressed audio is unsupported');
   const name=original.split(/[\\/]/).at(-1).replace(/[\u0000-\u001f\u007f\u2028\u2029]/g,' ').trim();
   if(!name||!/\.wav$/i.test(name))throw invalid('WAV file name is missing');
@@ -93,11 +98,14 @@ export function createCddaSessionFiles() {
         nextTotal+=entry.size;
         if(nextTotal>CDDA_SESSION_MAX_TOTAL_BYTES)throw new RangeError('CD-DA session WAVs exceed the 512 MiB aggregate limit');
         let suffix=1,path;
-        do{path=`${CDDA_SESSION_ROOT}/${entry.stem}${suffix===1?'':'-'+suffix}.wav`;suffix++;}while(reserved.has(path.toLowerCase()));
+        do{path=`${CDDA_SESSION_ROOT}/${entry.stem}${suffix===1?'':'-'+suffix}.${entry.cue?'cdda.json':'wav'}`;suffix++;}while(reserved.has(path.toLowerCase()));
         reserved.add(path.toLowerCase());entry.path=path;
         entry.public=Object.freeze({path,name:entry.name,size:entry.size,session:true});
       }
       // Validate the entire batch before retaining any reference or path.
+      for(const entry of candidates)if(entry.cue){
+        entry.wavs=candidates.filter(x=>!x.cue).map(x=>x.public);
+      }
       for(const entry of candidates){entries.set(entry.path,entry);issuedPaths.add(entry.path.toLowerCase());}
       totalBytes=nextTotal;notify();return Object.freeze(candidates.map(entry=>entry.path));
     },
@@ -110,6 +118,14 @@ export function createCddaSessionFiles() {
       const bytes=await entry.file.arrayBuffer();
       checkCurrent();
       if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==entry.size)throw invalid('selected WAV bytes differ from their File metadata');
+      if(entry.cue){
+        const manifest=parseCddaCue(bytes,name=>{
+          const matches=entry.wavs.filter(x=>x.name.normalize().toLowerCase()===name.split('/').at(-1).normalize().toLowerCase());
+          if(matches.length!==1)throw invalid('select the CUE together with exactly one '+name);
+          return matches[0].path;
+        });
+        return new TextEncoder().encode(JSON.stringify(manifest));
+      }
       return new Uint8Array(bytes);
     },
     clear(){check();generation++;entries.clear();totalBytes=0;notify();},

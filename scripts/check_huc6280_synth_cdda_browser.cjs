@@ -125,6 +125,42 @@ async function check(browser,name,origin,f){
 
     step('CD-DA controls keep keyboard focus predictable and fit1240/390 without additional audio routes');
     for(const width of [1240,390]){await page.setViewportSize({width,height:1050});await tab(page);await page.locator('#cddaSeek').focus();await page.keyboard.press('End');await until(()=>ui(page).then(x=>frame(x)===1146600),'Seek End');await page.locator('#cddaSeek').focus();await page.keyboard.press('Home');await until(()=>ui(page).then(x=>frame(x)===0),'Seek Home');await page.locator('#synthTitle').click();await page.keyboard.press('a');await wait(60);assert.equal((await audio(page)).peak,0,'CD-DA tab does not trigger a HuC key');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await fs.mkdir(config.screenshots,{recursive:true});await page.screenshot({path:path.join(config.screenshots,name+'-'+width+'.png'),fullPage:true});}
+    step('session CUE, track-relative waveform selection, loop, pause and send to both chips');
+    await page.setViewportSize({width:1240,height:1050});
+    const cue='FILE "My stereo.wav" WAVE\n TRACK 03 AUDIO\n INDEX 01 00:00:00\n TRACK 04 AUDIO\n INDEX 01 00:01:00';
+    await page.locator('#cddaSessionInput').setInputFiles([
+      {name:'My stereo.wav',mimeType:'audio/wav',buffer:wav(2)},
+      {name:'test.cue',mimeType:'text/plain',buffer:Buffer.from(cue)}]);
+    await until(()=>ui(page).then(x=>+x.trackFrames===44100&&+x.selectedTrack===3&&settled(x)),'CUE boundaries');
+    await chooseTrack(4);
+    await page.locator('#cddaWave').scrollIntoViewIfNeeded();
+    await page.locator('#cddaWave').hover();
+    const rect=await page.locator('#cddaWave').boundingBox();
+    await page.mouse.move(rect.x+rect.width*.25,rect.y+30);
+    await page.mouse.down();await page.mouse.move(rect.x+rect.width*.5,rect.y+30);await page.mouse.up();
+    await page.locator('#cddaZoom').click();
+    assert(await page.locator('#cddaFull').isEnabled());
+    await page.locator('#cddaLoop').check();
+    await page.locator('#cddaPreview').click();await phase(page,'playing');await wait(1100);
+    assert.equal(state(await ui(page)),'playing');assert.match(await page.locator('#cddaFrame').textContent(),/Loop/);
+    await page.locator('#cddaPlay').click();await phase(page,'paused');
+    assert(Math.abs(frame(await ui(page))-16537)<5700);
+    await page.locator('#cddaStop').click();await phase(page,'ready');
+    await page.locator('#cddaToMsm').click();await page.locator('#msm5205Controls').waitFor({state:'visible'});
+    await tab(page);await page.locator('#cddaToDda').click();
+    await page.locator('#huc6280ChipPanel').waitFor({state:'visible'});
+    step('cdrom2.js plays a CD loop with PSG and ADPCM on the shared clock');
+    const {PC_ENGINE_CODE_EXAMPLES}=await import(pathToFileURL(path.join(repo,'docs/synth-huc6280/cdrom2_examples.js')).href);
+    await source(page,PC_ENGINE_CODE_EXAMPLES['/examples/cdrom2.js']);
+    await page.locator('#synthCodeRunButton').click();
+    await until(async()=>{
+      const error=await page.locator('#synthCodeError').textContent();if(error)throw Error(error);
+      return state(await ui(page))==='playing';
+    },'CD-ROM² example playing');
+    await wait(2100);assert.equal(state(await ui(page)),'playing');
+    assert.match(await page.locator('#cddaFrame').textContent(),/Loop/);
+    assert((await audio(page)).peak>0);
+    await page.locator('#synthCodeStopButton').click();
     measurements.graph=await graph(page);assert.equal(measurements.graph.contexts,1);assert.equal(measurements.graph.destinationConnections,1);assert(measurements.graph.muted);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);return{browser:name,passed:true,checks,measurements,pageErrors:errors,consoleErrors};
   }catch(error){await fs.mkdir(config.screenshots,{recursive:true});await page.screenshot({path:path.join(config.screenshots,name+'-failure.png'),fullPage:true}).catch(()=>{});error.receipt={browser:name,passed:false,error:error.stack,checks,measurements,diagnostic:{stage,ui:await ui(page).catch(()=>null),status:await page.locator('#cddaSourceStatus').textContent().catch(()=>''),codeError:await page.locator('#synthCodeError').textContent().catch(()=>''),graph:await graph(page).catch(()=>null)},pageErrors:errors,consoleErrors};throw error;}
   finally{releaseStartup();await page.evaluate(()=>{__cddaUiAudit.releaseReads();__cddaUiAudit.releaseUploads();}).catch(()=>{});await page.close();}

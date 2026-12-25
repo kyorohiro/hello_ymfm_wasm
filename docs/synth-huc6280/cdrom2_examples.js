@@ -1,5 +1,19 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Original, generated sounds: no disc audio or game assets are embedded.
+const demoWav=`const frames = 44100 * 2;
+const wav = new Uint8Array(44 + frames * 4);
+const view = new DataView(wav.buffer);
+const tag = (offset, value) => [...value].forEach((c, i) => { wav[offset + i] = c.charCodeAt(0); });
+tag(0, "RIFF"); view.setUint32(4, wav.length - 8, true); tag(8, "WAVE");
+tag(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+view.setUint16(22, 2, true); view.setUint32(24, 44100, true);
+view.setUint32(28, 44100 * 4, true); view.setUint16(32, 4, true);
+view.setUint16(34, 16, true); tag(36, "data"); view.setUint32(40, frames * 4, true);
+for (let i = 0; i < frames; i++) {
+  view.setInt16(44 + i * 4, Math.round(Math.sin(2 * Math.PI * 330 * i / 44100) * 6000), true);
+  view.setInt16(46 + i * 4, Math.round(Math.sin(2 * Math.PI * 440 * i / 44100) * 6000), true);
+}
+`;
 export const PC_ENGINE_CODE_EXAMPLES=Object.freeze({
   '/examples/huc6280.js': `const pce = await useSoundChip("huc6280");
 setBpm(120);
@@ -67,24 +81,32 @@ setBpm(120);
 // A Files path is also accepted: await cd.load("/audio/track.wav");
 // Use a 44.1 kHz stereo PCM16 WAV, or a track manifest. CD-DA is separate
 // from VGM; it has no oscillator or noteOn API.
-const frames = 44100 * 2;
-const wav = new Uint8Array(44 + frames * 4);
-const view = new DataView(wav.buffer);
-const tag = (offset, value) => [...value].forEach((c, i) => { wav[offset + i] = c.charCodeAt(0); });
-tag(0, "RIFF"); view.setUint32(4, wav.length - 8, true); tag(8, "WAVE");
-tag(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
-view.setUint16(22, 2, true); view.setUint32(24, 44100, true);
-view.setUint32(28, 44100 * 4, true); view.setUint16(32, 4, true);
-view.setUint16(34, 16, true); tag(36, "data"); view.setUint32(40, frames * 4, true);
-for (let i = 0; i < frames; i++) {
-  view.setInt16(44 + i * 4, Math.round(Math.sin(2 * Math.PI * 330 * i / 44100) * 6000), true);
-  view.setInt16(46 + i * 4, Math.round(Math.sin(2 * Math.PI * 440 * i / 44100) * 6000), true);
-}
-await cd.load(wav);
+${demoWav}await cd.load(wav);
 // BPM changes the restart interval; the track still plays at 44.1 kHz.
 liveLoop("cd-track", async () => {
   await cd.play();
   await beat(4);
+});
+`,
+  '/examples/cdrom2.js': `// Three independent sources on one Synth clock. Stop ends all three.
+const cd = await useSoundChip("cdda");
+const psg = await useSoundChip("huc6280");
+const adpcm = await useSoundChip("msm5205");
+${demoWav}
+await cd.load(wav); // Or load a Files path, e.g. "/album.cue".
+await adpcm.loadSample({sampleRate:8000,channels:[Float32Array.from(
+  {length:1200},(_,i)=>.45*Math.sin(i*.09)*Math.exp(-i/250))]},{rate:12});
+await psg.initialize();
+await psg.setWaveform(CH1,Array.from({length:32},(_,i)=>i));
+await psg.setVolume(CH1,18);
+await psg.setPan(CH1,15,15);
+await cd.play(undefined,{offset:0.25,end:1.75,loop:true});
+liveLoop("cdrom2",async()=>{
+  await adpcm.play({loop:false});
+  await psg.noteOn(CH1,"C3");
+  await sleep(.20);
+  await psg.noteOff(CH1);
+  await sleep(.55);
 });
 `,
 });

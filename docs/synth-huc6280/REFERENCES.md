@@ -24,6 +24,13 @@ The paths below start at the root of the downloadable source ZIP. The reading li
 - 比較用 C ファイルのヘッダーには Aaron Giles、元の ADPCM 変換処理には Buffoni Mirko の記載がある。Tetorica の移植経路は libvgm → JavaScript → C11。配布版の移植元ライセンスに記載された権利者は Aaron Giles、eito、cam900、Valley Bell、Mao。BSD-3-Clause の対象範囲は `licenses/libvgm-msm5205/LICENSE` と同階層の README を参照。libvgm 全体に同じ条件を仮定しない。
 - 配布版のデコーダーと CD-DA 再生の実装は `sources/MSM5205.md` と `sources/CDDA.md` から辿れる。それぞれのソースと権利表記は `sources/native/msm5205/` と `sources/native/cdda/` の README、NOTICE、LICENSE を参照。CD-DA はホストから受け取ったステレオ PCM を再生する実装で、CD ドライブやディスク制御のエミュレーションは含まない。
 
+### CUE と CD-DA の区間試聴（2026-12-25）
+
+- [Hydrogenaudio Knowledgebase — Cue sheet](https://wiki.hydrogenaudio.org/index.php?title=Cue_sheet) の FILE、TRACK、INDEX 00／01 と MM:SS:FF 表記を参照。44,100 ÷ 75 = 588 PCM フレームを1セクターとして変換。曲間の除外、範囲の編集、ループ試聴、他音源への転送は Tetorica の操作仕様。
+- [PC Engine System Card の解説](https://www.zeograd.com/download/pce_bios.html) の CD_PLAY、CD_PAUSE、CD_FADE と ADPCM の再生レートを参照。BIOS の命令、物理ドライブの待ち時間、フェード回路を実装したものではない。
+- [CUE 読み込み](cdda_cue.js)、[波形と選択範囲](cdda_wave.js)。開発リポジトリの `docs/synth-huc6280/cdda_range.test.mjs` は合成 PCM の繰り返しと連結した対照 PCM の左右出力を 8／44.1／48／96 kHz で比較する。約25分ごとに仮想読み取り位置を戻す際の補間位相はリセットされる。長時間の位相一致は未検証。
+- `scripts/check_huc6280_synth_cdda_browser.cjs` はミュートしたブラウザーで CUE の読み込み、範囲試聴、転送、Code 実行を確認する。
+
 ## VGM の読み取り / Format references
 
 既存の README と `synth-huc6280/vgm_dac.js` に残る出典。下記はブランチへのリンクで、実装当時のコミットは未特定。

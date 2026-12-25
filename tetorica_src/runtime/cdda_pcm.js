@@ -34,6 +34,15 @@ export async function createCDDAPCM({sampleRate = 48000, wasmBytes, wasmBinary, 
   const outputRight = new Float32Array(e.memory.buffer, e.cdda_wasm_right(), BLOCK);
   let pcm = null;
   let sourceFrames = 0;
+  let range = null;
+  // Feed a repeating virtual window to the same interpolator. Keep its fractional
+  // phase across wraps, including the neighbour of the last selected frame.
+  const maxFrames = CDDA_PCM_MAX_BYTES / 4;
+  const physical = i => range?.loop ? range.start + (i + range.base) % range.length : i;
+  function resetRange() {
+    if (range) requireSuccess(e.cdda_wasm_prepare(sourceFrames), 'restore track');
+    range = null;
+  }
   const requireSuccess = (ok, action) => {
     if (!ok) throw new Error(`CD-DA cannot ${action} in its current state.`);
   };
@@ -48,17 +57,36 @@ export async function createCDDAPCM({sampleRate = 48000, wasmBytes, wasmBinary, 
         throw new RangeError('CD-DA requires nonempty stereo PCM16LE, at most 256 MiB, aligned to four bytes.');
       }
       requireSuccess(e.cdda_wasm_prepare(bytes.byteLength / 4), 'prepare the source');
+      range = null;
       pcm = bytes;
       sourceFrames = bytes.byteLength / 4;
     },
-    play() { requireSuccess(e.cdda_wasm_play(), 'play'); },
+    play({selection} = {}) {
+      if (selection) {
+        const {start, end, loop} = selection;
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+            start < 0 || start >= end || end > sourceFrames || typeof loop !== 'boolean')
+          throw new RangeError('Invalid CD-DA selection');
+        requireSuccess(e.cdda_wasm_prepare(loop ? maxFrames : end), 'prepare selection');
+        range = {start, end, loop, length:end-start, base:0};
+      } else resetRange();
+      requireSuccess(e.cdda_wasm_play(), 'play');
+      if (range && !range.loop) e.cdda_wasm_seek(range.start);
+    },
     pause() { requireSuccess(e.cdda_wasm_pause(), 'pause'); },
     resume() { requireSuccess(e.cdda_wasm_resume(), 'resume'); },
-    stop() { requireSuccess(e.cdda_wasm_stop(), 'stop'); },
+    stop() { resetRange(); requireSuccess(e.cdda_wasm_stop(), 'stop'); },
     /** @param {number} frame */
     seek(frame) {
       if (!Number.isSafeInteger(frame) || frame < 0 || frame > sourceFrames) throw new RangeError('Invalid CD-DA source frame.');
-      requireSuccess(e.cdda_wasm_seek(frame), 'seek');
+      if (range && (frame < range.start || frame >= range.end)) {
+        const state = e.cdda_wasm_state();
+        resetRange();
+        if (state === 1 || state === 2) e.cdda_wasm_play();
+        if (state === 2) e.cdda_wasm_pause();
+      }
+      if (range) range.base = 0;
+      requireSuccess(e.cdda_wasm_seek(range?.loop ? frame-range.start : frame), 'seek');
     },
     /** @param {number} gain */
     setGain(gain) {
@@ -71,14 +99,16 @@ export async function createCDDAPCM({sampleRate = 48000, wasmBytes, wasmBinary, 
       requireSuccess(e.cdda_wasm_mute(muted ? 1 : 0), 'set mute');
     },
     status() {
-      return {state: STATES[e.cdda_wasm_state()], frame: e.cdda_wasm_frame(),
-        positionFrames: e.cdda_wasm_frame(), durationFrames: sourceFrames,
+      return {state: STATES[e.cdda_wasm_state()], frame: physical(e.cdda_wasm_frame()),
+        ...(range ? {startFrame:range.start,endFrame:range.end,loop:range.loop} : {}),
+        positionFrames: physical(e.cdda_wasm_frame()), durationFrames: sourceFrames,
         phase: e.cdda_wasm_phase(), frames: sourceFrames, sampleRate,
         sourceRate: CDDA_PCM_RATE, outputFrames: e.cdda_wasm_output_frames(),
         gain: e.cdda_wasm_get_gain(), muted: !!e.cdda_wasm_muted()};
     },
     dispose() {
       e.cdda_wasm_init(sampleRate);
+      range = null;
       pcm = null;
       sourceFrames = 0;
     },
@@ -92,14 +122,25 @@ export async function createCDDAPCM({sampleRate = 48000, wasmBytes, wasmBinary, 
       }
       for (let offset = 0; offset < frames; offset += BLOCK) {
         const count = Math.min(BLOCK, frames - offset);
-        const first = e.cdda_wasm_frame();
-        if (pcm && first < sourceFrames && e.cdda_wasm_state() === 1 &&
+        let first = e.cdda_wasm_frame();
+        const limit = range?.loop ? maxFrames : range?.end ?? sourceFrames;
+        if (range?.loop && first + WINDOW >= limit && e.cdda_wasm_state() === 1) {
+          // Rebase the bounded virtual cursor before the renderer reaches EOF.
+          range.base = (range.base + first) % range.length;
+          first = 0;
+          e.cdda_wasm_seek(first);
+        }
+        if (pcm && first < limit && e.cdda_wasm_state() === 1 &&
             !e.cdda_wasm_muted() && e.cdda_wasm_get_gain() !== 0) {
           // Include the interpolation neighbour; at 8 kHz this is <=708 frames.
-          const needed = Math.min(sourceFrames - first,
+          const needed = Math.min(limit - first,
             Math.floor((e.cdda_wasm_phase() + (count - 1) * CDDA_PCM_RATE) / sampleRate) + 2);
-          const start = first * 4;
-          for (let i = 0; i < needed * 4; i++) input[i] = pcm[start + i];
+          let start = physical(first) * 4;
+          const boundary = range?.loop ? range.end * 4 : Infinity;
+          for (let i = 0; i < needed * 4; i++) {
+            if (start === boundary) start = range.start * 4;
+            input[i] = pcm[start++];
+          }
           if (!e.cdda_wasm_window(first, needed)) throw new Error('CD-DA PCM window rejected.');
         }
         if (!e.cdda_wasm_render(count)) throw new Error('CD-DA render failed.');

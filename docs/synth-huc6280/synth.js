@@ -128,6 +128,10 @@ function renderActivity(){
   if(mask===lastActivity)return;
   lastActivity=mask;
   const light=(id,bits)=>$(id).classList.toggle('is-sounding',Boolean(mask&bits));
+  const monitor=$('cdMonitor');
+  if(monitor)for(const [i,bits] of [63,64,128].entries()){
+    monitor.children[i].classList.toggle('active',Boolean(mask&bits));
+  }
   light('huc6280ChipTab',63);
   for(let ch=1;ch<=6;ch++)light('hucChannel'+ch+'Tab',1<<(ch-1));
   for(const suffix of ['ChipTab','ChannelTab']){
@@ -911,6 +915,17 @@ msmControls=setupMsm5205Controls({root:$('msm5205Controls'),source:msmSource,pro
 });
 cddaControls=setupCddaControls({root:$('cddaControls'),source:cddaSource,session:cddaSession,project:codeHost.project,
   addFiles:()=>{$('hucFileImportButton').click();},onStatus:status,onOutput:()=>{updateKeys();visualizer.wake();},
+  async transfer(kind,file){
+    if(kind==='Msm'){
+      msmControls.cancelPlay();
+      await msmSource.loadSample(file.data,{name:file.name,rate:msmSource.read().defaults.rate});
+      selectChip($('msm5205ChipTab'));
+    }else{
+      if(channelTarget!=='synth'&&!await setChannelTarget('synth'))return;
+      const result=await loadDdaAudio(file,{projectWav:true});
+      status(result);selectChip($('huc6280ChipTab'));
+    }
+  },
   isVisible:()=>chipView==='cdda'&&!document.hidden,
   beforePlay(){const phase=codeHost.getState();if(disposed||switchingAudioOutput||phase.busy||phase.stopping)throw Error('Wait for the current audio operation before playing CD-DA.');return mediaKeyboards?.cdda?.relinquish();},
   afterPlay(){if(!codeHost.isRunning())codeHost.openOutput();},
