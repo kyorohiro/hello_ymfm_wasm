@@ -29,7 +29,7 @@ export async function outputEngine(outputSampleRate){
   return GameboyApuAudioEngine.create({outputSampleRate,moduleFactory:await getNodePlaybackFactory('gameboy_apu')});
 }
 
-export function measure(engine,trace){
+export function renderWindows(engine,trace){
   engine.reset();
   const frame=i=>Math.round(i*70224*engine.sampleRate()/4194304);
   const output=new Float32Array(frame(trace.length));
@@ -45,5 +45,10 @@ export function measure(engine,trace){
     const ac=Math.sqrt(pcm.reduce((sum,x)=>sum+(x-mean)**2,0)/pcm.length);
     return {mean,ac,peak:pcm.reduce((m,x)=>Math.max(m,Math.abs(x)),0)};
   }
+  return window;
+}
+
+export function measure(engine,trace){
+  const window=renderWindows(engine,trace);
   return {before:window(5,13),boundary:window(13,14),during:window(15,25),after:window(28,32),tail:window(99,104)};
 }

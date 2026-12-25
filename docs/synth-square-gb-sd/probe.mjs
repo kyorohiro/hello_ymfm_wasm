@@ -7,6 +7,7 @@ import {createGbsDriver,readGbsHeader} from '../vgm_analyzer/gbs/driver.js';
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {pulseFragment,lengthUnits,markerCalls,createPulseUpdates} from './timing.js';
 import {outputTrace,outputEngine,measure} from './output.mjs';
+import {endingTrace} from './endings.mjs';
 import {songEntry} from './sequence.js';
 
 const profiles={
@@ -34,12 +35,12 @@ function fixture(original){
     image.set([0,0x50,255,0x4f,255,0x4f],entry);
   }
   image[at(0x4fff)]=0xff;
-  function start(sequence,level,pitch,late=false){
+  function start(sequence,level,pitch,{pulse,wave}={}){
     const bytes=image.slice();
-    if(late){
-      // Keep CH1 waiting on a long rest after CH2 ends.
-      bytes.set([0x0f,0xff],at(0x5300));
-      for(let i=0;i<h.count;i++)bytes.set([0,0x53],at(profile.table)+6*i+2);
+    for(const [track,address,offset] of [[pulse,0x5300,2],[wave,0x5400,4]]){
+      if(!track)continue;
+      bytes.set([...track,255],at(address));
+      for(let i=0;i<h.count;i++)bytes.set([address&255,address>>8],at(profile.table)+6*i+offset);
     }
     bytes.set([...sequence,255],at(0x5000));
     bytes.set(level,at(0x5100));
@@ -115,7 +116,7 @@ async function checkOutput(start,legend){
   try{
     for(let d=0;d<4;d++)for(const mode of ['rest','end','late']){
       const next=start([...prefix(128),duty,d<<6,0x80,...(mode==='rest'?[0x8f,0x80]:[])],
-        [255,240],[255,0],mode==='late');
+        [255,240],[255,0],mode==='late'?{pulse:[0x0f]}:{});
       let frame=0;
       const trace=Array.from({length:104},(_,call)=>{
         const events=next();
@@ -136,6 +137,29 @@ async function checkOutput(start,legend){
   }finally{engine.dispose();}
 }
 
+function checkEndings(start,legend){
+  let count=0;
+  const lengths=[5,8,9];
+  for(const tempo of [64,128,192])for(const cycling of [false,true])for(const restFirst of [false,true])
+    for(const a of lengths)for(const b of lengths)for(const c of lengths){
+      const config={legend,tempo,cycling,restFirst,codes:[a,b,c]};
+      const expected=endingTrace(config);
+      const next=start([...prefix(tempo),duty,64,b<<4],
+        cycling?[1,242,1,146,0,0,81]:[255,240],
+        cycling?[1,1,1,3,0,0,82]:[255,0],{
+          pulse:[...prefix(tempo).slice(2),duty,128,a<<4,...(restFirst?[0x9f]:[])],
+          wave:[c<<4|15]
+        });
+      next();
+      for(let i=1;i<expected.length;i++){
+        const row=next().filter(e=>e.register!==undefined).map(e=>[e.register,e.value]);
+        assert.deepEqual(row,expected[i],JSON.stringify(config)+' PLAY '+i);
+      }
+      count++;
+    }
+  return count;
+}
+
 if(process.argv.length<3)throw Error('Pass paths to local GBS / ZIP files');
 for(const path of process.argv.slice(2)){
   const {tracks}=await gbsTracks(new File([await readFile(path)],path));
@@ -145,7 +169,9 @@ for(const path of process.argv.slice(2)){
     const bounds={min:-Infinity,maxExclusive:Infinity};
     const {title,start,run}=fixture(bytes);
     console.log(title,'CH2 duty 50% · 44100 Hz · PLAY 15–24');
-    await checkOutput(start,title==='Final Fantasy Legend II');
+    const legend=title==='Final Fantasy Legend II';
+    console.log('Ending cases',checkEndings(start,legend));
+    await checkOutput(start,legend);
     let timings=0,modulations=0;
     for(let t=1;t<=255;t++){
       for(let code=0;code<13;code++){timing(run,t,[code],bounds);timings++;}

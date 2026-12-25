@@ -32,3 +32,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 - [Pulse の周期と Duty 更新](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L105-L115)、[振幅の計算](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L173-L181)
 - [NR22 の DAC 無効判定、NR23 と NR24 の再トリガー条件](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L259-L297)、[NR51 の左右ビット](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L389-L398)
 - [クロック区間を平均する PCM 生成](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L446-L466)、[JS からの同期レンダリング](../js/gameboyapuaudioengine.js)
+
+## 実験 E の CH 別制御
+
+新しい外部コードの導入なし。[曲表のポインター順](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/music.py#L23-L28) を入口に、[既存の GBS 呼び出し処理](../vgm_analyzer/gbs/driver.js#L16-L46) から書き込みを取得した。CH1 終端の宛先は [実験 E](PROBES.md) の独自観測。読み方は [Pan Docs のレジスター定義](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md)、出力比較は [使用コアの CH1 の処理](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L185-L251) と [NR51 の左右ビット](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L393-L398) を参照。
