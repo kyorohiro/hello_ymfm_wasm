@@ -49,7 +49,7 @@ test('DMG explicit Play/Pause/Resume and frozen Live channel selection retain th
   await f.nodes.PlayButton.fire('click');assert.equal(f.nodes.PlayButton.textContent,'Pause');assert(f.controls.isPlaying());
   const frozen=f.controls.getState().liveState;f.nodes.LiveEnabled.checked=false;f.nodes.LiveEnabled.fire('change');
   f.nodes.ChannelSelect.value='3';f.nodes.ChannelSelect.fire('change');assert.equal(f.controls.getState().liveVoice,3);assert.equal(f.controls.getState().liveState,frozen);
-  assert.match(f.nodes.LiveStatus.textContent,/Frozen CH4.*read-only/);
+  assert.match(f.nodes.LiveStatus.textContent,/Frozen CH4.*configured settings/);
   f.nodes.PlayButton.fire('click');assert.equal(f.nodes.PlayButton.textContent,'Resume');assert(f.controls.isActive());
   await f.nodes.PlayButton.fire('click');assert.equal(f.nodes.PlayButton.textContent,'Pause');
   f.nodes.StopButton.fire('click');assert.equal(f.controls.getState().liveState,null);assert(!f.controls.isActive());
@@ -264,4 +264,16 @@ test('headless VGM controls retain Play/Pause/Seek/Capture/Resume/Stop without c
   assert.equal(f.controls.getState().viewTarget,'synth');f.controls.setView(2);assert.equal(f.controls.getCapturePayload().channel,2);
   f.nodes.PlayButton.fire('click');await tick();assert(f.controls.isPlaying());f.nodes.StopButton.fire('click');assert.equal(f.controls.getState().playback,'stopped');
   assert.deepEqual(f.calls.filter(([method])=>method!=='load'),[['play'],['pause'],['seek',.1],['resume'],['stop']]);
+});
+
+test('Capture after Stop uses the held sound frame even though the transport rewound',async t=>{
+  let saved;
+  const f=fixture(t,{controlsOptions:{initialView:2},onCapture:async(payload,{isCurrent})=>{
+    assert(isCurrent());saved=payload;return true;
+  }});
+  f.project.importSongSources([{name:'last.vgm',bytes:Uint8Array.of(1)}]);await tick();
+  f.emit({playback:'stopped',paused:false,retained:true,liveState:pausedSnapshot(8820),positionFrames:0});
+  assert.equal(await f.controls.capture(),true);
+  assert.equal(saved.frame,8820);assert.equal(saved.preset.source,'wave');
+  assert.equal(f.controls.getState().positionFrames,0);
 });

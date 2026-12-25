@@ -4,7 +4,8 @@ import {parseVgmMetadata} from '../js/vgm_file.js';
 import {VgmPlayer} from '../js/vgmplayer.js';
 import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
 import factory from '../generated/gameboy_apu_wasm.js';
-import {createGameboySongTimeline} from './song_state.js';
+import {createGameboySongTimeline} from './song_state.js?v=dmg-review-1';
+import {prepareGameboySongVoice} from './song_voice.js';
 import {createGameboySongInteraction} from './song_interaction.js?v=dmg-vgm-manual-1';
 import {patchGameboySnapshotEdit} from './code_live.js?v=dmg-vgm-manual-1';
 import {readGameboyCodeEdit} from './code_parameter_edit.js';
@@ -129,7 +130,7 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
     return Math.min(run.renderedFrames,run.basePosition+Math.floor(Math.max(0,run.context.currentTime-run.clockStart)*run.sampleRate));
   };
   function observe(force=false) {
-    if (!active || !['playing','paused'].includes(playback)) return liveSnapshot;
+    if (!active || playback!=='playing') return liveSnapshot;
     const frame=position(active),groups=new Map();let state=active.timeline.read(frame);
     // Hand controls must not jump back to an older audible value between
     // consecutive key/drag steps. Overlay only their not-yet-heard fields;
@@ -165,7 +166,7 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
       channelEnabled:Array.from({length:4},(_,channel)=>!(channelMuteMask&(1<<channel))),channelMuteMask,
       durationSeconds:(source?.totalSamples??0)/44100,totalSamples:source?.totalSamples??0,metadata:source?.metadata??null,warnings:source?.warnings??[],
       liveKind:'song',liveEnabled,liveVoice,liveActive:Boolean(present&&liveSnapshot),liveWaiting:Boolean(playback==='starting'||present&&!liveSnapshot),
-      liveState:liveSnapshot,liveError:false,liveMessage:'',
+      retained:Boolean(liveSnapshot && (playback==='ended'||playback==='stopped')),liveState:liveSnapshot,liveError:false,liveMessage:'',
       canInteract:!message,interactionMessage:message,interaction,
       pendingDisplayEdits:active?.pendingEdits.size??0,
       canPlay:Boolean(source&&!loading&&!seeking&&!seekPreparing&&playback!=='starting'&&playback!=='playing'),canPause:playback==='playing'&&!seeking,
@@ -191,10 +192,32 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
     run.pendingEdits.clear();
     try{run.gain?.disconnect();}finally{try{run.interaction.dispose();}finally{try{run.timeline.dispose();}finally{run.engine.dispose();}}}
   }
-  function stop() {
+  // A final DAC mute or NR52 power-down can erase the instrument. Build
+  // an editor-only copy, preserving the exact timeline for Pause and Resume.
+  function lastSounds(timeline,snapshot){
+    let result;
+    for(let ch=0;ch<4;ch++){
+      const keyed=timeline.lastKey(ch);
+      if(!keyed||prepareGameboySongVoice(snapshot,ch).playable)continue;
+      result??=structuredClone(snapshot);
+      for(const field of ['registers','voice']){
+        const bytes=result[field],src=keyed[field],mask=17<<ch;
+        bytes[22]|=128;
+        bytes[21]=(bytes[21]&~mask)|(src[21]&mask);
+        for(let i=5*ch;i<5*ch+5;i++)bytes[i]=src[i];
+        if(ch===2)for(let i=32;i<48;i++)bytes[i]=src[i];
+      }
+      result.initialized=true;
+    }
+    return result?frozenSnapshot(result):snapshot;
+  }
+  function stop({retain=false}={}) {
+    // The transport rewinds independently of the editor's last audible frame.
+    const last=retain && active && !seeking ?
+      (playback==='paused'?liveSnapshot:playback==='playing'?lastSounds(active.timeline,observe(true)):null) : null;
     seeking?.controller.abort();seeking=null;seekMessage='';
     generation++;loadGeneration++;loadController?.abort();loadController=null;loading=false;
-    const old=active;active=null;release(old);positionFrames=0;liveSnapshot=null;playback='stopped';errorMessage='';emit();
+    const old=active;active=null;release(old);positionFrames=0;liveSnapshot=last;playback='stopped';errorMessage='';emit();
     return true;
   }
   async function load(bytes,nextName='') {
@@ -256,7 +279,7 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
         if(!frames)break;
       }
       if(run.eof&&position(run)>=run.renderedFrames){
-        positionFrames=run.renderedFrames;liveSnapshot=run.timeline.read(positionFrames);active=null;playback='ended';release(run);emit();return;
+        positionFrames=run.renderedFrames;liveSnapshot=lastSounds(run.timeline,run.timeline.read(positionFrames));active=null;playback='ended';release(run);emit();return;
       }
       if(forceEmit||run.lastEmitTime===null||run.context.currentTime-run.lastEmitTime>=LIVE_INTERVAL){run.lastEmitTime=run.context.currentTime;emit();}
       if(active===run&&playback==='playing')run.timer=schedule(()=>{run.timer=null;pump(run);},INTERVAL);
@@ -314,6 +337,7 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
   }
   async function resume() {
     checkOpen();const run=active;if(!run||playback!=='paused'||seeking||seekPreparing)return false;
+    liveSnapshot=run.timeline.read(positionFrames);
     const ticket=++generation;playback='starting';emit();
     try {
       const [host]=await prepareHost(ticket);if(!current(ticket)||active!==run)return false;
@@ -465,6 +489,12 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
     active.lastEmitTime=active.context.currentTime;emit();return result;
   }
   return {load,clear,play,pause,resume,stop,seek,cancelSeek,whenIdle:()=>seekCleanup,read,getState:read,
+    editSnapshot(edit){
+      checkOpen();
+      if(!liveSnapshot||seeking||seekPreparing||loading||!['paused','stopped','ended'].includes(playback))return false;
+      liveSnapshot=frozenSnapshot(patchGameboySnapshotEdit(liveSnapshot,edit));
+      emit();return true;
+    },
     applyEdit:edit=>interact('applyEdit',[edit],{edits:[edit]}),
     applyPreset(value,{runId,...options}={}) {
       checkOpen();if(runId!==undefined&&runId!==active?.runId)return false;

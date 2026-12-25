@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 
 const source=await readFile(new URL('./synth.js',import.meta.url),'utf8');
-const keyboard=source.slice(source.indexOf('function canPlay('),source.indexOf('function setPitchUi('));
+const keyboard=source.slice(source.indexOf('function reviewingSong('),source.indexOf('function channelContext('))+source.slice(source.indexOf('function canPlay('),source.indexOf('function setPitchUi('));
 const audition=source.slice(source.indexOf('function pressAudition('),source.indexOf('function captureSongVoice('));
 const deferred=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);return{promise,resolve};};
 function harness({ready=Promise.resolve(),running=true}={}){

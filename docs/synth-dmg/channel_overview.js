@@ -79,13 +79,13 @@ export function createChannelOverview(root){
   function activity(mask){
     cards.forEach(({card},ch)=>card.toggleAttribute('data-active',Boolean(mask&(1<<ch))));
   }
-  function update({source,snapshot,bank,selected,highlight,paused}){
+  function update({source,snapshot,bank,selected,highlight,paused,retained}){
     // Song progress and gate notifications can arrive without a register change.
     // Only decode a frame when the displayed register or author data changes.
-    const key=JSON.stringify([source,selected,paused,highlight,snapshot?.clock,
+    const key=JSON.stringify([source,selected,paused,retained,highlight,snapshot?.clock,
       snapshot?.registers,snapshot?.voice,source==='Synth'?bank:null]);
     if(signature===key)return;
-    const label=source+(paused?' · Paused':'');
+    const label=source+(retained?' · Last sound':paused?' · Paused':'');
     if(caption.textContent!==label)caption.textContent=label;
     const rows=cards.map(({card,outputs},ch)=>{
       card.toggleAttribute('data-selected',selected===ch);

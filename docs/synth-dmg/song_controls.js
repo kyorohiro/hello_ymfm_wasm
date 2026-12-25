@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {createGameboySongPreview} from './song_preview.js?v=dmg-vgm-manual-1';
+import {createGameboySongPreview} from './song_preview.js?v=dmg-review-1';
 import {isGameboySongPath} from './code_project.js?dmg-json-code=1';
 import {prepareGameboySongVoice} from './song_voice.js';
 
@@ -58,11 +58,11 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     viewTarget: viewTarget === 'synth' ? 'synth' : state.liveVoice, capturing});
   function pausedPayload() {
     const state = preview.read();
-    if (!state.paused || choosing || capturing || viewTarget === 'synth' || !state.liveState ||
-      state.liveState.positionFrames !== state.positionFrames) return null;
+    if (!(state.paused||state.retained) || choosing || capturing || viewTarget === 'synth' || !state.liveState ||
+      (!state.retained && state.liveState.positionFrames !== state.positionFrames)) return null;
     const name = `${state.name || 'VGM'} · CH${state.liveVoice + 1}`.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, '_').slice(0, 80);
     const voice = prepareGameboySongVoice(state.liveState, state.liveVoice, {name});
-    return {...voice, sourceType: voice.source, snapshot: structuredClone(state.liveState), frame: state.positionFrames,
+    return {...voice, sourceType: voice.source, snapshot: structuredClone(state.liveState), frame: state.liveState.positionFrames,
       source: {path: selectedPath, name: state.name}, sourceFile: selectedPath};
   }
   const text = (node, value) => {if (node && node.textContent !== value) node.textContent = value;};
@@ -118,10 +118,10 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     const voice = Number.isInteger(state.liveVoice) ? state.liveVoice : 0;
     if(channel)channel.value = viewTarget === 'synth' ? 'synth' : String(voice);
     if(live)live.checked = state.liveEnabled !== false;
-    const observed = Boolean(state.liveActive && state.liveState);
-    text(liveStatus, state.liveError ? `CH${voice + 1}: ${state.liveMessage || 'Live unavailable.'}` : observed ?
+    const observed = Boolean((state.liveActive||state.retained) && state.liveState);
+    text(liveStatus, state.retained ? 'Last VGM sounds · select CH1–4 to edit and play.' : state.liveError ? `CH${voice + 1}: ${state.liveMessage || 'Live unavailable.'}` : observed ?
       viewTarget === 'synth' ? `Synth · ${state.paused ? 'edit and play; the song stays paused.' : 'your sound; pause or stop the song to play.'}` :
-      `${state.paused ? 'Paused' : state.liveEnabled ? 'Live' : 'Frozen'} CH${voice + 1} · read-only configured settings · ${state.paused ? 'Keyboard auditions this CH.' : 'Pause to audition this CH.'}` :
+      `${state.paused ? 'Paused' : state.liveEnabled ? 'Live' : 'Frozen'} CH${voice + 1} · configured settings · ${state.paused ? 'Keyboard auditions this CH.' : 'Pause to audition this CH.'}` :
       state.liveWaiting ? 'Waiting for the audible song position…' : 'CH1–CH4 show the song while it plays.');
     let payload = null;
     try {payload = pausedPayload();} catch {}
@@ -129,7 +129,7 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
       capture.disabled = capturing || !payload?.playable;
       text(capture, capturing ? 'Capturing…' : 'Capture to Synth');
       capture.title = capturing ? 'Saving the selected song sound…' : payload?.reason ||
-        (payload ? 'Save this configured sound and keep the song paused.' : 'Pause and select a song channel to capture its sound.');
+        (payload ? 'Save the selected sound as a new preset.' : 'Pause and select a song channel to capture its sound.');
     }
     root.dataset.view = viewTarget === 'synth' ? 'synth' : 'song';
     root.dataset.capturing = String(capturing);
@@ -189,11 +189,11 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
   }
   const unsubscribe = project.onDidChange(refresh);
   function cancelPendingCapture() {captureOperation++; capturing = false;}
-  function stopCurrent() {
+  function stopCurrent(retain=false) {
     if (disposed) return;
     cancelPendingCapture(); selection++; choosing = false; selectionError = ''; select.value = selectedPath || '';
     seekDraft=null;seekCancelled=true;
-    preview.stop(); showState(preview.read());
+    preview.stop({retain}); showState(preview.read());
   }
   listen(select, 'change', () => {
     select.blur(); const path = select.value; selectionError = ''; attempted = '';
@@ -207,7 +207,7 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     if (state.playing) preview.pause();
     else Promise.resolve(state.paused ? preview.resume() : preview.play()).catch(report);
   });
-  listen(stop, 'click', () => {stop.blur(); stopCurrent();});
+  listen(stop, 'click', () => {stop.blur(); stopCurrent(true);});
   channelButtons.forEach((button,index)=>{
     listen(button,'pointerdown',event=>{if(event.button===0)event.preventDefault();});
     listen(button,'click',event=>{
@@ -270,7 +270,11 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     if (!payload?.playable) {if (payload?.reason) onStatus(payload.reason); return false;}
     const token = ++captureOperation, source = selectedPath, frame = payload.frame, voice = payload.channel;
     const isCurrent = () => !disposed && token === captureOperation && selectedPath === source &&
-      preview.read().paused && preview.read().positionFrames === frame && preview.read().liveVoice === voice;
+      stillSelected();
+    function stillSelected(){
+      const state=preview.read();
+      return (state.paused||state.retained) && state.liveState?.positionFrames===frame && state.liveVoice===voice;
+    }
     let succeeded=false;capturing = true; showState(preview.read());
     try {
       const result = await onCapture(payload, {isCurrent});
@@ -284,6 +288,7 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
     getCapturePayload: pausedPayload, capture: captureCurrent, setView, setLiveEnabled, cancelPendingCapture,
     isActive: () => ['starting', 'seeking', 'playing', 'paused'].includes(preview.read().playback),
     isPlaying: () => preview.read().playing,
+    editSnapshot:edit=>!capturing&&!choosing&&preview.editSnapshot(edit),
     applyEdit:(...args)=>preview.applyEdit(...args),
     applyPreset:(...args)=>preview.applyPreset(...args),
     noteOn:(...args)=>preview.noteOn(...args),

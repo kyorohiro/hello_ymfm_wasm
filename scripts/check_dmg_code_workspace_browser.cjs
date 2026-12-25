@@ -332,7 +332,23 @@ async function check(browser,name,origin,fixture){
     assert.match(await cards.first().innerText(),/1547/);
     const frame=await page.locator('#dmgSongPlayer').getAttribute('data-position-frames');assert(Number(frame)>4410);measurements.pausedVgmFrames=Number(frame);await page.locator('#dmgChannelSelect button[value="0"]').click();
     for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-state'),'paused');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);assert.equal(await page.locator('#dmgChannelSelect [aria-selected=true]').getAttribute('value'),'0');}
-    await page.locator('#synthWorkspaceSynthButton').click();await choose('dmgChipTab');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);await page.locator('#dmgSongStopButton').click();
+    await page.locator('#synthWorkspaceSynthButton').click();await choose('dmgChipTab');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);
+    const trial=async()=>{
+      await page.keyboard.down('a');
+      await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-audition-sounding').then(n=>Number(n)>0),'audible VGM keyboard trial');
+      await page.keyboard.up('a');
+    };
+    await duty.locator('[data-choice-value="0.25"]').click();
+    await until(()=>cards.first().innerText().then(text=>text.includes('25%')),'edited paused duty');
+    await trial();
+    assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);
+    await page.locator('#dmgSongStopButton').click();
+    assert.match(await overview.innerText(),/VGM · Last sound/);
+    assert.match(await cards.first().innerText(),/25%/);
+    await trial();
+    await page.locator('#dmgRestoreChannels').click();
+    assert.match(await overview.innerText(),/Synth/);
+    step('Pause edits feed the keyboard and Show all, survive Stop and can be discarded');
     step('Header and workspace navigation preserve VGM Play/Pause, exact nonzero paused frame and selected channel without starting Code');
     classifyErrors();measurements.audit=await audit();assert(measurements.audit.physicallyMuted);assert.deepEqual(measurements.audit.rejections,[]);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);
     if(config.editor==='monaco'){assert.deepEqual(rawConsoleErrors,[]);assert.deepEqual(cdnFailures,[]);}

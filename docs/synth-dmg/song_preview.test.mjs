@@ -539,3 +539,60 @@ test('a period-only edit from disabled NR10 immediately derives enabled Sweep wi
   const state=f.preview.read();assert.equal(state.liveState.voice[0],0x30);assert.equal(state.interaction.voice[0],0x30);
   assert.equal(gameboyCodeLiveView(state.liveState,0).preset.pulse.sweep.enabled,true);assert.equal(state.pendingDisplayEdits,1);f.preview.dispose();
 });
+
+test('paused CH edits are isolated from playback and retained across a user Stop',async()=>{
+  const f=setup(),p=f.preview;
+  await p.load(fixtureVgm());await p.play();f.advance(.12);p.pause();
+  const before=p.read(),writes=f.engines[0].writes.length;
+  const samples=Array.from({length:32},(_,i)=>i%16);
+  for(const [channel,changes] of [
+    {'pulse.duty':.25},{'pulse.volume':7},{'wave.samples':samples},{'noise.shift':5}
+  ].entries()){
+    p.setLiveVoice(channel);
+    assert(p.editSnapshot({channel,changes}));
+  }
+  p.setLiveEnabled(false);p.setLiveEnabled(true);
+  const edited=p.read().liveState;
+  assert.equal(gameboyCodeLiveView(edited,0).preset.pulse.duty,.25);
+  assert.equal(gameboyCodeLiveView(edited,1).preset.pulse.volume,7);
+  assert.deepEqual(gameboyCodeLiveView(edited,2).preset.wave.samples,samples);
+  assert.equal(gameboyCodeLiveView(edited,3).preset.noise.shift,5);
+  assert.equal(before.liveState.voice[1],0);
+  assert.equal(f.engines[0].writes.length,writes);
+  p.stop({retain:true});
+  assert.equal(p.read().positionFrames,0);
+  assert.equal(edited.positionFrames,before.positionFrames);
+  assert.equal(p.read().liveState,edited);assert(p.read().retained);
+  assert.equal(f.engines[0].disposed,1);
+  assert(p.editSnapshot({channel:3,changes:{'noise.shift':6}}));
+  p.stop();assert.equal(p.read().liveState,null);assert(!p.read().retained);p.dispose();
+});
+
+test('Resume discards trial edits and natural end retains configured registers',async()=>{
+  const f=setup(),p=f.preview;
+  await p.load(fixtureVgm([0xb3,22,128,0xb3,1,128,0x61,0x44,0xac,0x66]));
+  await p.play();f.advance(.1);p.pause();p.setLiveEnabled(false);
+  assert(p.editSnapshot({channel:0,changes:{'pulse.duty':.25}}));
+  await p.resume();assert.equal(p.read().liveState.voice[1],128);
+  f.advance(2);assert(p.read().retained);assert.equal(p.read().playback,'ended');
+  assert.equal(p.read().liveState.voice[1],128);
+  await p.play();assert(!p.read().retained);p.dispose();
+});
+
+test('terminal power-off preserves each last keyed voice for Stop and natural end',async()=>{
+  const write=(r,v)=>[0xb3,r,v];
+  for(const stop of [false,true]){
+    const f=setup(),p=f.preview;
+    await p.load(fixtureVgm([...write(22,128),...write(21,0x14),
+      ...write(1,64),...write(2,160),...write(4,128),
+      ...write(10,128),...write(12,32),...write(32,0xab),...write(14,128),
+      0x61,0x44,0xac,...write(22,0),...write(32,0),0x61,0x44,0xac,0x66]));
+    await p.play();f.advance(1.2);assert.equal(p.read().liveState.registers[22],0);
+    if(stop)p.stop({retain:true});else f.advance(1);
+    const {liveState,retained}=p.read();assert(retained);
+    assert.equal(liveState.registers[21],0x14);
+    assert.equal(gameboyCodeLiveView(liveState,0).preset.pulse.volume,10);
+    assert.deepEqual(gameboyCodeLiveView(liveState,2).preset.wave.samples.slice(0,2),[10,11]);
+    p.dispose();
+  }
+});

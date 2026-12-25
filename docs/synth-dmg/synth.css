@@ -204,7 +204,7 @@ footer div { display:flex; flex-wrap:wrap; align-items:baseline; gap:5px; }
 #dmgChannelReadout:empty { display:none; }
 @media(max-width:640px) { .dmg-song-transport>label { flex-basis:100%; }.dmg-song-player { padding:10px; } }
 
-#dmgSongCaptureButton { min-height:30px; padding:5px 10px; font-size:.73rem; }
+#dmgRestoreChannels, #dmgSongCaptureButton { min-height:30px; padding:5px 10px; font-size:.73rem; }
 #dmgSongAuditionStatus { margin:7px 0; font-size:.72rem; line-height:1.5; color:var(--muted); overflow-wrap:anywhere; }
 #dmgSongAuditionStatus:empty { display:none; }
 

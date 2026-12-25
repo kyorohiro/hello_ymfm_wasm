@@ -352,7 +352,8 @@ and reports that the original was not saved.
 Choose a track in the **VGM** list above the monitor, then press **Play**.
 The same button becomes **Pause**, then **Resume**. Pause retains the exact
 unheard PCM position; it does not restart the parser or retrigger the notes.
-**Stop** returns to the start and restores the editable sound view. A file
+**Stop** rewinds playback. CH1–4 keep their settings until **Restore Synth**,
+a new playback or a change of source. A file
 selection, import or restored project never starts playback. The original
 instrument and its Wave RAM remain separate from the reference APU.
 
@@ -410,8 +411,13 @@ manual note ownership. Seeking reconstructs the original VGM at the destination
 without replaying earlier manual edits. A cancelled seek retains the old queued
 audio. Blur releases hand-played keys while the song continues.
 
-While paused, the numbered-CH controls are read-only. Choose **CH1–4** and play
-the keyboard to audition that frozen channel.
+While paused, choose **CH1–4**, edit the sound and press a key to hear it.
+Changing settings ends any held trial note. **Show all** follows the edits.
+**Resume** continues the original playback. **Stop** keeps all four paused
+sounds, including edits, in memory. On Stop during playback or natural end,
+a silent channel falls back to its last playable key-on if available, including
+Wave RAM for CH3. This is a sound preview, separate from the recorded timeline.
+**Restore Synth** returns to the authored channels without writing any files.
 The trial temporarily borrows the editor APU and restores its instrument and
 Wave RAM afterwards. It never changes the paused song APU, position or unheard
 PCM. CH1 / CH2 use their captured Pulse settings, CH3 its 32 Wave samples, and
@@ -420,7 +426,7 @@ hardware Sweep remains CH1-only. Changing CH, resuming, stopping, starting Code
 or changing the song ends the trial. A silent or invalid channel shows a reason
 instead of playing another instrument.
 
-**Capture to Synth** keeps the song paused and changes the common Channel
+**Capture to Synth** works during Pause and after Stop or natural end. It changes the common Channel
 selection to **Synth (Round robin)**. Files saves the original instrument and a new captured
 instrument as separate, uniquely named JSON presets. Edit or play the new sound,
 or choose a song CH to return to the frozen registers without losing those edits.

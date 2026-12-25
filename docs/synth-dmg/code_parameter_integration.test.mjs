@@ -10,7 +10,7 @@ import {createGameboyChannelBank,readGameboyChannelBank,applyGameboyChannelEdit}
 const source=await readFile(new URL('./synth.js',import.meta.url),'utf8');
 const start=source.indexOf('async function applyEditorChange('),end=source.indexOf('\nconst editor =',start);
 assert(start>=0&&end>start);
-const implementation=source.slice(start,end);
+const implementation=source.slice(source.indexOf('function reviewingSong('),source.indexOf('function channelContext('))+source.slice(start,end);
 const deferred=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);return{promise,resolve};};
 function fixture({audio=true,gate=Promise.resolve(),afterCommit=async()=>{}}={}){
   let backend=createDefaultPreset(),bank=createGameboyChannelBank(backend),owner={current:true},running=true,queue=gate;
@@ -53,7 +53,15 @@ test('a playing VGM CH edit writes only the sparse reference fields and keeps th
   f.context.channelContext=()=> 'vgm';f.context.lastSongState={playing:true,canInteract:true};f.context.songControls={applyEdit:edit=>edits.push(edit)};
   assert.equal(await f.run(next,before),true);assert.equal(edits.length,1);assert.deepEqual(edits[0],{channel:0,changes:{'pulse.duty':.25}});
   assert.equal(f.calls.length,0);assert.equal(f.saved.length,0);assert.deepEqual(f.context.channelBank,createGameboyChannelBank(before));
-  f.context.lastSongState={playing:false,paused:true,canInteract:false};assert.equal(await f.run(next,before),false);assert.equal(edits.length,1);
+  const snapshots=[];
+  f.context.songControls.editSnapshot=edit=>{snapshots.push(edit);return true;};
+  for(const flag of ['paused','retained']){
+    f.context.lastSongState={[flag]:true,playing:false,canInteract:false};
+    assert.equal(await f.run(next,before),true);
+    assert.deepEqual(snapshots.at(-1),edits[0]);
+  }
+  assert.equal(edits.length,1);assert.equal(snapshots.length,2);
+  assert.equal(f.saved.length,0);assert.deepEqual(f.context.channelBank,createGameboyChannelBank(before));
 });
 
 test('cold physical CH editing updates its session bank without accepting or overwriting a pending author document',async()=>{
