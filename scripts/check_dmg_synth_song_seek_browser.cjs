@@ -142,7 +142,7 @@ async function check(browser,name,origin,fixture,loadCassette){
     assert.equal((await seekState(page)).frame,49392);await files(page);const project=await loadCassette(await download(page,'#dmgProjectExportButton'));
     assert.deepEqual(Buffer.from(project.files.get('vgm/reference.vgm')),Buffer.from(fixture.bytes));
     const sounds=[...project.files].filter(([filename])=>/^presets\/.*\.json$/.test(filename)).map(([,bytes])=>JSON.parse(Buffer.from(bytes).toString('utf8')));
-    assert.equal(sounds.length,2);assert(sounds.some(value=>JSON.stringify(value)===JSON.stringify(author.preset)));assert(sounds.some(value=>JSON.stringify(value)===JSON.stringify(captured)));
+    assert.equal(sounds.length,5);assert(sounds.some(value=>JSON.stringify(value)===JSON.stringify(author.preset)));assert(sounds.some(value=>JSON.stringify(value)===JSON.stringify(captured)));
 
     step('Playing seek resumes from its target; keyboard range commits retain the paused destination');
     await channel(page,0);await seek(page,.31);await play(page);await pcm(page);await seek(page,1.22,'playing');await pcm(page);await pause(page);
