@@ -2,7 +2,7 @@
 
 Game Boy のサウンドドライバーを調べ、自作音色の演奏に生かすための独立した実験アプリ。SD は Sound Driver。非公式。新規コードは BSD-3-Clause（[LICENSE](LICENSE)）。
 
-[資料とライセンス](SOURCES.md) · [仕様と観測](SPEC.md) · [作業一覧](TODO.md)
+[資料とライセンス](SOURCES.md) · [仕様と観測](SPEC.md) · [CH2 追試手順](PROBES.md) · [作業一覧](TODO.md)
 
 リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。単独 ZIP 配布は未対応。
 
@@ -19,7 +19,8 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 1. GBS monitor で手元の GBS / ZIP を選択。5–120 秒は集計窓の設定。各 CH の直近128トリガーについて、最初の128更新時刻を確認できる。同時刻の上下バイトは最終値を表示。集計は窓全体。CPU 書き込みを調べる機能で、原曲の再生や曲データの保存は行わない。
 2. Sequence にトラック断片を16進数で入力する。例として `E0 01 D3 FF` を CH1 と CH3 で比較するとオペランド長の違いが分かる。自動で ROM 全体を解釈する機能はまだない。
 3. Pulse lab で CH2 の Duty、初期音量、減衰速度を決めて1秒試奏する。音量変化は実際に APU に任せる。独自 API は `pulse(write, settings)` で作成し、`instrument.noteOn(60)`、必要なフレームを生成、`instrument.noteOff()` の順。write は FF10 基準のレジスターオフセットと値を受け取る。原作側の音符番号とは無関係。
+4. CH2 tables で自作の音量表とビブラート表を変更し、発音後の書き込み予測を確認する。[比較実験](PROBES.md) の条件に限定した表示。
 
 ## 再検証
 
-ルートから `node --test docs/synth-square-gb-sd/lab.test.mjs` と `node scripts/check_square_gb_sd_browser.cjs` を実行。後者は Playwright の Chromium / WebKit が必要。自作のカウンターで既存の captureGbs → VGM パーサーと末尾64書き込みの時刻・値・順序を比較。共通 CPU を使用しており、独立エミュレーターや原作との照合は未実施。
+ルートから `node --test docs/synth-square-gb-sd/*.test.mjs docs/vgm_analyzer/gbs_driver.test.mjs` と `node scripts/check_square_gb_sd_browser.cjs` を実行。後者は Playwright の Chromium / WebKit が必要。自作のカウンターで既存の captureGbs → VGM パーサーと末尾64書き込みの時刻・値・順序を比較。共通 CPU を使用しており、独立エミュレーターとの照合は未実施。手元の GBS に自作入力を与える比較は [別途実施](PROBES.md)。

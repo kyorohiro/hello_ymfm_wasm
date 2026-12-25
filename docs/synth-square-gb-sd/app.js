@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {disassemble} from './sequence.js';
+import {createPulseUpdates} from './timing.js';
 import {pulse} from './instrument.js';
 import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
 import moduleFactory from '../generated/gameboy_apu_wasm.js';
@@ -82,11 +83,14 @@ $('file').onchange=async()=>{
     $('track').value=session.first;$('track').hidden=false;measure();
   }catch(error){if(ticket===version)$('report').textContent=error.message;}
 };
+function readHex(id){
+    const words=$(id).value.trim().split(/\s+/);
+    if(words.some(w=>!/^([a-f\d]{2})$/i.test(w)))throw Error('Enter space-separated hex bytes.');
+    return Uint8Array.from(words,w=>parseInt(w,16));
+}
 function decode(){
   try{
-    const words=$('hex').value.trim().split(/\s+/);
-    if(words.some(w=>!/^([a-f\d]{2})$/i.test(w)))throw Error('Enter space-separated hex bytes.');
-    const rows=disassemble(Uint8Array.from(words,w=>parseInt(w,16)),Number($('channel').value));
+    const rows=disassemble(readHex('hex'),Number($('channel').value));
     $('listing').textContent=rows.map(r=>hex(r.pc,4)+'   '+Array.from(r.data,v=>hex(v)).join(' ').padEnd(14)+r.name+' '+r.args.map(v=>'$'+hex(v)).join(' ')).join('\n');
   }catch(error){$('listing').textContent=error.message;}
 }
@@ -123,3 +127,28 @@ $('play').onclick=async()=>{
   }catch(error){if(ticket===generation)$('sound').textContent=error.message;}
 };
 window.addEventListener('pagehide',()=>{version++;clear();stop();engine?.then(a=>a.dispose(),()=>{});engine=null;context?.close();context=null;});
+
+function preview(){
+  const rows=$('updates');
+  rows.replaceChildren();
+  try{
+    const advance=createPulseUpdates({period:0x706,
+      volume:{address:0x5100,bytes:readHex('levels')},
+      vibrato:{address:0x5200,bytes:readHex('offsets')}});
+    advance(); // PLAY 1 is the attack, outside the update model.
+    for(let call=2;call<=48;call++){
+      const writes=advance();
+      if(!writes.length)continue;
+      const row=rows.insertRow();
+      row.insertCell().textContent=call;
+      row.insertCell().textContent=((call-1)*70224*1000/4194304).toFixed(2)+' ms';
+      row.insertCell().textContent=writes.map(([r,v])=>'NR'+(15+r)+'='+hex(v)).join(' → ');
+    }
+    $('previewStatus').textContent='Predicted updates only · NR24 bit 7 retriggers the pulse.';
+  }catch(error){
+    rows.replaceChildren();
+    $('previewStatus').textContent=error.message;
+  }
+}
+$('levels').oninput=$('offsets').oninput=preview;
+preview();

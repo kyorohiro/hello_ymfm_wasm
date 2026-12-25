@@ -38,6 +38,13 @@ async function check(engine){
     await page.click('[data-panel=sequence]');
     await page.fill('#hex','E0 01 D3 FF');await page.selectOption('#channel','3');
     assert.match(await page.textContent('#listing'),/OCTAVE 3/);
+    await page.click('[data-panel=tables]');
+    assert.match(await page.textContent('#updates tr:first-child'),/NR23=86 → NR24=06 → NR22=F2 → NR24=87/);
+    await page.fill('#levels','00 00');
+    assert.equal(await page.locator('#updates tr').count(),0);
+    assert.match(await page.textContent('#previewStatus'),/Truncated/);
+    await page.fill('#levels','FF 82');
+    assert.equal(await page.locator('#updates tr').count(),8);
     await page.click('[data-panel=patch]');await page.click('#play');
     await page.waitForFunction(()=>window.good!==undefined||!['','Preparing APU…'].includes(document.querySelector('#sound').textContent));
     assert(await page.evaluate(()=>window.good),await page.textContent('#sound'));

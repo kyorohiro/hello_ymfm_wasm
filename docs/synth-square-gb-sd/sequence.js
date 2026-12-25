@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {lengthUnits} from './timing.js';
 // Static evidence only. No inferred execution or bank translation.
 export function songEntry(bytes,offset=0){
   if(!Number.isInteger(offset)||offset<0||offset+6>bytes.length)throw Error('Need a six-byte entry');
@@ -13,7 +14,7 @@ const controls=new Map([
 function decode(op,ch){
   if(op<0xd0){
     const key=op&15;
-    return [`${key===15?'REST':key===14?'W ?':'NOTE +'+key} · length code ${op>>4}`,0];
+    return [`${key===15?'REST':key===14?'W ?':'NOTE +'+key} · length code ${op>>4}${ch===2&&key===0?' · '+lengthUnits(op>>4)+' units':''}`,0];
   }
   if(op<0xd8)return ['OCTAVE '+(op&7),0];
   if(op<0xe0)return ['SHIFT '+(op<0xdc?'+':'-')+((op&3)+1),0];

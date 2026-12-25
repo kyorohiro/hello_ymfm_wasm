@@ -17,7 +17,7 @@ pre,textarea{display:block;width:100%;padding:14px;border:none;background:#172e3
 input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{margin-right:12px}
 </style>
 <header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>DRIVER LAB · 01</small></header>
-<nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button></nav>
+<nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">CH2 tables</button></nav>
 <section id="trace">
 <h2>Register activity</h2>
 <div class="row"><input type="file" id="file" accept=".gbs,.zip" aria-label="GBS or ZIP"><label>Window <select id="seconds"><option>5</option><option selected>30</option><option>60</option><option>120</option></select> s</label></div>
@@ -51,6 +51,14 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 <button class="primary" id="play">Play 1 s</button><button id="stop">Stop</button></div>
 <output id="sound"></output><pre id="writes"></pre>
 </section>
-<footer><a href="README.md">Design</a><a href="SPEC.md">Measurements</a><a href="SOURCES.md">Sources</a><a href="TODO.md">TODO</a></footer>
+<section id="tables" hidden>
+<h2>CH2 · Driver write preview</h2>
+<p>One sustained test note · base period $706 · PLAY 2–48. Edit hex pairs of duration and value. Each duration unit lasts three PLAY calls. A zero jumps to the following little-endian address.</p>
+<label>E0 · Volume at $5100 · raw NR22<textarea rows="2" id="levels" spellcheck="false" maxlength="500">01 F2 01 92 00 00 51</textarea></label>
+<label>E4 · Vibrato at $5200 · signed pitch offset<textarea rows="2" id="offsets" spellcheck="false" maxlength="500">03 80 01 7F 00 00 52</textarea></label>
+<output id="previewStatus"></output>
+<div class="scroll"><table><thead><tr><th>PLAY</th><th>Since attack</th><th>Writes in order</th></tr></thead><tbody id="updates"></tbody></table></div>
+</section>
+<footer><a href="PROBES.md">Experiments</a><a href="README.md">Design</a><a href="SPEC.md">Measurements</a><a href="SOURCES.md">Sources</a><a href="TODO.md">TODO</a></footer>
 <script type="module" src="./app.js"></script>
 </html>

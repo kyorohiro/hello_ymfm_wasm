@@ -14,3 +14,13 @@
 ## 既存リポジトリ内の再利用
 
 [GBS driver](../vgm_analyzer/gbs/driver.js)・[CPU](../vgm_analyzer/gbs/cpu.js)・[GBS 入力](../synth-dmg/gbs.js) は BSD-3-Clause。[fflate](../playground/vendor/fflate-LICENSE) は MIT。[DMG コアの出典](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/README.md) と [ライセンス](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/LICENSE) を保持。MAME gb.cpp 0e6df89e98f10a05af5fd4df32572982e1709c81、gb.h fca00cace9e40ca70d82bbcc6dbd82167325e12b。配布時は [既存の著作権表示](../attribution.md) と個別ライセンスを含める。ベースのリポジトリは 53cc0baf。
+
+## CH2 実験を追うための索引
+
+Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項目は仮説を立てる手がかり。GBS での確認範囲は [実験記録](PROBES.md) に分けた。
+
+- 曲の入口を探す。[英語版の番地設定](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/addr/addr_en.js) の addr_music、[FFL II の抽出処理](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic-editor.py#L561-L568)、[ポインター順](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/music.py#L23-L28)。
+- 命令を組む。[オペランドの読み取り](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/music.py#L500-L558) と [命令名の対応](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/music.py#L1357-L1398)。
+- 時間を調べる。[音長コードの候補](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/sound-engine.js#L197-L199) と [ブラウザー試聴の時間換算](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/sound-engine.js#L48-L60)。後者から原作の割り込み周期や端数処理を推定しない。
+- 表を作る。[ビブラート](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/audio.py#L318-L329) と [音量データの編集単位](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/audio.py#L353-L379)。エディター上の区切りをドライバーの表長や終端規則として使わない。
+- 書き込みを読む。[ホストの初期化と PLAY 呼び出し](https://github.com/kyorohiro/hello_ymfm_wasm/blob/00204d10/docs/vgm_analyzer/gbs/driver.js#L16-L46)、[Pan Docs の CH2 レジスター](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md)。NR22 の書込値と実効音量を分けて観測する。
