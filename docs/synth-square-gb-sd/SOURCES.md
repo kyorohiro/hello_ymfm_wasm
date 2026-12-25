@@ -41,3 +41,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 
 - [Mystic Editor の命令名](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/music.py#L1357-L1398) を入口に、CH ごとの差は [手元の GBS で独自に比較](PROBES.md)。番地は GBS がロードされた後の CPU 番地。
 - [ホストの ROM 読み取り](../vgm_analyzer/gbs/driver.js#L16-L44) に任意のアドレス観測を追加。[SM83 の RET / JP 処理](../vgm_analyzer/gbs/cpu.js#L86-L101) と [1呼び出しあたりの実行上限](../vgm_analyzer/gbs/cpu.js#L119-L128) を照合。外部コードの追加なし。
+
+## 実験 G の分岐
+
+[Mystic Editor の命令長とオペランド](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/music.py#L500-L558) を列の組み立ての手がかりにした。減算順、比較条件、0からの反復、トラック間の独立性は [自作の試験列](flow_probe.mjs) と [ROM 読み取り監視](../vgm_analyzer/gbs/driver.js#L16-L46) で照合した。独自実装は [flow.js](flow.js)、測定範囲は [実験 G](PROBES.md) に記録。

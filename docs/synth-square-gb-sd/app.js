@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {gbsTracks} from '../synth-dmg/gbs.js';
+import {traceFlow} from './flow.js';
 import {disassemble} from './sequence.js';
 import {pulseFragment} from './timing.js';
 import {pulse} from './instrument.js';
@@ -161,3 +162,27 @@ function preview(){
 }
 for(const id of ['levels','offsets','tempo','fragment'])$(id).oninput=preview;
 preview();
+
+function showFlow(){
+  const body=$('flowRows');
+  body.replaceChildren();
+  try{
+    const address=$('base').value;
+    if(!/^[0-9a-f]{1,4}$/i.test(address))throw Error('Enter a hex start address.');
+    const base=parseInt(address,16),bytes=readHex('flowBytes');
+    const {rows,reason}=traceFlow(bytes,base);
+    for(const {call,pc,size,before,counter,next} of rows.slice(0,1024)){
+      const row=body.insertRow();
+      const data=bytes.subarray(pc-base,pc-base+size);
+      const label=disassemble(data,2)[0].name.split(' · ')[0];
+      const command=label+' '+Array.from(data,v=>hex(v)).join(' ');
+      for(const value of [call,'$'+hex(pc,4),command,before+' → '+counter,next===null?'—':'$'+hex(next,4)])
+        row.insertCell().textContent=value;
+    }
+    $('flowStatus').textContent=reason+' · '+rows.length+' steps'+(rows.length>1024?' · first 1024 shown':'');
+  }catch(error){
+    $('flowStatus').textContent=error.message;
+  }
+}
+$('flowBytes').oninput=$('base').oninput=showFlow;
+showFlow();

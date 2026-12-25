@@ -45,6 +45,16 @@ async function check(engine){
     assert.match(await page.textContent('#listing'),/0001 +8F +REST/);
     await page.selectOption('#channel','2');
     assert.match(await page.textContent('#listing'),/TEMPO \$8F/);
+    await page.click('#loopLab summary');
+    assert.equal(await page.locator('#flowRows tr').count(),10);
+    assert.match(await page.textContent('#flowStatus'),/END/);
+    await page.fill('#flowBytes','E1 00 50');
+    assert.match(await page.textContent('#flowStatus'),/Repeated state/);
+    await page.fill('#base','5001');
+    assert.match(await page.textContent('#flowStatus'),/outside/);
+    assert.equal(await page.locator('#flowRows tr').count(),0);
+    await page.fill('#flowBytes','FF');
+    assert.equal(await page.locator('#flowRows tr').count(),1);
     await page.click('[data-panel=tables]');
     assert.match(await page.textContent('#updates'),/9E · Continue—/);
     assert.match(await page.textContent('#updates'),/9F · RestNR23=FF → NR24=07/);

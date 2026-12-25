@@ -7,6 +7,7 @@ import {createGbsDriver,readGbsHeader} from '../vgm_analyzer/gbs/driver.js';
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {tempoMarkers,pulseFragment,lengthUnits,markerCalls,createPulseUpdates} from './timing.js';
 import {outputTrace,outputEngine,measure} from './output.mjs';
+import {checkFlow} from './flow_probe.mjs';
 import {endingTrace} from './endings.mjs';
 import {songEntry} from './sequence.js';
 
@@ -243,6 +244,7 @@ for(const path of process.argv.slice(2)){
     const {title,start,run}=fixture(bytes);
     console.log(title,'CH2 duty 50% · 44100 Hz · PLAY 15–24');
     const legend=title==='Final Fantasy Legend II';
+    console.log('Flow cases',checkFlow(start,legend));
     console.log('Dispatch cases',checkDispatch(start,legend),'tempo cases',checkTempo(start));
     console.log('Ending cases',checkEndings(start,legend));
     await checkOutput(start,legend);

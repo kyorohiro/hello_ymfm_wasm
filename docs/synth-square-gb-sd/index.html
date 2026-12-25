@@ -41,6 +41,16 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 <select id="channel" aria-label="Track type"><option value="1">CH1 · Pulse</option><option value="2" selected>CH2 · Pulse</option><option value="3">CH3 · Wave</option></select></div>
 <textarea id="hex" aria-label="Sequence bytes" spellcheck="false" rows="3" maxlength="12000">D3 E5 80 E7 30 FF</textarea>
 <pre id="listing"></pre>
+<details id="loopLab">
+<summary>Loop trace · E1 / E2 / E3 / EB</summary>
+<p>Independent test track · E7 fixed at $80. Use branches, rests and FF. Targets are absolute addresses, low byte first.</p>
+<label>Start address $<input id="base" value="5000" size="4" maxlength="4"></label>
+<label>Track bytes<textarea id="flowBytes" rows="2" maxlength="12000" spellcheck="false">E3 03 BF EB 01 0A 50 E2 02 50 FF</textarea></label>
+<output id="flowStatus"></output>
+<div class="scroll" style="max-height:320px"><table>
+<thead><tr><th>PLAY</th><th>PC</th><th>Instruction</th><th>Counter</th><th>Next PC</th></tr></thead>
+<tbody id="flowRows"></tbody></table></div>
+</details>
 </section>
 <section id="patch" hidden>
 <h2>CH2 · Pulse</h2>
