@@ -38,6 +38,13 @@ async function check(engine){
     await page.click('[data-panel=sequence]');
     await page.fill('#hex','E0 01 D3 FF');await page.selectOption('#channel','3');
     assert.match(await page.textContent('#listing'),/OCTAVE 3/);
+    await page.fill('#hex','E7 8F FF');
+    await page.selectOption('#profile','ffa');
+    assert.match(await page.textContent('#listing'),/SELF LOOP/);
+    await page.selectOption('#profile','ffl2');
+    assert.match(await page.textContent('#listing'),/0001 +8F +REST/);
+    await page.selectOption('#channel','2');
+    assert.match(await page.textContent('#listing'),/TEMPO \$8F/);
     await page.click('[data-panel=tables]');
     assert.match(await page.textContent('#updates'),/9E · Continue—/);
     assert.match(await page.textContent('#updates'),/9F · RestNR23=FF → NR24=07/);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pulseFragment,markerCalls,lengthUnits,readTable,createPulseUpdates} from './timing.js';
+import {tempoMarkers,pulseFragment,markerCalls,lengthUnits,readTable,createPulseUpdates} from './timing.js';
 
 test('E7 boundary predictions retain half units',()=>{
   assert.deepEqual(markerCalls(128,[12,12,12,12]),[1,3,7,9,13]);
@@ -49,4 +49,12 @@ test('odd lengths defer updates but leave the attack on the early boundary',()=>
   assert.equal(second.start,10);
   assert.equal(second.updates[0].call,21);
   for(const bad of [[],[0x9f],[0x01],[0xd0]])assert.throws(()=>pulseFragment(128,bad,settings));
+});
+
+test('E7 changes preserve fractional phase and a zero stops new markers',()=>{
+  assert.deepEqual(tempoMarkers([100,32,100],[12,12,8]),[1,3,19,35]);
+  assert.deepEqual(tempoMarkers([128,0,128],[9,8,9]),[1,9]);
+  assert.deepEqual(tempoMarkers([0],[9]),[1]);
+  assert.throws(()=>tempoMarkers([256],[8]));
+  assert.throws(()=>tempoMarkers([100],[]));
 });

@@ -53,3 +53,18 @@ test('synthetic GBS agrees with existing captured VGM register order and frame t
   assert.equal(trace.recent.length,64);
   assert.deepEqual(trace.recent,writes.slice(-64));
 });
+
+test('E7 operand width follows track and observed GBS profile',()=>{
+  const bytes=Uint8Array.of(0xe7,0x8f,0xff);
+  for(const ch of [1,3]){
+    assert.equal(disassemble(bytes,ch).length,1);
+    assert.match(disassemble(bytes,ch,'ffa')[0].name,/SELF LOOP/);
+    const rows=disassemble(bytes,ch,'ffl2');
+    assert.deepEqual(rows.map(row=>row.pc),[0,1,2]);
+    assert.match(rows[1].name,/REST/);
+  }
+  for(const profile of ['ffa','ffl2','unknown']){
+    assert.deepEqual(disassemble(bytes,2,profile)[0].args,[143]);
+    assert.throws(()=>disassemble(bytes.slice(0,1),2,profile),/Truncated/);
+  }
+});

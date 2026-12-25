@@ -90,11 +90,11 @@ function readHex(id){
 }
 function decode(){
   try{
-    const rows=disassemble(readHex('hex'),Number($('channel').value));
+    const rows=disassemble(readHex('hex'),Number($('channel').value),$('profile').value);
     $('listing').textContent=rows.map(r=>hex(r.pc,4)+'   '+Array.from(r.data,v=>hex(v)).join(' ').padEnd(14)+r.name+' '+r.args.map(v=>'$'+hex(v)).join(' ')).join('\n');
   }catch(error){$('listing').textContent=error.message;}
 }
-$('hex').oninput=$('channel').onchange=decode;decode();
+$('hex').oninput=$('channel').onchange=$('profile').onchange=decode;decode();
 let context,engine,source,generation=0;
 function stop(){generation++;source?.stop();source?.disconnect();source=null;$('sound').textContent='';}
 $('stop').onclick=stop;

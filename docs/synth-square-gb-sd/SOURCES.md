@@ -36,3 +36,8 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 E の CH 別制御
 
 新しい外部コードの導入なし。[曲表のポインター順](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/music.py#L23-L28) を入口に、[既存の GBS 呼び出し処理](../vgm_analyzer/gbs/driver.js#L16-L46) から書き込みを取得した。CH1 終端の宛先は [実験 E](PROBES.md) の独自観測。読み方は [Pan Docs のレジスター定義](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md)、出力比較は [使用コアの CH1 の処理](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L185-L251) と [NR51 の左右ビット](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/gameboy_apu.cpp#L393-L398) を参照。
+
+## 実験 F の命令読み取りと CPU の停止判定
+
+- [Mystic Editor の命令名](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/music.py#L1357-L1398) を入口に、CH ごとの差は [手元の GBS で独自に比較](PROBES.md)。番地は GBS がロードされた後の CPU 番地。
+- [ホストの ROM 読み取り](../vgm_analyzer/gbs/driver.js#L16-L44) に任意のアドレス観測を追加。[SM83 の RET / JP 処理](../vgm_analyzer/gbs/cpu.js#L86-L101) と [1呼び出しあたりの実行上限](../vgm_analyzer/gbs/cpu.js#L119-L128) を照合。外部コードの追加なし。

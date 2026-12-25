@@ -13,14 +13,18 @@ export function readGbsHeader(bytes) {
   return {count,first,load,init,play,stack};
 }
 
-export function createGbsDriver(bytes, track) {
+// Optional test observer receives CPU ROM addresses (instruction and data reads).
+export function createGbsDriver(bytes, track, {onRomRead}={}) {
   const {count,load,init,play,stack}=readGbsHeader(bytes);
   if (!Number.isInteger(track)||track<1||track>count) throw Error('Invalid GBS subtune');
   const rom=bytes.subarray(112), ram=new Uint8Array(65536);
   if (!rom.length || rom.length+load>0x400000) throw Error('Unsupported GBS program size');
   let bank=1, elapsed=0, frame=0, events=[];
   function read(a) {
-    if(a<0x8000) return rom[(a<0x4000?a:bank*0x4000+(a&0x3fff))-load] ?? 0xff;
+    if(a<0x8000){
+      onRomRead?.(a);
+      return rom[(a<0x4000?a:bank*0x4000+(a&0x3fff))-load] ?? 0xff;
+    }
     return ram[a>=0xe000&&a<0xfe00?a-0x2000:a];
   }
   function write(a,v) {

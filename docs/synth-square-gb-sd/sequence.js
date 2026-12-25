@@ -21,11 +21,22 @@ function decode(op,ch){
   if(op===0xe0)return ['VOLUME',ch===3?1:2];
   return controls.get(op)??['UNKNOWN',0];
 }
-export function disassemble(bytes,ch){
+export function disassemble(bytes,ch,profile='unknown'){
+  if(!['unknown','ffa','ffl2'].includes(profile))throw Error('Unsupported GBS profile');
   if(![1,2,3].includes(ch))throw Error('Select CH1–3');
   const rows=[];
   for(let pc=0;pc<bytes.length;){
-    const op=bytes[pc], [name,n]=decode(op,ch);
+    const op=bytes[pc];
+    if(op===0xe7&&ch!==2){
+      const name={ffa:'SELF LOOP at $4361 · decoding stopped',
+        ffl2:'IGNORED · next byte starts a command',
+        unknown:'E7 depends on GBS profile · decoding stopped'}[profile];
+      rows.push({pc,data:bytes.slice(pc,pc+1),name,args:[]});
+      if(profile!=='ffl2')break;
+      pc++;
+      continue;
+    }
+    const [name,n]=decode(op,ch);
     if(pc+n>=bytes.length)throw Error('Truncated operand at +'+pc);
     const data=bytes.slice(pc,pc+n+1);
     const args=n===3?[data[1],data[2]|data[3]<<8]:n===2?[data[1]|data[2]<<8]:n?[data[1]]:[];

@@ -91,3 +91,22 @@ export function pulseFragment(tempo,bytes,settings){
     return {start,end,writes,updates};
   });
 }
+
+// Per-note E7. Keep the accumulated fractional phase across tempo changes.
+// Return only reached boundaries. Zero has no progress in the observation window.
+export function tempoMarkers(tempos,codes){
+  if(tempos.length!==codes.length)throw Error('Expected one tempo per note');
+  let units=0,phase=59,call=1;
+  const markers=[call];
+  for(const [i,code] of codes.entries()){
+    const tempo=tempos[i];
+    if(!Number.isInteger(tempo)||tempo<0||tempo>255)throw RangeError('Expected E7 value 0–255');
+    if(!tempo)break;
+    units+=lengthUnits(code);
+    const wait=Math.ceil((Math.floor(units/2)*256-phase)/tempo);
+    phase+=wait*tempo;
+    call+=wait;
+    markers.push(call);
+  }
+  return markers;
+}

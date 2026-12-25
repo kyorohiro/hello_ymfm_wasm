@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createGbsDriver,readGbsHeader} from '../vgm_analyzer/gbs/driver.js';
 import {gbsTracks} from '../synth-dmg/gbs.js';
-import {pulseFragment,lengthUnits,markerCalls,createPulseUpdates} from './timing.js';
+import {tempoMarkers,pulseFragment,lengthUnits,markerCalls,createPulseUpdates} from './timing.js';
 import {outputTrace,outputEngine,measure} from './output.mjs';
 import {endingTrace} from './endings.mjs';
 import {songEntry} from './sequence.js';
@@ -26,6 +26,12 @@ function fixture(original){
   if(!profile||profile.count!==h.count||profile.load!==h.load||h.init!==h.load||
      h.play!==0x4000||original[14]||original[15])throw Error('Unrecognized test layout');
   const at=address=>112+address-h.load;
+  // Verify the observed SM83 handler before classifying the dispatch.
+  if(title==='Final Fantasy Adventure'){
+    const pc=at(0x4361);
+    assert(original[pc]===0xc3&&new DataView(original.buffer,original.byteOffset).getUint16(pc+1,true)===0x4361,
+      'Expected JP to the same address');
+  }else assert.equal(original[at(0x4357)],0xc9,'Expected RET');
   const image=original.slice();
   for(let i=0;i<h.count;i++){
     const entry=at(profile.table)+6*i;
@@ -35,7 +41,7 @@ function fixture(original){
     image.set([0,0x50,255,0x4f,255,0x4f],entry);
   }
   image[at(0x4fff)]=0xff;
-  function start(sequence,level,pitch,{pulse,wave}={}){
+  function start(sequence,level,pitch,{pulse,wave,onRomRead}={}){
     const bytes=image.slice();
     for(const [track,address,offset] of [[pulse,0x5300,2],[wave,0x5400,4]]){
       if(!track)continue;
@@ -45,7 +51,7 @@ function fixture(original){
     bytes.set([...sequence,255],at(0x5000));
     bytes.set(level,at(0x5100));
     bytes.set(pitch,at(0x5200));
-    return createGbsDriver(bytes,1);
+    return createGbsDriver(bytes,1,{onRomRead});
   }
   return {title,start,run(sequence,level=defaultLevel,pitch=defaultPitch){
     const next=start(sequence,level,pitch);
@@ -160,6 +166,73 @@ function checkEndings(start,legend){
   return count;
 }
 
+function checkDispatch(start,legend){
+  let cases=0;
+  for(const [channel,address] of [['pulse',0x5300],['wave',0x5400]]){
+    for(const before of [[],[0x9f]])for(const after of [[0x8f],[0xff],[0x9f,0x8f]]){
+      const target=address+before.length,entry=before.length?9:1;
+      const base={pulse:[15],wave:[15]};
+      const run=(extra,onRomRead)=>start([...prefix(128),0x90,0x80,0x90],
+        defaultLevel,defaultPitch,{...base,[channel]:[...before,...extra,...after],onRomRead});
+      let armed=false,operand=false,handler=0;
+      const next=run([0xe7],addr=>{
+        if(addr===target)armed=true;
+        if(!armed)return;
+        if(addr===target+1)operand=true;
+        if(addr===(legend?0x4357:0x4361))handler++;
+      });
+      const control=run([]);
+      for(let call=0;call<entry;call++)assert.deepEqual(next(),control());
+      assert(!armed);
+      if(legend){
+        for(let call=entry;call<=40;call++)assert.deepEqual(next(),control());
+        assert.equal(handler,1);
+        assert(operand);
+      }else{
+        assert.throws(next,/instruction budget/);
+        assert(handler>90000);
+        assert(!operand);
+      }
+      cases++;
+    }
+  }
+  return cases;
+}
+
+function checkTempo(start){
+  let cases=0;
+  for(const a of [64,100,128,192,255])for(const b of [32,99,128,201,255,0]){
+    for(const codes of [[9,8,9],[12,12,8],[8,12,12]]){
+      const tempos=[a,b,a];
+      const sequence=prefix(a);
+      codes.forEach((code,i)=>{
+        if(i)sequence.push(0xe7,tempos[i]);
+        sequence.push(duty,i*64,code<<4);
+      });
+      const next=start([...sequence,duty,192,0],defaultLevel,defaultPitch);
+      next();
+      const actual=[];
+      for(let call=1;call<=512;call++){
+        if(next().some(e=>e.register===6))actual.push(call);
+        if(actual.length===4)break;
+      }
+      assert.deepEqual(actual,tempoMarkers(tempos,codes),'Tempo '+tempos+' codes '+codes);
+      cases++;
+    }
+  }
+  // Zero from the first note. Check that the tables keep advancing.
+  const next=start([...prefix(0),duty,128,0x90,duty,64,0x90],
+    [1,242,1,146,0,0,81],[1,1,1,3,0,0,82],{pulse:[15],wave:[15]});
+  next();
+  for(let call=1;call<=512;call++){
+    const row=next().filter(e=>e.register>=6&&e.register<=9).map(e=>[e.register,e.value]);
+    const expected=call%6===0?[[8,9],[9,7],[7,146],[9,135]]:[[8,7],[9,7],[7,242],[9,135]];
+    if(call===1)assert.deepEqual(row.filter(([r])=>r===6),[[6,128]]);
+    else assert.deepEqual(row,call%3===0?expected:[]);
+  }
+  return cases+1;
+}
+
 if(process.argv.length<3)throw Error('Pass paths to local GBS / ZIP files');
 for(const path of process.argv.slice(2)){
   const {tracks}=await gbsTracks(new File([await readFile(path)],path));
@@ -170,6 +243,7 @@ for(const path of process.argv.slice(2)){
     const {title,start,run}=fixture(bytes);
     console.log(title,'CH2 duty 50% · 44100 Hz · PLAY 15–24');
     const legend=title==='Final Fantasy Legend II';
+    console.log('Dispatch cases',checkDispatch(start,legend),'tempo cases',checkTempo(start));
     console.log('Ending cases',checkEndings(start,legend));
     await checkOutput(start,legend);
     let timings=0,modulations=0;

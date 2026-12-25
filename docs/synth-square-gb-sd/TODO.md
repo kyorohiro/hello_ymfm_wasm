@@ -9,8 +9,8 @@
 - [x] [CH2 の休符・継続・連続音の書き込みと表の再開位置](PROBES.md)、端数と更新の同時処理
 - [x] CH2 の休符・終端と CH1 終端の遅延を確認。既存 WASM APU の出力を [実験 D](PROBES.md) で測定
 - [x] [実験 E](PROBES.md) で CH1 / CH2 の出力、表更新の位相、CH3 休符を含む終了順を検証
-- [ ] CH1 の E7 の解釈と PLAY 1 での命令数上限を調査。独立した Gate 指定の有無は未解析
-- [ ] E7=0、途中変更、分岐、CH1 / CH3 の動作を順に検証
+- [x] [実験 F](PROBES.md) で CH1 / CH3 の E7 の読み取り、CH2 のテンポ途中変更とゼロ指定を比較。Sequence の作品別表示を追加
+- [ ] E1 / E2 / E3 / EB の分岐と反復を自作列で比較。独立した Gate 指定の有無は未解析
 - [ ] 周波数の周期性、深さ、発音後の開始時刻と音長の相関を測定。APU 内部の sweep とは分ける
 - [ ] 音量・波形・変調テーブルと SFX 競合を調査。互換 instrument と拡張 API の名前空間を分離
 - [ ] 共有 Virtual Files と JS Runtime、VGM 比較・出力、Pause / Step、PC と Hex の連動、表編集、Piano Roll
