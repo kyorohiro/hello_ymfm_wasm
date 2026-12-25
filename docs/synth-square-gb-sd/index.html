@@ -43,9 +43,10 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 <pre id="listing"></pre>
 <details id="loopLab">
 <summary>Loop trace · E1 / E2 / E3 / EB</summary>
-<p>Independent test track · E7 fixed at $80. Use branches, rests and FF. Targets are absolute addresses, low byte first.</p>
+<p>Independent test track · E7 fixed at $80. CH2 · D3 · 50% duty · uses the volume and vibrato from CH2 tables. Low digit 0 starts a pulse, E continues, F rests. End with FF. Targets are absolute addresses, low byte first.</p>
 <label>Start address $<input id="base" value="5000" size="4" maxlength="4"></label>
-<label>Track bytes<textarea id="flowBytes" rows="2" maxlength="12000" spellcheck="false">E3 03 BF EB 01 0A 50 E2 02 50 FF</textarea></label>
+<label>Track bytes<textarea id="flowBytes" rows="2" maxlength="12000" spellcheck="false">E3 03 80 EB 01 0A 50 E2 02 50 FF</textarea></label>
+<button id="flowPlay">Play</button> <button id="flowStop">Stop</button> <output id="flowSound"></output>
 <output id="flowStatus"></output>
 <div class="scroll" style="max-height:320px"><table>
 <thead><tr><th>PLAY</th><th>PC</th><th>Instruction</th><th>Counter</th><th>Next PC</th></tr></thead>

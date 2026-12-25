@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {lengthUnits} from './timing.js';
+import {lengthUnits,pulseFragment} from './timing.js';
 
 // One synthetic track at fixed E7=$80. Only execute addresses within the fragment.
 export function traceFlow(bytes,base){
@@ -27,11 +27,27 @@ export function traceFlow(bytes,base){
     }else if(op===0xeb){
       const value=read(),dest=address();
       if(counter===value)target=dest;
-    }else if(op<0xd0&&(op&15)===15)units+=lengthUnits(op>>4);
+    }else if(op<0xd0&&[0,14,15].includes(op&15))units+=lengthUnits(op>>4);
     else if(op!==0xff)throw Error('Unsupported opcode at $'+at.toString(16));
     rows.push({call,pc:at,op,before,counter,size:pc-at,next:op===0xff?null:target??pc});
     if(op===0xff)return {rows,reason:'END'};
     if(target!==null)pc=target;
   }
   return {rows,reason:'Step limit'};
+}
+
+// Index by host PLAY call. The host sets duty and mixer before call 1.
+export function compilePulseFlow({rows,reason},settings){
+  if(reason!=='END')throw Error(reason+' · playback requires a finite sequence');
+  const end=rows.at(-1).call;
+  if(end>601)throw Error('Playback limit is 600 PLAY intervals');
+  const notes=rows.filter(r=>r.op<0xd0).map(r=>r.op);
+  if(!notes.length||(notes[0]&15)!==0)throw Error('Start playback with a pulse note (low digit 0)');
+  const calls=Array.from({length:end+1},()=>[]);
+  for(const event of pulseFragment(128,notes,settings)){
+    calls[event.start].push(...event.writes);
+    for(const update of event.updates)calls[update.call].push(...update.writes);
+  }
+  calls[end].push([8,255],[9,7]);
+  return calls;
 }

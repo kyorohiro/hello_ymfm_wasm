@@ -45,3 +45,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 G の分岐
 
 [Mystic Editor の命令長とオペランド](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/music.py#L500-L558) を列の組み立ての手がかりにした。減算順、比較条件、0からの反復、トラック間の独立性は [自作の試験列](flow_probe.mjs) と [ROM 読み取り監視](../vgm_analyzer/gbs/driver.js#L16-L46) で照合した。独自実装は [flow.js](flow.js)、測定範囲は [実験 G](PROBES.md) に記録。
+
+## 実験 H の試奏と比較
+
+[分岐の試験列](flow_probe.mjs) と [GBS 実行環境](../vgm_analyzer/gbs/driver.js) による独自観測。[実験 H](PROBES.md) の書き込みモデルを [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) に渡す。[ブラウザーテスト](../../scripts/check_square_gb_sd_browser.cjs) では出力先を切り離して試奏バッファを検査する。追加の外部コードや楽曲データは使用していない。

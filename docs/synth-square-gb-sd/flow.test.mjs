@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {traceFlow} from './flow.js';
+import {traceFlow,compilePulseFlow} from './flow.js';
 
 const run=(...data)=>traceFlow(Uint8Array.from(data),0x5000);
 test('EB breaks before E2 with counter intact on the final iteration',()=>{
@@ -27,4 +27,25 @@ test('E1 uses absolute little-endian addresses and limits repeated execution',()
   assert.throws(()=>run(0xeb,0),/outside/);
   assert.throws(()=>run(0xe7,128),/Unsupported/);
   assert.throws(()=>traceFlow(Uint8Array.of(255,255),65535));
+});
+
+const settings={period:0x706,volume:{address:0x5100,bytes:Uint8Array.of(1,242,1,146,0,0,81)},
+  vibrato:{address:0x5200,bytes:Uint8Array.of(3,128,1,127,0,0,82)}};
+test('CH2 loop keeps table phase on continue, resets on attack and suspends on rest',()=>{
+  const render=key=>compilePulseFlow(run(0xb0,0xe3,2,key,0xe2,3,80,0xbe,255),settings);
+  const attack=render(0xb0),hold=render(0xbe),rest=render(0xbf);
+  assert.deepEqual(attack[5],[[7,242],[8,6],[9,135]]);
+  assert.deepEqual(attack[6],attack[3]);
+  assert.deepEqual(hold[5],[]);
+  assert.deepEqual(hold[6],[[7,146],[9,135]]);
+  assert.deepEqual(rest[5],[[8,255],[9,7]]);
+  assert.deepEqual(rest[6],[]);
+  assert.deepEqual(rest[15],hold[6]);
+  assert.deepEqual(rest[17],[[8,255],[9,7]]);
+});
+test('CH2 preview refuses unbounded, excessive, and unsupported inputs',()=>{
+  assert.throws(()=>compilePulseFlow(run(0x90,0xe1,0,80),settings),/finite/);
+  assert.throws(()=>compilePulseFlow(run(0xe3,0,0xb0,0xe2,2,80,255),settings),/limit/);
+  assert.throws(()=>compilePulseFlow(run(0x9e,255),settings),/pulse note/);
+  assert.throws(()=>run(0x91,255),/Unsupported/);
 });

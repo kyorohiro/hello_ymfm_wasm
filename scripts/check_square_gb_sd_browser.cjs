@@ -48,8 +48,16 @@ async function check(engine){
     await page.click('#loopLab summary');
     assert.equal(await page.locator('#flowRows tr').count(),10);
     assert.match(await page.textContent('#flowStatus'),/END/);
+    await page.click('#flowPlay');
+    await page.waitForFunction(()=>window.good!==undefined);
+    assert(await page.evaluate(()=>window.good));
+    await page.click('#flowStop');
+    assert.equal(await page.textContent('#flowSound'),'');
+    await page.evaluate(()=>{delete window.good;});
     await page.fill('#flowBytes','E1 00 50');
     assert.match(await page.textContent('#flowStatus'),/Repeated state/);
+    await page.click('#flowPlay');
+    assert.match(await page.textContent('#flowSound'),/finite sequence/);
     await page.fill('#base','5001');
     assert.match(await page.textContent('#flowStatus'),/outside/);
     assert.equal(await page.locator('#flowRows tr').count(),0);
