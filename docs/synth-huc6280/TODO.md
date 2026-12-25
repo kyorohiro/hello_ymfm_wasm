@@ -150,7 +150,7 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 
 - [x] 0.100.4 公開。Web 26d52816、Tauri bb49a2d。署名・公証確認済みの Mac 版を含む全9チャンネルを確認。
 
-## 10. CD-DA 編集と CD-ROM² の同時演奏（未公開）
+## 10. CD-DA 編集と CD-ROM² の同時演奏（0.100.5 公開済み）
 
 - [x] Files／Session に音声用 CUE と WAV をまとめて読み込む。
 - [x] ステレオ波形、範囲指定、拡大、指定区間の試聴とループ。
@@ -158,4 +158,4 @@ Chromium・WebKit の `check_huc6280_*_browser.cjs`（synth、working_saved、sy
 - [x] Code の CD-DA 区間再生と PSG・ADPCM 同時演奏例。
 - [x] 再生位置、区間、相対セクター、3音源の発音表示。
 - [x] CD-DA／MSM5205 の個別フェード、Cancel、残量メーター、Code API。Chromium／WebKit で音声出力を確認。実機の減衰曲線は未検証。
-- [ ] 配布版の検証と一括公開。
+- [x] 0.100.5 公開。Web 246c0c66、Tauri 74baf5d。[Actions](https://github.com/kyorohiro/tetorica-huc6280-synth-tauri/actions/runs/51761335104) 全ジョブ成功。Web 配布版は Chromium・WebKit 計34項目を確認。署名・公証確認済みのローカル Mac 版を含む itch.io 全9チャンネルの処理完了を確認。
