@@ -484,3 +484,12 @@ I の第7曲 CH2、NOTE の PLAY 1182 / 1212 / 1243 / 1799 / 1860 から単音�
 `node --test docs/synth-square-gb-sd/performance.test.mjs` をルートで実行。[自作入力と比較処理](performance.test.mjs) の named attacks では聖剣、I、II の各3 CH と III の4 CH から1音ずつ保存し、全 CH の本文を END に置換して [ZIP](project/archive.js) を往復する。保存前の発音と読込後の発音で MIDI 60 の最初の書き込み、続く179回（空を含む）、離鍵の書き込みが順序込みで一致した。I の2音目の定位カウント継続と、聖剣の共有音量表を変えた後の再打鍵も別に確認した。
 
 検証対象は独自モデル内での保存再現性。原作との一致や実機の音響特性はこの試験から判断できない。[発音処理の比較](#held-channels) · [既存資料](SOURCES.md) · [画面操作の試験](../../scripts/check_square_gb_sd_browser.cjs)
+
+<a id="project-code"></a>
+## Project Code と Keyboard の比較
+
+`node --test docs/synth-square-gb-sd/project_code.test.mjs` で [自作の入力と比較器](project_code.test.mjs) を実行する。外部データ不要。4作品の Project ZIP から保存音と index.js を読み、Run 前の予約がゼロであること、打鍵、最初の4 PLAY、離鍵の書き込みと描画区間が Keyboard と一致することを確認した。III は CH4 Noise を使用した。
+
+I の長押しは仮想時計で180 PLAY 分を生成した。45個のバッファーの開始時刻、レジスター書き込み、描画フレーム数とオフセット、Stop 時の予約取り消しが一致した。両者は同じ発音処理を使うため、これは API の接続試験。原作の挙動との比較は [発音処理の検証](#held-channels) を参照。
+
+[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) では Chromium と WebKit で Lead の保存、[Monaco](../playground/playground_monaco.js) の noteOn / noteOff 補完候補、Run 後の出力、自然終了、再実行中の Stop を確認した。

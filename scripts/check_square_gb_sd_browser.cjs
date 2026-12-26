@@ -139,6 +139,27 @@ async function check(engine){
     await page.keyboard.down('a');
     await page.waitForFunction(()=>window.peak()>.0001);
     await page.keyboard.up('a');
+    await page.click('[aria-controls=projectCode]');
+    await page.waitForSelector('#codeEditor .monaco-editor');
+    assert(await page.isHidden('#projectTransport'));
+    assert(await page.isVisible('[data-path="/index.js"]'));
+    const completions=await page.evaluate(async()=>{
+      const model=monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js'));
+      const worker=await monaco.languages.typescript.getJavaScriptWorker();
+      const service=await worker(model.uri);
+      const offset=model.getValue().indexOf('instrument.noteOn')+'instrument.'.length;
+      const result=await service.getCompletionsAtPosition(model.uri.toString(),offset);
+      return result?.entries.map(e=>e.name)??[];
+    });
+    assert(completions.includes('noteOn')&&completions.includes('noteOff'));
+    await page.waitForFunction(()=>window.peak()===0);
+    await page.click('#codeRun');
+    await page.waitForFunction(()=>window.peak()>.0001);
+    await page.waitForFunction(()=>document.querySelector('#codeStatus').textContent==='Done');
+    await page.click('#codeRun');
+    await page.waitForFunction(()=>window.peak()>.0001);
+    await page.click('#codeStop');
+    await page.waitForFunction(()=>window.peak()===0);
     await page.click('[aria-controls=projectSourceView]');
     await page.click('[aria-controls=projectKeyboard]');
     const board=page.locator('#projectKeyboard');

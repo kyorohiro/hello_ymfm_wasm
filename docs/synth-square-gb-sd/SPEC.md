@@ -242,7 +242,13 @@ Pause は再生中のバッファーのフレーム位置を保存する。Step 
 
 [比較用 Worker](vgm_compare_worker.js) は既存 DMG Synth と同じ入力検査を行う。単一 DMG、4,194,304 Hz、VGM / VGZ とも展開前後 64 MiB まで。ループは展開せず最初の終端まで読む。[比較器](vgm_compare.js) は選択した範囲の書き込みを順に取り出し、44,100 Hz 基準の絶対サンプル位置、番地、値を比較する。総尺は範囲によらずファイル全体の待ち時間から算出する。PLAY は自作 Sequence 側の位置。録音から命令や発音終了時刻は推定しない。ハードウェア内部の音量変化や CPU の命令列、音声自体の一致は判定対象外。
 
-## Code の演奏規則（TETORICA 拡張）
+## Project Code の演奏規則（Tetorica 拡張）
+
+[Project の API](project/code.js) は [共通 Runtime](../js/playground_code_runtime.js) の useSoundChip に square-gb を登録する。instrument は Project の JSON から発音時の状態を読み、打鍵ごとに共有表をリンクする。[Keyboard と共通の holdNote](keyboard_view.js) が発音から4 PLAY ずつ音声を生成する。各区間のフレーム数は累積フレーム位置の差で求める。AudioContext の時刻でバッファーを予約し、JS の sleep や beat の復帰時刻にサンプル単位の精度は保証しない。
+
+全ハンドルで単音の試奏枠を共有する。再打鍵で前の予約を破棄して APU を初期化し、古い別ハンドルの離鍵は無視する。これは鍵盤試奏と揃えるための規則。原作の効果音との競合処理は未検証。
+
+## 旧実験版 Code の演奏規則（Project では使用しない）
 
 [Code 用ドライバー](code_driver.js) は instrument 作成時に表を複製する。共通 Runtime の CH1 / CH2 / CH3 定数の値は 0 / 1 / 2。物理 CH ごとに最後の noteOn が優先され、置き換えられた別ハンドルの noteOff は無効。同じハンドルの再発音は変調を先頭から再開する。Pulse は NR12 / NR22、Wave は NR32 を 0 にして消音する。CH4 と効果音の競合処理は対象外。
 

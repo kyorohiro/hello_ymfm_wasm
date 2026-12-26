@@ -191,8 +191,20 @@
 <button aria-controls="projectMixer" aria-pressed="false">Mixer</button>
 <button aria-controls="projectSetting" aria-pressed="false">Setting</button>
 <button aria-controls="projectReference" aria-pressed="false">Reference</button>
+<button aria-controls="projectCode" aria-pressed="false">Code</button>
 <button aria-controls="projectKeyboard" aria-pressed="false">Keyboard</button>
 </nav>
+<div id="projectCode" hidden>
+<div class="row">
+<button class="primary" id="codeRun">Run</button><button id="codeStop" disabled>Stop</button>
+<code>/index.js</code><select id="codeInstrument" aria-label="Insert instrument path"></select>
+<a href="./project-driver.d.ts" download>API .d.ts</a>
+<span id="codeStatus" role="status"></span>
+</div>
+<textarea id="codeText" aria-label="Project JavaScript" spellcheck="false"></textarea>
+<div id="codeEditor" hidden></div>
+<small>Only run JavaScript you trust. Leaving Code stops playback.</small>
+</div>
 <div id="projectKeyboard" class="performance analysisPane" hidden></div>
 <div id="projectReference" class="opcodes analysisPane" hidden></div>
 <div id="projectMixer" class="gbMixer analysisPane" hidden></div>

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {bindCode} from './code_view.js';
 import {macroAddress,legendTableAt} from './legend_tables.js';
 import {compileLegend} from './legend.js';
 import {saveInstrument,projectInstruments,newProject,openProject,saveProject,compileProject,runProject,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
@@ -36,8 +37,20 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       instrument:note=>createDriverInstrument(null,current.profile,linked,note)};
   }});
   const transport=bindTransport($('projectTransport'),'project',chip,keyboard);
+  const code=bindCode(audio,source=>{
+    const fresh=!fs.get('/index.js');
+    fs.writeText('/index.js',source);
+    if(fresh)appendFile($('projectList'),'/index.js');
+    current.dirty=true;label();persist();
+  },()=>{if(task)stop();});
   const views=panel.querySelectorAll('.projectViews button');
   function showView(id,requested){
+    if(id==='projectCode'){
+      if(!$(id).hidden)return;
+      if(task)stop();
+      code.show(fs);
+    }else code.stop();
+    $('projectTransport').hidden=id==='projectCode';
     const fromNote=!$('projectSourceView').hidden&&audition.selected();
     const fromChip=!$('projectChip').hidden;
     keyboard.release();audition.release();chip.release();
@@ -159,6 +172,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     }catch(error){audition.close();report(error);}
   }
   function stop(){
+    code.stop();
     keyboard.release();audition.release();
     task=null;player?.stop();player=null;
     editor?.highlight(null);
@@ -346,7 +360,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   function appendFile(parent,p){
     const b=document.createElement('button');
     b.dataset.path=p;b.textContent=p.split('/').pop();
-    b.onclick=()=>p.startsWith('/instruments/')?showView('projectKeyboard',p):select(p);
+    b.onclick=()=>p==='/index.js'?showView('projectCode'):p.startsWith('/instruments/')?showView('projectKeyboard',p):select(p);
     b.toggleAttribute('aria-current',p===path);
     parent.append(b);
   }
@@ -370,6 +384,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     group.open=true;
     list.append(group);
     appendFile(list,'/project.json');
+    if(fs.get('/index.js'))appendFile(list,'/index.js');
   }
   const projects=[],picker=$('projectSelect'),dialog=$('newDialog');
   const notice=$('projectNotice');

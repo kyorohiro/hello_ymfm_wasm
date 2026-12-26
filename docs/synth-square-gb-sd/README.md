@@ -22,6 +22,22 @@ Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause �
 
 元の NOTE を削除しても発音時の設定は残る。波形や変調表は Project 内で共有し、表を編集すると次の打鍵に反映される。他の環境に移すときは Project ZIP 全体を使う。[保存形式](SPEC.md#named-instrument) · [再現テスト](PROBES.md#named-instrument)
 
+## Project → Code
+
+Instrument を保存して Code を開くと、`/index.js` がない場合に名前順の先頭の音で試奏例を作る。例えば Lead を保存した場合は次のように書ける。
+
+```js
+const gb = await useSoundChip("square-gb");
+const instrument = gb.instrument("/instruments/Lead.json");
+instrument.noteOn(60);
+await sleep(1);
+instrument.noteOff();
+```
+
+**Run** で実行。**Stop** またはタブ移動で予約済みの音も止める。**Insert path…** はカーソル位置に引用符付きのパスを挿入する。補完と [型宣言のダウンロード](project-driver.d.ts) が使える。Keyboard と同じ単音試奏で、別の音を鳴らすと先の音は止まる。III の CH4 はキーによらず保存した Noise を鳴らす。
+
+コードの編集は Project に保存される。ZIP を読み込んでも自動実行しない。Run はブラウザー上で JavaScript を実行するので、信頼できる内容だけを実行すること。[実装と試験](PROBES.md#project-code)
+
 ## Mixer と Master
 
 Project と GBS Analyzer の **Mixer** はGB APU 全体の音量と CH1〜CH4 個別の Mute を共有する。ヘッダーの **Master** はその後段で出力全体を調整する。どちらも 0〜380% で、初期値は GB 28%、Master 70%。再生と単音試奏の両方に反映される。**Setting → GB rendering** の初期値は **Live CH mute**。保存済みの Stereo 設定は維持する。どちらのモードも APU は1台。Stereo は生成時に左右2本に合成し、停止中に設定した Mute を次の再生・試奏に反映する。**Live CH mute** は同じ APU から合算前の4組のステレオ出力を取り出す。保持する音声バッファは同じ長さの Stereo の4倍（44.1 kHz、Float32、10秒で約13.5 MiB、Stereo は約3.4 MiB）。再生中も CH ごとに消音でき、解除するとその時点の音に戻る。モードは停止中に切り替え、ブラウザーに選択を保存する。音量はブラウザータブ内で共有し、Project やレジスター記録には保存しない。
@@ -95,7 +111,7 @@ GBS がなくても初期 Project の `main.seq` で始められる。CH1 の NO
 - `$4200` などの番地指定では、同じ種類の表の中から該当バイトを選択する。CH3 の `VOLUME` は直接指定なので表を開かない。未解決の名前・未取得の番地には移動先がない。
 - Files の `tables/volume/` と `tables/vibrato/` はグラフを上下にドラッグして値を調整する。左右キーで項目を選び、上下キーで値、Shift＋上下で持続時間を変更できる。`tables/wave/` は32点をドラッグして描く。矢印キーで1点ずつの変更もできる。
 - グラフと16進欄は同じファイルを編集する。Undo は直前のグラフ操作1回分。ファイルを切り替えるか16進欄を編集すると履歴は消える。共有表の変更は次の Play から参照する全曲に効く。初期曲で試す場合は CH1 の `lead.vol` と `steady.vib` を選ぶ。初期曲の CH3 は休止している。
-- **☰ → Export → Project ZIP** で選択中の Project の Files 全体を書き出す。ZIP の直下に `project.json`、`sequences/`、`tables/` と、保存した音があれば `instruments/` がある。旧形式の **Project JSON** も選べる。
+- **☰ → Export → Project ZIP** で選択中の Project の Files 全体を書き出す。ZIP の直下に `project.json`、`sequences/`、`tables/` と、保存した音があれば `instruments/` がある。作成済みの `index.js` も含む。旧形式の **Project JSON** も選べる。
 - **☰ → Import → Project ZIP / JSON…** で一覧に追加する。同名の Project は上書きしない。原本 GBS は含めずに再生できる。取り込んだ演奏データと音色を含むため取り扱いに注意する。原本の解析には再度 GBS が必要。
 
 ### Project の NOTE を試奏する
@@ -158,7 +174,7 @@ Playback で GBS driver（初期値）と Tetorica driver（独自実装）を�
 
 - 互換層は作品・地域・版ごとに識別する。新規作成時はドライバーを選ぶ。GBS の取り込み時はファイルの SHA-256 で確認済みの版を識別する。英語版の資料に基づく静的解析と、実行した GBS の観測を別ビューにする。
 - 原本 GBS は読み取り専用、セッション限定。展開した曲と共有表は Project に保存する。GBS は [ファイル展開](../synth-dmg/gbs.js) と [SM83 簡易実行器](../vgm_analyzer/gbs/driver.js) を再利用。レジスターの書き込みをサンプル時刻付きで観測する。DMG の音色、Voice 割当、Cassette、設定を読み書きしない。
-- 音源は [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) と既存 WASM。DMG の audio.js と code_host.js はプリセット依存のため直接採用しない。自作音色の試奏は TETORICA 独自機能。Code タブは休止中。保存済みの JS は実行しない。
+- 音源は [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) と既存 WASM。DMG の audio.js と code_host.js はプリセット依存のため直接採用しない。自作音色の試奏は TETORICA 独自機能。Project の Code は Run を押した時だけ実行する。
 - [Virtual Files](../js/tetorica_virtual_files/filesystem.js) の構成は [M4 Project](SPEC.md#m4-project) を参照。
 - [独自ドライバー](driver/apu.js) はトラック別 PC、待ち、音長、表カーソル、ループ状態から時刻付き書き込みを出す。比較は同じ APU に入力する前のアドレス・値・順序・時刻で行う。鍵盤試奏用の MIDI 番号は Tetorica の入力方式。
 

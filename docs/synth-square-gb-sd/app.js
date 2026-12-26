@@ -50,7 +50,7 @@ async function prepareApu(ticket,current=()=>true,streaming=false){
 }
 async function audio(current,streaming){
   const apu=await prepareApu(generation,current,streaming);
-  if(apu)return {apu,context};
+  if(apu)return {apu,context,reset:()=>apu.reset(mixer.muted)};
 }
 const shortcuts=createPerformanceKeys();
 const chip=bindChip($('gbsChip'),current=>audio(current,2),shortcuts);

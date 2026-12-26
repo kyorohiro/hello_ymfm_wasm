@@ -50,7 +50,7 @@ try{
     'docs/playground/vendor/fflate-LICENSE','docs/'+monaco+'/LICENSE','docs/'+monaco+'/ThirdPartyNotices.txt'];
   const licenses=await Promise.all(notices.map(async file=>file+'\n\n'+await text(file)));
   await writeFile(join(stage,app,'LICENSES.txt'),licenses.join('\n\n'));
-  for(const name of ['index.html','credits.html','lab.html','README.md','SPEC.md','SOURCES.md','PROBES.md','TODO.md','SURVEY.md','LICENSE']){
+  for(const name of ['project-driver.d.ts','index.html','credits.html','lab.html','README.md','SPEC.md','SOURCES.md','PROBES.md','TODO.md','SURVEY.md','LICENSE']){
     const file='docs/'+app+'/'+name;
     let data=await text(file);
     if(name==='credits.html')data=data.replace('<p><a href="./SOURCES.md">','<p><a href="./LICENSES.txt">Full license texts and notices</a> · <a href="./SOURCES.md">');
