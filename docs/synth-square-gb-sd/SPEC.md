@@ -205,3 +205,17 @@ channel は 1 / 2（既定は2）。[実験 K・R](PROBES.md) の位相に従い
 | JUMPIF 値, 分岐先 / END | EB と比較値1バイトと番地 / FF |
 
 試奏は従来の固定 E7=$80 の範囲。変換器は PLAY のタイミングを変更しない。Hex からは END や JUMP より後ろも線形に検査し、未対応命令や欠損があればテキストへの切替を中止する。命令先頭以外への参照は数値のまま残す。テキストでの組み立ては最大4000バイト。
+
+### Sequence の保存形式 v1
+
+Virtual Files の `/songs/<name>.sequence.json` に1曲分を格納する。交換用 JSON とブラウザー保存で同じ形式を使う。これは TETORICA の編集用ファイル。ゲームの曲ヘッダーや ROM の配置は表現しない。
+
+| キー | 内容 |
+| --- | --- |
+| format | `tetorica-square-gb-sd-sequence-v1` |
+| name | 表セットと同じ命名規則。保存領域は別 |
+| profile | unknown / ffa / ffl2 |
+| base | CH2 開始番地の16進入力。最大4桁。空欄も下書きとして保存可 |
+| tracks | CH1、CH2、CH3 の順。各要素は enabled、text、hex |
+
+enabled は真偽値で CH2 は常に有効。text は最大100000文字のソース。hex が null ならテキストを使い、文字列なら空欄を含め最大12000文字の Hex 入力を使う。Hex 表示中も切替前の text を保持し、未変更ならコメントとラベルを再利用できる。ファイルの上限はインポート時に2 MiB。構造を検査してから一括復元し、命令の検査は通常の Loop trace で行う。音色表、外部 GBS、再生位置は含めない。

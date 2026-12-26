@@ -138,4 +138,10 @@ done:
 
 Show Hex で実際のバイトを確認し、Show text で戻る。表示だけの往復ではコメントやラベルを保持する。Hex を変更すると再変換時に元のコメントが消え、ラベルは番地から生成される。誤記は CH と行番号で表示する。Add CH1 と Add CH3 Wave で別のトラックを追加できる。画面の Command reference に書式一覧がある。
 
-テキストはこのページ内の下書き。Files の Save set には含まれない。再読み込み前に必要な内容をコピーしておく。
+### Sequence を保存する
+
+Sequence → Sequence editor · Loop trace → Files · Sequences で名前を入力して Save sequence を押す。同じブラウザーの同じオリジンに保存される。再読み込み後は一覧で名前を選んで Load sequence を押す。読み込むと試奏は止まり、Play を押すまで音は出ない。
+
+CH1〜3 のソース、コメント、ラベル、Hex 表示中の入力、使用する CH、CH2 の開始番地、GBS profile をまとめて保存する。無効にした CH やまだ再生できない下書きも残せる。別の環境へ移すときは Export JSON で現在の入力を書き出し、移動先で Import JSON を使う。取り込んだ内容を一覧に残すには Save sequence を押す。
+
+波形・音量・ビブラートのバンクは Instrument tables → Files の Save set で別に保存する。同じ名前を使っても自動では結び付かない。同じ音を再現するには両方を読み込む。上部の Track fragment は独立した解析用の入力欄で、保存対象外。

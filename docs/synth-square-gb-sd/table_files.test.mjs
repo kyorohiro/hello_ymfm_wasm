@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {tableFiles,tableSet,parseSet} from './table_files.js';
 
+import {sequence,sequenceFiles,parseSequence} from './sequence_files.js';
+
 function memory(){
   const data=new Map([['other-app','ignored']]);
   return {get length(){return data.size;},key:i=>[...data.keys()][i],
@@ -32,4 +34,37 @@ test('invalid data and storage errors leave previous banks intact',()=>{
   assert.throws(()=>files.save({...a,volume:'FF 82'}),/full/);
   assert.deepEqual(files.load('one'),a);
   assert.deepEqual(tableFiles(storage).load('one'),a);
+});
+
+
+const draft=sequence('波形 1',{
+  profile:'ffa',base:'50ab',
+  tracks:[
+    {enabled:false,text:'; draft',hex:null},
+    {enabled:true,text:'again: NOTE C, 8\nREPEAT again',hex:'80 E2'},
+    {enabled:true,text:'WAVE $5500',hex:''}
+  ]
+});
+
+test('sequence retains incomplete Hex, source comments and inactive tracks apart from same-name tables',()=>{
+  const storage=memory(),songs=sequenceFiles(storage),tables=tableFiles(storage);
+  const set=tableSet(draft.name,banks);
+  tables.save(set);
+  songs.save(draft);
+  assert.deepEqual(sequenceFiles(storage).load(draft.name),draft);
+  assert.deepEqual(parseSequence(JSON.stringify(draft)),draft);
+  assert.deepEqual(tableFiles(storage).load(draft.name),set);
+  songs.remove(draft.name);
+  assert.deepEqual(sequenceFiles(storage).names(),[]);
+  assert.deepEqual(tableFiles(storage).load(draft.name),set);
+});
+
+test('reject malformed sequences before replacing a saved draft',()=>{
+  const storage=memory(),songs=sequenceFiles(storage);
+  songs.save(draft);
+  for(const patch of [{name:'../outside'},{profile:'other'},{base:'FFFFF'},
+    {format:'other'},{tracks:[]},{tracks:draft.tracks.map(t=>({...t,enabled:false}))},
+    {tracks:draft.tracks.map(t=>({...t,hex:'F'.repeat(12001)}))}])
+    assert.throws(()=>songs.save({...draft,...patch}));
+  assert.deepEqual(sequenceFiles(storage).load(draft.name),draft);
 });

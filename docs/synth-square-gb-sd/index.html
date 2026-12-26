@@ -25,10 +25,10 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 #waveDraw{width:100%;height:130px;display:block;touch-action:none;cursor:crosshair;border-radius:6px;margin:8px 0}
 #waveEditor{margin:12px 0;max-width:740px}
 #waveHex{display:block;margin:6px 0}
-#tableFiles{margin-bottom:10px;overflow-wrap:anywhere}
-#tableFiles summary{cursor:pointer;font-weight:bold;color:#095f54}
-#tableName{padding:7px;border:1px solid #b4b8b0;border-radius:6px}
-#localSets{margin-top:8px}
+#tableFiles,#sequenceFiles{margin-bottom:10px;overflow-wrap:anywhere}
+#tableFiles summary,#sequenceFiles summary{cursor:pointer;font-weight:bold;color:#095f54}
+#tableName,#sequenceName{padding:7px;border:1px solid #b4b8b0;border-radius:6px}
+#localTables,#localSequence{margin-top:8px}
 .tableGraph canvas:not([hidden]){display:block;width:100%;height:90px;border-radius:6px;touch-action:none;cursor:ns-resize}
 .tableGraph .row{gap:6px;margin:6px 0}
 .tableGraph button{padding:4px 9px}
@@ -63,6 +63,17 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 <pre id="listing"></pre>
 <details id="loopLab" open>
 <summary>Sequence editor · Loop trace</summary>
+<details id="sequenceFiles">
+<summary>Files · Sequences</summary>
+<p>Save all three track drafts, enabled channels, CH2 address and GBS profile. Save instrument tables separately.</p>
+<div class="row"><input id="sequenceName" value="My sequence" aria-label="Sequence name" maxlength="48">
+<button class="primary" id="saveSequence">Save sequence</button>
+<button id="exportSequence">Export JSON</button><button id="importSequence">Import JSON…</button>
+<input type="file" hidden id="sequenceInput" accept=".json"></div>
+<div id="localSequence"><div class="row"><select id="sequenceList" aria-label="Saved sequences"></select>
+<button id="loadSequence">Load sequence</button><button id="deleteSequence">Delete…</button></div></div>
+<output id="sequenceStatus">Import opens a draft. Save sequence keeps a copy in this browser.</output>
+</details>
 <p>Write one command per line. Changes update the trace immediately. Play uses all enabled tracks.</p>
 <details><summary>Command reference · TETORICA notation</summary>
 <p>NOTE C#, 8 · HOLD 8 · REST 8 · OCTAVE 3 · SHIFT +1<br>
@@ -122,7 +133,7 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <button class="primary" id="saveTables">Save set</button>
 <button id="exportTables">Export JSON</button><button id="importTables">Import JSON…</button>
 <input type="file" hidden id="tableInput" accept=".json"></div>
-<div id="localSets"><div class="row"><select id="tableList" aria-label="Saved sets"></select>
+<div id="localTables"><div class="row"><select id="tableList" aria-label="Saved sets"></select>
 <button id="loadTables">Load set</button><button id="deleteTables">Delete…</button></div></div>
 <output id="tableStatus">Import loads the editors. Save set keeps a copy in this browser.</output>
 </details>

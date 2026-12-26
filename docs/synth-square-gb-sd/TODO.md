@@ -35,4 +35,4 @@
 - [x] 試奏用の独立 Virtual Files で Wave / Volume / Vibrato をセット保存。ブラウザーでの再読み込み、JSON 入出力を確認
 - [x] Pulse E0 と全 CH の E4 をグラフ編集。持続時間、値、Undo、複数の表、16進欄と Files の同期を確認
 - [x] 固定テンポの Loop trace に CH 別の命令入力、ラベル、コメント、Hex 相互変換を追加
-- [ ] Sequence のソース、開始番地、利用トラック、profile を Files に保存・復元する
+- [x] Sequence のソース、開始番地、利用トラック、profile を Files に保存・復元する

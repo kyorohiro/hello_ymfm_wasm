@@ -119,3 +119,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## Sequence のテキスト入力
 
 [実験 G・I・L〜Q](PROBES.md) と [命令表示](sequence.js)、[Loop trace](flow.js) の既存の検証範囲に基づく。[テキスト変換](sequence_text.js)、[符号化・分岐の往復試験](sequence_text.test.mjs)、[ブラウザー操作と試奏](../../scripts/check_square_gb_sd_browser.cjs)。記法は独自設計。原作の制作ツールの記法は未確認。
+
+## Sequence の保存・復元
+
+[Virtual Files](../js/tetorica_virtual_files/filesystem.js) を使う [Sequence 保存処理](sequence_files.js) と [表と共通のファイル操作](file_controls.js)。[保存形式の試験](table_files.test.mjs) と [ブラウザーでの復元、試奏、JSON 交換](../../scripts/check_square_gb_sd_browser.cjs)。下書きの保存形式は TETORICA 独自で、ドライバーの観測仕様に変更はない。

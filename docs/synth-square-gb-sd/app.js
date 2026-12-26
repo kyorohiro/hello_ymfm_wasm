@@ -6,6 +6,7 @@ import {disassemble} from './sequence.js';
 import {pulsePreview,previewCommands,pulsePhase} from './timing.js';
 import {pulse,tablePulse,tableWave} from './instrument.js';
 import {bindTableEditor} from './table_editor.js';
+import {bindSequenceFiles} from './sequence_files.js';
 import {bindTableFiles} from './table_files.js';
 import {bindWaveEditor} from './wave_editor.js';
 import {bindKeyboard} from './keyboard.js';
@@ -303,6 +304,11 @@ function trackEditor(prefix,channel,start){
   function bytes(){
     return text.hidden?readHex(raw.id):assemble(text.value,channel,start());
   }
+  function setMode(isHex){
+    text.hidden=isHex;
+    raw.hidden=!isHex;
+    button.textContent=isHex?'Show text':'Show Hex';
+  }
   button.onclick=()=>{
     try{
       const base=start();
@@ -315,14 +321,20 @@ function trackEditor(prefix,channel,start){
         try{prior=format(assemble(text.value,channel,base));}catch{/* Original labels may now overflow. */}
         if(prior!==format(data))text.value=source;
       }else raw.value=format(data);
-      text.hidden=!text.hidden;
-      raw.hidden=!text.hidden;
-      button.textContent=text.hidden?'Show text':'Show Hex';
+      setMode(!text.hidden);
       showFlow();
     }catch(error){$('flowStatus').textContent='CH'+channel+' · '+error.message;}
   };
   raw.oninput=text.oninput=showFlow;
-  return bytes;
+  return {
+    bytes,
+    snapshot:()=>({text:text.value,hex:text.hidden?raw.value:null}),
+    restore(draft){
+      text.value=draft.text;
+      raw.value=draft.hex??'';
+      setMode(draft.hex!==null);
+    }
+  };
 }
 const editors={
   1:trackEditor('one',1,()=>0x5300),
@@ -342,7 +354,7 @@ function showFlow(){
     const tracks=[];
     function track(channel,base){
       try{
-        const bytes=editors[channel]();
+        const bytes=editors[channel].bytes();
         tracks.push({channel,bytes,base,...traceFlow(bytes,base,channel,$('profile').value)});
       }catch(error){throw Error('CH'+channel+' · '+error.message);}
     }
@@ -415,3 +427,4 @@ $('flowPlay').onclick=()=>{
 bindTableEditor($('levels'),0x5100,readHex,preview);
 bindTableEditor($('offsets'),0x5200,readHex,preview);
 bindTableFiles();
+bindSequenceFiles(editors);
