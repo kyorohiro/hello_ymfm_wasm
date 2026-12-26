@@ -40,7 +40,11 @@ function resetGbs(){
   $('gbsPause').disabled=$('gbsStop').disabled=true;
   $('gbsPlay').disabled=$('gbsStep').disabled=false;
 }
-const sequenceView=bindSequenceView();
+const sequenceView=bindSequenceView(stop,(sequence,bytes,frames)=>{
+  const hidden=$('gbsListing').hidden;
+  listing.load(sequence,bytes,frames);
+  $('gbsListing').hidden=hidden;
+});
 const listing=bindGbsListing(call=>startGbs(false,call));
 const views=Array.from($('views').querySelectorAll('button'));
 function showView(id){
@@ -55,12 +59,13 @@ function showView(id){
 for(const button of views)button.onclick=()=>showView(button.getAttribute('aria-controls'));
 async function startGbs(step,from=0){
   stop();
-  const ticket=generation,trace=$('driverSource').value==='model'?modelTrace:gbsTrace;
-  if(!trace)return;
+  const ticket=generation;
+  if(!gbsTrace)return;
   $('gbsPlay').disabled=$('gbsStep').disabled=true;
   $('gbsStop').disabled=false;
   $('gbsStatus').textContent='Preparing audio…';
   try{
+    const trace=sequenceView.preview()??($('driverSource').value==='model'?modelTrace:gbsTrace);
     const apu=await prepareApu(ticket);
     if(ticket!==generation)return;
     const {frames}=trace;
@@ -144,7 +149,7 @@ function measure(){
     $('driverChoice').hidden=!modelTrace;
     if(!modelTrace)$('driverSource').value='gbs';
     $('fetchCheck').textContent=data.fetchCheck??'';
-    if(data.sequence)sequenceView.load({sequence:data.sequence,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
+    if(data.sequence)sequenceView.load({sequence:data.sequence,hasModel:!!modelTrace,frames:gbsTrace.frames,seconds:data.seconds,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
     listing.load(data.sequence,t.bytes,gbsTrace.frames);
     $('gbsControls').hidden=false;
     for(const button of views){

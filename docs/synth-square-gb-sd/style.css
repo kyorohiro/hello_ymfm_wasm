@@ -134,4 +134,7 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;hei
 #sourceLines .sourceLabel{color:#ffcc83;padding-left:calc(12px + 7ch)}
 #sourceLines [aria-current]{background:#ffe0ac;color:#172e31}
 #sourceLines [aria-current]::before{color:#854419}
-@media(max-height:540px),(max-width:670px){#sourceLines{flex:none;height:60dvh}}
+@media(max-height:540px),(max-width:670px){#sourceLines,#draftHost{flex:none;height:60dvh}}
+
+#draftHost{flex:1;min-height:140px;overflow:hidden;margin-top:6px}
+#draftHost .draftPlaying{background:#317a6466}

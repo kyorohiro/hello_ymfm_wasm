@@ -91,3 +91,29 @@ test('follow forward jumps over gaps, reject branches into operands or outside t
   assert.throws(()=>extractChannel(make(0xe1,1,0x50),1,'ffa',2),/overlapping/);
   assert.throws(()=>extractChannel(make(0xe1,0,0x30),1,'ffa',2),/outside/);
 });
+
+import {compilePart,copySong} from './sequencer/draft.js';
+test('draft jumps relocate while shared channel entries and source stay independent',()=>{
+  const bytes=fixture()(0xe7,128,0xff);
+  const original=bytes.slice();
+  const parts=copySong({bytes,track:1,sequence:{profile:'ffa'}});
+  parts[1].text='JUMP finish\nDUTY 64\nfinish: STEREO 3\nEND';
+  const programs=[null,...[1,2,3].map(ch=>compilePart(parts[ch],ch))];
+  const {events}=runSequence(bytes,1,'ffa',1,null,programs);
+  assert.deepEqual(events.filter(e=>e.channel===1).map(e=>e.address),[0x5100,0x5105,0x5107]);
+  assert.equal(events.at(-1).instruction.name,'END');
+  assert.equal(events.at(-1).channel,3);
+  assert.deepEqual(bytes,original);
+});
+test('draft rejects invalid targets, accidental fallthrough and bad stereo',()=>{
+  const compile=text=>compilePart({text,base:0x5000},1);
+  assert.throws(()=>compile('JUMP $5001'),/Line 1/);
+  assert.throws(()=>compile('DUTY 128'),/END or JUMP/);
+  assert.throws(()=>compile('STEREO 4\nEND'),/Line 1/);
+  assert.throws(()=>compile('TEMPO 120\nEND'),/CH1/);
+});
+test('bounded repeat exit stops at the copy boundary without reading the GBS',()=>{
+  const bytes=fixture()(0xe7,128,0xff);
+  const part=compilePart({base:0x5100,text:'COUNTER 1\nREPEAT $5100',bounded:true},1);
+  assert.throws(()=>runSequence(bytes,1,'ffa',1,null,{1:part}),/Outside edited channel/);
+});

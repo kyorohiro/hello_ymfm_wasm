@@ -5,7 +5,7 @@ import {loadWave,wavePitch} from '../wave.js';
 
 // Observed mixer and silence setup common to every subtune in these two GBS files.
 const silence=[[0,0],[3,255],[8,255],[11,255],[13,255],[4,7],[9,7],[14,7],[17,0],[19,128]];
-export function runApu(bytes,track,profile,plays){
+export function runApu(bytes,track,profile,plays,programs){
   const load=bytes[6]|bytes[7]<<8,rom=bytes.subarray(112,112+0x8000-load);
   const calls=[],reads=[],origins=[];
   let origin=null;
@@ -92,12 +92,12 @@ export function runApu(bytes,track,profile,plays){
       }
     }
   }
-  runSequence(bytes,track,profile,plays,{command,update});
-  return {calls,reads,origins};
+  const {events}=runSequence(bytes,track,profile,plays,{command,update},programs);
+  return {calls,reads,origins,events};
 }
 
 // The two calibrated wrappers call PLAY once per VBlank, after the first wait.
-export function modelWindow(bytes,track,profile,seconds){
+export function modelWindow(bytes,track,profile,seconds,programs){
   if(!Number.isInteger(seconds)||seconds<1||seconds>120)throw RangeError('Invalid window');
   const frames=[0],offsets=[],words=[],end=seconds*44100;
   for(let i=1;;i++){
@@ -105,14 +105,14 @@ export function modelWindow(bytes,track,profile,seconds){
     if(frame>=end)break;
     frames.push(frame);
   }
-  const {calls,reads,origins}=runApu(bytes,track,profile,frames.length-1);
+  const {calls,reads,origins,events}=runApu(bytes,track,profile,frames.length-1,programs);
   for(let i=0;i<frames.length;i++){
     offsets.push(words.length);
     if(calls[i])words.push(...calls[i]);
   }
   frames.push(end);
   offsets.push(words.length);
-  return {reads,origins,track,trace:{frames:Uint32Array.from(frames),offsets:Uint32Array.from(offsets),words:Uint16Array.from(words)}};
+  return {reads,origins,events,track,trace:{frames:Uint32Array.from(frames),offsets:Uint32Array.from(offsets),words:Uint16Array.from(words)}};
 }
 
 export function compareWrites(expected,actual,model){

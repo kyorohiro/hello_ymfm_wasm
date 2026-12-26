@@ -26,6 +26,7 @@
 <output id="report">Follow CH1–3 opcodes in supported Final Fantasy Adventure and Final Fantasy Legend II files. Other GBS files show APU writes only.</output>
 <div id="gbsControls" hidden>
 <div class="row">
+<strong id="draftLabel" hidden>Copy · Tetorica driver</strong>
 <label id="driverChoice" hidden>Playback <select id="driverSource"><option value="gbs">GBS driver</option><option value="model">Tetorica driver</option></select></label>
 <button class="primary" id="gbsPlay">Play</button>
 <button id="gbsPause" disabled>Pause</button>
@@ -43,7 +44,9 @@
 <div id="sequenceView" hidden>
 <div class="row"><button>CH1</button><button>CH2</button><button>CH3</button>
 <label><input type="checkbox" id="sourceFollow" checked> Follow</label>
+<button id="editCopy">Edit copy</button>
 <span id="sourceInfo"></span></div>
+<div id="draftHost" hidden></div>
 <div id="sourceLines" tabindex="0" role="region" aria-label="Sequence source, read only"></div>
 </div>
 <div id="gbsListing" hidden>

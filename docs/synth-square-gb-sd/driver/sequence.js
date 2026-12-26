@@ -17,7 +17,7 @@ export function readTrackStarts(bytes,track,profile){
 }
 
 // Data-only execution. No CPU, register trace or observed track positions.
-export function runSequence(bytes,track,profile,plays,listener){
+export function runSequence(bytes,track,profile,plays,listener,programs){
   if(!Number.isInteger(plays)||plays<1||plays>10000)throw RangeError('Invalid PLAY count');
   const starts=readTrackStarts(bytes,track,profile);
   const tracks=[2,1,3].map(channel=>({channel,pc:starts['ch'+channel],
@@ -29,15 +29,17 @@ export function runSequence(bytes,track,profile,plays,listener){
       if(t.done||Math.floor(t.units/2)*256>phase)continue;
       for(let steps=0;;steps++){
         const {channel,pc:address}=t;
-        const offset=112+address-starts.load;
+        const program=programs?.[channel],code=program?.bytes??bytes;
+        const offset=program?address-program.base:112+address-starts.load;
         const fail=msg=>{throw Error('PLAY '+call+' CH'+channel+' $'+address.toString(16)+' · '+msg);};
         if(steps>=256||events.length>=50000)fail('Instruction limit');
-        if(offset<112||offset>=bytes.length||address>=0x8000)fail('PC outside payload');
+        if(program&&!program.lines.has(address))fail('Outside edited channel');
+        if(offset<(program?0:112)||offset>=code.length||address>=0x8000)fail('PC outside payload');
         let row;
-        try{row=disassemble(bytes.subarray(offset,offset+4),channel,profile,1)[0];}
+        try{row=disassemble(code.subarray(offset,offset+4),channel,profile,1)[0];}
         catch(error){fail(error.message);}
-        const op=bytes[offset],[value,dest]=row.args;
-        events.push({call,channel,address});
+        const op=code[offset],[value,dest]=row.args;
+        events.push(program?{call,channel,address,instruction:row}:{call,channel,address});
         listener?.command(call,channel,address,op,value,Math.ceil(t.units/2)*256);
         t.pc+=row.data.length;
         if(op<0xd0){

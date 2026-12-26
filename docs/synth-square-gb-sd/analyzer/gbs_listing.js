@@ -44,7 +44,7 @@ export function bindGbsListing(play){
       row.insertCell().textContent=event.channel;
       row.insertCell().textContent='$'+hex(event.address,4);
       let op;
-      try{op=describeInstruction(bytes,load,profile,event);}catch{/* Truncated operand. */}
+      try{op=event.instruction??describeInstruction(bytes,load,profile,event);}catch{/* Truncated operand. */}
       row.insertCell().textContent=op?Array.from(op.data,n=>hex(n)).join(' '):'—';
       const opcode=row.insertCell();
       opcode.textContent=opcode.title=op?.name??'Unknown';
