@@ -472,6 +472,12 @@ async function check(engine){
       await page.goto(analyzer);
       await page.waitForFunction(()=>typeof document.querySelector('#gbsPlay')?.onclick==='function');
       await page.setInputFiles('#file',file);
+      await page.waitForSelector('#sourceLines [data-pc]');
+      for(const ch of [1,3,2]){
+        await page.locator('#sequenceView button').nth(ch-1).click();
+        assert.match(await page.textContent('#sourceInfo'),/bytes verified/);
+      }
+      await page.click('[aria-controls=gbsListing]');
       await page.waitForSelector('#gbsRows tr');
       assert.match(await page.textContent('#gbsTitle'),/Table #/);
       assert.match(await page.textContent('#fetchCheck'),/commands matched/);
@@ -502,6 +508,8 @@ async function check(engine){
       await page.waitForSelector('#gbsRows [aria-current]');
       assert(Math.abs(await page.evaluate(()=>window.seek)-time)<.001);
       assert(await page.evaluate(()=>window.good));
+      await page.click('[aria-controls=sequenceView]');
+      await page.waitForSelector('#sourceLines [aria-current]');
       await page.click('[aria-controls=channels]');
       assert(await page.isVisible('#rows'));
       await page.click('[aria-controls=registerView]');

@@ -8,9 +8,11 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 ## GBS から始める
 
-[Analyzer](index.html) で手元の GBS / ZIP を開き、曲を選ぶ。[確認済みの2版](PROBES.md) では実行順に CH、命令番地、バイト、命令名、引数を表示する。Channel で CH を絞り、時刻ボタンでその INIT / PLAY の先頭から全チャンネルを聴ける。Follow は再生位置への自動追従。最大50,000件を連続表示する。手動で前後を見たいときは Follow を外す。未実行の分岐は含まない。
+[Analyzer](index.html) で手元の GBS / ZIP を開き、曲を選ぶ。[確認済みの2版](PROBES.md) では Sequence が開く。CH1〜3 を選ぶと命令を番地順に表示し、再生中はその CH が最後に読んだ命令を強調する。ループでは同じ行に戻る。現段階は読み取り専用。
 
-再生操作の下で Seq log（命令履歴）、Channels（統計と発音後の変化）、Registers（現在の APU 状態と窓末尾の書き込み）、Driver check（独自実装の照合）を切り替える。タブの移動で再生は止まらない。未確認版では Channels と Registers を表示する。
+Trace では実行順に CH、命令番地、バイト、命令名、引数を表示する。Channel で CH を絞り、時刻ボタンでその INIT / PLAY の先頭から全チャンネルを聴ける。Follow は再生位置への自動追従。最大50,000件を連続表示する。手動で前後を見たいときは Follow を外す。未実行の分岐は含まない。
+
+再生操作の下で Sequence（命令列）、Trace（命令履歴）、Channels（統計と発音後の変化）、Registers（現在の APU 状態と窓末尾の書き込み）、Driver check（独自実装の照合）を切り替える。タブの移動で再生は止まらない。未確認版では Channels と Registers を表示する。
 
 Playback で GBS driver（初期値）と Tetorica driver（独自実装）を切り替える。切り替えると停止する。選択した窓で命令進行と APU 書き込みが一致した場合のみ選択できる。Driver check を開くと、命令数と書き込み数、または最初の差を確認できる。どちらも同じ APU で再生する。
 

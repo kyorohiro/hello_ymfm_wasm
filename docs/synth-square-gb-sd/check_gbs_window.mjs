@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {modelWindow,compareWrites} from './driver/apu.js';
+import {extractChannel} from './sequencer/extract.js';
 import {compareFetches} from './driver/sequence.js';
 // Local comparison only. Never export the sequence, writes or audio.
 import {readFile} from 'node:fs/promises';
@@ -38,6 +39,7 @@ for(const path of process.argv.slice(2)){
   const {count}=readGbsHeader(bytes);
   const digest=createHash('sha256').update(bytes).digest('hex');
   const slots=new Set();
+  let size=0,lines=0,edges=0;
   let lookups=0,apu=0,total=0,commands=0;
   for(let track=1;track<=count;track++){
     const {trace:{frames,offsets,words}}=captureWindow(createGbsDriver(bytes,track),5);
@@ -65,10 +67,19 @@ for(const path of process.argv.slice(2)){
     assert.equal(mismatch,null,'Track '+track+' · '+mismatch);
     lookups+=checkReads(bytes,track,model);
     apu+=model.trace.words.length;
+    const decoded=new Map();
+    for(const ch of [1,2,3]){
+      const source=extractChannel(bytes,track,seq.profile,ch);
+      size+=source.size;
+      lines+=source.count;
+      edges+=source.boundaries.length;
+      decoded.set(ch,new Set(source.blocks.flatMap(block=>[...block.lines.keys()])));
+    }
     slots.add(seq.slot);
     const channels=new Set();
     for(const e of seq.events){
       if(e.call>=window.trace.frames.length-1)continue;
+      assert(decoded.get(e.channel).has(e.address),'Missing executed PC on track '+track);
       channels.add(e.channel);
       const op=describeInstruction(bytes,readGbsHeader(bytes).load,seq.profile,e);
       assert(op&&op.name!=='UNKNOWN');
@@ -77,5 +88,6 @@ for(const path of process.argv.slice(2)){
     assert.equal(channels.size,3);
   }
   assert.equal(slots.size,count);
+  console.log(size,"source bytes",lines,"static instructions",edges,"bounded exits");
   console.log(digest,lookups,"lookups",commands,'command positions matched',count,'tracks',total,'5s VGM writes',apu,'30s independent writes');
 }

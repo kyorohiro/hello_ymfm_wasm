@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {bindSequenceView} from './sequencer/view.js';
 import {bindGbsListing} from './analyzer/gbs_listing.js';
 import {gbsCursor,renderWindow} from './analyzer/gbs_playback.js';
 import {gbsTracks} from '../synth-dmg/gbs.js';
@@ -33,12 +34,13 @@ let tracks,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
 function resetGbs(){
   gbsPlayer?.stop();
   gbsPlayer=null;
-  gbsMonitor.clear();listing.position(null);
+  gbsMonitor.clear();listing.position(null);sequenceView.position(null);
   $('gbsStatus').textContent='';
   $('gbsPause').textContent='Pause';
   $('gbsPause').disabled=$('gbsStop').disabled=true;
   $('gbsPlay').disabled=$('gbsStep').disabled=false;
 }
+const sequenceView=bindSequenceView();
 const listing=bindGbsListing(call=>startGbs(false,call));
 const views=Array.from($('views').querySelectorAll('button'));
 function showView(id){
@@ -47,6 +49,7 @@ function showView(id){
     button.setAttribute('aria-pressed',String(panel===id));
     $(panel).hidden=panel!==id;
   }
+  if(id==='sequenceView')sequenceView.show();
   if(id==='gbsListing')listing.refresh();
 }
 for(const button of views)button.onclick=()=>showView(button.getAttribute('aria-controls'));
@@ -71,7 +74,7 @@ async function startGbs(step,from=0){
       $('gbsPause').textContent=state==='Paused'?'Resume':'Pause';
       $('gbsStep').disabled=end||state==='Playing';
       $('gbsStatus').textContent=state+' · '+(frames[i]/44100).toFixed(3)+' s';
-      listing.position(i);
+      listing.position(i);sequenceView.position(i);
       gbsMonitor.paint(cursor(i),i,i===0?'INIT':i===frames.length-1?'Window end':'PLAY '+i);
     },i=>frames[i]);
     if(step)gbsPlayer.step();
@@ -89,7 +92,7 @@ $('gbsPause').onclick=()=>gbsPlayer?.toggle();
 $('gbsStop').onclick=()=>stop();
 function clear(){
   if(gbsTrace)stop();
-  listing.clear();
+  listing.clear();sequenceView.load(null);
   modelTrace=gbsTrace=null;$('gbsControls').hidden=true;
   worker?.terminate();worker=null;clearTimeout(timer);
   $('intervals').hidden=true;
@@ -141,12 +144,13 @@ function measure(){
     $('driverChoice').hidden=!modelTrace;
     if(!modelTrace)$('driverSource').value='gbs';
     $('fetchCheck').textContent=data.fetchCheck??'';
+    if(data.sequence)sequenceView.load({sequence:data.sequence,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
     listing.load(data.sequence,t.bytes,gbsTrace.frames);
     $('gbsControls').hidden=false;
     for(const button of views){
-      button.hidden=!data.sequence&&['gbsListing','verification'].includes(button.getAttribute('aria-controls'));
+      button.hidden=!data.sequence&&['sequenceView','gbsListing','verification'].includes(button.getAttribute('aria-controls'));
     }
-    showView(data.sequence?'gbsListing':'channels');
+    showView(data.sequence?'sequenceView':'channels');
     inspect(data.intervals);
     data.channels.forEach((c,i)=>{
       const row=$('rows').insertRow();

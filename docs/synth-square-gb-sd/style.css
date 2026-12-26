@@ -126,3 +126,12 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;hei
   #trace{position:relative}
   #gbsControls>.row{position:sticky;top:0;z-index:2;background:#fafaf6;padding:4px 0}
 }
+#sequenceView{display:flex;flex-direction:column;flex:1;min-height:0}
+#sourceInfo{font-size:13px;color:#475960}
+#sourceLines{flex:1;min-height:140px;overflow:auto;margin-top:6px;border-radius:6px;background:#172e31;color:#e3f3ea;font:14px/24px monospace;padding:6px 0}
+#sourceLines div{white-space:pre;min-width:fit-content;padding:0 12px}
+#sourceLines [data-pc]::before{content:attr(data-pc);color:#97bbb5;display:inline-block;width:9ch}
+#sourceLines .sourceLabel{color:#ffcc83;padding-left:calc(12px + 7ch)}
+#sourceLines [aria-current]{background:#ffe0ac;color:#172e31}
+#sourceLines [aria-current]::before{color:#854419}
+@media(max-height:540px),(max-width:670px){#sourceLines{flex:none;height:60dvh}}

@@ -34,11 +34,18 @@
 <span id="gbsStatus"></span>
 </div>
 <nav id="views" aria-label="Analyzer views">
-<button aria-controls="gbsListing">Seq log</button>
+<button aria-controls="sequenceView">Sequence</button>
+<button aria-controls="gbsListing">Trace</button>
 <button aria-controls="channels">Channels</button>
 <button aria-controls="registerView">Registers</button>
 <button aria-controls="verification">Driver check</button>
 </nav>
+<div id="sequenceView" hidden>
+<div class="row"><button>CH1</button><button>CH2</button><button>CH3</button>
+<label><input type="checkbox" id="sourceFollow" checked> Follow</label>
+<span id="sourceInfo"></span></div>
+<div id="sourceLines" tabindex="0" role="region" aria-label="Sequence source, read only"></div>
+</div>
 <div id="gbsListing" hidden>
 <div class="row"><strong id="gbsTitle"></strong><label>Channel <select id="gbsChannel"><option value="0">All</option><option value="1">CH1</option><option value="2">CH2</option><option value="3">CH3</option></select></label>
 <label><input type="checkbox" id="gbsFollow" checked> Follow</label><span id="gbsPosition"></span></div>

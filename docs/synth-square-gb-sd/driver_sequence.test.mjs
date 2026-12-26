@@ -72,3 +72,22 @@ test('compare INIT, write order, duplicate count and sample boundaries',()=>{
   copy.words.reverse();
   assert.match(compareWrites(trace,copy),/INIT write 1 /);
 });
+
+import {extractChannel} from './sequencer/extract.js';
+
+test('extract CH2 tempo and label a repeat once, without decoding bytes beyond END',()=>{
+  const bytes=fixture()(0xe7,128,0xe3,2,0xcf,0xe2,4,0x50,0xff,0xfd);
+  const result=extractChannel(bytes,1,'ffa',2);
+  assert.equal(result.size,9);
+  assert.equal(result.count,5);
+  assert.equal(result.blocks[0].text,'TEMPO $80\nCOUNTER $02\nL5004:\nREST 3\nREPEAT L5004\nEND');
+  assert.equal(result.blocks[0].lines.get(0x5004),4);
+});
+
+test('follow forward jumps over gaps, reject branches into operands or outside the image',()=>{
+  const make=fixture();
+  const result=extractChannel(make(0xe1,4,0x50,0xfd,0xff),1,'ffa',2);
+  assert.deepEqual(result.blocks.map(b=>b.base),[0x5000,0x5004]);
+  assert.throws(()=>extractChannel(make(0xe1,1,0x50),1,'ffa',2),/overlapping/);
+  assert.throws(()=>extractChannel(make(0xe1,0,0x30),1,'ffa',2),/outside/);
+});
