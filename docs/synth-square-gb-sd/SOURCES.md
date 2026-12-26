@@ -131,3 +131,12 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## Piano Roll
 
 [実験 C・G・H・I・L](PROBES.md) と [実行順と音長境界](flow.js) に基づく [表示モデルと画面](piano_roll.js)。[反復・奇数音長・休符後の継続・CH3の表示試験](piano_roll.test.mjs) と [Chromium / WebKit の操作試験](../../scripts/check_square_gb_sd_browser.cjs)。描画は TETORICA 独自の機能。新しい GBS 観測は行っていない。
+
+## VGM 出力
+
+- [VGM Specification（参照したミラー）](https://vgmrips.theclassicgamer.net/VGM_Specification) / [VGMRips Wiki](https://vgmrips.net/wiki/VGM_Specification)。ヘッダーの相対オフセット、DMG クロック、0xB3、0x61、0x66 を参照。形式の確認のみ。コード転載や外部依存の追加なし。
+- [既存 DMG インポート](../synth-dmg/song_preview.js)、[VGM パーサー](../js/ym2612vgm.js)、[VGM プレイヤー](../js/vgmplayer.js) を[読み戻し試験](sequence_vgm.test.mjs)に利用。[出力処理](sequence_vgm.js) は BSD-3-Clause の独自実装。
+
+## VGM 比較
+
+上記 VGM 仕様のほか、[DMG の入力検査と VGZ 展開](../synth-dmg/song_preview.js)、[共有パーサー](../js/ym2612vgm.js)、[試奏の PLAY 時間換算](flow_player.js) を利用。[比較器の試験](vgm_compare.test.mjs) は合成した書き込み列で重複、順序、1サンプル差、末尾の過不足、ループ指定を検証。[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) では書き出したデータをそのまま比較し、続いて NR52 のみ変更して全体と CH2 の結果を確認する。外部の楽曲データは不要。

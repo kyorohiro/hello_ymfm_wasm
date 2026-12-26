@@ -44,6 +44,7 @@ export function bindWaveEditor(readBank){
   function save(){
     bank.value=Array.from({length:bytes.length/16},(_,i)=>
       Array.from(bytes.subarray(i*16,i*16+16),hex).join(' ')).join('\n');
+    bank.dispatchEvent(new Event("change"));
     draw();
   }
   function move(delta){

@@ -6,7 +6,7 @@ const server=require('node:http').createServer(async(req,res)=>{
   try{
     const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
     if(!file.startsWith(root+path.sep))throw Error();
-    const type={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm'}[path.extname(file)];
+    const type={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.webp':'image/webp'}[path.extname(file)];
     if(!type)throw Error();
     const data=await fs.readFile(file);res.writeHead(200,{'Content-Type':type});res.end(data);
   }catch{res.writeHead(404);res.end();}
@@ -30,7 +30,13 @@ async function check(engine){
         return original.apply(this,args);
       };
     });
-    await page.goto('http://127.0.0.1:'+server.address().port+'/synth-square-gb-sd/index.html');
+    for(const home of ['index-ja.html','index.html']){
+      await page.goto('http://127.0.0.1:'+server.address().port+'/'+home);
+      const card=page.locator('a[href="./synth-square-gb-sd/index.html"]');
+      await card.locator('img').evaluate(img=>img.decode());
+      if(home==='index.html')await card.click();
+    }
+    await page.waitForFunction(()=>typeof document.querySelector("#flowPlay")?.onclick==="function");
     const buffer=Buffer.alloc(144);
     buffer.set([71,66,83,1,1,1,0,4,0,4,16,4,254,255]);
     buffer.set([62,128,224,18,62,128,224,20,201],112);
@@ -56,6 +62,7 @@ async function check(engine){
     assert(!await page.isVisible('#pianoRoll'));
     assert(await page.isDisabled('#flowPlay'));
     assert(await page.isDisabled('#flowStep'));
+    assert(await page.isDisabled('#flowExport'));
     await page.fill('#flowText','NOTE C, 12\nHOLD 8\nREST 8\nEND');
     assert.equal(await page.locator('.rollBlock.hold').count(),1);
     await page.click('.rollBlock.rest');
@@ -63,6 +70,26 @@ async function check(engine){
     await page.keyboard.press('ArrowLeft');
     assert.match(await page.textContent('.rollInfo'),/HOLD C5 · PLAY 13–20/);
     await page.fill('#flowText',source);
+    const exporting=page.waitForEvent('download');
+    await page.click('#flowExport');
+    const vgmFile=await exporting;
+    assert.equal(vgmFile.suggestedFilename(),'My sequence.vgm');
+    const binary=await fs.readFile(await vgmFile.path());
+    assert.equal(binary.toString('ascii',0,4),'Vgm ');
+    await page.click('#compareVgm summary');
+    await page.setInputFiles('#compareFile',{name:'test.vgm',mimeType:'application/octet-stream',buffer:binary});
+    await page.waitForFunction(()=>!document.querySelector('#compareRun').disabled);
+    assert.match(await page.textContent('#compareResult'),/^Match/);
+    binary[0x102]^=1;
+    await page.setInputFiles('#compareFile',{name:'changed.vgz',mimeType:'application/gzip',buffer:require('node:zlib').gzipSync(binary)});
+    await page.waitForFunction(()=>!document.querySelector('#compareRun').disabled);
+    assert.match(await page.textContent('#compareRows'),/INIT.*FF26/);
+    await page.selectOption('#compareScope','pulse2');
+    await page.waitForFunction(()=>!document.querySelector('#compareRun').disabled);
+    assert.match(await page.textContent('#compareResult'),/^Match/);
+    await page.click('#compareVgm summary');
+    assert.equal(binary.readUInt32LE(0x18),Math.round(36*70224*44100/4194304));
+    assert(await page.isDisabled('#flowPause'));
     assert.equal(await page.locator('.rollBlock.note').count(),3);
     await page.locator('.rollBlock.note').last().click();
     assert.match(await page.textContent('.rollInfo'),/PLAY 25–36 · \$5002 L2/);
@@ -193,6 +220,8 @@ async function check(engine){
     assert.match(await page.textContent('#flowStatus'),/CH1 · Read outside/);
     await page.uncheck('#pair');
     await page.fill('#flowBytes','E1 00 50');
+    await page.click('#flowExport');
+    assert.match(await page.textContent('#exportStatus'),/finite sequence/);
     assert.match(await page.textContent('#flowStatus'),/Repeated state/);
     await page.click('#flowPlay');
     assert.match(await page.textContent('#flowSound'),/finite sequence/);

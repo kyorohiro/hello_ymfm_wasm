@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {gbsTracks} from '../synth-dmg/gbs.js';
-import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
+import {counterBoundary,traceFlow,stereoWrites} from './flow.js';
+import {prepareSequence,renderSequence,sequenceVgm} from './sequence_vgm.js';
+import {bindComparison} from './compare_panel.js';
 import {bindRoll} from './piano_roll.js';
 import {flowPlayer,frame} from './flow_player.js';
 import {assemble,toSource} from './sequence_text.js';
@@ -105,6 +107,7 @@ function decode(){
 }
 $('hex').oninput=$('channel').onchange=$('profile').onchange=decode;decode();
 let context,engine,source,generation=0;
+const clearComparison=bindComparison(compileEditor);
 const roll=bindRoll($('pianoRoll'));
 let held=null,transport=null;
 let marked=[];
@@ -243,7 +246,6 @@ async function playBuffer(status,render,onReady){
     if(!apu||ticket!==generation)return;
     const trace=status===$('sound')?[]:null;
     const write=(r,v)=>{apu.writeGameboyApu(r,v);trace?.push('$'+hex(0xff10+r)+'   $'+hex(v));};
-    write(22,128);write(20,119);write(21,34);
     const buffer=render(apu,write,trace);
     if(onReady)return onReady(buffer);
     source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
@@ -253,6 +255,7 @@ async function playBuffer(status,render,onReady){
 }
 
 $('play').onclick=()=>playBuffer($('sound'),(apu,write,trace)=>{
+    write(22,128);write(20,119);write(21,34);
     const instrument=pulse(write,{duty:$('duty').selectedIndex,volume:Number($('volume').value),decay:Number($('decay').value)});
     instrument.noteOn($('key').valueAsNumber);
     const buffer=context.createBuffer(2,44100,44100);
@@ -270,6 +273,7 @@ function tableSettings(){return {
       volume:{address:0x5100,bytes:readHex('levels')},
       vibrato:{address:0x5200,bytes:readHex('offsets')}};}
 function preview(){
+  clearComparison();
   const rows=$('updates');
   rows.replaceChildren();
   $('pitchSummary').textContent='';
@@ -361,9 +365,11 @@ const editors={
 let currentFlow,flowTimeline;
 function showFlow(){
   stop();
+  clearComparison();
   currentFlow=null;
+  $('exportStatus').textContent='';
   roll.render([]);
-  $('flowStep').disabled=$('flowPlay').disabled=true;
+  $('flowExport').disabled=$('flowStep').disabled=$('flowPlay').disabled=true;
   const body=$('flowRows');
   body.replaceChildren();
   try{
@@ -398,7 +404,7 @@ function showFlow(){
     roll.render(tracks);
     currentFlow=tracks;
     flowTimeline=timeline;
-    $('flowStep').disabled=$('flowPlay').disabled=false;
+    $('flowExport').disabled=$('flowStep').disabled=$('flowPlay').disabled=false;
     const boundary=counterBoundary(tracks,$('profile').value);
     const summary=boundary?' · Last END at PLAY '+boundary.end+
       (boundary.resetPlay?' · Counter reset at PLAY '+boundary.resetPlay:' · Counters retained after END')+
@@ -410,7 +416,8 @@ function showFlow(){
   }
 }
 $('waveOn').onchange=()=>{$('waveTrack').hidden=!$('waveOn').checked;showFlow();};
-$('waveBank').oninput=stop;
+$('waveBank').oninput=()=>{stop();clearComparison();};
+$('waveBank').addEventListener('change',clearComparison);
 $('pair').onchange=()=>{$('oneTrack').hidden=!$('pair').checked;showFlow();};
 $('profile').addEventListener('change',showFlow);
 $('base').oninput=showFlow;
@@ -462,29 +469,37 @@ $('flowStep').onclick=()=>transport?transport.step():startFlow(true);
 $('flowPause').onclick=()=>{
   transport?.toggle();
 };
+function compileEditor(){
+  if(!currentFlow)throw Error('Fix the sequence errors before comparing.');
+  const settings=tableSettings();
+  if(currentFlow.some(t=>t.channel===3))settings.wave={address:0x5500,bytes:readWaveBank()};
+  return prepareSequence(currentFlow,settings);
+}
+$('flowExport').onclick=()=>{
+  if(!currentFlow)return;
+  try{
+    const bytes=sequenceVgm(compileEditor());
+    const link=document.createElement('a');
+    const name=$('sequenceName').value.trim().replace(/[^- _\p{L}\p{M}\p{N}]/gu,'_');
+    link.download=(name||'sequence')+'.vgm';
+    link.href=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    link.click();
+    $('exportStatus').textContent=link.download+' · '+bytes.length+' bytes';
+  }catch(error){$('exportStatus').textContent=error.message;}
+};
 function startFlow(singleStep){
   if(!currentFlow)return;
   let calls;
-  const two=currentFlow[0],one=currentFlow.find(t=>t.channel===1),wave=currentFlow.find(t=>t.channel===3);
-  try{
-    const settings=tableSettings();
-    if(wave)settings.wave={address:0x5500,bytes:readWaveBank()};
-    calls=compilePulseFlow(two,settings,one,wave);
-  }
+  try{calls=compileEditor();}
   catch(error){$('flowSound').textContent=error.message;return;}
   playBuffer($('flowSound'),(apu,write)=>{
     const buffer=context.createBuffer(2,frame(calls.length-2),44100);
-    write(21,0xff);
-    if(one)write(1,128);
-    write(6,128);
-    for(let i=1;i<calls.length;i++){
-      for(const [reg,value] of calls[i])write(reg,value);
-      if(i===calls.length-1)break;
-      const offset=frame(i-1);
-      const pcm=apu.processFrames(frame(i)-offset);
+    renderSequence(calls,write,(count,offset)=>{
+      const pcm=apu.processFrames(count);
       buffer.copyToChannel(pcm.left,0,offset);
       buffer.copyToChannel(pcm.right,1,offset);
-    }
+    });
     return buffer;
   },buffer=>{
     transport=flowPlayer(context,buffer,calls.length-1,monitor(calls));

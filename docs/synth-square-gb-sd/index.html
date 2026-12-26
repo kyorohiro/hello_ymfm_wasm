@@ -2,6 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../tetorica_square_gb_sd_synth.webp">
 <title>TETORICA Square GB SD Synth</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;padding:clamp(12px,3vw,44px);max-width:1100px;background:#edece4;color:#243137;font:15px/1.5 system-ui}
@@ -42,7 +43,7 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 #flowSound{min-width:min(14em,100%);min-height:1.5em;margin:0;font-variant-numeric:tabular-nums}
 #flowPause{min-width:6em}
 #pianoRoll{margin:6px 0 10px}
-#pianoRoll summary{cursor:pointer;font-weight:650;color:#095f54}
+#compareVgm summary,#pianoRoll summary{cursor:pointer;font-weight:650;color:#095f54}
 .rollPanel{display:grid;grid-template-columns:52px minmax(0,1fr);background:#172e31;color:#fafaf6;border-radius:7px;overflow:hidden;margin-top:5px}
 .rollView{overflow-x:auto}
 .rollGrid,.rollLane,.rollScale{position:relative}
@@ -141,7 +142,9 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <button id="flowPause" disabled>Pause</button>
 <button id="flowStop">Stop</button>
 <button id="flowStep" title="Advance one PLAY without sound">Step PLAY</button>
+<button id="flowExport" disabled>Export VGM</button>
 <span id="flowSound"></span>
+<output id="exportStatus"></output>
 </div>
 <code id="flowPC" aria-label="Last instruction per channel, line or byte offset"></code>
 <code id="flowWrites" aria-label="APU writes this PLAY"></code>
@@ -150,6 +153,23 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <div class="rollPanel"><div class="rollLabels"></div>
 <div class="rollView"><div class="rollGrid"><div class="rollCursor" hidden></div></div></div></div>
 <code class="rollInfo" aria-live="polite"></code>
+</details>
+<details id="compareVgm">
+<summary>Compare with VGM / VGZ</summary>
+<p>Compare writes in order from sample 0 at 44,100 Hz. An extra write shifts later pairs. First six differences shown.</p>
+<div class="row">
+<input id="compareFile" type="file" accept=".vgm,.vgz" aria-label="Reference VGM or VGZ">
+<select id="compareScope" aria-label="Registers to compare">
+<option value="all">All registers</option><option value="pulse1">CH1 Pulse</option>
+<option value="pulse2">CH2 Pulse</option><option value="wave">CH3 Wave controls</option>
+<option value="ram">Wave RAM</option><option value="noise">CH4 Noise</option>
+<option value="mixer">Mixer / Power</option></select>
+<button id="compareRun" disabled>Compare</button>
+</div>
+<output id="compareResult"></output>
+<div class="scroll" id="compareTable" hidden><table>
+<thead><tr><th>#</th><th>PLAY</th><th>Sequence</th><th>Sample</th><th>VGM</th><th>Sample</th><th>VGM − Seq</th></tr></thead>
+<tbody id="compareRows"></tbody></table></div>
 </details>
 <output id="flowStatus"></output>
 <div class="scroll" style="max-height:320px"><table>
