@@ -107,3 +107,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 - [Pan Docs の Audio Registers](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) の Wave RAM の並び、NR32 の出力レベル、NR33 / NR34 の周期を参照。
 - [実験 L・R](PROBES.md) → [レジスター書き込み](wave.js) → [鍵盤試奏](instrument.js) と [Loop trace](flow.js)。[編集画面](wave_editor.js) は TETORICA 独自。
 - [85音 × 4音量と WASM APU の試験](wave.test.mjs) はアプリ内の比較。両経路は波形転送と周期変換を共有する。GBS では既存の Wave 491条件を各作品で再実行。鍵盤の340条件を原作で個別に照合したものではない。
+
+## 自作テーブルの保存
+
+[共有 Virtual Files](../js/tetorica_virtual_files/filesystem.js) の createVirtualFileSystem と writeFiles を利用。[保存形式と UI](table_files.js)、[単体試験](table_files.test.mjs)、[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs)。表の格納形式は TETORICA 独自。今回の変更にゲーム由来のデータや外部ライブラリーの追加はない。

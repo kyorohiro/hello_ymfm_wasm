@@ -4,6 +4,7 @@ import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js
 import {disassemble} from './sequence.js';
 import {pulsePreview,previewCommands,pulsePhase} from './timing.js';
 import {pulse,tablePulse,tableWave} from './instrument.js';
+import {bindTableFiles} from './table_files.js';
 import {bindWaveEditor} from './wave_editor.js';
 import {bindKeyboard} from './keyboard.js';
 import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
@@ -374,3 +375,5 @@ $('flowPlay').onclick=()=>{
     return buffer;
   });
 };
+
+bindTableFiles();

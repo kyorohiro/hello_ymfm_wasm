@@ -25,6 +25,10 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 #waveDraw{width:100%;height:130px;display:block;touch-action:none;cursor:crosshair;border-radius:6px;margin:8px 0}
 #waveEditor{margin:12px 0;max-width:740px}
 #waveHex{display:block;margin:6px 0}
+#tableFiles{margin-bottom:10px;overflow-wrap:anywhere}
+#tableFiles summary{cursor:pointer;font-weight:bold;color:#095f54}
+#tableName{padding:7px;border:1px solid #b4b8b0;border-radius:6px}
+#localSets{margin-top:8px}
 </style>
 <header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>DRIVER LAB · 01</small></header>
 <nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">Instrument tables</button></nav>
@@ -88,7 +92,17 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <output id="sound"></output><pre id="writes"></pre>
 </section>
 <section id="tables" hidden>
-<h2>Instrument tables</h2>
+<details id="tableFiles">
+<summary>Files · Instrument tables</summary>
+<p>One set saves all three banks in /tables/wave/, /tables/volume/ and /tables/vibrato/.</p>
+<div class="row"><input id="tableName" value="My tables" aria-label="Set name" maxlength="48">
+<button class="primary" id="saveTables">Save set</button>
+<button id="exportTables">Export JSON</button><button id="importTables">Import JSON…</button>
+<input type="file" hidden id="tableInput" accept=".json"></div>
+<div id="localSets"><div class="row"><select id="tableList" aria-label="Saved sets"></select>
+<button id="loadTables">Load set</button><button id="deleteTables">Delete…</button></div></div>
+<output id="tableStatus">Import loads the editors. Save set keeps a copy in this browser.</output>
+</details>
 <p>Tables use hex duration / value pairs. One step every three PLAY calls. Zero duration jumps to the following little-endian address.</p>
 <label id="pulseVolume">E0 · Volume at $5100 · raw NR12 / NR22<textarea rows="2" id="levels" spellcheck="false" maxlength="500">01 F2 01 92 00 00 51
 01 50 02 40 00 07 51</textarea></label>

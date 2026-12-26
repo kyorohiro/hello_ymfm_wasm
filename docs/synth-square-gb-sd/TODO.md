@@ -32,3 +32,4 @@
 - [x] CH2 tables の E0 / E4 で tablePulse を試奏。PC キー・画面鍵盤、85音の書き込み比較、APU 消音を確認
 - [x] CH1 の試奏を追加し、CH2 と異なる表更新位相を切り替えて確認する
 - [x] CH3 Wave の鍵盤試奏、32点の波形編集、Loop trace とのバンク共有、4音量と85音の比較
+- [x] 試奏用の独立 Virtual Files で Wave / Volume / Vibrato をセット保存。ブラウザーでの再読み込み、JSON 入出力を確認
