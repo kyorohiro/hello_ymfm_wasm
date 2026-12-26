@@ -26,6 +26,7 @@
 <output id="report">Follow CH1–3 opcodes in supported Final Fantasy Adventure and Final Fantasy Legend II files. Other GBS files show APU writes only.</output>
 <div id="gbsControls" hidden>
 <div class="row">
+<label id="driverChoice" hidden>Playback <select id="driverSource"><option value="gbs">GBS driver</option><option value="model">Tetorica driver</option></select></label>
 <button class="primary" id="gbsPlay">Play</button>
 <button id="gbsPause" disabled>Pause</button>
 <button id="gbsStop" disabled>Stop</button>
@@ -33,7 +34,7 @@
 <span id="gbsStatus"></span>
 </div>
 <div id="gbsListing" hidden>
-<details><summary>Independent sequence check</summary><p id="fetchCheck"></p><p>Compares command positions and timing only. Playback uses the GBS driver.</p></details>
+<details><summary>Independent sequence check</summary><p id="fetchCheck"></p><p>Tetorica playback is available when command positions and APU writes match for this window.</p></details>
 <div class="row"><strong id="gbsTitle"></strong><label>Channel <select id="gbsChannel"><option value="0">All</option><option value="1">CH1</option><option value="2">CH2</option><option value="3">CH3</option></select></label>
 <label><input type="checkbox" id="gbsFollow" checked> Follow</label><button id="gbsPrev">Previous</button><span id="gbsPage"></span><button id="gbsNext">Next</button></div>
 <div class="scroll" id="gbsScroll"><table><thead><tr><th>Play from</th><th>CH</th><th>PC</th><th>Bytes</th><th>Opcode</th><th>Operands</th><th title="Next observed instruction on the same channel">Next PC</th></tr></thead><tbody id="gbsRows"></tbody></table></div>

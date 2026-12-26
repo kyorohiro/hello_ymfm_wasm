@@ -17,7 +17,7 @@ export function readTrackStarts(bytes,track,profile){
 }
 
 // Data-only execution. No CPU, register trace or observed track positions.
-export function runSequence(bytes,track,profile,plays){
+export function runSequence(bytes,track,profile,plays,listener){
   if(!Number.isInteger(plays)||plays<1||plays>10000)throw RangeError('Invalid PLAY count');
   const starts=readTrackStarts(bytes,track,profile);
   const tracks=[2,1,3].map(channel=>({channel,pc:starts['ch'+channel],
@@ -38,6 +38,7 @@ export function runSequence(bytes,track,profile,plays){
         catch(error){fail(error.message);}
         const op=bytes[offset],[value,dest]=row.args;
         events.push({call,channel,address});
+        listener?.command(call,channel,address,op,value,Math.ceil(t.units/2)*256);
         t.pc+=row.data.length;
         if(op<0xd0){
           t.units+=lengthUnits(op>>4);
@@ -58,7 +59,8 @@ export function runSequence(bytes,track,profile,plays){
           fail('Unsupported opcode $'+op.toString(16));
       }
     }
-    if(tracks.every(t=>t.done))break;
+    listener?.update(call,phase);
+    if(tracks.every(t=>t.done)&&!listener)break;
     if(tempo===undefined)throw Error('Missing initial CH2 tempo');
     phase+=tempo;
   }

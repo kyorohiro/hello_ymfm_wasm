@@ -474,6 +474,8 @@ async function check(engine){
       await page.waitForSelector('#gbsRows tr');
       assert.match(await page.textContent('#gbsTitle'),/Table #/);
       assert.match(await page.textContent('#fetchCheck'),/commands matched/);
+      assert.match(await page.textContent('#fetchCheck'),/APU writes matched/);
+      await page.selectOption('#driverSource','model');
       await page.selectOption('#gbsChannel','2');
       const row=page.locator('#gbsRows tr').filter({hasText:/▶ [1-9]/}).first();
       assert.equal(await row.locator('td').nth(1).textContent(),'2');
@@ -482,6 +484,7 @@ async function check(engine){
       await button.click();
       await page.waitForSelector('#gbsRows [aria-current]');
       assert(Math.abs(await page.evaluate(()=>window.seek)-time)<.001);
+      assert(await page.evaluate(()=>window.good));
       await page.click('#gbsStop');
     }
     assert.deepEqual(errors,[]);

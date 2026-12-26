@@ -29,7 +29,7 @@ async function prepareApu(ticket){
     return apu;
 }
 const gbsMonitor=createMonitor('gbsMonitor');
-let tracks,worker,timer,version=0,gbsTrace,gbsPlayer;
+let tracks,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
 function resetGbs(){
   gbsPlayer?.stop();
   gbsPlayer=null;
@@ -42,7 +42,7 @@ function resetGbs(){
 const listing=bindGbsListing(call=>startGbs(false,call));
 async function startGbs(step,from=0){
   stop();
-  const ticket=generation,trace=gbsTrace;
+  const ticket=generation,trace=$('driverSource').value==='model'?modelTrace:gbsTrace;
   if(!trace)return;
   $('gbsPlay').disabled=$('gbsStep').disabled=true;
   $('gbsStop').disabled=false;
@@ -72,6 +72,7 @@ async function startGbs(step,from=0){
     $('gbsStatus').textContent=error.message;
   }
 }
+$('driverSource').onchange=stop;
 $('gbsPlay').onclick=()=>startGbs(false);
 $('gbsStep').onclick=()=>gbsPlayer?gbsPlayer.step():startGbs(true);
 $('gbsPause').onclick=()=>gbsPlayer?.toggle();
@@ -79,7 +80,7 @@ $('gbsStop').onclick=()=>stop();
 function clear(){
   if(gbsTrace)stop();
   listing.clear();
-  gbsTrace=null;$('gbsControls').hidden=true;
+  modelTrace=gbsTrace=null;$('gbsControls').hidden=true;
   worker?.terminate();worker=null;clearTimeout(timer);
   $('intervals').hidden=true;
   $('voice').onchange=$('interval').onchange=null;
@@ -126,6 +127,9 @@ function measure(){
     if(data.error)return finish(data.error);
     finish(data.seconds+' s · '+data.waveBytes+' Wave RAM byte writes');
     gbsTrace=data.trace;
+    modelTrace=data.model;
+    $('driverChoice').hidden=!modelTrace;
+    if(!modelTrace)$('driverSource').value='gbs';
     $('fetchCheck').textContent=data.fetchCheck??'';
     listing.load(data.sequence,t.bytes,gbsTrace.frames);
     $('gbsControls').hidden=false;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {modelWindow,compareWrites} from '../driver/apu.js';
 import {compareFetches} from '../driver/sequence.js';
 import {observeSequence} from './gbs_sequence.js';
 import {captureWindow} from './gbs_playback.js';
@@ -14,10 +15,19 @@ self.onmessage=async({data})=>{
         const {matched,error}=compareFetches(data.bytes,data.track,report.sequence,report.trace.frames.length-2);
         report.fetchCheck=error?'First mismatch after '+matched+' commands · '+error:
           matched+' commands matched · PC, channel and PLAY order';
+        if(!error){
+          const model=modelWindow(data.bytes,data.track,report.sequence.profile,data.seconds);
+          const mismatch=compareWrites(report.trace,model.trace,model);
+          if(mismatch)report.fetchCheck+=' · '+mismatch;
+          else{
+            report.model=model.trace;
+            report.fetchCheck+=' · '+model.trace.words.length+' APU writes matched including order and sample timing';
+          }
+        }
       }catch(error){
         report.fetchCheck='Comparison stopped · '+error.message;
       }
     }
-    self.postMessage(report,Object.values(report.trace).map(array=>array.buffer));
+    self.postMessage(report,[...Object.values(report.trace),...Object.values(report.model??{})].map(array=>array.buffer));
   }catch(error){self.postMessage({error:error.message});}
 };

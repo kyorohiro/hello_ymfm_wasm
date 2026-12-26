@@ -36,3 +36,39 @@ test('tempo 0 stalls all tracks and invalid streams fail within bounds',()=>{
   assert.throws(()=>runSequence(make(0xe1,0,0x30),1,'ffa',5),/PC outside/);
   assert.throws(()=>runSequence(make(0xfd),1,'ffa',5),/CH2 \$5000 .*\$fd/);
 });
+
+import {runApu,modelWindow,compareWrites} from './driver/apu.js';
+
+test('pulse attack, scheduled table reads and E8 Wave RAM transfer',()=>{
+  const bytes=fixture()(0xe7,128,0xe0,0,0x4c,0xe4,0,0x4d,0xd3,0x80,255);
+  bytes.set([1,0xb2,1,0x90,0,0,0x4c],112+0xc00);
+  bytes.set([1,1,1,255,0,0,0x4d],112+0xd00);
+  bytes[112+0xa12+6+4]=16;
+  bytes.set([0xe8,0,0x4e,0xe0,0x20,0x8f,255],112+0x1110);
+  bytes.fill(0x15,112+0xe00,112+0xe10);
+  const model=modelWindow(bytes,1,'ffa',1);
+  const changed=structuredClone(model.trace);
+  changed.words[changed.offsets[1]]++;
+  assert.match(compareWrites(changed,model.trace,model),/Track 1 · PLAY 1 write 1 · CH2 PC /);
+  const {calls,reads}=runApu(bytes,1,'ffa',6);
+  assert.deepEqual(reads.map(r=>[r.call,r.kind]),[[1,'attack'],[1,'wave'],
+    [3,'vibrato'],[3,'volume'],[6,'vibrato'],[6,'volume']]);
+  assert.deepEqual(calls[1].filter(w=>w>>8>=32),Array.from({length:16},(_,i)=>(32+i)*256+0x15));
+  assert.equal(calls[3][2],0x7b2);
+  assert.equal(calls[6][2],0x790);
+});
+
+test('compare INIT, write order, duplicate count and sample boundaries',()=>{
+  const bytes=fixture()(0xe7,128,0xff);
+  const {trace}=modelWindow(bytes,1,'ffa',1);
+  const copy=structuredClone(trace);
+  assert.equal(compareWrites(trace,copy),null);
+  copy.frames[1]++;
+  assert.match(compareWrites(trace,copy),/PLAY 1 · sample/);
+  copy.frames[1]--;
+  copy.offsets[1]--;
+  assert.match(compareWrites(trace,copy),/INIT write/);
+  copy.offsets[1]++;
+  copy.words.reverse();
+  assert.match(compareWrites(trace,copy),/INIT write 1 /);
+});

@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {runSequence} from './sequence.js';
+import {readTable,pulsePeriod} from '../timing.js';
+import {loadWave,wavePitch} from '../wave.js';
+
+// Observed mixer and silence setup common to every subtune in these two GBS files.
+const silence=[[0,0],[3,255],[8,255],[11,255],[13,255],[4,7],[9,7],[14,7],[17,0],[19,128]];
+export function runApu(bytes,track,profile,plays){
+  const load=bytes[6]|bytes[7]<<8,rom=bytes.subarray(112,112+0x8000-load);
+  const calls=[],reads=[],origins=[];
+  let origin=null;
+  function write(call,r,v){
+    (calls[call]??=[]).push(r<<8|v);
+    (origins[call]??=[]).push(origin);
+  }
+  const batch=(call,list)=>list.forEach(([r,v])=>write(call,r,v));
+  batch(0,[[22,128],[20,119],[21,255],[22,255],[2,16],[7,16],[12,16],[17,16],...silence,[20,119],[21,255]]);
+  if(profile==='ffl2')batch(1,silence);
+  let pan=255;
+  const tracks=[null,...[1,2,3].map(channel=>({
+    channel,base:channel*5-3,vibrato:profile==='ffa'?0x4192:0x418c,level:readTable(rom,load,'volume'),pitch:readTable(rom,load,'vibrato')
+  }))];
+  function command(call,ch,address,op,value,ready){
+    const t=tracks[ch],r=t.base;
+    origin=t.origin={ch,address};
+    const fail=msg=>{throw Error('PLAY '+call+' CH'+ch+' $'+address.toString(16)+' · '+msg);};
+    if(op===0xe6){
+      if(value>3)fail('Unknown pan');
+      const bit=1<<(ch-1);
+      pan=(pan&~(17*bit))|([0,1,16,17][value]*bit);
+      write(call,21,pan);
+    }else if(op===0xe5&&ch!==3)write(call,r-1,value);
+    else if(op===0xe8&&ch===3){
+      if(value<load||value+16>load+rom.length)fail('Invalid wave pointer');
+      reads.push({call,ch,kind:'wave',address:value});
+      batch(call,loadWave(rom.subarray(value-load,value-load+16)));
+    }else if(op===0xe0){
+      t.volume=value;
+      if(ch===3)write(call,r,value);
+      if(ch===2)t.level.seek(value);
+    }else if(op===0xe4){
+      t.vibrato=value;
+      t.pitch.seek(value);
+    }else if(op===0xff){
+      t.active=false;
+      const low=ch===3?13:8;
+      write(call,low,255);write(call,low+1,7);
+    }else if(op<0xd0){
+      const key=op&15;
+      t.ready=ready;
+      if(key===15){
+        t.active=false;
+        if(ch===3)write(call,r,0);
+        else {write(call,r+1,255);write(call,r+2,7);}
+      }else if(key<14){
+        if(t.volume===undefined||t.octave===undefined)fail('Missing volume or octave');
+        t.active=true;
+        t.period=pulsePeriod(t.octave,key);
+        if(t.vibrato!==undefined)t.pitch.seek(t.vibrato,true);
+        if(ch===3){
+          write(call,r,t.volume);
+          batch(call,wavePitch(t.period));
+        }else{
+          t.level.seek(t.volume,true);
+          reads.push({call,ch,kind:'attack',address:t.volume});
+          write(call,r,rom[t.volume-load+1]);
+          write(call,r+1,t.period&255);
+          write(call,r+2,128|(t.period>>8));
+        }
+      }
+    }else if(op<0xd8)t.octave=op&7;
+    else if(op<0xe0)t.octave+=(op<0xdc?1:-1)*((op&3)+1);
+    else if(op===0xe8||op===0xe5)fail('Unknown channel command');
+  }
+  function update(call,phase){
+    const ch=[2,1,3][call%3],t=tracks[ch],r=t.base;
+    if(!t.active||phase<t.ready)return;
+    origin=t.origin;
+    if(t.vibrato!==undefined){
+      const delta=t.pitch();
+      if(delta!==null){
+        reads.push({call,ch,kind:'vibrato',address:t.pitch.entry});
+        const p=(t.period+delta)&2047;
+        write(call,r+1,p&255);write(call,r+2,p>>8);
+      }
+    }
+    if(ch!==3){
+      const v=t.level();
+      if(v!==null){
+        reads.push({call,ch,kind:'volume',address:t.level.entry});
+        write(call,r,v);write(call,r+2,128|(t.period>>8));
+      }
+    }
+  }
+  runSequence(bytes,track,profile,plays,{command,update});
+  return {calls,reads,origins};
+}
+
+// The two calibrated wrappers call PLAY once per VBlank, after the first wait.
+export function modelWindow(bytes,track,profile,seconds){
+  if(!Number.isInteger(seconds)||seconds<1||seconds>120)throw RangeError('Invalid window');
+  const frames=[0],offsets=[],words=[],end=seconds*44100;
+  for(let i=1;;i++){
+    const frame=Math.round(i*70224*44100/4194304);
+    if(frame>=end)break;
+    frames.push(frame);
+  }
+  const {calls,reads,origins}=runApu(bytes,track,profile,frames.length-1);
+  for(let i=0;i<frames.length;i++){
+    offsets.push(words.length);
+    if(calls[i])words.push(...calls[i]);
+  }
+  frames.push(end);
+  offsets.push(words.length);
+  return {reads,origins,track,trace:{frames:Uint32Array.from(frames),offsets:Uint32Array.from(offsets),words:Uint16Array.from(words)}};
+}
+
+export function compareWrites(expected,actual,model){
+  const hex=n=>n===undefined?'—':'$'+n.toString(16).padStart(4,'0');
+  for(let i=0;i<Math.max(expected.frames.length,actual.frames.length);i++){
+    const where=(model?'Track '+model.track+' · ':'')+(i?'PLAY '+i:'INIT');
+    if(expected.frames[i]!==actual.frames[i])return where+' · sample position differs';
+    const a=expected.offsets[i],b=actual.offsets[i];
+    const na=expected.offsets[i+1]-a,nb=actual.offsets[i+1]-b;
+    for(let j=0;j<Math.max(na,nb);j++){
+      const x=j<na?expected.words[a+j]:undefined,y=j<nb?actual.words[b+j]:undefined;
+      if(x!==y){
+        const site=model?.origins[i]?.[j];
+        const context=site?' · CH'+site.ch+' PC '+hex(site.address):'';
+        return where+' write '+(j+1)+context+' · GBS '+hex(x)+' / model '+hex(y);
+      }
+    }
+  }
+  return null;
+}

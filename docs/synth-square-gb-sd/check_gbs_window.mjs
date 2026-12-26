@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {modelWindow,compareWrites} from './driver/apu.js';
 import {compareFetches} from './driver/sequence.js';
 // Local comparison only. Never export the sequence, writes or audio.
 import {readFile} from 'node:fs/promises';
@@ -9,12 +10,35 @@ import {Ym2612VGM} from '../js/ym2612vgm.js';
 import {captureWindow} from './analyzer/gbs_playback.js';
 import {observeSequence,describeInstruction} from './analyzer/gbs_sequence.js';
 
+// Look for each predicted table byte in bus order within its PLAY. Other
+// CPU reads (instructions, operands, jump pointers) are not classified here.
+function checkReads(bytes,track,{reads,trace}){
+  const bus=[];
+  const next=createGbsDriver(bytes,track,{onRomRead:a=>bus.push(a)});
+  let index=0;
+  for(let call=0;call<trace.frames.length-1;call++){
+    bus.length=0;
+    next();
+    let pos=0;
+    while(reads[index]?.call===call){
+      const {kind,address,ch}=reads[index++];
+      for(let j=kind==='attack'?1:0;j<(kind==='wave'?16:2);j++){
+        const hit=bus.indexOf(address+j,pos);
+        assert(hit>=0,'Missing '+kind+' read on track '+track+' PLAY '+call+' CH'+ch);
+        pos=hit+1;
+      }
+    }
+  }
+  assert.equal(index,reads.length);
+  return index;
+}
+
 for(const path of process.argv.slice(2)){
   const bytes=new Uint8Array(await readFile(path));
   const {count}=readGbsHeader(bytes);
   const digest=createHash('sha256').update(bytes).digest('hex');
   const slots=new Set();
-  let total=0,commands=0;
+  let lookups=0,apu=0,total=0,commands=0;
   for(let track=1;track<=count;track++){
     const {trace:{frames,offsets,words}}=captureWindow(createGbsDriver(bytes,track),5);
     const parser=new Ym2612VGM(captureGbs(bytes,track,5).buffer,{logger:null});
@@ -36,6 +60,11 @@ for(const path of process.argv.slice(2)){
     assert(seq,'Expected a calibrated revision and matching table entry');
     const check=compareFetches(bytes,track,seq,window.trace.frames.length-2);
     assert.equal(check.error,null,'Track '+track+' after '+check.matched+' commands · '+check.error);
+    const model=modelWindow(bytes,track,seq.profile,30);
+    const mismatch=compareWrites(window.trace,model.trace,model);
+    assert.equal(mismatch,null,'Track '+track+' · '+mismatch);
+    lookups+=checkReads(bytes,track,model);
+    apu+=model.trace.words.length;
     slots.add(seq.slot);
     const channels=new Set();
     for(const e of seq.events){
@@ -48,5 +77,5 @@ for(const path of process.argv.slice(2)){
     assert.equal(channels.size,3);
   }
   assert.equal(slots.size,count);
-  console.log(digest,commands,'command positions matched',count,'tracks',total,'writes matched');
+  console.log(digest,lookups,"lookups",commands,'command positions matched',count,'tracks',total,'5s VGM writes',apu,'30s independent writes');
 }

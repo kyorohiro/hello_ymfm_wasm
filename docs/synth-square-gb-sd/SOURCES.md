@@ -160,3 +160,5 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 GBS の命令表示はユーザー提供の2ファイルを [既存 SM83 実行器](../vgm_analyzer/gbs/driver.js) で観測したもの。[識別番地](SPEC.md)・[追試結果](PROBES.md)・[観測器](analyzer/gbs_sequence.js)・[照合スクリプト](check_gbs_window.mjs)。原データは同梱しない。
 
 選曲順と命令進行の根拠は提供 GBS の [照合記録](PROBES.md)、[既存の音長モデル](timing.js)、[分岐の実験](flow.js)。[独自実行](driver/sequence.js) と [合成入力テスト](driver_sequence.test.mjs) を参照。
+
+M1 の実装根拠は [提供 GBS での初期変調と書き込み比較](PROBES.md)、[音量・変調表](timing.js)、[Wave RAM 転送](wave.js)、[既存 SM83 実行器の初期化と時刻](../vgm_analyzer/gbs/driver.js)。[独自実装](driver/apu.js) は GBS の実行コードや楽曲データを含まない。
