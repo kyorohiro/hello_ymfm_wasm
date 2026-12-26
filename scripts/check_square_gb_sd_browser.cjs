@@ -588,12 +588,23 @@ async function check(engine){
       await page.keyboard.press('F12');
       await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getPosition().lineNumber===3);
       await page.evaluate(()=>window.monaco.editor.getEditors()[0].focus());
+      const branches=page.locator('#draftHost .branchList');
+      for(let repeat=0;repeat<3;repeat++){
+        await page.keyboard.press('Shift+F12');
+        await page.keyboard.press('Escape');
+        await branches.waitFor({state:'hidden'});
+        assert.equal(await page.evaluate(()=>window.monaco.editor.getEditors()[0].getPosition().lineNumber),3);
+      }
       await page.keyboard.press('Shift+F12');
-      await page.waitForSelector('#draftHost .reference-zone-widget .view-line');
-      // Let Monaco finish deferred tree layout and word highlighting before closing the preview.
-      await page.waitForTimeout(600);
-      await page.keyboard.press('Escape');
-      await page.waitForSelector('#draftHost .reference-zone-widget',{state:'hidden'});
+      await branches.waitFor();
+      assert.equal(await branches.locator('button').count(),2);
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await branches.waitFor({state:'hidden'});
+      await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getPosition().lineNumber===2);
+      await page.keyboard.press('Shift+F12');
+      await branches.locator('button').first().click();
+      await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getPosition().lineNumber===1);
       await page.evaluate(()=>{
         const editor=window.monaco.editor.getEditors()[0];
         editor.setPosition({lineNumber:1,column:8});

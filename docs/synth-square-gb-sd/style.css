@@ -146,3 +146,11 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;hei
 
 #draftHost{flex:1;min-height:140px;overflow:hidden;margin-top:6px}
 #draftHost .draftPlaying{background:#317a6466}
+
+#draftHost{position:relative}
+.branchList{position:absolute;z-index:12;top:6px;right:8px;width:min(410px,calc(100% - 16px));max-height:calc(100% - 12px);display:flex;flex-direction:column;border:1px solid #709b91;border-radius:6px;box-shadow:0 4px 16px #0006;background:#172e31;color:#e3f3ea}
+.branchList strong{padding:6px 10px;color:#ffcc83;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.branchList [role=menu]{overflow:auto;max-height:15em}
+#trace .branchList button{display:block;width:100%;text-align:left;white-space:pre;overflow:hidden;text-overflow:ellipsis;border:none;border-radius:0;background:transparent;color:inherit;font:14px/22px monospace}
+#trace .branchList button:hover{background:#285152}
+#trace .branchList button:focus{background:#ffe0ac;color:#172e31;outline:none}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {instructions,suggestions,hover,signature,branchAt,labelUses} from './language.js';
+import {bindReferences} from './references.js';
 import {compilePart} from './draft.js';
 
 export async function createEditor(host,onChange){
@@ -56,14 +57,6 @@ export async function createEditor(host,onChange){
     if(entries)return labelUses(model.getLinesContent(),lineNumber,column-1,entries);
   }
   const span=({line,from,end})=>range(line,from,end);
-  m.languages.registerReferenceProvider(language,{
-    provideReferences(model,position,{includeDeclaration}){
-      const hit=uses(model,position);
-      if(!hit)return [];
-      const locations=includeDeclaration?[hit.definition,...hit.references]:hit.references;
-      return locations.map(loc=>({uri:model.uri,range:span(loc)}));
-    }
-  });
   m.languages.registerRenameProvider(language,{
     resolveRenameLocation(model,position){
       const hit=uses(model,position);
@@ -109,6 +102,7 @@ export async function createEditor(host,onChange){
     wordBasedSuggestions:'off',suggest:{showWords:false},
     minimap:{enabled:false},scrollBeyondLastLine:false,fontSize:14,lineHeight:23,
     ariaLabel:'Edited GB sequence',glyphMargin:false,lineNumbersMinChars:3});
+  bindReferences(m,editor,host,uses);
   const marker=editor.createDecorationsCollection();
   const models=new Map(),states=new Map();
   return {
