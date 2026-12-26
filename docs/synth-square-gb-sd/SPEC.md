@@ -259,3 +259,11 @@ Pause は再生中のバッファーのフレーム位置を保存する。Step 
 [モニター](sequence_monitor.js) は [Piano Roll](piano_roll.js) と同じ音名・状態を使用する。各トラックの END は命令列から、レジスター値は [試奏用書き込み列](sequence_vgm.js) から別々に集計する。[実験 E・L](PROBES.md) のように、命令元と書き込み先の CH が異なる場合や、Wave のロード時にトリガーが立つ場合に対応。APU の読み戻し、内部で進む減衰や発音の有無は推定しない。
 
 初期化を PLAY 0 として適用し、全 PLAY の最終値を保持する。同一 PLAY 内で一度でも変化があれば橙。Trig は途中で bit 7 が立った場合も残す。集約列は関連レジスター単位で着色するため、共有 NR51 を更新すると全 CH の Pan が強調される。再生位置は [playAt](flow_player.js) で求める。描画を飛ばしても累積値は保持される。短い書き込みは Sequence の Step PLAY で確認する。[テスト](sequence_monitor.test.mjs) は自作の合成入力を使用。
+
+### Table reads
+
+[実験 O・R・S](PROBES.md) に基づく [Pulse](timing.js) と [Wave](flow.js) の試奏処理で参照したペアを [収集](sequence_vgm.js) し、[モニター](sequence_monitor.js) に渡す。表示番地は自作表の仮想番地。原作 CPU のバスアクセスを直接測定する機能ではない。
+
+E0 / E4 が指す次の候補と、実際に読み取ったペアを区別する。カウント中は表示を動かさず、ジャンプはジャンプ先を表示。発音時の Volume 初期値と周期更新が同じ PLAY に重なる場合、両方記録して最後のペアを表示する。表の duration は残り回数ではなく元の設定値。
+
+[自動テスト](sequence_monitor.test.mjs) で CH1 と CH2 の E0 切り替え時点、同じ補正値を持つ異なる E4 ペア、CH3 の読み取り位相、記録の有無でレジスター列が一致することを確認。

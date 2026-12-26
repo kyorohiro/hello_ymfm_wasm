@@ -4,7 +4,9 @@ import {pitchName,rollData} from './piano_roll.js';
 const hex=v=>v===undefined?'—':v.toString(16).toUpperCase().padStart(2,'0');
 
 // Track intent and CPU writes are independent. For example CH1 END writes CH2.
-export function sequenceFrames(tracks,calls){
+export function sequenceFrames(tracks,calls,reads=[]){
+  const byCall=calls.map(()=>[]),lastRead={};
+  for(const read of reads)byCall[read.call].push(read);
   const events=calls.map(()=>[]);
   for(const {channel,events:notes} of rollData(tracks).lanes){
     for(const {kind,start,pitch} of notes){
@@ -23,7 +25,8 @@ export function sequenceFrames(tracks,calls){
       values[r]=v;
       if((r===4||r===9||r===14)&&(v&128))triggers.add(r);
     }
-    return {states:states.slice(),values:values.slice(),touched,changed,triggers};
+    for(const read of byCall[i])lastRead[read.kind+read.channel]=read;
+    return {tables:{...lastRead},states:states.slice(),values:values.slice(),touched,changed,triggers};
   });
 }
 
@@ -56,15 +59,34 @@ export function bindSequenceMonitor(root){
       readouts.push({el:cell(item,'b','—'),indices:[r],format:f=>hex(f.values[r])});
     }
   }
+  const tableCells=[];
+  for(let channel=1;channel<=3;channel++){
+    const row=root.querySelector('.lookups tbody').insertRow();
+    cell(row,'th','CH'+channel);
+    for(const kind of ['volume','vibrato']){
+      const el=row.insertCell();
+      if(channel===3&&kind==='volume')el.textContent='NR32';
+      else tableCells.push({el,key:kind+channel});
+    }
+  }
   const position=root.querySelector('.monitorPlay');
   return {
     clear(){root.hidden=true;},
-    start(tracks,calls){
-      const frames=sequenceFrames(tracks,calls);
+    start(tracks,calls,reads){
+      const frames=sequenceFrames(tracks,calls,reads);
       return call=>{
         const f=frames[call];
         root.hidden=false;
         position.textContent='PLAY '+call;
+        for(const {el,key} of tableCells){
+          const entry=f.tables[key];
+          el.classList.toggle('read',entry?.call===call);
+          if(!entry){el.textContent='—';continue;}
+          const {kind,address,value,duration,attack}=entry;
+          const data=kind==='volume'?'$'+hex(value):String(value);
+          const label='$'+hex(address)+' '+data+(attack?' Attack':' ×'+duration)+' @'+entry.call;
+          if(el.textContent!==label)el.textContent=label;
+        }
         for(const {el,indices,format} of readouts){
           const value=format(f);
           if(el.textContent!==value)el.textContent=value;

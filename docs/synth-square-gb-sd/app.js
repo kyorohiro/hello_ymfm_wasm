@@ -441,8 +441,8 @@ showFlow();
 
 $('flowStop').onclick=stop;
 $('loopLab').ontoggle=()=>{if(!$('loopLab').open)stop();};
-function monitor(calls){
-  const display=flowMonitor.start(currentFlow,calls);
+function monitor(calls,reads){
+  const display=flowMonitor.start(currentFlow,calls,reads);
   const positions=new Map();
   let cursor=0;
   const rows=$('flowRows').rows;
@@ -487,11 +487,11 @@ $('flowStep').onclick=()=>transport?transport.step():startFlow(true);
 $('flowPause').onclick=()=>{
   transport?.toggle();
 };
-function compileEditor(){
+function compileEditor(reads){
   if(!currentFlow)throw Error('Fix the sequence errors before comparing.');
   const settings=tableSettings();
   if(currentFlow.some(t=>t.channel===3))settings.wave={address:0x5500,bytes:readWaveBank()};
-  return prepareSequence(currentFlow,settings);
+  return prepareSequence(currentFlow,settings,reads);
 }
 $('flowExport').onclick=()=>{
   if(!currentFlow)return;
@@ -509,7 +509,8 @@ $('flowExport').onclick=()=>{
 function startFlow(singleStep){
   if(!currentFlow)return;
   let calls;
-  try{calls=compileEditor();}
+  const reads=[];
+  try{calls=compileEditor(reads);}
   catch(error){$('flowSound').textContent=error.message;return;}
   playBuffer($('flowSound'),(apu,write)=>{
     const buffer=context.createBuffer(2,frame(calls.length-2),44100);
@@ -520,7 +521,7 @@ function startFlow(singleStep){
     });
     return buffer;
   },buffer=>{
-    transport=flowPlayer(context,buffer,calls.length-1,monitor(calls));
+    transport=flowPlayer(context,buffer,calls.length-1,monitor(calls,reads));
     if(singleStep)transport.step();
     else transport.resume();
   });

@@ -2,7 +2,14 @@
 import {compilePulseFlow} from './flow.js';
 import {frame} from './flow_player.js';
 
-export function prepareSequence(tracks,settings){
+export function prepareSequence(tracks,settings,reads){
+  // Collect real lookup results, including jump destinations and same-value reads.
+  if(reads)settings={...settings,onRead(call,channel,kind,address,attack=false){
+    const bank=settings[kind],index=address-bank.address;
+    const raw=bank.bytes[index+1];
+    reads.push({call,channel,kind,address,attack,duration:bank.bytes[index],
+      value:kind==='vibrato'&&raw>=128?raw-256:raw});
+  }};
   const channel=n=>tracks.find(t=>t.channel===n);
   const one=channel(1);
   const calls=compilePulseFlow(channel(2),settings,one,channel(3));

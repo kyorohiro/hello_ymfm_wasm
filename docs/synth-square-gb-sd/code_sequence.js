@@ -28,7 +28,8 @@ export function prepareSavedSequence(draft,values){
       tracks.push({channel,bytes:data,base,...traceFlow(data,base,channel,song.profile)});
     }catch(error){throw Error('CH'+channel+' · '+error.message);}
   }
-  return {tracks,calls:prepareSequence(tracks,settings)};
+  const reads=[];
+  return {tracks,reads,calls:prepareSequence(tracks,settings,reads)};
 }
 
 export function compileSavedSequence(draft,values){

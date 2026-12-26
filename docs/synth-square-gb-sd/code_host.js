@@ -21,7 +21,7 @@ export function codeHost({apu,context,fs,monitor,load,loadSong,onState,onLog,onE
   driver.client.playSequence=async(name,{set}={})=>{
     if(closed)throw Error('Code stopped');
     if(sequenceEnd||driver.playing)throw Error('Release all notes and await the previous sequence first.');
-    const {tracks,calls}=prepareSavedSequence(loadSong(name),load(set));
+    const {tracks,calls,reads}=prepareSavedSequence(loadSong(name),load(set));
     const buffer=context.createBuffer(2,frame(calls.length-2),44100);
     apu.reset();
     try{
@@ -36,7 +36,7 @@ export function codeHost({apu,context,fs,monitor,load,loadSong,onState,onLog,onE
     node.connect(context.destination);
     nodes.add(node);
     await new Promise((resolve,reject)=>{
-      const display=monitor.start(tracks,calls),last=calls.length-1;
+      const display=monitor.start(tracks,calls,reads),last=calls.length-1;
       const start=Math.max(when,context.currentTime);
       let animation,previous=0;
       function update(){

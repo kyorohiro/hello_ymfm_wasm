@@ -138,7 +138,7 @@ export function compilePulseFlow(flow,settings,secondFlow=null,waveFlow=null){
 }
 
 // Experiment L. E8 triggers the wave channel. Notes only set level and period.
-function writeWave(calls,rows,{wave,vibrato},stereo){
+function writeWave(calls,rows,{wave,vibrato,onRead},stereo){
   let loaded=false,volume=null,period;
   const pitch=vibratoReader(vibrato);
   for(const row of rows){
@@ -168,6 +168,7 @@ function writeWave(calls,rows,{wave,vibrato},stereo){
       for(let i=2+3*Math.ceil((ready-2)/3);i<end;i+=3){
         const delta=pitch.step();
         if(delta===null)continue;
+        onRead?.(i,3,'vibrato',pitch.entry);
         calls[i].push(...wavePitch(period,delta));
       }
     }

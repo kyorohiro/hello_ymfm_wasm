@@ -45,3 +45,4 @@
 - [x] [実験 T](SURVEY.md) で49件の曲対応と先頭最大30秒のレジスター統計を照合
 - [x] [実験 U](SURVEY.md) で実験 T の CH2 全228区間を E4 の表読み取りと照合
 - [x] Sequence と Code の playSequence に CH1〜3、レジスター再送・変更、Wave RAM、トリガーの表示を追加
+- [x] Sequence と Code の Table reads で CH 別の Volume / Vibrato の参照番地、値、期間、読み取り PLAY を確認

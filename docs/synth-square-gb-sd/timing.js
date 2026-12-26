@@ -58,19 +58,23 @@ export function vibratoReader({bytes,address}){
   };
 }
 
-function tableStep({period,volume,vibrato},pitch=vibratoReader(vibrato),level=readTable(volume.bytes,volume.address,'volume')){
+function tableStep({period,volume,vibrato,onRead},pitch=vibratoReader(vibrato),level=readTable(volume.bytes,volume.address,'volume'),channel=2){
   if(!Number.isInteger(period)||period<0||period>2047)throw RangeError('Invalid Pulse period');
   pitch.restart();
-  return function step(){
+  return function step(call){
     const writes=[];
     const offset=pitch.step(),nr22=level();
     if(offset!==null){
+      onRead?.(call,channel,'vibrato',pitch.entry);
       // Experiment J: wrap the signed displacement before the NR24 write.
       const p=(period+offset)&0x7ff;
       writes.push([8,p&255],[9,p>>8]);
     }
     // Observed CH2 retrigger uses the base high byte, even across a pitch carry.
-    if(nr22!==null)writes.push([7,nr22],[9,128|(period>>8)]);
+    if(nr22!==null){
+      onRead?.(call,channel,'volume',level.entry);
+      writes.push([7,nr22],[9,128|(period>>8)]);
+    }
     return writes;
   };
 }
@@ -120,15 +124,16 @@ export function pulseFragment(tempo,bytes,settings,octaves,channel=2,targets=[])
     if(key<14){
       const period=pulsePeriod(octaves?.[i]??3,key);
       level.seek(levelTarget,true);
-      step=tableStep({...settings,period},pitch,level);
+      step=tableStep({...settings,period},pitch,level,channel);
       const offset=levelTarget-volume.address;
       if(!volume.bytes[offset])throw Error('Expected an initial volume pair');
+      settings.onRead?.(start,channel,'volume',levelTarget,true);
       writes.push([7,volume.bytes[offset+1]],[8,period&255],[9,128|(period>>8)]);
     }else if(key===15)writes.push([8,255],[9,7]);
     const updates=[];
     if(key!==15){
       for(let call=phase+3*Math.ceil((Math.max(start,ready)-phase)/3);call<end;call+=3){
-        const changes=step();
+        const changes=step(call);
         if(changes[0]?.[0]===8)settings.onPitch?.(call,pitch.entry,i);
         if(changes.length)updates.push({call,writes:changes});
       }
