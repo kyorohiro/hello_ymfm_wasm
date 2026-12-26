@@ -56,6 +56,7 @@ export function bindAudition(audio,shortcuts,project){
     box.hidden=false;
     data=input;parts=copy;notes=occurrences;
     choice.replaceChildren(...notes.map(n=>new Option('PLAY '+n.call)));
+    if(project) $('saveInstrument').disabled=!notes.length;
     if(!notes.length){
       field('Settings').textContent='No attack at this line in the selected window.';
       choice.hidden=true;

@@ -142,15 +142,19 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts}){
   }
   lower.onclick=()=>{octave--;render();};
   higher.onclick=()=>{octave++;render();};
-  choice.onchange=()=>{release();choice.blur();};
+  choice.onchange=()=>{release();data.selected=notes[choice.selectedIndex];choice.blur();};
   function refresh(){
     status.textContent='';
     notes=direct?[]:data.notes.filter(n=>n.ch===ch);
     choice.hidden=direct||!notes.length;
-    choice.replaceChildren(...notes.map(n=>new Option((ch===4?'NOISE':'NOTE')+' '+hex(n.address)+' · PLAY '+n.call)));
+    const kind=ch===4?'NOISE':'NOTE';
+    choice.replaceChildren(...notes.map(n=>new Option(n.instrumentPath??(kind+' '+hex(n.address)+' · PLAY '+n.call))));
     const selected=data.selected;
-    if(notes.length)choice.selectedIndex=Math.max(0,notes.findLastIndex(n=>selected?.ch===ch?
-      n.address===selected.address&&n.call===selected.call:n.call<=data.call));
+    if(notes.length)choice.selectedIndex=Math.max(0,notes.findLastIndex(n=>{
+      if(n.instrumentPath)return n.instrumentPath===selected?.instrumentPath;
+      if(selected?.ch!==ch)return n.call<=data.call;
+      return !selected.instrumentPath&&n.address===selected.address&&n.call===selected.call;
+    }));
     const v=chip.registers(),i=ch-1;
     const muted=!(v[21]&(17<<i))||!(v[5*i+2]&(ch===3?96:248));
     get('p').textContent=busy?'Pause or stop playback to audition.':direct?
@@ -161,9 +165,9 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts}){
     for(const b of get('.channels').children)b.setAttribute('aria-pressed',String(b.textContent==='CH'+ch));
     render();
   }
-  function show(useChip=direct,keepChannel=false){
+  function show(useChip=direct,keepChannel=false,requested){
     release();
-    try{data=driver(useChip);}
+    try{data=driver(useChip,requested);}
     catch(error){data={notes:[],error:error.message};}
     direct=useChip||(!data.profile&&!data.error);
     sd.disabled=!data.profile&&!data.error;

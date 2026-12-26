@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {projectZip,importProject} from './project/archive.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {linkTables,newProject,runProject,readSequence,sequenceText,tableText} from './project/files.js';
+import {saveInstrument,projectInstruments,openProject,saveProject,linkTables,newProject,runProject,readSequence,sequenceText,tableText} from './project/files.js';
 import {createDriverInstrument} from './driver/apu.js';
 
 for(const profile of ['ffa','ffl2','ffl1','ffl3']){
@@ -141,4 +142,54 @@ test('I · second attack inherits pitch shadow, pan countdown and tempo at attac
       select(at(trace,n.attackCall+i)),'offset '+i);
   }
   assert.deepEqual(select(instrument.noteOn(60)),attack);
+});
+
+for(const profile of ['ffa','ffl2','ffl1','ffl3']){
+  test(profile+' · named attacks survive score removal and ZIP round trip',async()=>{
+    const fs=ensemble(profile),path='/sequences/main.seq';
+    const notes=runProject(fs,path,5).notes;
+    const expected=new Map();
+    for(let ch=1;ch<=(profile==='ffl3'?4:3);ch++){
+      const n=notes.find(note=>note.ch===ch);
+      expected.set(saveInstrument(fs,'音色 '+ch,n),n);
+    }
+    const parts=readSequence(fs.get(path).data,profile);
+    for(const part of Object.values(parts))part.text='END';
+    fs.writeText(path,sequenceText(parts));
+    const copy=await importProject(projectZip(fs));
+    const saved=projectInstruments(copy,profile);
+    assert.equal(saved.length,expected.size);
+    for(const n of saved){
+      const a=createDriverInstrument(null,profile,()=>linkTables(fs),expected.get(n.instrumentPath));
+      const b=createDriverInstrument(null,profile,()=>linkTables(copy),n);
+      assert.deepEqual(b.noteOn(60),a.noteOn(60));
+      for(let i=1;i<180;i++)assert.deepEqual(b.tick(),a.tick());
+      assert.deepEqual(b.noteOff(),a.noteOff());
+    }
+  });
+}
+
+test('I · named second attack retains its continuing pan cursor',async()=>{
+  const fs=laterAttack(),n=runProject(fs,'/sequences/main.seq',5).notes[1];
+  const instrumentPath=saveInstrument(fs,'Pan',n);
+  const copy=await importProject(projectZip(fs));
+  assert.deepEqual(projectInstruments(copy,'ffl1'),[{...JSON.parse(JSON.stringify(n)),instrumentPath}]);
+});
+
+test('named instrument shares the current table and rejects malformed or duplicate files',()=>{
+  const fs=ensemble('ffa'),n=runProject(fs,'/sequences/main.seq',5).notes[0];
+  const path=saveInstrument(fs,'Lead',n);
+  assert.throws(()=>saveInstrument(fs,'lead',n),/already/);
+  assert.throws(()=>saveInstrument(fs,'../Lead',n),/letters/);
+  const copy=openProject(saveProject(fs));
+  const inst=createDriverInstrument(null,'ffa',()=>linkTables(copy),projectInstruments(copy,'ffa')[0]);
+  const before=inst.noteOn(60);
+  copy.writeText('/tables/volume/lead.vol',tableText(0x4200,[32,0x72,0,0,0x42]));
+  assert.notDeepEqual(inst.noteOn(60),before);
+  const entries=JSON.parse(saveProject(fs)),entry=entries.find(f=>f.path===path);
+  const value=JSON.parse(entry.data);
+  for(const v of [{...value,profile:'ffl2'},{...value,attack:{...value.attack,ch:4}}]){
+    entry.data=JSON.stringify(v);
+    assert.throws(()=>openProject(JSON.stringify(entries)),/instrument/);
+  }
 });

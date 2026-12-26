@@ -3,7 +3,8 @@ import {createVirtualFileSystem} from '../../js/tetorica_virtual_files/filesyste
 import {legendTemplate} from './legend_template.js';
 import {compileLegend} from './legend.js';
 import {compileSong} from '../sequencer/file.js';
-import {modelWindow,auditionDriverNote} from '../driver/apu.js';
+import {instrumentPath,instrumentFile,readInstrument} from './instruments.js';
+import {createDriverInstrument,modelWindow,auditionDriverNote} from '../driver/apu.js';
 import {hex,reference} from '../sequencer/tables.js';
 
 const format='tetorica-square-gb-project-1';
@@ -162,11 +163,16 @@ export function openProject(text){
   if(!Array.isArray(entries)||entries.length>512)throw Error('Invalid project');
   const paths=new Set();
   for(const item of entries){
-    if(typeof item?.data!=='string'||typeof item.path!=='string'||
-      !/^\/(project\.json|sequences\/[\w-]+\.seq|tables\/(volume|vibrato|wave|driver)\/\w+\.(vol|vib|wave|dat))$/.test(item.path))
+    if(typeof item?.data!=='string'||typeof item.path!=='string')throw Error('Invalid project file');
+    let key=item.path;
+    if(instrumentPath.test(key)){
+      item.path=key.normalize('NFC');
+      key=item.path.toLowerCase();
+    }else if(!/^\/(project\.json|sequences\/[\w-]+\.seq|tables\/(volume|vibrato|wave|driver)\/\w+\.(vol|vib|wave|dat))$/.test(key)){
       throw Error('Invalid project file');
-    if(paths.has(item.path))throw Error('Duplicate path '+item.path);
-    paths.add(item.path);
+    }
+    if(paths.has(key))throw Error('Duplicate path '+item.path);
+    paths.add(key);
     if(item.path.startsWith('/tables/')){
       const [, ,kind,file]=item.path.split('/');
       if(!file.endsWith('.'+extensions[kind]))throw Error('Invalid table extension');
@@ -175,6 +181,21 @@ export function openProject(text){
   const fs=createVirtualFileSystem(entries);
   const meta=JSON.parse(fs.get('/project.json')?.data??'{}');
   if(meta.format!==format||!['ffa','ffl2','ffl1','ffl3'].includes(meta.profile)||!entries.some(e=>e.path.endsWith('.seq')))throw Error('Unsupported project');
+  projectInstruments(fs,meta.profile);
   for(const item of entries)if(item.path.endsWith('.seq'))readSequence(item.data,meta.profile);
   return fs;
+}
+
+export function projectInstruments(fs,profile){
+  return fs.list().filter(f=>instrumentPath.test(f.path)).map(f=>readInstrument(f,profile));
+}
+
+export function saveInstrument(fs,name,attack){
+  const {profile}=JSON.parse(fs.get('/project.json').data);
+  const file=instrumentFile(name,profile,attack);
+  if(fs.list().some(f=>f.path.toLowerCase()===file.path.toLowerCase()))throw Error('Name already in use');
+  createDriverInstrument(null,profile,()=>linkTables(fs),attack).noteOn(60);
+  fs.writeText(file.path,file.data);
+  try{saveProject(fs);}catch(error){fs.delete(file.path);throw error;}
+  return file.path;
 }

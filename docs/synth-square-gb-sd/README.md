@@ -14,6 +14,14 @@ Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause �
 - **Sound Chip** から Keyboard を開くと、その CH のレジスター設定を使って APU を直接鳴らす。音が出ない場合は出力先、音量、Wave のレベルを確認する。未対応の GBS ではこのモードのみ使える。
 - **Reference** は対応作品ごとに CH を選び、命令名・構文・説明・表示中の Opcode 表記を検索できる。例えば聖剣伝説の CH2 では TEMPO、CH3 では WAVE が見つかる。Reference の CH 選択は編集中の CH を変えない。
 
+## Project で音を保存する
+
+1. Sequence の NOTE（Sa・Ga III の CH4 は NOISE）を右クリックして **Audition Instrument** を選ぶ。繰り返しの中では PLAY を選んで試奏する。
+2. **Save instrument…** で名前を付ける。Files の `instruments/` に JSON が増える。同名ファイルは上書きしない。
+3. ファイルを押すと **Keyboard → Sound Driver** で保存した CH と音が選ばれる。各 CH の発音候補からも選べる。演奏中は Pause または Stop してから弾く。
+
+元の NOTE を削除しても発音時の設定は残る。波形や変調表は Project 内で共有し、表を編集すると次の打鍵に反映される。他の環境に移すときは Project ZIP 全体を使う。[保存形式](SPEC.md#named-instrument) · [再現テスト](PROBES.md#named-instrument)
+
 ## Mixer と Master
 
 Project と GBS Analyzer の **Mixer** はGB APU 全体の音量と CH1〜CH4 個別の Mute を共有する。ヘッダーの **Master** はその後段で出力全体を調整する。どちらも 0〜380% で、初期値は GB 28%、Master 70%。再生と単音試奏の両方に反映される。**Setting → GB rendering** の初期値は **Live CH mute**。保存済みの Stereo 設定は維持する。どちらのモードも APU は1台。Stereo は生成時に左右2本に合成し、停止中に設定した Mute を次の再生・試奏に反映する。**Live CH mute** は同じ APU から合算前の4組のステレオ出力を取り出す。保持する音声バッファは同じ長さの Stereo の4倍（44.1 kHz、Float32、10秒で約13.5 MiB、Stereo は約3.4 MiB）。再生中も CH ごとに消音でき、解除するとその時点の音に戻る。モードは停止中に切り替え、ブラウザーに選択を保存する。音量はブラウザータブ内で共有し、Project やレジスター記録には保存しない。
@@ -87,7 +95,7 @@ GBS がなくても初期 Project の `main.seq` で始められる。CH1 の NO
 - `$4200` などの番地指定では、同じ種類の表の中から該当バイトを選択する。CH3 の `VOLUME` は直接指定なので表を開かない。未解決の名前・未取得の番地には移動先がない。
 - Files の `tables/volume/` と `tables/vibrato/` はグラフを上下にドラッグして値を調整する。左右キーで項目を選び、上下キーで値、Shift＋上下で持続時間を変更できる。`tables/wave/` は32点をドラッグして描く。矢印キーで1点ずつの変更もできる。
 - グラフと16進欄は同じファイルを編集する。Undo は直前のグラフ操作1回分。ファイルを切り替えるか16進欄を編集すると履歴は消える。共有表の変更は次の Play から参照する全曲に効く。初期曲で試す場合は CH1 の `lead.vol` と `steady.vib` を選ぶ。初期曲の CH3 は休止している。
-- **☰ → Export → Project ZIP** で選択中の Project の Files 全体を書き出す。ZIP の直下に `project.json`、`sequences/`、`tables/` がある。旧形式の **Project JSON** も選べる。
+- **☰ → Export → Project ZIP** で選択中の Project の Files 全体を書き出す。ZIP の直下に `project.json`、`sequences/`、`tables/` と、保存した音があれば `instruments/` がある。旧形式の **Project JSON** も選べる。
 - **☰ → Import → Project ZIP / JSON…** で一覧に追加する。同名の Project は上書きしない。原本 GBS は含めずに再生できる。取り込んだ演奏データと音色を含むため取り扱いに注意する。原本の解析には再度 GBS が必要。
 
 ### Project の NOTE を試奏する

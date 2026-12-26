@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {macroAddress,legendTableAt} from './legend_tables.js';
 import {compileLegend} from './legend.js';
-import {newProject,openProject,saveProject,compileProject,runProject,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
+import {saveInstrument,projectInstruments,newProject,openProject,saveProject,compileProject,runProject,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
   sequencePath,tablePath,tableText,readTable,extensions} from './files.js';
 import {bindAudition} from '../sequencer/audition.js';
 import {hex} from '../sequencer/tables.js';
@@ -25,15 +25,19 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const shortcuts=createPerformanceKeys();
   const chip=bindChip($('projectChip'),current=>audio(current,2),shortcuts);
   const reference=bindReference($('projectReference'));
-  const keyboard=bindPerformance($('projectKeyboard'),{chip,audio,shortcuts,driver(direct){
+  const keyboard=bindPerformance($('projectKeyboard'),{chip,audio,shortcuts,driver(direct,requested){
     if(direct)return {profile:current.profile};
-    const result=runProject(fs,song,seconds.value==='unlimited'?120:Number(seconds.value));
-    return {profile:current.profile,channel,call:task?.call,notes:result.notes,selected:audition.selected(),
+    const saved=projectInstruments(fs,current.profile);
+    let notes=[],error;
+    try{notes=runProject(fs,song,seconds.value==='unlimited'?120:Number(seconds.value)).notes;}
+    catch(e){if(!saved.length)throw e;error='Sequence unavailable · '+e.message;}
+    const selected=saved.find(n=>n.instrumentPath===requested)??audition.selected();
+    return {profile:current.profile,channel,call:task?.call,notes:notes.concat(saved),selected,error,
       instrument:note=>createDriverInstrument(null,current.profile,linked,note)};
   }});
   const transport=bindTransport($('projectTransport'),'project',chip,keyboard);
   const views=panel.querySelectorAll('.projectViews button');
-  function showView(id){
+  function showView(id,requested){
     const fromNote=!$('projectSourceView').hidden&&audition.selected();
     const fromChip=!$('projectChip').hidden;
     keyboard.release();audition.release();chip.release();
@@ -44,7 +48,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     }
     if(id==='projectChip')chip.show();
     if(id==='projectReference')reference(current.profile,channel);
-    if(id==='projectKeyboard')keyboard.show(fromChip?true:fromNote?false:undefined);
+    if(id==='projectKeyboard')keyboard.show(requested?false:fromChip?true:fromNote?false:undefined,false,requested);
   }
   for(const b of views)b.onclick=()=>showView(b.getAttribute('aria-controls'));
   const seconds=$('projectSeconds');
@@ -129,6 +133,20 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       root.append('Output '+['Off','R','L','L + R'][n.pan]);
     }
   });
+  $('saveInstrument').onclick=()=>{
+    const note=audition.selected();
+    if(!note)return;
+    const name=prompt('Instrument name · shares Project tables');
+    if(name===null)return;
+    try{
+      const saved=saveInstrument(fs,name,note);
+      const group=$('projectList').querySelector('.instruments');
+      appendFile(group,saved);
+      group.open=true;
+      current.dirty=true;label();persist();
+      $('projectKeyStatus').textContent='Saved '+saved;
+    }catch(error){$('projectKeyStatus').textContent=error.message;}
+  };
   function pickNote(line){
     if(path!==song)return;
     try{
@@ -325,14 +343,16 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       changed();tree(next);select(next);
     }catch(error){report(error);}
   }
+  function appendFile(parent,p){
+    const b=document.createElement('button');
+    b.dataset.path=p;b.textContent=p.split('/').pop();
+    b.onclick=()=>p.startsWith('/instruments/')?showView('projectKeyboard',p):select(p);
+    b.toggleAttribute('aria-current',p===path);
+    parent.append(b);
+  }
   function tree(next){
     const list=$('projectList');list.replaceChildren();
     const paths=fs.list().map(f=>f.path).sort();
-    function item(parent,p){
-      const b=document.createElement('button');
-      b.dataset.path=p;b.textContent=p.split('/').pop();b.onclick=()=>select(p);
-      parent.append(b);
-    }
     for(const kind of ['sequences',...(legend()?['driver']:['volume','vibrato','wave'])]){
       const prefix=kind==='sequences'?'/sequences/':'/tables/'+kind+'/';
       const group=document.createElement('details'),label=document.createElement('summary'),plus=document.createElement('button');
@@ -340,10 +360,16 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       plus.onclick=e=>{e.preventDefault();add(kind);};
       label.textContent=prefix.slice(1);label.append(plus);group.append(label);
       group.open=next?.startsWith(prefix)||paths.length<12;
-      for(const p of paths)if(p.startsWith(prefix))item(group,p);
+      for(const p of paths)if(p.startsWith(prefix))appendFile(group,p);
       list.append(group);
     }
-    item(list,'/project.json');
+    const group=document.createElement('details');
+    group.className='instruments';
+    group.innerHTML='<summary>instruments/</summary>';
+    for(const p of paths)if(p.startsWith('/instruments/'))appendFile(group,p);
+    group.open=true;
+    list.append(group);
+    appendFile(list,'/project.json');
   }
   const projects=[],picker=$('projectSelect'),dialog=$('newDialog');
   const notice=$('projectNotice');

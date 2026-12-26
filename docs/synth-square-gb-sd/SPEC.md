@@ -413,3 +413,14 @@ GBS 本体 SHA-256（ZIP 展開後）
 - [テンプレート](project/legend_template.js) は自作用。周波数は A4 = 440 Hz、基準 MIDI 36 からの平均律で作成。共有表の配置、三角波、音量、変調、ノイズ値は独自に設定した。I のレベル変換もテンプレート独自の値。ゲームデータを使わない。
 - [試奏](driver/legend_apu.js) は Tetorica の拡張。選択した発音の設定を使い、新しい APU で1音だけを鳴らす。NOTE パネルの上限は180 PLAY。[Keyboard の連続発音](PROBES.md#held-note) は別途検証。押鍵のたびに共有表を読み直す。CH3 は鍵盤の音程に合わせて表を1オクターブ上で引く。III は選択時の更新順を使用、CH4 は選択したノイズ番号を維持。I は発音時の残り位相、テンポ、直前の周波数バイト、定位マクロの位置と残り待ちを引き継ぎ、音量・音程・Duty のマクロを先頭から開始する。原曲の途中の APU 内部状態や他 CH、以降のテンポ変更までは復元しない。
 - [全曲試験](legend.test.mjs) は曲ごとに CH・表・Duty・定位・レベル・テンポ・Noise 番号・PLAY 番号 modulo 3 で重複を除き、MIDI 60 の試奏書き込みを生成。I は789条件中692条件、III は603条件すべてで180 PLAY を生成。残る I の97条件は未取得の表に届く前で停止する。[定位の継続で追加された5条件](PROBES.md#held-channels)を含む。これは試奏の生成範囲の確認。原本との一致は曲単位で前節の手順により検証。[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) ではテンプレートから試奏し、音声バッファと音量編集後の変化を検査する。
+
+<a id="named-instrument"></a>
+## 名前付き Instrument（Tetorica 独自）
+
+[保存形式と検査](project/instruments.js) は `/instruments/<名前>.json` に format（`tetorica-square-gb-instrument-1`）、profile、attack を記録する。profile は Project と一致させる。attack は発音時に独自ドライバーが取得した状態。ch は物理 CH、address は採取元の命令位置、call は PLAY の位相にも使う。再生時に元の行を検索しない。
+
+- [聖剣・II](driver/apu.js) は pan、初回の更新遅延 delay、vibrato 番地と、Pulse の duty・volume 番地または Wave の wave 番地・volume（NR32）を使う。
+- [I](driver/legend_apu.js) は level、4本のマクロ番号、定位とその継続位置、直前の周波数バイト、発音時のテンポと残り位相、CH3 の波形番地を使う。発音待ちのまま観測窓が終わった場合は保存を断る。
+- [III](driver/legend_apu.js) は定位と CH ごとの duty、env・mod 番地、波形番地・level、Noise の key を使う。
+
+表は [Project の番地空間](project/files.js) を共有する。複数の音が同じ表を参照している関係を残せる。番地を移すと保存済みの参照は自動追従しない。保存時に MIDI 60 の初回を試すが、別の音高や後続の参照先まで保証しない。JSON 単体に波形や楽曲を格納しない。

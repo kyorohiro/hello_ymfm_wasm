@@ -132,6 +132,14 @@ async function check(engine){
     await page.keyboard.up('a');
     await page.locator('#projectGraph').getByText('Undo').click();
     await page.click('#backToSequence');
+    page.once('dialog',dialog=>dialog.accept('Lead'));
+    await page.click('#saveInstrument');
+    await page.click('[data-path="/instruments/Lead.json"]');
+    assert.equal(await page.textContent('#projectKeyboard select option:checked'),'/instruments/Lead.json');
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.peak()>.0001);
+    await page.keyboard.up('a');
+    await page.click('[aria-controls=projectSourceView]');
     await page.click('[aria-controls=projectKeyboard]');
     const board=page.locator('#projectKeyboard');
     assert.equal(await board.locator('.key').count(),36);

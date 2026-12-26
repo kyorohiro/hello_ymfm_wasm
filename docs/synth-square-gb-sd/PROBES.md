@@ -477,3 +477,10 @@ I では初期位相に 255 を加算し、60 を引くごとに内部 tick を�
 [対象版と環境変数](SPEC.md#legend-apu) を確認し、展開済みの自分のファイルを FFL1_RAW・FFL3_RAW に指定して `node --test legend.test.mjs`。[全曲試験](legend.test.mjs) は従来の重複除外条件を維持する。定位の全開始位置を網羅した件数ではない。
 
 I の第7曲 CH2、NOTE の PLAY 1182 / 1212 / 1243 / 1799 / 1860 から単音を延長すると、それぞれ 93 / 62 / 31 / 92 / 31 回分を生成した後に $69AC が必要になる。[Project 取込](project/import.js) は観測した表の範囲だけを保存する。従来からの92件にこの5件を加えた97件は、180回の試奏が完了する前に止まる。これは選択した音を延長した場合の制限で、曲の再生比較とは分けている。
+
+<a id="named-instrument"></a>
+## 名前付き Instrument の追試
+
+`node --test docs/synth-square-gb-sd/performance.test.mjs` をルートで実行。[自作入力と比較処理](performance.test.mjs) の named attacks では聖剣、I、II の各3 CH と III の4 CH から1音ずつ保存し、全 CH の本文を END に置換して [ZIP](project/archive.js) を往復する。保存前の発音と読込後の発音で MIDI 60 の最初の書き込み、続く179回（空を含む）、離鍵の書き込みが順序込みで一致した。I の2音目の定位カウント継続と、聖剣の共有音量表を変えた後の再打鍵も別に確認した。
+
+検証対象は独自モデル内での保存再現性。原作との一致や実機の音響特性はこの試験から判断できない。[発音処理の比較](#held-channels) · [既存資料](SOURCES.md) · [画面操作の試験](../../scripts/check_square_gb_sd_browser.cjs)
