@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Trace time is in PLAY calls. Use the executed boundaries, including odd lengths.
 const pitches=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
-const pitchName=key=>pitches[key%12]+(Math.floor(key/12)-1);
+export const pitchName=key=>pitches[key%12]+(Math.floor(key/12)-1);
 const limit=600;
 
 export function rollData(tracks){

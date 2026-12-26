@@ -69,7 +69,27 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 #codeHost,#codeText{height:clamp(230px,45vh,540px);max-height:none;margin-top:10px;tab-size:2}
 [hidden]{display:none!important}
 #codeCall,#songCall{overflow-wrap:anywhere}
+.channelMonitor{margin:6px 0;font:13px/1.6 monospace;background:#172e31;color:#d5f7ce;border-radius:7px;padding:6px 10px}
+.channelMonitor table{table-layout:fixed;min-width:420px}
+.channelMonitor th:nth-child(2){width:86px}
+.channelMonitor td,.channelMonitor th{padding:2px 4px;text-align:center;border-color:#365356}
+.channelMonitor th,.monitorPlay{color:#bbd6ce}
+.channelMonitor summary{cursor:pointer}
+.monitorPlay{float:right}
+.channelMonitor .changed{background:#ffc581;color:#172e31}
+.channelMonitor .repeated{background:#a7ceff;color:#172e31}
+.registers div{display:flex;flex-wrap:wrap;gap:0 12px}
+.registers span{white-space:pre}
 </style>
+<template id="channelTemplate">
+<div class="scroll"><table aria-label="Track events and APU writes"><thead><tr>
+<th>Track</th><th>Event</th><th>Period</th><th>Duty</th><th>Env/Lvl</th><th>Pan</th><th>Trig</th>
+</tr></thead><tbody></tbody></table></div>
+<span class="monitorPlay"></span>
+<details><summary>Register writes · <span class="changed">changed</span> / <span class="repeated">same</span></summary>
+<div>Last bytes written, in hex. Env/Lvl = NR12, NR22 or NR32. Trig = trigger write this PLAY. Hardware envelope and actual output are not measured.</div>
+<div class="registers"></div></details>
+</template>
 <header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>DRIVER LAB · 01</small></header>
 <nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">Instrument tables</button><button aria-pressed="false" data-panel="code">Code</button></nav>
 <section id="trace">
@@ -152,6 +172,7 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 </div>
 <code id="flowPC" aria-label="Last instruction per channel, line or byte offset"></code>
 <code id="flowWrites" aria-label="APU writes this PLAY"></code>
+<div class="channelMonitor" id="flowMonitor" hidden></div>
 <details id="pianoRoll" open hidden>
 <summary>Piano Roll<span class="rollLimit"></span></summary>
 <div class="rollPanel"><div class="rollLabels"></div>
@@ -288,6 +309,7 @@ liveLoop("pulse", async () => {
   await beat(0.5);
 });</textarea>
 <output id="codeState">Ready</output>
+<div class="channelMonitor" id="codeMonitor" hidden></div>
 <pre id="codeLog" hidden></pre>
 <details><summary>JavaScript API · TETORICA extension</summary>
 <p>Save a finite Sequence first. Use <code>await sd.playSequence("My sequence")</code> with all notes released. The selected tables apply unless you pass a set name.</p>

@@ -210,3 +210,11 @@ await sd.playSequence("My sequence");
 保存した表を固定する場合は第2引数に `{ set: "Test" }` を渡す。試奏と同じく最大 600 PLAY 区間。先に全楽器を noteOff し、再生完了を await してから次の音を鳴らす。Stop はコードと再生をまとめて止める。
 
 Code を開くと Monaco が読み込まれる。`sd.` で候補を表示。Ctrl / Cmd + Enter で実行。[API .d.ts](square-gb.d.ts) は他のエディターや AI 用にも保存可能。読み込み失敗時はテキスト欄で編集できる。
+
+### Sequence の演奏を追う
+
+Sequence で **Play** または **Step PLAY** を押すと CH1〜3 のモニターが開く。**Pause** で表示を固定し、**Step PLAY** で 1 回ずつ進める。自然終了では最後の状態が残り、**Stop** で閉じる。Code の `await sd.playSequence(...)` にも同じ表示が出る。単独の instrument 操作は対象外。
+
+- Event はトラックの音名、Hold、Rest、End。Trig はその PLAY にトリガー書き込みがあったことを示す。音符と再トリガーを区別できる。
+- Period は 11 bit の周期コード。Env/Lvl は Pulse のエンベロープ設定または Wave のレベル設定を 16 進数で表示する。実際の出力音量は表さない。
+- **Register writes** を開くと各レジスターと Wave RAM の最終書き込み値を確認できる。橙は値の変化または初回書き込み、青は同じ値の再送。色がなければその PLAY では書き込みなし。

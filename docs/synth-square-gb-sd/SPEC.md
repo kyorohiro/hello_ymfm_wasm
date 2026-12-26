@@ -253,3 +253,9 @@ Pause は再生中のバッファーのフレーム位置を保存する。Step 
 [保存曲の変換](code_sequence.js) は CH2 の保存番地、CH1 の $5300、CH3 の $5400 と保存プロファイルを使用。有効なトラックで hex が null ならテキストを組み立て、それ以外は Hex を優先する。不完全な Hex を古いテキストで代用しない。表は曲とは別に指定する。[Sequence と共通の試奏処理](sequence_vgm.js) で全区間を事前レンダーする。Code の BPM は曲の E7 に影響しない。単一の APU を使い、同時演奏の競合はエラーにする。
 
 [自動テスト](sequence_vgm.test.mjs) でテキストと Hex が混ざった自作3トラックの全 PLAY 書き込みを比較。[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) は別の自作曲で試奏と Code の左出力の先頭最大 4096 サンプルを比較する。これはアプリ内の経路比較で、原作との一致判定ではない。
+
+### PLAY ごとのチャンネル表示
+
+[モニター](sequence_monitor.js) は [Piano Roll](piano_roll.js) と同じ音名・状態を使用する。各トラックの END は命令列から、レジスター値は [試奏用書き込み列](sequence_vgm.js) から別々に集計する。[実験 E・L](PROBES.md) のように、命令元と書き込み先の CH が異なる場合や、Wave のロード時にトリガーが立つ場合に対応。APU の読み戻し、内部で進む減衰や発音の有無は推定しない。
+
+初期化を PLAY 0 として適用し、全 PLAY の最終値を保持する。同一 PLAY 内で一度でも変化があれば橙。Trig は途中で bit 7 が立った場合も残す。集約列は関連レジスター単位で着色するため、共有 NR51 を更新すると全 CH の Pan が強調される。再生位置は [playAt](flow_player.js) で求める。描画を飛ばしても累積値は保持される。短い書き込みは Sequence の Step PLAY で確認する。[テスト](sequence_monitor.test.mjs) は自作の合成入力を使用。

@@ -4,6 +4,7 @@ import {gbsTracks} from '../synth-dmg/gbs.js';
 import {counterBoundary,traceFlow,stereoWrites} from './flow.js';
 import {prepareSequence,renderSequence,sequenceVgm} from './sequence_vgm.js';
 import {bindComparison} from './compare_panel.js';
+import {bindSequenceMonitor} from './sequence_monitor.js';
 import {bindRoll} from './piano_roll.js';
 import {flowPlayer,frame} from './flow_player.js';
 import {assemble,toSource} from './sequence_text.js';
@@ -19,6 +20,12 @@ import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
 import moduleFactory from '../generated/gameboy_apu_wasm.js';
 
 const $=id=>document.getElementById(id);
+function createMonitor(id){
+  const root=$(id);
+  root.append($('channelTemplate').content.cloneNode(true));
+  return bindSequenceMonitor(root);
+}
+const flowMonitor=createMonitor('flowMonitor'),codeMonitor=createMonitor('codeMonitor');
 const hex=(v,n=2)=>v.toString(16).toUpperCase().padStart(n,'0');
 for(const button of document.querySelectorAll('nav button'))button.onclick=()=>{
   for(const item of document.querySelectorAll('nav button')){
@@ -126,6 +133,7 @@ function stop(){
   }
   if(!$('stopCode').disabled)$('codeState').textContent='Stopped';
   $('stopCode').disabled=true;
+  flowMonitor.clear();codeMonitor.clear();
   transport?.stop();
   transport=null;
   roll.position(null);
@@ -434,12 +442,14 @@ showFlow();
 $('flowStop').onclick=stop;
 $('loopLab').ontoggle=()=>{if(!$('loopLab').open)stop();};
 function monitor(calls){
+  const display=flowMonitor.start(currentFlow,calls);
   const positions=new Map();
   let cursor=0;
   const rows=$('flowRows').rows;
   const viewport=$('flowRows').closest('.scroll');
   let latest=0;
   return (state,call)=>{
+    display(call);
     roll.position(call);
     const end=state==='End';
     $('flowPause').disabled=end;
@@ -582,7 +592,7 @@ $('runCode').onclick=async()=>{
     const [apu,{codeHost}]=await Promise.all([prepareApu(ticket),import('./code_host.js')]);
     if(ticket!==generation)return;
     codeFs.writeText('/index.js',sourceText);
-    codeSession=codeHost({apu,context,fs:codeFs,load:(name=selected)=>loadCodeTables(name),
+    codeSession=codeHost({apu,context,fs:codeFs,monitor:codeMonitor,load:(name=selected)=>loadCodeTables(name),
       loadSong(name){
         if(!savedSongs?.names().includes(name))throw Error('Unknown saved Sequence: '+name);
         return savedSongs.load(name);

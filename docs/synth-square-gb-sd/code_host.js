@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 import {codeDriver} from './code_driver.js';
-import {compileSavedSequence} from './code_sequence.js';
+import {prepareSavedSequence} from './code_sequence.js';
 import {renderSequence} from './sequence_vgm.js';
-import {frame} from './flow_player.js';
+import {frame,playAt} from './flow_player.js';
 
-export function codeHost({apu,context,fs,load,loadSong,onState,onLog,onError}){
+export function codeHost({apu,context,fs,monitor,load,loadSong,onState,onLog,onError}){
   let sequenceEnd,closed=false,timer,call=0,when=0;
   const nodes=new Set();
   const write=(r,v)=>{if(!closed)apu.writeGameboyApu(r,v);};
@@ -13,6 +13,7 @@ export function codeHost({apu,context,fs,load,loadSong,onState,onLog,onError}){
     if(timer==null)timer=setTimeout(fill,0);
   },()=>{
     if(sequenceEnd)throw Error('Wait for playSequence to finish.');
+    monitor.clear();
   });
   function init(){
     write(22,128);write(20,119);write(21,0x77);
@@ -20,7 +21,7 @@ export function codeHost({apu,context,fs,load,loadSong,onState,onLog,onError}){
   driver.client.playSequence=async(name,{set}={})=>{
     if(closed)throw Error('Code stopped');
     if(sequenceEnd||driver.playing)throw Error('Release all notes and await the previous sequence first.');
-    const calls=compileSavedSequence(loadSong(name),load(set));
+    const {tracks,calls}=prepareSavedSequence(loadSong(name),load(set));
     const buffer=context.createBuffer(2,frame(calls.length-2),44100);
     apu.reset();
     try{
@@ -35,7 +36,19 @@ export function codeHost({apu,context,fs,load,loadSong,onState,onLog,onError}){
     node.connect(context.destination);
     nodes.add(node);
     await new Promise((resolve,reject)=>{
+      const display=monitor.start(tracks,calls),last=calls.length-1;
+      const start=Math.max(when,context.currentTime);
+      let animation,previous=0;
+      function update(){
+        const sample=Math.round((context.currentTime-start)*buffer.sampleRate);
+        if(sample>=0){
+          const play=playAt(sample,last);
+          if(previous!==play)display(previous=play);
+        }
+        animation=requestAnimationFrame(update);
+      }
       sequenceEnd=error=>{
+        cancelAnimationFrame(animation);
         node.onended=null;
         nodes.delete(node);
         node.disconnect();
@@ -43,8 +56,8 @@ export function codeHost({apu,context,fs,load,loadSong,onState,onLog,onError}){
         if(error)reject(error);
         else resolve();
       };
-      node.onended=()=>sequenceEnd();
-      try{node.start(Math.max(when,context.currentTime));}
+      node.onended=()=>{display(last);sequenceEnd();};
+      try{node.start(start);update();}
       catch(error){sequenceEnd(error);}
     });
   };

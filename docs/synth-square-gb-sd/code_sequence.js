@@ -11,7 +11,7 @@ function bytes(text){
   return Uint8Array.from(words,w=>parseInt(w,16));
 }
 
-export function compileSavedSequence(draft,values){
+export function prepareSavedSequence(draft,values){
   const song=sequence(draft.name,draft);
   if(!song.base)throw Error('Enter a hex start address.');
   const tracks=[];
@@ -28,5 +28,9 @@ export function compileSavedSequence(draft,values){
       tracks.push({channel,bytes:data,base,...traceFlow(data,base,channel,song.profile)});
     }catch(error){throw Error('CH'+channel+' · '+error.message);}
   }
-  return prepareSequence(tracks,settings);
+  return {tracks,calls:prepareSequence(tracks,settings)};
+}
+
+export function compileSavedSequence(draft,values){
+  return prepareSavedSequence(draft,values).calls;
 }
