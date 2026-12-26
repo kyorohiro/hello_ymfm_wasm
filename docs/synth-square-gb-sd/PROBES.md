@@ -493,3 +493,13 @@ I の第7曲 CH2、NOTE の PLAY 1182 / 1212 / 1243 / 1799 / 1860 から単音�
 I の長押しは仮想時計で180 PLAY 分を生成した。45個のバッファーの開始時刻、レジスター書き込み、描画フレーム数とオフセット、Stop 時の予約取り消しが一致した。両者は同じ発音処理を使うため、これは API の接続試験。原作の挙動との比較は [発音処理の検証](#held-channels) を参照。
 
 [ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) では Chromium と WebKit で Lead の保存、[Monaco](../playground/playground_monaco.js) の noteOn / noteOff 補完候補、Run 後の出力、自然終了、再実行中の Stop を確認した。
+
+<a id="retrigger"></a>
+## 再打鍵、編集、停止の切り分け
+
+- [単体試験](project_code.test.mjs) を `node --test docs/synth-square-gb-sd/project_code.test.mjs` で実行。同じ楽器で同じキーを2回押し、古い発音だけを離すと新しい発音が残る。新しい発音を2回離しても再停止しない。続いて別のキーで旧発音の解放と楽器全体の解放を比較する。
+- 聖剣の自作テンプレートで音量表の値を $92 から $72 に交換。交換前に始めた単音では次の150 PLAY でも $92 が現れ、再打鍵では $72 から始まった。表変更は試験側で行い、実行中のソース変更とは分けた。
+- [画面試験](../../scripts/check_square_gb_sd_browser.cjs) は `node scripts/check_square_gb_sd_browser.cjs` で実行。以前の1秒だけ鳴らす例では Stop を押したあと自然終了しても通過していた。そこで終了時に離鍵しないコードで再打鍵し、古い発音を離したあとも出力が残ることを確認した。この条件で Stop ボタンのイベント未登録を発見し修正した。現在は Stopped 表示と出力の無音化を両方検査する。実行中に入力したログは次の Run で初めて表示される。
+- [Keyboard](keyboard_view.js) では A を保持して S を押し、A を離した状態で選択表示と音声出力の両方を確認する。S を離すと無音に戻る。
+
+以上は Tetorica の操作と再生制御の試験。実機で BGM と効果音が競合した際の優先順は扱っていない。

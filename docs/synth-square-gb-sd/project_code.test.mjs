@@ -88,3 +88,56 @@ test('180 PLAYs · Code and Keyboard schedule the same modulation and fractional
   assert.deepEqual(code.nodes.map(n=>n.time),keyboard.nodes.map(n=>n.time));
   assert(code.nodes.every(n=>n.stopped));
 });
+
+test('same instrument and key · delayed release only affects its own attack',async t=>{
+  const fs=newProject('ffa'),out=output();
+  saveInstrument(fs,'Lead',runProject(fs,'/sequences/main.seq',5).notes[0]);
+  const states=[];
+  const runtime=projectRuntime(fs,out,assert.fail,()=>states.push(runtime.sounding));
+  t.after(()=>runtime.stop());
+  await runtime.run(header+`
+    const lead=gb.instrument('/instruments/Lead.json');
+    const first=lead.noteOn(60);
+    const second=lead.noteOn(60);
+    first.noteOff();
+    log('old release');
+    second.noteOff();
+    second.noteOff();
+    log('released');
+    lead.noteOn(64);
+    second.noteOff();
+    log('another key');
+    lead.noteOff();
+    log('instrument release');
+  `);
+  assert.deepEqual(states,[true,false,true,false]);
+  assert.equal(out.nodes.length,3);
+  assert(out.nodes.every(n=>n.stopped));
+});
+
+test('held notes keep their tables until retrigger, which restarts the attack',async t=>{
+  const fs=newProject('ffa'),out=output();
+  const note=runProject(fs,'/sequences/main.seq',5).notes[0];
+  saveInstrument(fs,'Lead',note);
+  const path='/tables/volume/lead.vol';
+  const original=fs.get(path).data;
+  const before=createDriverInstrument(null,'ffa',()=>linkTables(fs),note);
+  before.noteOn(60);
+  const runtime=projectRuntime(fs,out,assert.fail,()=>{
+    fs.writeText(path,original.replace('92','72'));
+  });
+  t.after(()=>runtime.stop());
+  await runtime.run(header+`
+    const lead=gb.instrument('/instruments/Lead.json');
+    lead.noteOn(60);
+    log('edit');
+    lead.noteOn(60);
+  `);
+  assert(out.nodes[0].stopped);
+  assert(out.writes.includes(0x272));
+  assert(!out.writes.includes(0x292));
+  const held=Array.from({length:150},()=>before.tick()).flat();
+  assert(held.includes(0x292));
+  assert(!held.includes(0x272));
+  assert(before.noteOn(60).includes(0x272));
+});

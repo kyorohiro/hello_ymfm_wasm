@@ -160,6 +160,24 @@ async function check(engine){
     await page.waitForFunction(()=>window.peak()>.0001);
     await page.click('#codeStop');
     await page.waitForFunction(()=>window.peak()===0);
+    await page.evaluate(()=>{
+      const model=monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js'));
+      window.savedExample=model.getValue();
+      model.setValue(window.savedExample.split('await sleep')[0]+'instrument.noteOn(60);note.noteOff();');
+    });
+    await page.click('#codeRun');
+    await page.waitForFunction(()=>window.peak()>.0001);
+    await page.evaluate(()=>monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js')).setValue('log("Updated");'));
+    assert(await page.isVisible('#codePending'));
+    await page.waitForTimeout(150);
+    assert(await page.evaluate(()=>window.peak()>.0001));
+    await page.click('#codeStop');
+    assert.equal(await page.textContent("#codeStatus"),"Stopped");
+    await page.waitForFunction(()=>window.peak()===0);
+    await page.click('#codeRun');
+    await page.waitForFunction(()=>document.querySelector('#codeStatus').textContent==='Updated');
+    assert(await page.isHidden('#codePending'));
+    await page.evaluate(()=>monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js')).setValue(window.savedExample));
     await page.click('[aria-controls=projectSourceView]');
     await page.click('[aria-controls=projectKeyboard]');
     const board=page.locator('#projectKeyboard');
@@ -178,7 +196,11 @@ async function check(engine){
     await page.keyboard.down('a');
     await page.keyboard.down('s');
     await page.keyboard.up('a');
+    await page.waitForFunction(()=>window.peak()>.0001);
     assert.equal(await board.locator('.key[aria-pressed=true]').count(),1);
+    await page.keyboard.up('s');
+    await page.waitForFunction(()=>window.peak()===0);
+    await page.keyboard.down('s');
     await board.getByText('Sound Chip',{exact:true}).click();
     await page.keyboard.up('s');
     assert.equal(await board.locator('.key[aria-pressed=true]').count(),0);

@@ -8,12 +8,12 @@ import {instrumentPath,readInstrument} from './instruments.js';
 export function projectRuntime(fs,ready,onError,onLog=()=>{}){
   const profile=JSON.parse(fs.get('/project.json').data).profile;
   // Match Keyboard's single physical audition slot, including across handles.
-  let owner,release;
+  let active;
   const handles=new WeakSet();
   function stop(){
-    const off=release;
-    owner=release=null;
-    off?.();
+    const old=active;
+    active=null;
+    old?.off();
   }
   const physical={noteOff:stop};
   const client={
@@ -34,9 +34,12 @@ export function projectRuntime(fs,ready,onError,onLog=()=>{}){
           });
           starting=false;
           if(failure)throw failure;
-          owner=handle;release=off;
+          // A delayed release must identify the attack, even for the same key.
+          const note={noteOff(){if(active?.note===note)stop();}};
+          active={handle,note,off};
+          return note;
         },
-        noteOff(){if(owner===handle)stop();}
+        noteOff(){if(active?.handle===handle)stop();}
       };
       handles.add(handle);
       return handle;
@@ -44,10 +47,12 @@ export function projectRuntime(fs,ready,onError,onLog=()=>{}){
   };
   const runtime=createPlaygroundCodeRuntime({
     supportedSoundChips:['square-gb'],useSoundChip:()=>client,
-    resolveNoteTarget:(target,key)=>handles.has(target)&&(key==='noteOn'||target===owner)?
-      {target:physical,channel:0}:null,
+    resolveNoteTarget(target,key){
+      const owns=key==='noteOn'?handles.has(target):target===active?.handle||target===active?.note;
+      return owns?{target:physical,channel:0}:null;
+    },
     ensureReady(){},now:()=>ready.context.currentTime,stopSoundChips:stop,
     readFile:fs.createFileReader(),onLog
   });
-  return {...runtime,get sounding(){return !!owner;}};
+  return {...runtime,get sounding(){return !!active;}};
 }

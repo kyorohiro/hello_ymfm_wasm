@@ -5,9 +5,9 @@ import {instrumentPath} from './instruments.js';
 export function example(path){
   return `const gb = await useSoundChip("square-gb");
 const instrument = gb.instrument(${JSON.stringify(path)});
-instrument.noteOn(60);
+const note = instrument.noteOn(60);
 await sleep(1);
-instrument.noteOff();
+note.noteOff();
 `;
 }
 
@@ -17,20 +17,26 @@ export function bindCode(audio,save,stopPlayback){
   const input=$('codeText'),host=$('codeEditor'),paths=$('codeInstrument');
   let fs,adapter,loading,session,switching=false;
   const value=()=>adapter?.getValue()??input.value;
-  const changed=()=>{if(!switching)save(value());};
+  const changed=()=>{
+    if(switching)return;
+    const source=value();
+    save(source);
+    if(session)$('codePending').hidden=source===session.source;
+  };
   input.oninput=changed;
   function stop(){
     if(!session)return;
     const old=session;
     session=null;
+    $('codePending').hidden=true;
     old.runtime?.stop();
     run.disabled=false;halt.disabled=true;
     status.textContent='Stopped';
   }
+  halt.onclick=stop;
   run.onclick=async()=>{
     stopPlayback();
-    const token=session={},current=()=>session===token;
-    const source=value();
+    const source=value(),token=session={source},current=()=>session===token;
     run.disabled=true;halt.disabled=false;
     status.textContent='Loading audio…';
     function fail(error){
@@ -80,7 +86,7 @@ export function bindCode(audio,save,stopPlayback){
     const source=fs.get('/index.js')?.data??(names.length?example(names[0]):'');
     if(!fs.get('/index.js')&&source)save(source);
     switching=true;
-    if(adapter)adapter.setValue(source);
+    if(adapter){if(adapter.getValue()!==source)adapter.setValue(source);}
     else input.value=source;
     switching=false;
     status.textContent=source?'Ready':'Sequence → right-click NOTE → Audition Instrument → Save instrument…';

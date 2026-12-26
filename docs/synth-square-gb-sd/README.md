@@ -29,14 +29,32 @@ Instrument を保存して Code を開くと、`/index.js` がない場合に名
 ```js
 const gb = await useSoundChip("square-gb");
 const instrument = gb.instrument("/instruments/Lead.json");
-instrument.noteOn(60);
+const note = instrument.noteOn(60);
 await sleep(1);
-instrument.noteOff();
+note.noteOff();
 ```
 
 **Run** で実行。**Stop** またはタブ移動で予約済みの音も止める。**Insert path…** はカーソル位置に引用符付きのパスを挿入する。補完と [型宣言のダウンロード](project-driver.d.ts) が使える。Keyboard と同じ単音試奏で、別の音を鳴らすと先の音は止まる。III の CH4 はキーによらず保存した Noise を鳴らす。
 
 コードの編集は Project に保存される。ZIP を読み込んでも自動実行しない。Run はブラウザー上で JavaScript を実行するので、信頼できる内容だけを実行すること。[実装と試験](PROBES.md#project-code)
+
+### 再打鍵と離鍵
+
+同じ音を続けて弾くときは、`noteOn` が返す発音ごとの `noteOff()` を使うと、遅れて届いた離鍵が次の音を止めない。
+
+```js
+const first = instrument.noteOn(60);
+const second = instrument.noteOn(60);
+first.noteOff();  // second は鳴り続ける
+await sleep(1);
+second.noteOff();
+```
+
+- `instrument.noteOff()` も引き続き使える。その楽器が現在鳴らしている音を止める。
+- Keyboard は最後に押したキーを優先する。前のキーを離しても新しい音は止まらず、新しいキーを離しても前の音は復活しない。
+- 実行中にコードを変更すると **Edits apply on next Run** が表示される。編集内容は保存される。実行内容を切り替えるには Stop → Run を押す。
+
+これらは Tetorica の演奏操作。[検証方法と制限](PROBES.md#retrigger)
 
 ## Mixer と Master
 

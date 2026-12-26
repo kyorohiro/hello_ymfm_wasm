@@ -9,7 +9,7 @@
 - [x] [M6.3](PROBES.md#held-channels) CH2、Wave、III の Noise でも曲中の書き込み順を比較。特に I の定位マクロの途中、テンポ変更、III の同時更新を切り分ける。
 - [x] [M6.4](PROBES.md#named-instrument) Project で発音箇所から名前付き Instrument を保存。版、CH、表の参照、必要な初期値を明記し、ZIP 再読込後も同じ変調を確認。表は Project 内で共有する。
 - [x] [M6.5](PROBES.md#project-code) 同じ発音処理を JavaScript に公開。音声クロックで更新し、Keyboard と同じ設定・同じ長さで書き込みを比較。型宣言と Monaco 補完を用意する。
-- [ ] M6.6 保持中の編集、再発音、競合時の扱いを決め、原作にない機能を明示する。
+- [x] [M6.6](PROBES.md#retrigger) 単音の再打鍵と発音ごとの離鍵、実行中の編集、Stop を検証。Tetorica 独自の演奏規則として明記。
 
 ## 0.1.0 公開後の順序（当初案）
 

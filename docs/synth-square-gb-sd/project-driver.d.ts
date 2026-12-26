@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
+interface ProjectNote {
+  /** Release this attack only. Safe after retriggering the same instrument and key. */
+  noteOff(): void;
+}
 interface ProjectInstrument {
   /** Hold a MIDI key until noteOff or the next attack. III CH4 keeps its saved noise key. */
-  noteOn(midi: number): void;
+  noteOn(midi: number): ProjectNote;
   /** Release this instrument if it still owns the sounding note. */
   noteOff(): void;
 }
