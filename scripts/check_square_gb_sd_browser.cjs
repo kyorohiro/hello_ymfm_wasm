@@ -577,6 +577,16 @@ async function check(engine){
       await page.keyboard.type('1,');
       await hints.getByText(/Use a label/).waitFor();
       await page.keyboard.press('Escape');
+      await page.evaluate(()=>{
+        const editor=window.monaco.editor.getEditors()[0];
+        editor.setValue('JUMP finish\nREST 3\nfinish: END');
+        editor.setPosition({lineNumber:1,column:8});
+        editor.focus();
+      });
+      await page.locator('#draftHost .view-line').first().getByText('finish').hover();
+      await page.getByText(/Line 3 · END/).first().waitFor();
+      await page.keyboard.press('F12');
+      await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getPosition().lineNumber===3);
       await page.evaluate(()=>window.monaco.editor.getEditors()[0].setValue('INVALID'));
       await page.click('#gbsPlay');
       await transport('Error',['Play','Step +1 tick']);

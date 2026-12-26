@@ -83,6 +83,42 @@ export function signature(line,offset,entries){
   return {activeSignature:0,activeParameter:current.index,signatures:[{label:entry.syntax,parameters}]};
 }
 
+// Multiple labels can point to one command. Do not resolve a duplicate
+// spelling or a label at EOF where the assembler would reject the target.
+function destinations(lines){
+  const found=new Map();
+  let next;
+  for(let i=lines.length-1;i>=0;i--){
+    const text=lines[i].split(';')[0];
+    const command=text.replace(label,'').trim();
+    if(command)next={command,line:i+1};
+    const match=label.exec(text);
+    if(!match)continue;
+    const name=match[1],key=name.toUpperCase();
+    const column=match[0].indexOf(name);
+    found.set(key,found.has(key)||!next?null:{name,column,line:i+1,next});
+  }
+  return found;
+}
+
+function describe(dest){
+  return 'Line '+dest.line+' · '+(dest.next.line===dest.line?'':'command on '+dest.next.line+' · ')+dest.next.command;
+}
+
+export function branchAt(line,offset,entries,allLines){
+  const {name,start}=parse(line);
+  const entry=entries.get(name);
+  if(entry?.args.at(-1)!=='target')return;
+  const text=line.split(';')[0].trimEnd();
+  const args=text.slice(start+name.length).split(',');
+  const word=args.at(-1).trim();
+  if(args.length!==entry.args.length||!/^[a-z_]\w*$/i.test(word))return;
+  const from=text.length-word.length;
+  if(offset<from||offset>text.length)return;
+  const dest=destinations(allLines()).get(word.toUpperCase());
+  if(dest)return {from,end:text.length,dest,detail:describe(dest)};
+}
+
 export function suggestions(line,offset,entries,allLines){
   const before=line.slice(0,offset);
   if(before.includes(';'))return [];
@@ -101,7 +137,10 @@ export function suggestions(line,offset,entries,allLines){
     return items.map((value,i)=>({label:String(value),detail:details[i]??arg,start:a,end:b}));
   }
   switch(arg){
-    case 'target':return values([...new Set(allLines().map(s=>label.exec(s)?.[1]).filter(Boolean))]);
+    case 'target':{
+      const targets=[...destinations(allLines()).values()].filter(Boolean).reverse();
+      return values(targets.map(t=>t.name),targets.map(describe));
+    }
     case 'pitch':return values(names);
     case 'length':return values(lengths);
     case 'shift':return values([-4,-3,-2,-1,'+1','+2','+3','+4']);

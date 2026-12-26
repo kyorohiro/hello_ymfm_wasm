@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {instructions,suggestions,hover,signature} from './language.js';
+import {instructions,suggestions,hover,signature,branchAt} from './language.js';
 import {compilePart} from './draft.js';
 
 export async function createEditor(host,onChange){
@@ -39,10 +39,27 @@ export async function createEditor(host,onChange){
       if(value)return {value,dispose(){}};
     }
   });
+  function branch(model,n,column){
+    const entries=dialects.get(model);
+    if(entries)return branchAt(model.getLineContent(n),column-1,entries,()=>model.getLinesContent());
+  }
+  m.languages.registerDefinitionProvider(language,{
+    provideDefinition(model,{lineNumber:n,column}){
+      const hit=branch(model,n,column);
+      if(!hit)return;
+      const {line,column:start,name}=hit.dest;
+      return {uri:model.uri,range:range(line,start,start+name.length)};
+    }
+  });
   m.languages.registerHoverProvider(language,{
     provideHover(model,{lineNumber:n,column}){
       const entries=dialects.get(model);
       if(!entries)return;
+      const target=branch(model,n,column);
+      if(target)return {range:range(n,target.from,target.end),contents:[
+        {value:'**'+target.dest.name+'** · F12 to go to definition'},
+        {value:'`'+target.detail.replaceAll('`','')+'`'}
+      ]};
       const hit=hover(model.getLineContent(n),column-1,entries);
       if(!hit)return;
       const {start,entry}=hit;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {instructions,suggestions,hover,signature} from './sequencer/language.js';
+import {instructions,suggestions,hover,signature,branchAt} from './sequencer/language.js';
 import {assemble,commands} from './sequence_text.js';
 
 const list=(ch,line,lines=[])=>suggestions(line,line.length,instructions(ch),()=>lines).map(item=>item.label);
@@ -67,4 +67,29 @@ test('signature distinguishes table pointers, wave level and conditional targets
   assert.match(hint('VOLUME ',3),/NR32/);
   assert.match(hint('JUMPIF ',2),/counter/);
   assert.match(hint('JUMPIF 1,',2),/label/);
+});
+
+test('branches resolve local labels across blank lines, aliases and comments',()=>{
+  const lines=['  Start:','; skip','','alias: REST 3 ; short','JUMP START'];
+  const entries=instructions(1);
+  for(const cmd of ['JUMP','JUMPIF 1,','REPEAT','REPEAT2']){
+    const line='exit: '+cmd+' start ; start';
+    const hit=branchAt(line,line.indexOf('start'),entries,()=>lines);
+    assert.equal(hit.dest.line,1);
+    assert.equal(hit.dest.column,2);
+    assert.equal(hit.dest.next.line,4);
+    assert.match(hit.detail,/REST 3$/);
+    assert.equal(branchAt(line,line.lastIndexOf('start'),entries,()=>lines),undefined);
+  }
+  const items=suggestions('JUMP ',5,entries,()=>lines);
+  assert.deepEqual(items.map(i=>i.label),['Start','alias']);
+  assert.equal(items[1].detail,'Line 4 · REST 3');
+});
+test('invalid or ambiguous targets do not navigate',()=>{
+  for(const lines of [['here: END','HERE: END'],['here:','; no command'],['there: END']]){
+    assert.equal(branchAt('JUMP here',6,instructions(2),()=>lines),undefined);
+  }
+  for(const line of ['JUMP $4020','VOLUME here','JUMPIF here','; JUMP here']){
+    assert.equal(branchAt(line,line.length-1,instructions(2),()=>['here: END']),undefined);
+  }
 });
