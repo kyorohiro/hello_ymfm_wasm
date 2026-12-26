@@ -14,32 +14,27 @@ function analyser(context){
   return tap;
 }
 
-// The chip exposes one stereo pair per instance. Keep the same writes and
-// clock on every instance, isolating only its output with the APU mute mask.
+// Render once per block. Live mode preserves the four routed stereo pairs
+// until playback so a gain change also affects audio already queued.
 export async function createChannelApu(create,live=true){
-  const engines=[];
-  try{
-    for(let i=0;i<(live?4:1);i++)engines.push(await create());
-  }catch(error){
-    for(const engine of engines)engine.dispose();
-    throw error;
-  }
+  const engine=await create();
   return {
-    outputs:engines.length*2,
+    outputs:live?8:2,
     reset(muted=[]){
-      engines.forEach((engine,i)=>{
-        engine.reset();
-        for(let ch=0;ch<4;ch++)engine.setChannelMuted(ch,live?ch!==i:!!muted[ch]);
-      });
+      engine.reset();
+      for(let ch=0;ch<4;ch++)engine.setChannelMuted(ch,!live&&!!muted[ch]);
     },
-    dispose(){for(const engine of engines)engine.dispose();},
-    writeGameboyApu(r,v){for(const engine of engines)engine.writeGameboyApu(r,v);},
+    dispose(){engine.dispose();},
+    writeGameboyApu(r,v){engine.writeGameboyApu(r,v);},
     render(buffer,count,start){
-      engines.forEach((engine,i)=>{
+      if(live){
+        const pcm=engine.processChannelFrames(count);
+        for(let i=0;i<8;i++)buffer.copyToChannel(pcm.subarray(i*count,(i+1)*count),i,start);
+      }else{
         const {left,right}=engine.processFrames(count);
-        buffer.copyToChannel(left,i*2,start);
-        buffer.copyToChannel(right,i*2+1,start);
-      });
+        buffer.copyToChannel(left,0,start);
+        buffer.copyToChannel(right,1,start);
+      }
     }
   };
 }
@@ -51,9 +46,9 @@ export function bindMixer(changeMode){
   const channels=['CH1 · Pulse + Sweep','CH2 · Pulse','CH3 · Wave','CH4 · Noise'];
   const muted=channels.map(()=>false);
   const settings=[...document.querySelectorAll('.gbSetting')];
-  let gb=28,bus,output,gains=[],splitter,live=false;
+  let gb=28,bus,output,gains=[],splitter,live=true;
   const preference='square-gb-sd.live-mute';
-  try{live=localStorage.getItem(preference)==='true';}catch{}
+  try{live=localStorage.getItem(preference)!=='false';}catch{}
   function syncMode(){
     const busy=['transport','projectTransport'].some(id=>
       ['Loading','Playing','Paused'].includes(document.getElementById(id).dataset.state));
@@ -73,7 +68,7 @@ export function bindMixer(changeMode){
     panel.innerHTML=`<div class="row">GB rendering
       <div class="modeSwitch"><button>Stereo</button><button>Live CH mute</button></div></div>
       <p>Stereo uses less CPU and memory. Set channel mutes before Play.</p>
-      <p>Live CH mute renders four stereo pairs so you can mute channels during playback.</p>
+      <p>Live CH mute (default) renders four stereo pairs so you can mute channels during playback.</p>
       <small>Stop playback to switch modes.</small>`;
     panel.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
       if(live===Boolean(i))return;

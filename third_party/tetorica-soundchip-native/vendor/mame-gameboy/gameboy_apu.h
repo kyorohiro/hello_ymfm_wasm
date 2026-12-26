@@ -14,11 +14,14 @@ public:
     // 0x00-0x16 NR10-NR52 (with gaps at 0x05/0x0F/0x17-0x1F), 0x20-0x2F wave RAM.
     void write(uint8_t offset, uint8_t value);
     void generate(float *left, float *right, uint32_t frames);
+    // Eight contiguous planes, CH1 L/R through CH4 L/R, each frames long.
+    void generate_channels(float *planes, uint32_t frames);
     uint32_t sample_rate() const { return rate; }
     uint32_t input_clock() const { return clock; }
     // bit0-3 mute square1/square2/wave/noise.
     void set_mute_mask(uint32_t mask) { mute_mask = mask & 0xf; }
 private:
+    template<bool Separate> void render(float *left, float *right, uint32_t frames);
     struct Channel {
         uint8_t reg[5]{};
         bool on = false;

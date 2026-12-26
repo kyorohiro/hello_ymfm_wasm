@@ -249,3 +249,28 @@ test('Game Boy DMG VGM dispatches command 0xB3 through the player, mutes and see
     assert(muted.every(v=>v===0));
   }finally{engine.dispose();}
 });
+
+test('Game Boy split PCM shares stereo timing and gain and owns its buffers',async()=>{
+  const engine=await GameboyApuAudioEngine.create(options);
+  let split,copy;
+  try{
+    programSquare1(engine.gameboy);
+    engine.setMasterVolume(.5);
+    const start=engine.saveState();
+    assert.throws(()=>engine.processChannelFrames(-1),RangeError);
+    assert.equal(engine.processChannelFrames(0).length,0);
+    split=engine.processChannelFrames(257);
+    copy=split.slice();
+    const tail=engine.processFrames(17);
+    engine.loadState(start);
+    const {left,right}=engine.processFrames(257);
+    assert(left.some(v=>v!==0));
+    assert.equal(split.length,8*257);
+    assert.deepEqual(split.subarray(0,257),left);
+    assert.deepEqual(split.subarray(257,514),right);
+    assert(split.subarray(514).every(v=>v===0));
+    assert.deepEqual(engine.processFrames(17),tail);
+    engine.processChannelFrames(4096);
+  }finally{engine.dispose();}
+  assert.deepEqual(split,copy);
+});

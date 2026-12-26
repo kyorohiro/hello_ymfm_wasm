@@ -85,6 +85,15 @@ export class GameboyApuAudioEngine {
    */
   getMasterVolume(){return this.volume;}
   /**
+   * @param {number} frames Nonnegative integer frame count.
+   * @returns {Float32Array} CH1 L/R through CH4 L/R, eight consecutive planes.
+   */
+  processChannelFrames(frames){
+    const pcm=this.gameboy.generateChannels(frames);
+    if(this.volume!==1)for(let i=0;i<pcm.length;i++)pcm[i]*=this.volume;
+    return pcm;
+  }
+  /**
    * Allocate stereo output and advance synthesis.
    * @param {number} frames Nonnegative integer frame count at sampleRate().
    * @returns {{left:Float32Array,right:Float32Array}} Rendered stereo output.

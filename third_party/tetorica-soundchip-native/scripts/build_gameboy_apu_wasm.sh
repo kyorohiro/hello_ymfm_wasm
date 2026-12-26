@@ -10,6 +10,6 @@ cd "$ROOT_DIR"
   -sMODULARIZE=1 -sEXPORT_ES6=1 \
   -sINCOMING_MODULE_JS_API='["wasmBinary"]' \
   -sENVIRONMENT=web,worker,node,shell -sALLOW_MEMORY_GROWTH=1 \
-  -sEXPORTED_FUNCTIONS='["_gameboy_apu_create","_gameboy_apu_destroy","_gameboy_apu_reset","_gameboy_apu_write","_gameboy_apu_sample_rate","_gameboy_apu_set_mute_mask","_gameboy_apu_generate","_gameboy_apu_save_state","_gameboy_apu_load_state","_malloc","_free"]' \
+  -sEXPORTED_FUNCTIONS='["_gameboy_apu_create","_gameboy_apu_destroy","_gameboy_apu_reset","_gameboy_apu_write","_gameboy_apu_sample_rate","_gameboy_apu_set_mute_mask","_gameboy_apu_generate","_gameboy_apu_generate_channels","_gameboy_apu_save_state","_gameboy_apu_load_state","_malloc","_free"]' \
   -sEXPORTED_RUNTIME_METHODS='["cwrap","HEAPF32"]' \
   -o "$OUT_DIR/gameboy_apu_wasm.js"

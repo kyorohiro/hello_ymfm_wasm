@@ -16,6 +16,9 @@ void gameboy_apu_write(void *p,uint8_t offset,uint8_t value){static_cast<Gameboy
 uint32_t gameboy_apu_sample_rate(void *p){return static_cast<GameboyApu*>(p)->sample_rate();}
 void gameboy_apu_set_mute_mask(void *p,uint32_t mask){static_cast<GameboyApu*>(p)->set_mute_mask(mask);}
 void gameboy_apu_generate(void *p,float *l,float *r,uint32_t n){static_cast<GameboyApu*>(p)->generate(l,r,n);}
+void gameboy_apu_generate_channels(void *p,float *planes,uint32_t n){
+    static_cast<GameboyApu*>(p)->generate_channels(planes,n);
+}
 uint32_t gameboy_apu_save_state(void *p,uint8_t *out){
     if(!p)return 0;
     const auto &chip=*static_cast<GameboyApu*>(p);

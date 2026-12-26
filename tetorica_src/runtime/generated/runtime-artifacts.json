@@ -7,9 +7,9 @@
     "name": "tetorica-soundchip-native",
     "version": "0.1.8-fm2610-source-mixer",
     "sourceCommit": "95cf71a857b15d0ea932ebf97d5fde80b5e80a95",
-    "archiveName": "tetorica-soundchip-native-0.1.8-fm2610-source-mixer-sources.zip",
-    "archiveSha256": "d88424cae17eb459258db3fc243426a00c98e91779608da87bd7d89b388df77e",
-    "manifestSha256": "692f337c90b13ec4dfd9c405cd8c900743882377ae14cfcc7cce985c8319a5b1",
+    "archiveName": "tetorica-soundchip-native-0.1.8-fm2610-source-mixer-gb-channels-sources.zip",
+    "archiveSha256": "2c77f604cafa76d314609a76f8593174882671a7c8e6c00afe6d9f0f4a9c928b",
+    "manifestSha256": "c5d959b81db90c6e0691b1c7f9f72b38511217e7c3036679e3f886ce1d813126",
     "fileCount": 491,
     "unpublished": true,
     "localCandidate": {
@@ -41,6 +41,7 @@
         "native/tests/fm21290_fixture.cpp",
         "native/tests/huc6280_state_fixture.cpp",
         "native/tests/ym2608_fixture.cpp",
+        "scripts/build_gameboy_apu_wasm.sh",
         "scripts/build_huc6280_wasm.sh",
         "scripts/build_nuked_opn2_wasm.sh",
         "scripts/build_spc_wasm.sh",
@@ -55,6 +56,9 @@
         "vendor/mame-ay8910/README.md",
         "vendor/mame-ay8910/ay8910.cpp",
         "vendor/mame-ay8910/ay8910.h",
+        "vendor/mame-gameboy/README.md",
+        "vendor/mame-gameboy/gameboy_apu.cpp",
+        "vendor/mame-gameboy/gameboy_apu.h",
         "vendor/mame-huc6280/README.md",
         "vendor/mame-huc6280/huc6280.cpp",
         "vendor/mame-huc6280/huc6280.h",
@@ -72,6 +76,7 @@
         "vendor/ymfm/ymfm_opz.cpp",
         "vendor/ymfm/ymfm_pcm.cpp",
         "wasm/ay8910_wasm.cpp",
+        "wasm/gameboy_apu_wasm.cpp",
         "wasm/huc6280_wasm.cpp",
         "wasm/nuked_opn2_wasm.c",
         "wasm/spc_wasm.cpp",
@@ -230,8 +235,8 @@
           "mirrors": [
             "docs/generated/gameboy_apu_wasm.js"
           ],
-          "size": 11497,
-          "sha256": "bd5d7500c4a3c99763ac7cd27263e73c060f04df3b85167a0fed19f9dad5c4e5"
+          "size": 11645,
+          "sha256": "5c305a34fe19f0a61a00a5cad2b50eb0cda8a332730ba3959b710a7a62de6b38"
         },
         {
           "path": "gameboy_apu_wasm.wasm",
@@ -239,8 +244,8 @@
           "mirrors": [
             "docs/generated/gameboy_apu_wasm.wasm"
           ],
-          "size": 13782,
-          "sha256": "ae2bccd3ed8f0c776fc8be198fa9fddebeb18db5654b9160eeef239c9a3faabd"
+          "size": 16488,
+          "sha256": "3f92aa1807670e44858ded9685c98541c1ec4efbb329887145864888ae4855ab"
         }
       ],
       "sourceFiles": [
@@ -1827,7 +1832,7 @@
         "docs/generated/build-info.json"
       ],
       "size": 145466,
-      "sha256": "f03031f227fb9b2924c201c039ef16cdf4b84f595e1a6a455e50cebe64db40b2"
+      "sha256": "4f4c5bb6c2af7c1e65245f994927b43d6a6d95736bd2aecced5eb90676f5a03b"
     },
     {
       "path": "ps1_spu_build.json",
@@ -1835,8 +1840,8 @@
       "mirrors": [
         "docs/generated/ps1_spu_build.json"
       ],
-      "size": 7257,
-      "sha256": "19e236e35afb863bdfe1cc191c414d66c97c7767e5d1b54ddacb80a1509830ad"
+      "size": 7484,
+      "sha256": "c366d030ee74b45f0c8c1e855d7a12d6c2e053eeea455fb09c012f667f680245"
     }
   ]
 }

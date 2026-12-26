@@ -306,7 +306,7 @@
     {
       "id": "gameboy_apu",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "cd7ff088e947d20acb89728dc970a1e1a88bff197dc61be141165790d021a7aa",
+      "sourceFingerprint": "99b495c07f4c932aaa7433c1ef99c0dc3fb4b0531cd1e76d4c62b87eb15229c3",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -315,8 +315,8 @@
         },
         {
           "path": "scripts/build_gameboy_apu_wasm.sh",
-          "sha256": "a9591f2b4c346d2b9a9ecbc87b1e18802ac90ac474830e25e71f4b6d738baa2f",
-          "size": 778
+          "sha256": "eb4c02ca062dd1c934e63f62a1beae7335c48c065759ea5cd3088b9c048a3be9",
+          "size": 811
         },
         {
           "path": "scripts/record_wasm_build.mjs",
@@ -325,13 +325,13 @@
         },
         {
           "path": "vendor/mame-gameboy/gameboy_apu.cpp",
-          "sha256": "ba5fa988a82d175500dac392f518d7d86258c3743910b87f24218ef5602c91de",
-          "size": 18222
+          "sha256": "059731e5aea2b4e13195926e04028e7efad03d20750ec9bae2c8d2e8f96504ef",
+          "size": 19097
         },
         {
           "path": "vendor/mame-gameboy/gameboy_apu.h",
-          "sha256": "3f464c0874e12995ddc3403587ab4bed0538c57e49d3179c7a0c50e6a1d96a12",
-          "size": 3661
+          "sha256": "2087b60142cd1e4affd2d1e5a35c97c6107f59a06be7a8d055d3f0b8c2cbf7f4",
+          "size": 3881
         },
         {
           "path": "vendor/mame-gameboy/upstream/gb.cpp",
@@ -345,20 +345,20 @@
         },
         {
           "path": "wasm/gameboy_apu_wasm.cpp",
-          "sha256": "03ad182b928394ca58340a50e36570dc425ff080338bd196b903572638bc2db7",
-          "size": 2076
+          "sha256": "061530b99b6f7bface75a57525d1f1cee582f0bf4f1b4b31224c8679ec8f6f0a",
+          "size": 2210
         }
       ],
       "outputs": [
         {
           "path": "gameboy_apu_wasm.js",
-          "sha256": "bd5d7500c4a3c99763ac7cd27263e73c060f04df3b85167a0fed19f9dad5c4e5",
-          "size": 11497
+          "sha256": "5c305a34fe19f0a61a00a5cad2b50eb0cda8a332730ba3959b710a7a62de6b38",
+          "size": 11645
         },
         {
           "path": "gameboy_apu_wasm.wasm",
-          "sha256": "ae2bccd3ed8f0c776fc8be198fa9fddebeb18db5654b9160eeef239c9a3faabd",
-          "size": 13782
+          "sha256": "3f92aa1807670e44858ded9685c98541c1ec4efbb329887145864888ae4855ab",
+          "size": 16488
         }
       ],
       "compiler": {

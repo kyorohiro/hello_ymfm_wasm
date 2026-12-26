@@ -741,8 +741,8 @@
       "size": 1026
     },
     "scripts/build_gameboy_apu_wasm.sh": {
-      "sha256": "a9591f2b4c346d2b9a9ecbc87b1e18802ac90ac474830e25e71f4b6d738baa2f",
-      "size": 778
+      "sha256": "eb4c02ca062dd1c934e63f62a1beae7335c48c065759ea5cd3088b9c048a3be9",
+      "size": 811
     },
     "scripts/build_huc6280_wasm.sh": {
       "sha256": "0be718f65bea6f3d46d432e25224448cd29783d496a8cc11308edb55cee59313",
@@ -1061,16 +1061,16 @@
       "size": 1529
     },
     "vendor/mame-gameboy/README.md": {
-      "sha256": "831990cae084021f75b9432aa6a9c50f2b686e79541482e86997a9cf67e50f61",
-      "size": 5351
+      "sha256": "fc34f6ea517b48287b65e87c4698f4384d0645bfc8283c24c276160a3aad7ec7",
+      "size": 5917
     },
     "vendor/mame-gameboy/gameboy_apu.cpp": {
-      "sha256": "ba5fa988a82d175500dac392f518d7d86258c3743910b87f24218ef5602c91de",
-      "size": 18222
+      "sha256": "059731e5aea2b4e13195926e04028e7efad03d20750ec9bae2c8d2e8f96504ef",
+      "size": 19097
     },
     "vendor/mame-gameboy/gameboy_apu.h": {
-      "sha256": "3f464c0874e12995ddc3403587ab4bed0538c57e49d3179c7a0c50e6a1d96a12",
-      "size": 3661
+      "sha256": "2087b60142cd1e4affd2d1e5a35c97c6107f59a06be7a8d055d3f0b8c2cbf7f4",
+      "size": 3881
     },
     "vendor/mame-gameboy/upstream/gb.cpp": {
       "sha256": "c3ce71628faf03013234275e1ed5023b4b4393a843cd81b6b60f6dc0c625dee3",
@@ -1845,8 +1845,8 @@
       "size": 772
     },
     "wasm/gameboy_apu_wasm.cpp": {
-      "sha256": "03ad182b928394ca58340a50e36570dc425ff080338bd196b903572638bc2db7",
-      "size": 2076
+      "sha256": "061530b99b6f7bface75a57525d1f1cee582f0bf4f1b4b31224c8679ec8f6f0a",
+      "size": 2210
     },
     "wasm/huc6280_wasm.cpp": {
       "sha256": "d4c68187010c833804b0c40799b0901f037bc75de0f15c45cf37e938505c3075",

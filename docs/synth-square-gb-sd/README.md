@@ -16,7 +16,9 @@ Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause �
 
 ## Mixer と Master
 
-Project と GBS Analyzer の **Mixer** はGB APU 全体の音量と CH1〜CH4 個別の Mute を共有する。ヘッダーの **Master** はその後段で出力全体を調整する。どちらも 0〜380% で、初期値は GB 28%、Master 70%。再生と単音試奏の両方に反映される。**Setting → GB rendering** の初期値は **Stereo**。1台分の APU で左右を合成し、停止中に設定した Mute を次の再生・試奏に反映する。**Live CH mute** は4組のステレオ出力を生成する。再生中も CH ごとに消音でき、解除するとその時点の音に戻る。モードは停止中に切り替え、ブラウザーに選択を保存する。音量はブラウザータブ内で共有し、Project やレジスター記録には保存しない。
+Project と GBS Analyzer の **Mixer** はGB APU 全体の音量と CH1〜CH4 個別の Mute を共有する。ヘッダーの **Master** はその後段で出力全体を調整する。どちらも 0〜380% で、初期値は GB 28%、Master 70%。再生と単音試奏の両方に反映される。**Setting → GB rendering** の初期値は **Live CH mute**。保存済みの Stereo 設定は維持する。どちらのモードも APU は1台。Stereo は生成時に左右2本に合成し、停止中に設定した Mute を次の再生・試奏に反映する。**Live CH mute** は同じ APU から合算前の4組のステレオ出力を取り出す。保持する音声バッファは同じ長さの Stereo の4倍（44.1 kHz、Float32、10秒で約13.5 MiB、Stereo は約3.4 MiB）。再生中も CH ごとに消音でき、解除するとその時点の音に戻る。モードは停止中に切り替え、ブラウザーに選択を保存する。音量はブラウザータブ内で共有し、Project やレジスター記録には保存しない。
+
+生成時間の比較（arm64、Node.js v26.12.0、WASM）。4CH 同時発音、左右両方へ出力、44,100 Hz で 735 フレーム × 600 回を Float32 バッファにコピー。初回を除く5回の中央値は、変更前（24d11ac2）の Stereo 300 ms、APU 4台の Live 1,044 ms、変更後の Stereo 283 ms、APU 1台の Live 290 ms。両モードとも変更前後で全出力のバイト列が一致。10秒分の生成時間であり、ブラウザーの再生中の CPU 使用率や操作遅延は含まない。
 
 ## Sound Chip
 

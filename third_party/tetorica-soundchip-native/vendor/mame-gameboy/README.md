@@ -92,3 +92,13 @@ VGM command/header format checked against the official spec:
 https://www.smspower.org/uploads/Music/vgmspec170.txt
 (`0x80`: GameBoy DMG clock, LR35902, typical 4194304; `0xB3 aa dd`: GameBoy
 DMG, write value dd to register aa).
+
+### Per-channel stereo output
+
+Include `gameboy_apu.h` and call `GameboyApu::generate_channels(planes, frames)`
+or use `gameboy_apu_generate_channels(handle, planes, frames)` in WASM.
+Supply 8 × frames floats in planar order CH1 Left, CH1 Right, …, CH4 Right.
+The pairs include the existing routing, output volume and mute mask. For live
+mixing leave the mask clear and adjust each pair downstream. One call advances
+all channels by exactly frames, just like generate(). Use one method per block.
+Summing the four pairs may differ from stereo by float rounding.

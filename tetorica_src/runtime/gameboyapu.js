@@ -108,6 +108,30 @@ export class GameboyApu {
    * @returns {number} Stereo frames per second.
    */
   sampleRate(){this.assertAlive();return this.api.sample_rate(this.handle);}
+  #reserve(frames,pairsPerFrame){
+    this.assertAlive();
+    if(!Number.isInteger(frames)||frames<0||frames>0x1000000)throw new RangeError('Invalid frame count');
+    const pairs=frames*pairsPerFrame;
+    if(pairs>this.capacity){
+      const ptr=this.module._malloc(pairs*8);
+      if(!ptr)throw new Error('Game Boy APU audio buffer allocation failed');
+      if(this.ptr)this.module._free(this.ptr);
+      this.ptr=ptr;this.capacity=pairs;
+    }
+  }
+  /**
+   * Eight planar outputs (CH1 L, CH1 R, …, CH4 R), including routing and mute.
+   * Advances the same chip clock as generateStereo. Each plane spans frames samples.
+   * @param {number} frames Nonnegative integer frame count.
+   * @returns {Float32Array} Owned copy of all eight planes.
+   */
+  generateChannels(frames){
+    if(!this.module._gameboy_apu_generate_channels)throw new Error('Game Boy channel output unavailable');
+    this.#reserve(frames,4);
+    if(!frames)return new Float32Array(0);
+    this.module._gameboy_apu_generate_channels(this.handle,this.ptr,frames);
+    return this.module.HEAPF32.slice(this.ptr/4,this.ptr/4+8*frames);
+  }
   /**
    * Generate PCM synchronously, advancing the chip by the requested number of frames.
    * Returned arrays are copied from WASM memory and survive later generation/disposal.
@@ -115,14 +139,7 @@ export class GameboyApu {
    * @returns {{left: Float32Array, right: Float32Array}} Owned PCM arrays at sampleRate().
    */
   generateStereo(frames){
-    this.assertAlive();
-    if(!Number.isInteger(frames)||frames<0||frames>0x1000000)throw new RangeError('Invalid frame count');
-    if(frames>this.capacity){
-      const ptr=this.module._malloc(frames*8);
-      if(!ptr)throw new Error('Game Boy APU audio buffer allocation failed');
-      if(this.ptr)this.module._free(this.ptr);
-      this.ptr=ptr;this.capacity=frames;
-    }
+    this.#reserve(frames,1);
     const rightPtr=this.ptr+this.capacity*4;
     this.api.generate(this.handle,this.ptr,rightPtr,frames);
     return {left:new Float32Array(this.module.HEAPF32.subarray(this.ptr/4,this.ptr/4+frames)),

@@ -76,7 +76,9 @@ test('held CH2 moves right to left without another note trigger',async()=>{
 import {createChannelApu} from './chip_output.js';
 
 test('Mixer · all 16 mute combinations preserve APU stereo routing and phase',async()=>{
-  const split=await createChannelApu(()=>outputEngine(44100));
+  let instances=0;
+  const split=await createChannelApu(()=>{instances++;return outputEngine(44100);});
+  assert.equal(instances,1);
   const ref=await outputEngine(44100);
   try{
     split.reset();

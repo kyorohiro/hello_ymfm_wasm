@@ -77,6 +77,14 @@ async function check(engine){
       assert(Math.abs(status.x-play.x)<1&&status.y>=play.y+play.height-1);
     }
     await belowPlay('project');
+    assert.equal(await page.locator('#projectSetting button').last().getAttribute('aria-pressed'),'true');
+    await page.click('#projectPlay');
+    await page.waitForSelector('#projectTransport[data-state=Playing]');
+    assert.equal(await page.evaluate(()=>window.renderChannels),8);
+    assert(await page.isEnabled('#projectMixer button'));
+    await page.click('#projectStop');
+    await page.click('[aria-controls=projectSetting]');
+    await page.locator('#projectSetting button').first().click();
     assert.equal(await page.getAttribute('#projectSetting button','aria-pressed'),'true');
     await page.click('#projectPlay');
     await page.waitForSelector('#projectTransport[data-state=Playing]');
@@ -314,6 +322,7 @@ async function check(engine){
     await page.waitForFunction(()=>document.querySelector('#saveState').textContent==='Saved locally');
     await page.reload();
     await page.waitForSelector('#projectText');
+    assert.equal(await page.getAttribute('#projectSetting button','aria-pressed'),'true');
     assert.equal(await page.inputValue('#projectSelect'),'1');
     await page.selectOption('#projectSelect','0');
     assert.match(await page.inputValue('#projectText'),/20 82/);

@@ -145,6 +145,10 @@ void GameboyApu::tickNoise(Channel &channel) {
     }
 }
 
+// Two render paths otherwise make Clang emit a call per APU clock in WASM.
+#if defined(__wasm__) && defined(__clang__)
+__attribute__((always_inline))
+#endif
 void GameboyApu::tick() {
     if (powerOn) {
         if (++frameCycle >= FRAME_CYCLES) {
@@ -444,23 +448,40 @@ void GameboyApu::write(uint8_t offset, uint8_t value) {
 }
 
 void GameboyApu::generate(float *left, float *right, uint32_t frames) {
+    render<false>(left, right, frames);
+}
+
+void GameboyApu::generate_channels(float *planes, uint32_t frames) {
+    render<true>(planes, nullptr, frames);
+}
+
+// Choose the accumulator layout at compile time. Both paths advance the
+// same APU and retain partial clock ticks across calls.
+template<bool Separate>
+void GameboyApu::render(float *left, float *right, uint32_t frames) {
+    constexpr unsigned pairs = Separate ? 4 : 1;
     for (uint32_t i = 0; i < frames; i++) {
         uint64_t remaining = clock;
-        double sumLeft = 0, sumRight = 0;
+        double sumLeft[pairs]{}, sumRight[pairs]{};
         while (remaining) {
             if (!tick_remaining) { tick(); tick_remaining = uint64_t(rate); }
             const uint64_t duration = std::min(remaining, tick_remaining);
             for (int channel = 0; channel < 4; channel++) {
                 if (mute_mask & (1u << channel)) continue;
-                sumLeft += lastLeft[channel] * double(duration);
-                sumRight += lastRight[channel] * double(duration);
+                const unsigned pair = Separate ? channel : 0;
+                sumLeft[pair] += lastLeft[channel] * double(duration);
+                sumRight[pair] += lastRight[channel] * double(duration);
             }
             remaining -= duration;
             tick_remaining -= duration;
         }
         const double scaleLeft = (1 + volLeft) / 480.0;
         const double scaleRight = (1 + volRight) / 480.0;
-        left[i] = float((sumLeft / double(clock)) * scaleLeft);
-        right[i] = float((sumRight / double(clock)) * scaleRight);
+        for (unsigned pair = 0; pair < pairs; ++pair) {
+            float *l = Separate ? left + (2 * pair) * frames : left;
+            float *r = Separate ? l + frames : right;
+            l[i] = float((sumLeft[pair] / double(clock)) * scaleLeft);
+            r[i] = float((sumRight[pair] / double(clock)) * scaleRight);
+        }
     }
 }
