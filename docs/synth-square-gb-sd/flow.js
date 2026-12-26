@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {loadWave,wavePitch} from './wave.js';
 import {lengthUnits,pulseFragment,pulsePeriod,vibratoReader} from './timing.js';
 
 function secondInitial(profile){
@@ -148,9 +149,7 @@ function writeWave(calls,rows,{wave,vibrato},stereo){
     else if(op===0xe8){
       const offset=row.wave-wave.address;
       if(offset<0||offset+16>wave.bytes.length)throw Error('CH3 · E8 needs 16 bytes inside the wave bank');
-      out.push([10,0]);
-      for(let i=0;i<16;i++)out.push([32+i,wave.bytes[offset+i]]);
-      out.push([10,128],[12,0],[14,135]);
+      out.push(...loadWave(wave.bytes.subarray(offset,offset+16)));
       loaded=true;
     }else if(op===0xe0){
       volume=row.volume;
@@ -162,15 +161,14 @@ function writeWave(calls,rows,{wave,vibrato},stereo){
         if(!loaded||volume===null)throw Error('CH3 · set E8 and E0 before the first note');
         period=row.period;
         pitch.restart();
-        out.push([12,volume],[13,period&255],[14,period>>8]);
+        out.push([12,volume],...wavePitch(period));
       }
       if(period===undefined)throw Error('CH3 · play a note before continuing');
       const end=row.end;
       for(let i=2+3*Math.ceil((ready-2)/3);i<end;i+=3){
         const delta=pitch.step();
         if(delta===null)continue;
-        const p=(period+delta)&2047;
-        calls[i].push([13,p&255],[14,p>>8]);
+        calls[i].push(...wavePitch(period,delta));
       }
     }
   }

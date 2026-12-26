@@ -31,3 +31,4 @@
 - [x] [実験 Q](PROBES.md) で自然終了と再 INIT のカウンターを比較。Loop trace に反映
 - [x] CH2 tables の E0 / E4 で tablePulse を試奏。PC キー・画面鍵盤、85音の書き込み比較、APU 消音を確認
 - [x] CH1 の試奏を追加し、CH2 と異なる表更新位相を切り替えて確認する
+- [x] CH3 Wave の鍵盤試奏、32点の波形編集、Loop trace とのバンク共有、4音量と85音の比較

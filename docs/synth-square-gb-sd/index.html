@@ -22,9 +22,12 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 #keys{margin-top:10px}
 #firstUpdate{display:block;min-height:1.5em;white-space:nowrap;overflow-x:auto;margin-bottom:16px}
 #keyStatus{min-height:1.5em;margin:6px 0}
+#waveDraw{width:100%;height:130px;display:block;touch-action:none;cursor:crosshair;border-radius:6px;margin:8px 0}
+#waveEditor{margin:12px 0;max-width:740px}
+#waveHex{display:block;margin:6px 0}
 </style>
 <header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>DRIVER LAB · 01</small></header>
-<nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">Pulse tables</button></nav>
+<nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">Instrument tables</button></nav>
 <section id="trace">
 <h2>Register activity</h2>
 <div class="row"><input type="file" id="file" accept=".gbs,.zip" aria-label="GBS or ZIP"><label>Window <select id="seconds"><option>5</option><option selected>30</option><option>60</option><option>120</option></select> s</label></div>
@@ -50,10 +53,10 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 <pre id="listing"></pre>
 <details id="loopLab">
 <summary>Loop trace · E1 / E2 / E3 / E9 / EA / EB</summary>
-<p>E7 fixed at $80 · D3 start · 50% initial duty. E5 sets duty (00, 40, 80 or C0). Both pulses read Pulse tables with independent timing. D0–D7 set octave, D8–DB raise it by 1–4, DC–DF lower it by 1–4. Low digits 0–D select pitch, E continues, F rests. End with FF. Targets are absolute addresses, low byte first.</p>
+<p>E7 fixed at $80 · D3 start · 50% initial duty. E5 sets duty (00, 40, 80 or C0). Both pulses read Instrument tables with independent timing. D0–D7 set octave, D8–DB raise it by 1–4, DC–DF lower it by 1–4. Low digits 0–D select pitch, E continues, F rests. End with FF. Targets are absolute addresses, low byte first.</p>
 <p>EA sets Counter 2. E9 decrements it and jumps if nonzero. Without EA, select a GBS profile above.</p>
 <p><strong>E0 · Pulse volume</strong>　Try 90 E0 07 51 9E 90 FF on both pulses. CH1 switches on the next note, CH2 on the next volume update or note.</p>
-<p><strong>E4 · Vibrato</strong>　Try 90 E4 07 52 8E FF to switch tables during a held note. Edit both tables in Pulse tables.</p>
+<p><strong>E4 · Vibrato</strong>　Try 90 E4 07 52 8E FF to switch tables during a held note. Edit both tables in Instrument tables.</p>
 <p><strong>E6 · Stereo</strong>　00 Mute · 01 Right · 02 Left · 03 Both. Each track controls its own output.</p>
 <label>Start address $<input id="base" value="5000" size="4" maxlength="4"></label>
 <label>CH2 bytes<textarea id="flowBytes" rows="2" maxlength="12000" spellcheck="false">E3 03 80 EB 01 0A 50 E2 02 50 FF</textarea></label>
@@ -64,7 +67,7 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 <label>CH3 bytes · start $5400<textarea id="waveBytes" rows="2" maxlength="12000" spellcheck="false">E8 00 55 E0 40 D3 80 E8 10 55 80 80 FF</textarea></label>
 <label>Wave bank · $5500 · 16 bytes per waveform<textarea id="waveBank" rows="2" maxlength="1500" spellcheck="false">01 23 45 67 89 AB CD EF FE DC BA 98 76 54 32 10
 FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
-<p>E8 loads and triggers a waveform. E0 sets level (00 mute, 20 full, 40 half, 60 quarter). CH3 uses the vibrato from Pulse tables.</p>
+<p>E8 loads and triggers a waveform. E0 sets level (00 mute, 20 full, 40 half, 60 quarter). CH3 uses the vibrato from Instrument tables.</p>
 </div>
 <button id="flowPlay">Play</button> <button id="flowStop">Stop</button> <output id="flowSound"></output>
 <output id="flowStatus"></output>
@@ -85,24 +88,43 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <output id="sound"></output><pre id="writes"></pre>
 </section>
 <section id="tables" hidden>
-<h2>Pulse tables</h2>
+<h2>Instrument tables</h2>
 <p>Tables use hex duration / value pairs. One step every three PLAY calls. Zero duration jumps to the following little-endian address.</p>
-<label>E0 · Volume at $5100 · raw NR12 / NR22<textarea rows="2" id="levels" spellcheck="false" maxlength="500">01 F2 01 92 00 00 51
+<label id="pulseVolume">E0 · Volume at $5100 · raw NR12 / NR22<textarea rows="2" id="levels" spellcheck="false" maxlength="500">01 F2 01 92 00 00 51
 01 50 02 40 00 07 51</textarea></label>
 <label>E4 · Vibrato at $5200 · signed pitch offset<textarea rows="2" id="offsets" spellcheck="false" maxlength="500">03 FF 01 01 00 00 52
 01 F8 01 08 00 07 52</textarea></label>
 <div class="row">
 <strong>Hold to audition</strong>
 <div role="group" aria-label="Keyboard channel">
-<button data-pulse="1" aria-pressed="false">CH1</button>
-<button data-pulse="2" aria-pressed="true">CH2</button>
+<button data-audition="1" aria-pressed="false">CH1</button>
+<button data-audition="2" aria-pressed="true">CH2</button>
+<button data-audition="3" aria-pressed="false">CH3 Wave</button>
 </div>
 <span id="phaseHint"></span>
 </div>
-<div id="keys" role="group" aria-label="Pulse piano C4 to C5"></div>
+<div id="waveEditor" hidden>
+<div class="row"><strong>E8 · Wave</strong>
+<button id="wavePrev" aria-label="Previous waveform">−</button>
+<code id="waveAddress"></code>
+<button id="waveNext" aria-label="Next waveform">+</button>
+<button id="waveUndo">Undo stroke</button>
+<span id="waveInfo" aria-live="polite"></span></div>
+<canvas tabindex="0" id="waveDraw" width="960" height="256" aria-label="Wave RAM. Draw or use left and right to select a sample, up and down to change it."></canvas>
+<code id="waveHex"></code>
+<div class="row"><strong>E0 · NR32</strong>
+<div role="group" aria-label="Wave output level">
+<button data-level="0" aria-pressed="false">00 Off</button>
+<button data-level="32" aria-pressed="false">20 Full</button>
+<button data-level="64" aria-pressed="true">40 Half</button>
+<button data-level="96" aria-pressed="false">60 ¼</button>
+</div></div>
+<p>Draw 32 levels or use arrow keys. Changes apply on the next key press. Loop trace shares this bank and uses its own E8 and E0 commands.</p>
+</div>
+<div id="keys" role="group" aria-label="Instrument piano C4 to C5"></div>
 <output id="keyStatus">Hold A–K or press a piano key.</output>
 <code id="firstUpdate"></code>
-<h2>CH2 · Sequence prediction</h2>
+<div id="prediction"><h2>CH2 · Sequence prediction</h2>
 <div class="row">
 <label>E7 · Tempo <input type="number" id="tempo" min="1" max="255" value="128"></label>
 <label>D3 · CH2 bytes <input id="fragment" value="90 9E 9F 80" maxlength="65" size="32"></label>
@@ -110,7 +132,7 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <p>Start with a note. High digit 0–C sets length. Low digits 0–D select pitch ($706 for 0), E continues the tables, F rests. Up to 8 events. Insert E7 and a hex tempo between events. Try <code>90 E7 40 9E E7 80 8E</code>.</p>
 <output id="pitchSummary"></output>
 <output id="previewStatus"></output>
-<div class="scroll"><table><thead><tr><th>PLAY</th><th>Elapsed</th><th>Event</th><th>Writes in order</th></tr></thead><tbody id="updates"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>PLAY</th><th>Elapsed</th><th>Event</th><th>Writes in order</th></tr></thead><tbody id="updates"></tbody></table></div></div>
 </section>
 <footer><a href="PROBES.md">Experiments</a><a href="README.md">Design</a><a href="SPEC.md">Measurements</a><a href="SOURCES.md">Sources</a><a href="TODO.md">TODO</a></footer>
 <script type="module" src="./app.js"></script>

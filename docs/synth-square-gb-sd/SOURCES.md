@@ -101,3 +101,9 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## CH1 / CH2 の試奏比較
 
 [実験 K・R](PROBES.md) の位相と [既存のシーケンス処理](timing.js) に基づき、[tablePulse](instrument.js) の書き込みを [各85音と WASM APU で比較](instrument.test.mjs)。[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) は同じ鍵盤での切り替えと初回の書き込みを確認する。GBS の追加観測は行っていない。
+
+## CH3 の鍵盤と波形編集
+
+- [Pan Docs の Audio Registers](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) の Wave RAM の並び、NR32 の出力レベル、NR33 / NR34 の周期を参照。
+- [実験 L・R](PROBES.md) → [レジスター書き込み](wave.js) → [鍵盤試奏](instrument.js) と [Loop trace](flow.js)。[編集画面](wave_editor.js) は TETORICA 独自。
+- [85音 × 4音量と WASM APU の試験](wave.test.mjs) はアプリ内の比較。両経路は波形転送と周期変換を共有する。GBS では既存の Wave 491条件を各作品で再実行。鍵盤の340条件を原作で個別に照合したものではない。

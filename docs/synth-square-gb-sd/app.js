@@ -3,7 +3,8 @@ import {gbsTracks} from '../synth-dmg/gbs.js';
 import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
 import {disassemble} from './sequence.js';
 import {pulsePreview,previewCommands,pulsePhase} from './timing.js';
-import {pulse,tablePulse} from './instrument.js';
+import {pulse,tablePulse,tableWave} from './instrument.js';
+import {bindWaveEditor} from './wave_editor.js';
 import {bindKeyboard} from './keyboard.js';
 import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
 import moduleFactory from '../generated/gameboy_apu_wasm.js';
@@ -128,22 +129,31 @@ async function prepareApu(ticket){
 // Schedule short, contiguous buffers. Derive every boundary from the total
 // PLAY count so rounding to 44.1 kHz cannot accumulate over a long hold.
 const frame=intervals=>Math.round(intervals*70224*44100/4194304);
+function readWaveBank(){
+  const bytes=readHex('waveBank');
+  if(bytes.length%16)throw Error('CH3 · enter 16 bytes per waveform');
+  return bytes;
+}
+const waveSettings=bindWaveEditor(readWaveBank);
+const firstStep=channel=>channel===3?2:pulsePhase(channel)||3;
 let auditionChannel=2;
-const channels=document.querySelectorAll('[data-pulse]');
-function selectPulse(channel){
+const channels=document.querySelectorAll('[data-audition]');
+function selectAudition(channel){
+  $('waveEditor').hidden=channel!==3;
+  $('pulseVolume').hidden=$('prediction').hidden=channel===3;
   if(channel!==auditionChannel){
     stop();
     auditionChannel=channel;
     $('firstUpdate').textContent='';
   }
-  for(const button of channels)button.setAttribute('aria-pressed',String(Number(button.dataset.pulse)===channel));
-  const first=pulsePhase(channel)||3;
+  for(const button of channels)button.setAttribute('aria-pressed',String(Number(button.dataset.audition)===channel));
+  const first=firstStep(channel);
   $('phaseHint').textContent='Table steps · PLAY '+[first,first+3,first+6].join(', ')+'…';
 }
 for(const button of channels){
-  button.onclick=()=>selectPulse(Number(button.dataset.pulse));
+  button.onclick=()=>selectAudition(Number(button.dataset.audition));
 }
-selectPulse(auditionChannel);
+selectAudition(auditionChannel);
 
 async function playKey(key){
   const channel=auditionChannel;
@@ -157,18 +167,20 @@ async function playKey(key){
     status.textContent=error.message;
   }
   try{
-    const settings=tableSettings();
+    const settings=channel===3
+      ?{...waveSettings(),vibrato:{address:0x5200,bytes:readHex('offsets')}}
+      :tableSettings();
     const apu=await prepareApu(ticket);
     if(!apu||ticket!==generation)return;
-    const first=pulsePhase(channel)||3;
+    const first=firstStep(channel);
     const changes=[];
     let call=-1,when=context.currentTime;
     apu.writeGameboyApu(22,128);
     apu.writeGameboyApu(20,119);
-    apu.writeGameboyApu(21,channel===1?0x11:0x22);
-    const instrument=session.instrument=tablePulse((reg,value)=>{
+    apu.writeGameboyApu(21,channel===1?0x11:channel===2?0x22:0x44);
+    const instrument=session.instrument=(channel===3?tableWave:tablePulse)((reg,value)=>{
       apu.writeGameboyApu(reg,value);
-      if(call+1===first)changes.push('NR'+(reg+(channel===1?10:15))+'='+hex(value));
+      if(call+1===first)changes.push('NR'+(reg+(channel===1?10:channel===2?15:20))+'='+hex(value));
     },{...settings,channel});
     instrument.noteOn(key);
     call=0;
@@ -198,7 +210,7 @@ async function playKey(key){
         session.timer=setTimeout(fill,20);
       }catch(error){fail(error);}
     }
-    status.textContent='Playing · MIDI '+key+' · CH'+channel+' · 50% duty';
+    status.textContent='Playing · MIDI '+key+' · CH'+channel+(channel===3?' · Wave · one octave below pulse':' · 50% duty');
     fill();
   }catch(error){fail(error);}
 }
@@ -342,11 +354,7 @@ $('flowPlay').onclick=()=>{
   const two=currentFlow[0],one=currentFlow.find(t=>t.channel===1),wave=currentFlow.find(t=>t.channel===3);
   try{
     const settings=tableSettings();
-    if(wave){
-      const bytes=readHex('waveBank');
-      if(bytes.length%16)throw Error('CH3 · enter 16 bytes per waveform');
-      settings.wave={address:0x5500,bytes};
-    }
+    if(wave)settings.wave={address:0x5500,bytes:readWaveBank()};
     calls=compilePulseFlow(two,settings,one,wave);
   }
   catch(error){$('flowSound').textContent=error.message;return;}
