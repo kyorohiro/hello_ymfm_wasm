@@ -98,13 +98,18 @@ export function tableGraph(root,write){
     higher.disabled=v===(volume?15:127);
     undo.disabled=!backup;
   }
-  function refresh(read,address,isVolume){
+  function refresh(read,address,isVolume,start=0){
     base=address;volume=isVolume;
     drag=backup=parts=null;
     section=index=0;
     try{
       bytes=read();
       parts=sections(bytes,base);
+      const target=parts.findIndex(part=>part.entries.includes(start));
+      if(target>=0){
+        section=target;
+        index=parts[target].entries.indexOf(start);
+      }
       canvas.hidden=false;
       draw();
     }catch(error){

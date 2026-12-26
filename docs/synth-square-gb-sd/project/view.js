@@ -98,7 +98,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     saveText();
   }
   const loadGraph=tableGraph(graph,writeGraph),wave=waveGraph($,writeGraph);
-  function refreshGraph(){
+  function refreshGraph(offset=0){
     graph.hidden=waves.hidden=true;
     if(!path.startsWith('/tables/'))return;
     const kind=path.split('/')[2];
@@ -107,19 +107,46 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       const {base,bytes}=readTable(text.value,path);
       if(kind==='wave'){
         waves.hidden=false;
-        wave.load(()=>bytes,base,true);
+        wave.load(()=>bytes,base,true,offset);
         hint.textContent='CH3 · Draw or use arrow keys. Each waveform uses 16 bytes at the address shown.';
       }else{
         graph.hidden=false;
         const volume=kind==='volume';
         $('projectValue').textContent=volume?'Level':'Pitch offset';
-        loadGraph(()=>bytes,base,volume);
+        loadGraph(()=>bytes,base,volume,offset);
         hint.textContent=(volume?'CH1 / CH2 · Level 0–15':'CH1–3 · Signed period offset')+
           ' · Drag vertically to edit. Hex pairs are duration / value. 00 lo hi jumps to an address.';
       }
     }catch(error){hint.textContent=error.message;}
   }
-  async function select(next){
+  const back=$('backToSequence');
+  let tables;
+  const linked=()=>tables??=linkTables(fs);
+  function lookup(line,column){
+    if(path!==song||!/^\s*(?:[a-z_]\w*:\s*)?(?:volume|wave|vibrato)\s/i.test(line))return;
+    try{return linked().tableAt(line,channel,column);}catch{return;}
+  }
+  function openTable(hit){
+    if(path!==song)return;
+    const view=editor.saveView(),folderScroll=$('projectTree').scrollTop;
+    select(hit.path,null,hit.offset);
+    back.hidden=false;
+    back.onclick=()=>{
+      select(song,view);
+      $('projectTree').scrollTop=folderScroll;
+    };
+    const item=$('projectList').querySelector('[aria-current]');
+    item.closest('details').open=true;
+    item.scrollIntoView({block:'nearest'});
+    const token=Array.from(text.value.matchAll(/\S+/g))[hit.offset+1];
+    if(token){
+      text.focus({preventScroll:true});
+      text.setSelectionRange(token.index,token.index+2);
+    }
+  }
+  async function select(next,view,offset=0){
+    back.hidden=true;back.onclick=null;
+    tables=null;
     show(true);stop();path=next;persist();
     const owner=current;
     const file=fs.get(path),isSong=path.endsWith('.seq');
@@ -133,20 +160,23 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     if(!isSong){
       text.value=file.data;text.readOnly=path==='/project.json';
       if(text.readOnly)hint.textContent='Project metadata';
-      else refreshGraph();
+      else refreshGraph(offset);
       return;
     }
     song=path;
     $('projectSong').title=$('projectSong').textContent=song.split('/').pop();
-    parts=readSequence(file.data);
-    let tables;
+    if(!view)parts=readSequence(file.data);
     for(const part of Object.values(parts))part.resolveTable=(kind,name)=>
-      (tables??=linkTables(fs)).resolveTable(kind,name);
-    hint.textContent='VOLUME, VIBRATO and WAVE accept a table name or $address. CH3 VOLUME takes a byte.';
+      linked().resolveTable(kind,name);
+    hint.textContent='Right-click a table name or $address to open it. CH3 VOLUME takes a byte.';
+    if(view){
+      editor.restoreView(view);
+      return;
+    }
     try{
       loading??=import('../sequencer/editor.js').then(m=>m.createEditor(host,()=>{
         fs.writeText(song,sequenceText(parts));changed();
-      }));
+      },null,{lookup,open:openTable,read:p=>fs.get(p).data}));
       editor=await loading;
       if(current!==owner||path!==next)return;
       editor.clear();selectChannel(channel);

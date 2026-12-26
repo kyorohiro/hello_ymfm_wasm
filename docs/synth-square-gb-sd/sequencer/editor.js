@@ -3,7 +3,7 @@ import {instructions,suggestions,hover,signature,branchAt,labelUses} from './lan
 import {bindReferences} from './references.js';
 import {compilePart} from './draft.js';
 
-export async function createEditor(host,onChange,onLine){
+export async function createEditor(host,onChange,onLine,tables){
   const {loadMonacoRuntime}=await import('../../playground/playground_monaco.js');
   const url=new URL('../../synth-dmg/vendor/monaco/vs/loader.js',import.meta.url);
   const m=await loadMonacoRuntime(url.href);
@@ -44,8 +44,27 @@ export async function createEditor(host,onChange,onLine){
     const entries=dialects.get(model);
     if(entries)return branchAt(model.getLineContent(n),column-1,entries,()=>model.getLinesContent());
   }
+  const tableAt=(model,n,column)=>tables?.lookup(model.getLineContent(n),column-1);
+  // Cmd-hover and Peek ask Monaco to read the target before navigation.
+  // These models are previews only. Project Files remain the source of truth.
+  const previews=new Map();
+  function definition(table,n){
+    const uri=m.Uri.from({scheme:'square-gb-table',path:table.path,fragment:String(table.offset)});
+    const data=tables.read(table.path);
+    let preview=previews.get(uri.toString());
+    if(!preview){
+      preview=m.editor.createModel(data,'plaintext',uri);
+      previews.set(uri.toString(),preview);
+    }else if(preview.getValue()!==data)preview.setValue(data);
+    const token=Array.from(preview.getValue().matchAll(/\S+/g))[table.offset+1];
+    const pos=preview.getPositionAt(token.index);
+    return {uri,originSelectionRange:range(n,table.from,table.end),
+      range:range(pos.lineNumber,pos.column-1,pos.column+1)};
+  }
   m.languages.registerDefinitionProvider(language,{
     provideDefinition(model,{lineNumber:n,column}){
+      const table=tableAt(model,n,column);
+      if(table)return definition(table,n);
       const hit=branch(model,n,column);
       if(!hit)return;
       const {line,column:start,name}=hit.dest;
@@ -78,6 +97,10 @@ export async function createEditor(host,onChange,onLine){
     provideHover(model,{lineNumber:n,column}){
       const entries=dialects.get(model);
       if(!entries)return;
+      const table=tableAt(model,n,column);
+      if(table)return {range:range(n,table.from,table.end),contents:[
+        {value:'`'+table.path+'` · Go to Definition or right-click to open'}
+      ]};
       const target=branch(model,n,column);
       if(target)return {range:range(n,target.from,target.end),contents:[
         {value:'**'+target.dest.name+'** · F12 to go to definition'},
@@ -107,14 +130,46 @@ export async function createEditor(host,onChange,onLine){
     if(model)onLine?.(model.getLineContent(position.lineNumber));
   });
   bindReferences(m,editor,host,uses);
+  if(tables){
+    const context=editor.createContextKey('squareGBTable','');
+    function target(){
+      const model=editor.getModel(),pos=editor.getPosition();
+      return model&&pos&&tableAt(model,pos.lineNumber,pos.column);
+    }
+    const update=()=>context.set(target()?.kind??'');
+    editor.onDidChangeCursorPosition(update);
+    editor.onDidChangeModelContent(update);
+    editor.onDidChangeModel(update);
+    for(const kind of ['volume','vibrato','wave']){
+      editor.addAction({
+        id:'square-gb.open.'+kind,label:'Open '+kind[0].toUpperCase()+kind.slice(1)+' Table',
+        precondition:'squareGBTable == '+kind,contextMenuGroupId:'navigation',contextMenuOrder:1.5,
+        run(){const hit=target();if(hit?.kind===kind)tables.open(hit);}
+      });
+    }
+    // Definition providers also run on hover. Navigate only when Monaco opens the URI.
+    m.editor.registerEditorOpener({
+      openCodeEditor(source,uri){
+        if(source!==editor||!previews.has(uri.toString())||host.hidden)return false;
+        tables.open({path:uri.path,offset:Number(uri.fragment)});
+        return true;
+      }
+    });
+  }
   const marker=editor.createDecorationsCollection();
-  const models=new Map(),states=new Map();
+  const models=new Map(),states=new Map(),validators=new Map();
   return {
     lineNumber:()=>editor.getPosition()?.lineNumber,
+    saveView:()=>editor.saveViewState(),
+    restoreView(state){
+      for(const validate of validators.values())validate();
+      editor.layout();editor.restoreViewState(state);editor.focus();
+    },
     clear(){
       editor.setModel(null);
       for(const model of models.values())model.dispose();
-      models.clear();states.clear();
+      for(const preview of previews.values())preview.dispose();
+      previews.clear();models.clear();states.clear();validators.clear();
     },
     select(part,ch){
       const prev=editor.getModel();
@@ -133,6 +188,7 @@ export async function createEditor(host,onChange,onLine){
           }
           m.editor.setModelMarkers(model,language,errors);
         }
+        validators.set(model,validate);
         model.onDidChangeContent(()=>{
           part.text=model.getValue();
           validate();onChange(part);

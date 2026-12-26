@@ -45,9 +45,9 @@ export function waveGraph($,write){
     $('waveInfo').textContent='Sample '+cursor+' · Level '+sample(wave,cursor)+' / 15';
     if($('waveHex'))$('waveHex').textContent=Array.from(wave,hex).join(' ');
   }
-  function load(readBank,address,reset=false){
+  function load(readBank,address,reset=false,start=0){
     base=address;
-    if(reset)offset=cursor=0;
+    if(reset){offset=start-start%16;cursor=(start%16)*2;}
     previous=drag=null;
     try{
       bytes=readBank();

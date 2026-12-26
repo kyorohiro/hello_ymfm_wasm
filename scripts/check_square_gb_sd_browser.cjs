@@ -74,7 +74,31 @@ async function check(engine){
     await page.click('#projectStop');
     await projectTransport('Stopped',['Play','Step +1 tick']);
     await page.waitForSelector('#projectEditor .draftPlaying',{state:'detached'});
-    await page.click('[data-path="/tables/volume/lead.vol"]');
+    await page.evaluate(()=>{
+      window.projectEditorInstance=()=>window.monaco.editor.getEditors().find(e=>e.getDomNode().closest('#projectEditor'));
+      const editor=window.projectEditorInstance();
+      editor.setPosition({lineNumber:2,column:9});editor.focus();
+    });
+    await page.keyboard.press('F12');
+    await page.waitForSelector('#backToSequence');
+    assert.equal(await page.textContent('#projectPath'),'/tables/volume/lead.vol');
+    await page.click('#backToSequence');
+    assert.deepEqual(await page.evaluate(()=>({...window.projectEditorInstance().getPosition()})),{lineNumber:2,column:9});
+    await page.locator('#projectEditor .view-line').getByText('steady',{exact:false}).first().click({button:'right'});
+    const menuItems=page.locator('.monaco-menu:visible');
+    await menuItems.getByText('Open Vibrato Table').waitFor();
+    for(const label of ['Go to Definition','Find label references','Rename Symbol','Copy'])
+      assert(await menuItems.getByText(label,{exact:true}).isVisible());
+    // Allow Monaco's initial context-menu mouse-up guard to expire.
+    await menuItems.getByText('Open Vibrato Table').hover();
+    await page.waitForTimeout(300);
+    await menuItems.getByText('Open Vibrato Table').click();
+    await page.waitForSelector('#backToSequence');
+    assert.equal(await page.textContent('#projectPath'),'/tables/vibrato/steady.vib');
+    await page.click('#backToSequence');
+    await page.locator('#projectEditor .view-line').getByText('lead').first().click({modifiers:['ControlOrMeta']});
+    await page.waitForSelector('#backToSequence');
+    assert.equal(await page.textContent('#projectPath'),'/tables/volume/lead.vol');
     assert(await page.isVisible('#projectText'));
     const projectGraph=page.locator('#projectGraph');
     await projectGraph.getByLabel('Decrease value').click();

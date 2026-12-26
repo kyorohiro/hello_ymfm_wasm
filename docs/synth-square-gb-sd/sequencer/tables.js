@@ -5,10 +5,10 @@ import {readValue} from '../table_editor.js';
 export const hex=(n,width=4)=>'$'+n.toString(16).padStart(width,'0').toUpperCase();
 
 // Use the assembler's operand rules, including decimal addresses and labels.
-export function reference(line,ch){
+export function reference(line,ch,resolveTable){
   if(!/\b(VOLUME|WAVE|VIBRATO)\b/i.test(line))return;
   let code;
-  try{code=assemble(line,ch,0,null,{driver:true});}catch{return;}
+  try{code=assemble(line,ch,0,null,{driver:true,resolveTable});}catch{return;}
   const [op,lo,hi]=code;
   if(op===0xe0&&ch===3)return {kind:'level',value:lo};
   const kind={224:'volume',228:'vibrato',232:'wave'}[op];

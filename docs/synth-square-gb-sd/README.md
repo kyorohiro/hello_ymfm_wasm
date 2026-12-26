@@ -17,6 +17,8 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 - Files で曲と CH を選び、Monaco で編集する。**Play** は表示中の曲名の3CHを同時に試奏する。表を開いた状態でも直前の曲を試せる。編集後はもう一度 Play を押す。Window で5、30、60、120秒を選べる。読み込み中も Stop で中断できる。
 - **Pause** で一時停止し、**Resume** で続きから再生する。**Step +1 tick** は停止中なら INIT を実行し、以降は PLAY を1回ずつ進める。一時停止中は経過秒数とその回の APU 書き込み件数を表示する。
 - フォルダーの **+** で曲や表を追加する。例えば volume に lead を作ると CH1 / CH2 で `VOLUME lead` と書ける。初期例には lead がある。表の先頭行は番地、続きは16進バイト。[形式と制限](SPEC.md#m4-project)
+- Project の Sequence で `VOLUME lead` の `lead` を右クリックし、**Open Volume Table** を選ぶ。`VIBRATO` と `WAVE` にも対応する。**Go to Definition**、Cmd＋クリック（Windows / Linux は Ctrl＋クリック）でも開ける。**← Back to Sequence** で元の CH・カーソル位置に戻る。
+- `$4200` などの番地指定では、同じ種類の表の中から該当バイトを選択する。CH3 の `VOLUME` は直接指定なので表を開かない。未解決の名前・未取得の番地には移動先がない。
 - Files の `tables/volume/` と `tables/vibrato/` はグラフを上下にドラッグして値を調整する。左右キーで項目を選び、上下キーで値、Shift＋上下で持続時間を変更できる。`tables/wave/` は32点をドラッグして描く。矢印キーで1点ずつの変更もできる。
 - グラフと16進欄は同じファイルを編集する。Undo は直前のグラフ操作1回分。ファイルを切り替えるか16進欄を編集すると履歴は消える。共有表の変更は次の Play から参照する全曲に効く。初期曲で試す場合は CH1 の `lead.vol` と `steady.vib` を選ぶ。初期曲の CH3 は休止している。
 - **☰ → Export → Project ZIP** で選択中の Project の Files 全体を書き出す。ZIP の直下に `project.json`、`sequences/`、`tables/` がある。旧形式の **Project JSON** も選べる。

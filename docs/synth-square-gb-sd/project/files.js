@@ -2,7 +2,7 @@
 import {createVirtualFileSystem} from '../../js/tetorica_virtual_files/filesystem.js';
 import {compileSong} from '../sequencer/file.js';
 import {modelWindow} from '../driver/apu.js';
-import {hex} from '../sequencer/tables.js';
+import {hex,reference} from '../sequencer/tables.js';
 
 const format='tetorica-square-gb-project-1';
 export const extensions={volume:'vol',vibrato:'vib',wave:'wave'};
@@ -49,7 +49,7 @@ export function readTable(data,path){
   return {base,bytes:Uint8Array.from(tokens,t=>parseInt(t,16))};
 }
 export function linkTables(fs){
-  const bank=new Uint8Array(32768),owners=[],names=new Map();
+  const bank=new Uint8Array(32768),owners=[],names=new Map(),files=[];
   for(const {path,data} of fs.list()){
     if(!path.startsWith('/tables/'))continue;
     const [, ,kind,file]=path.split('/');
@@ -59,6 +59,7 @@ export function linkTables(fs){
     const key=kind+'/'+name.toUpperCase();
     if(names.has(key))throw Error('Duplicate table '+key);
     names.set(key,base);
+    files.push({path,kind,base,end:base+bytes.length});
     bytes.forEach((byte,i)=>{
       if(owners[base+i])throw Error('Overlapping tables at '+hex(base+i));
       owners[base+i]=kind;
@@ -74,7 +75,16 @@ export function linkTables(fs){
     for(let i=address;i<address+length;i++)
       if(owners[i]!==kind)throw Error('Missing '+kind+' byte at '+hex(i)+' · check table range');
   }
-  return {bank,access,resolveTable};
+  function tableAt(line,ch,column){
+    const code=line.split(';')[0].trimEnd();
+    const token=/\S+$/.exec(code);
+    if(!token||column<token.index||column>code.length)return;
+    const ref=reference(code,ch,resolveTable);
+    if(ref?.address===undefined)return;
+    const file=files.find(f=>f.kind===ref.kind&&ref.address>=f.base&&ref.address<f.end);
+    if(file)return {...ref,path:file.path,offset:ref.address-file.base,from:token.index,end:code.length};
+  }
+  return {bank,access,resolveTable,tableAt};
 }
 export function runProject(fs,path,seconds){
   const {profile,format:id}=JSON.parse(fs.get('/project.json').data);

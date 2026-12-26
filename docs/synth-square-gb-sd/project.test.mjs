@@ -64,3 +64,20 @@ for(const profile of ['ffa','ffl2'])test(profile+' project table edits reach pul
   assert(values(after,32).includes(0x11));
   assert.notDeepEqual(values(after,3),values(before,3));
 });
+
+test('table navigation resolves only valid operands in the active channel',()=>{
+  const fs=newProject();
+  const {tableAt}=linkTables(fs);
+  assert.deepEqual(tableAt('here: volume LEAD ; comment',1,13),{
+    kind:'volume',path:'/tables/volume/lead.vol',address:0x4200,offset:0,from:13,end:17
+  });
+  assert.equal(tableAt('WAVE $4300',3,6).path,'/tables/wave/triangle.wave');
+  assert.equal(tableAt('VIBRATO steady',2,14).path,'/tables/vibrato/steady.vib');
+  for(const [line,ch,col] of [['VOLUME $20',3,8],['WAVE $4300',1,6],['VOLUME missing',2,9],
+    ['VOLUME lead ; lead',1,15],['VOLUME lead',1,3],['VIBRATO $4200',1,10],['JUMP lead',2,7]])
+    assert.equal(tableAt(line,ch,col),undefined);
+  fs.writeText('/tables/volume/lead.vol',tableText(0x4200,[1,0x81,2,0x31,0,2,0x42]));
+  const linked=linkTables(fs);
+  assert.equal(linked.tableAt('VOLUME $4202',2,9).offset,2);
+  assert.equal(linked.tableAt('VOLUME 16898',2,11).offset,2);
+});
