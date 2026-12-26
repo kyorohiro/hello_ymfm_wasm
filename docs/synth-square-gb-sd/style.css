@@ -103,7 +103,6 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1560px;height:100vh;hei
 .analyzer #trace{display:flex;flex-direction:column;min-height:0;flex:1;padding:10px}
 #trace .row{gap:6px 10px}
 #trace button,#trace select,#trace ::file-selector-button{padding:3px 9px}
-#inputs input{width:226px}
 #track{min-width:130px;flex:1}
 #report{margin:4px 0;font-size:13px}
 #gbsControls,#gbsListing{display:flex;flex:1;min-height:0;flex-direction:column;margin:0}

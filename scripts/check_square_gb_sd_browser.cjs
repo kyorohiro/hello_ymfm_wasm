@@ -102,7 +102,9 @@ async function check(engine){
     buffer.set([71,66,83,1,1,1,0,4,0,4,16,4,254,255]);
     buffer.set([62,128,224,18,62,128,224,20,201],112);
     buffer.set([4,120,224,19,201],128);
-    await page.setInputFiles('#file',{name:'counter.gbs',mimeType:'application/octet-stream',buffer});
+    await page.click('#toAnalyzer');
+    const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.click('#inputs #openGBS')]);
+    await chooser.setFiles({name:'counter.gbs',mimeType:'application/octet-stream',buffer});
     await page.waitForSelector('#rows tr');
     assert.equal(await page.locator('#rows tr').count(),4);
     assert.equal(await page.locator('#projectSelect option').count(),2);

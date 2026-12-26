@@ -215,7 +215,7 @@ $('track').onchange=()=>{
   }else measure();
 };
 $('seconds').onchange=measure;
-$('importGBS').onclick=()=>$('file').click();
+$('openGBS').onclick=$('importGBS').onclick=()=>$('file').click();
 $('file').onchange=async()=>{
   const file=$('file').files[0];if(!file)return;
   $('file').value='';
