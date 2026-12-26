@@ -219,6 +219,24 @@ async function check(engine){
     await page.evaluate(()=>{delete window.starts;delete window.good;delete window.previous;});
     assert.equal(await page.locator('[data-panel]').count(),0);
     const analyzer=page.url();
+    for(const [file,channels] of [[process.env.FFL3_GBS,4],[process.env.FFL1_GBS,3]]){
+      if(!file)continue;
+      const projects=await page.locator('#projectSelect option').count();
+      await page.setInputFiles('#file',file);
+      await page.waitForSelector('#gbsRows tr');
+      assert.match(await page.textContent('#gbsTitle'),channels===4?/Legend III/:/The Final Fantasy Legend/);
+      assert(!await page.isVisible('[aria-controls=sequenceView]'));
+      assert(!await page.isVisible('[aria-controls=verification]'));
+      assert.equal(await page.locator('#projectSelect option').count(),projects);
+      assert.equal(await page.locator('#gbsChannel option[value="4"]').evaluate(el=>el.hidden),channels===3);
+      await page.selectOption('#gbsChannel',String(channels));
+      assert.equal(await page.textContent('#gbsRows tr:first-child td:nth-child(2)'),String(channels));
+      await page.click('#gbsPlay');
+      await transport('Playing',['Pause','Stop']);
+      await page.click('#gbsPause');
+      await transport('Paused',['Resume','Stop','Step +1 tick']);
+      await page.click('#gbsStop');
+    }
     await page.click('a[href="./lab.html"]');
     await page.waitForSelector('#hex');
     await page.fill('#hex','E0 01 D3 FF');await page.selectOption('#channel','3');

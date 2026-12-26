@@ -348,3 +348,30 @@ CH2、CH1、CH3 の順の16ビットリトルエンディアン3本と、各 CH 
 [ZIP 入出力](project/archive.js) は [fflate](../playground/vendor/fflate.js) と [共通 ZIP 読み込み](../playground/playground_cassette.js)、[CRC32](../vgm_analyzer/stored_zip.js) を使用する。選択した1件の仮想ファイルをルートからの相対パス、UTF-8 で格納する。取り込み時は project.json が1つ必要。親フォルダーでまとめた ZIP も読める。入力は4 MiB 以下。展開後は旧 Project JSON と同じファイル数、パス、合計サイズ制限を適用する。[往復と破損のテスト](project_io.test.mjs) を参照。
 
 [ローカル保存](project/storage.js) は [共通ストア](../synth/synth_project_store.js) に全 Project をまとめて保存する。編集後250 ms、画面が背面に移るときは保留中の書き込みを即時開始する。復元に失敗した場合は既存データを上書きせず、自動保存を無効にして通知する。原本 GBS と Analyzer の状態は保存しない。
+
+## Sa・Ga 3作品の曲テーブル候補（2026-12-27）
+
+手元の英語版タイトルの GBS を [共通 CPU ドライバー](../vgm_analyzer/gbs/driver.js) で全曲実行。各曲について初期化を含む next() 300回分の onRomRead を記録した。表の各16ビット値（LE）の両バイトを読んだ後、その値が指す先を初めて読む直前の ROM アドレスを集計。アドレスは GBS 実行時の CPU 空間。直前の読み出しは命令の先頭とは限らない。
+
+|GBS|表の先頭|曲数 × ポインター数|直前の読み出し|先頭確認|続く番地も後で読んだ数|
+|---|---|---|---|---|---|
+|Final Fantasy Legend I|$4635|17 × 3|共通 $45D0|51/51|50|
+|II（対照）|$49F5|19 × 3|共通 $47C3|57/57|57|
+|III|$482F|20 × 4|順に $420C, $4273, $42E6, $4345|80/80|77|
+
+GBS の曲1は表の先頭と一致しない。表を1始まりで数えると I は14番、II は5番、III は6番。I と III は演奏列の存在を強く示すが、各列と APU チャンネルの対応、終了・分岐、Opcode 互換性は未確認。次番地を読まなかった列を無音と断定しない。[現行の命令追跡](analyzer/gbs_sequence.js) の対象は変更していない。
+
+GBS 本体 SHA-256（ZIP 展開後）
+
+- I / 11914 bytes / 4871c8182f4134a1597425a49aa3b851bc925c6532e846fd27c29bfa1cd3fae8
+- II / 16505 bytes / cb02d92726f46f42c01a2d86310a8912b10783f0309725f669479d643dc9b4ae
+- III / 11326 bytes / eb5396b389b0ac9030be5cfd23c0691f3e6380d511bb5b2fe1030ca30a6561e5
+
+### 追記 · I / III の動的 Trace
+
+上の探索に続き、曲表を引いた後の実行を追跡した。対象は上記ハッシュのみ。外部の譜面や音色は使用せず、手元の GBS の CPU 読み出しと APU 書き込み先を調査。実装は [legend.js](analyzer/legend.js)、[曲表照合](analyzer/gbs_sequence.js)、[追試](legend.test.mjs)。
+
+- I は $44DC に入る3箇所で CH1,2,3 を区別。$45D0 はオペランドにも使うため $44EA の呼出しだけを命令として数える。$43FD のレジスター対応は NR12, NR22, NR32。$00–DF は上位が音程等、下位が長さコード。$F8 は波形番号を1バイト取る。$FC–FE の分岐先は16ビット LE。$F6 は未解釈。
+- III の表は CH2,1,3,4 順。各読み出し元の処理で NR23, NR13, NR33, NR43 に対応する。$00–DF は上位が長さコード、下位が音程等。CH4 は下位の値でノイズ設定を選ぶ。$E0–EF は CH1–3 では音高関連、CH4 では下位4ビットで $4488 の制御表を引く。$FE の複合設定は CH2 で7バイト、CH1,3 で6バイトの引数。CH4 への流用はしない。未確認の動作を持つ命令名は暫定。
+- 全曲で INIT を含む next() 7,200 回ずつを比較。I は31,820件、III は67,467件。後続を観測した同一 CH の命令について、次 PC が命令末尾または分岐先と一致。観測を外した同一 CPU との出力一致も確認。命令境界と観測処理の検査であり、全 Opcode の意味や独自再生の検証は未完了。
+- 展開済みファイルを環境変数 FFL1_RAW, FFL3_RAW に指定し、このディレクトリで `node --test legend.test.mjs`。ブラウザー試験は GBS または ZIP を FFL1_GBS, FFL3_GBS に指定し、ルートで `node scripts/check_square_gb_sd_browser.cjs`。

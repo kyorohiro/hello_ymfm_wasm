@@ -60,7 +60,7 @@
 <div class="row" id="inputs"><button id="openGBS" class="primary">Open GBS / ZIP…</button><label>Window <select id="seconds"><option>5</option><option selected>30</option><option>60</option><option>120</option></select> s</label>
 
 <select id="track" hidden aria-label="Subtune"></select></div>
-<output id="report">Follow CH1–3 opcodes in supported Final Fantasy Adventure and Final Fantasy Legend II files. Other GBS files show APU writes only.</output>
+<output id="report">Trace supported Final Fantasy Legend I–III and Final Fantasy Adventure GBS files. Project import supports II and Adventure. Other GBS files show APU writes only.</output>
 <div id="gbsControls" hidden>
 <div class="row transport" id="transport">
 <strong id="draftLabel" hidden>Copy · Tetorica driver</strong>
@@ -114,7 +114,7 @@
 </div>
 </div>
 <div id="gbsListing" hidden>
-<div class="row"><strong id="gbsTitle"></strong><label>Channel <select id="gbsChannel"><option value="0">All</option><option value="1">CH1</option><option value="2">CH2</option><option value="3">CH3</option></select></label>
+<div class="row"><strong id="gbsTitle"></strong><label>Channel <select id="gbsChannel"><option value="0">All</option><option value="1">CH1</option><option value="2">CH2</option><option value="3">CH3</option><option value="4" hidden>CH4</option></select></label>
 <label><input type="checkbox" id="gbsFollow" checked> Follow</label><span id="gbsPosition"></span></div>
 <div class="scroll" id="gbsScroll"><table><thead><tr><th>Play from</th><th>CH</th><th>PC</th><th>Bytes</th><th>Opcode</th><th>Operands</th><th title="Next observed instruction on the same channel">Next PC</th></tr></thead><tbody aria-hidden="true" id="beforeRows"></tbody><tbody id="gbsRows"></tbody><tbody aria-hidden="true" id="afterRows"></tbody></table></div>
 </div>

@@ -6,11 +6,24 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。アプリ本体の単独 ZIP 配布は未対応。
 
+## GBS Analyzer 対応範囲
+
+Open GBS / ZIP… で手元のファイルを開く。[確認した版](SPEC.md) だけを識別する。
+
+| 作品 | Trace（再生位置・命令・分岐） | 独自再生・Project 取込 |
+| --- | --- | --- |
+| 魔界塔士 Sa・Ga / The Final Fantasy Legend | CH1–3 | 未対応 |
+| Sa・Ga2 / Final Fantasy Legend II | CH1–3 | 対応 |
+| Sa・Ga3 / Final Fantasy Legend III | CH1–4（Noise 含む） | 未対応 |
+| 聖剣伝説 / Final Fantasy Adventure | CH1–3 | 対応 |
+
+I と III は原本のドライバーを実行して Trace を開く。既存の Project は変更しない。異なる版では汎用 GBS 再生・レジスター観測のみになる場合がある。
+
 ## M5 までにできること
 
 | 目的 | 入口 | 保存されるもの |
 | --- | --- | --- |
-| 原本の命令と発音を追う | GBS Analyzer → Open GBS / ZIP… | 原本はセッション内のみ。確認済みの版は解析後に別途 Project を作成する |
+| 原本の命令と発音を追う | GBS Analyzer → Open GBS / ZIP… | 原本はセッション内のみ。II と Adventure の比較成功時は別途 Project を作成する |
 | 原本と変更後の挙動を比較する | GBS Analyzer → Edit copy | 一時編集。残すときは Save .seq を使う |
 | 自作・取り込み済みの曲を編集する | Project → Files → sequences/ | 曲と共有表をブラウザーに自動保存。Project ZIP で持ち出せる |
 | 発音時点の設定で鍵盤を弾く | Project → NOTE を右クリック → Audition Instrument | 変更した共有表。試奏した音を単独の楽器ファイルとしては保存しない |

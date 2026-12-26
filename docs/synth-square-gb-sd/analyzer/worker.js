@@ -12,7 +12,7 @@ self.onmessage=async({data})=>{
     const driver=observeSequence(data.bytes,data.track,digest);
     const report=captureWindow(driver.next,data.seconds);
     report.sequence=driver.sequence();
-    if(report.sequence){
+    if(report.sequence&&!report.sequence.traceOnly){
       report.digest=digest;
       try{
         const {matched,error}=compareFetches(data.bytes,data.track,report.sequence,report.trace.frames.length-2);

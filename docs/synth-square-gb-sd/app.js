@@ -166,13 +166,16 @@ function measure(){
     $('driverChoice').hidden=!modelTrace;
     if(!modelTrace)$('driverSource').value='gbs';
     $('fetchCheck').textContent=data.fetchCheck??'';
-    if(data.sequence)sequenceView.load({sequence:data.sequence,notes:data.notes,reads:data.reads,digest:data.digest,hasModel:!!modelTrace,frames:gbsTrace.frames,seconds:data.seconds,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
+    const traceOnly=data.sequence?.traceOnly;
+    if(data.sequence&&!traceOnly)sequenceView.load({sequence:data.sequence,notes:data.notes,reads:data.reads,digest:data.digest,hasModel:!!modelTrace,frames:gbsTrace.frames,seconds:data.seconds,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
     listing.load(data.sequence,t.bytes,gbsTrace.frames);
     $('gbsControls').hidden=false;
     for(const button of views){
-      button.hidden=!data.sequence&&['sequenceView','gbsListing','verification'].includes(button.getAttribute('aria-controls'));
+      const id=button.getAttribute('aria-controls');
+      button.hidden=id==='gbsListing'?!data.sequence:
+        ['sequenceView','verification'].includes(id)&&(!data.sequence||!!traceOnly);
     }
-    showView(data.sequence?'sequenceView':'channels');
+    showView(traceOnly?'gbsListing':data.sequence?'sequenceView':'channels');
     inspect(data.intervals);
     data.channels.forEach((c,i)=>{
       const row=$('rows').insertRow();

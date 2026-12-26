@@ -52,7 +52,7 @@ export function bindGbsListing(play){
       const next=row.insertCell();
       next.textContent='—';
       if(event.next!==undefined){
-        const branch=op&&[0xe1,0xe2,0xe9,0xeb].includes(op.data[0]);
+        const branch=op?.branch??(op&&[0xe1,0xe2,0xe9,0xeb].includes(op.data[0]));
         const target=branch&&event.next===op.args.at(-1);
         next.textContent=(target?'↪ ':'')+'$'+hex(event.next,4);
         if(target)next.className='branchTarget';
@@ -114,6 +114,7 @@ export function bindGbsListing(play){
     $('gbsTitle').textContent=sequence.title+' · Table #'+sequence.slot+' · '+source.events.length+
       (sequence.events.length===50000?' (limit)':'')+' executed commands';
     root.hidden=false;
+    channel.querySelector('[value="4"]').hidden=sequence.channels!==4;
     channel.value='0';follow.checked=true;channel.onchange();
   }};
 }
