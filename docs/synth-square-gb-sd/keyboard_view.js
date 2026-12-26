@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {createFretboardState,createFretboardLayout,renderFretboardControls,buildKeyboard,
+  setInstrument,setFretPosition,setStringWindowIndex} from '../synth/synth_keyboard.js';
+import {renderNote} from './sequencer/audition.js';
+import {hex} from './sequencer/tables.js';
+
+export function playable(profile,ch,midi){
+  if(ch===4)return true;
+  const wave=ch===3;
+  if(!profile)return midi>=(wave?24:36);
+  const low=wave&&['ffl1','ffl3'].includes(profile)?24:36;
+  return midi>=low&&midi<low+(profile==='ffl1'?60:85);
+}
+
+export function bindPerformance(root,{chip,audio,driver}){
+  root.innerHTML=`<div class="row"><div class="modeSwitch"><button>Sound Driver</button><button>Sound Chip</button></div>
+    <div class="channels"></div><select aria-label="Note source"></select></div>
+    <p></p>
+    <div class="row"><div class="instrument"></div><div class="position"></div><div class="strings"></div></div>
+    <div class="row"><div class="octave"><button aria-label="Lower octave">−</button> Octave <b></b> <button aria-label="Raise octave">+</button></div>
+    <span class="fret"></span><span class="range"></span><output></output></div>
+    <div class="board"></div>`;
+  const get=s=>root.querySelector(s),keys=get('.board'),choice=get('select'),status=get('output');
+  const [sd,apuMode]=root.querySelectorAll('.modeSwitch button');
+  const [lower,higher]=root.querySelectorAll('.octave button');
+  const state=createFretboardState();
+  let direct=false,octave=0,ch=1,data,notes=[],owner,busy=false,layout;
+  function release(){
+    if(!owner)return;
+    const prev=owner;owner=null;
+    prev.key.setAttribute('aria-pressed','false');
+    if(prev.direct)chip.release();
+    if(prev.node){prev.node.onended=null;prev.node.stop();prev.node.disconnect();}
+    status.textContent='';
+  }
+  function up(id){if(owner?.id===id)release();}
+  async function down(id,{midi},key){
+    if(key.disabled||busy||root.closest('[hidden]')||document.querySelector('dialog[open]'))return;
+    release();
+    const token=owner={id,key,direct};
+    key.setAttribute('aria-pressed','true');
+    status.textContent=ch===4?'Noise':'MIDI '+midi;
+    function fail(error){if(token===owner){release();status.textContent=error.message;}}
+    if(direct)return chip.play(midi,fail);
+    try{
+      const {ticks,limit}=data.preview(notes[choice.selectedIndex],midi);
+      const ready=await audio(()=>owner===token,2);
+      if(token!==owner)return;
+      if(!ready)return release();
+      const {context,apu}=ready;
+      const node=context.createBufferSource();
+      node.buffer=renderNote(context,apu,ticks);
+      node.connect(context.destination);
+      node.onended=()=>{if(token===owner)release();};
+      node.start();token.node=node;
+      if(limit)status.textContent+=' · '+limit;
+    }catch(error){fail(error);}
+  }
+  function render(){
+    release();
+    layout=createFretboardLayout({state,octave});
+    renderFretboardControls({instrumentRoot:get('.instrument'),positionRoot:get('.position'),
+      fretDisplayRoot:get('.fret'),stringDisplayRoot:get('.range'),stringWindowRoot:get('.strings'),state,
+      onInstrumentChange(v){setInstrument(state,v);render();},
+      onPositionPresetSelect(v){setFretPosition(state,v);render();},
+      onStringWindowChange(v){setStringWindowIndex(state,v);render();}});
+    lower.disabled=octave<=-2;higher.disabled=octave>=2;
+    get('b').textContent=octave;
+    buildKeyboard({root:keys,rowDefs:layout.rowDefs,layoutEntries:layout.entries,showPitch:false,
+      onPointerDown(e,entry,b){if(!e.button)down(e.pointerId,entry,b);},
+      onPointerUp:e=>up(e.pointerId),onPointerCancel:e=>up(e.pointerId)});
+    for(const b of keys.querySelectorAll('.key')){
+      const entry=layout.entries.find(n=>n.key===b.dataset.key);
+      b.disabled=busy||(!direct&&!notes.length)||!playable(direct?null:data.profile,ch,entry.midi);
+      if(ch===4)b.querySelector('span').textContent='•';
+      b.onkeydown=e=>{
+        if(['Space','Enter'].includes(e.code)){e.preventDefault();if(!e.repeat)down(e.code,entry,b);}
+      };
+    }
+  }
+  lower.onclick=()=>{octave--;render();};
+  higher.onclick=()=>{octave++;render();};
+  choice.onchange=()=>{release();choice.blur();};
+  function refresh(){
+    status.textContent='';
+    notes=direct?[]:data.notes.filter(n=>n.ch===ch);
+    choice.hidden=direct||!notes.length;
+    choice.replaceChildren(...notes.map(n=>new Option((ch===4?'NOISE':'NOTE')+' '+hex(n.address)+' · PLAY '+n.call)));
+    const selected=data.selected;
+    if(notes.length)choice.selectedIndex=Math.max(0,notes.findLastIndex(n=>selected?.ch===ch?
+      n.address===selected.address&&n.call===selected.call:n.call<=data.call));
+    const v=chip.registers(),i=ch-1;
+    const muted=!(v[21]&(17<<i))||!(v[5*i+2]&(ch===3?96:248));
+    get('p').textContent=busy?'Pause or stop playback to audition.':direct?
+      (muted?'Channel muted · check level and routing in Sound Chip.':'Uses the current Sound Chip settings.'):
+      data.error||(!notes.length?'No attack on this channel in the analysis window.':
+        'Uses the selected attack and driver modulation for up to 180 PLAY calls.');
+    if(ch===4)get('p').textContent+=' All keys trigger the same noise.';
+    for(const b of get('.channels').children)b.setAttribute('aria-pressed',String(b.textContent==='CH'+ch));
+    render();
+  }
+  function show(useChip=direct,keepChannel=false){
+    release();
+    try{data=driver(useChip);}
+    catch(error){data={notes:[],error:error.message};}
+    direct=useChip||(!data.profile&&!data.error);
+    sd.disabled=!data.profile&&!data.error;
+    sd.setAttribute('aria-pressed',String(!direct));apuMode.setAttribute('aria-pressed',String(direct));
+    if(!keepChannel)ch=direct?chip.channel()+1:data.selected?.ch||data.channel||data.notes[0]?.ch||1;
+    const group=get('.channels');
+    group.replaceChildren();
+    for(let i=1;i<=(direct||data.profile==='ffl3'?4:3);i++){
+      const button=document.createElement('button');
+      button.textContent='CH'+i;
+      button.onclick=()=>{ch=i;if(direct)chip.select(i-1);refresh();};
+      group.append(button);
+    }
+    refresh();
+  }
+  sd.onclick=()=>show(false);apuMode.onclick=()=>show(true);
+  root.onmousedown=e=>{if(e.target.closest('button'))e.preventDefault();};
+  window.addEventListener('keydown',e=>{
+    if(root.closest('[hidden]')||e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.isComposing||
+      e.target.isContentEditable||e.target.closest?.('input,select,textarea,dialog')||!layout)return;
+    const char=e.code.replace(/^(Key|Digit)/,'').toLowerCase();
+    const entry=layout.entries.find(n=>n.key===char);
+    if(!entry)return;
+    e.preventDefault();
+    down(e.code,entry,get('[data-key="'+char+'"]'));
+  });
+  window.addEventListener('keyup',e=>up(e.code));
+  window.addEventListener('blur',release);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
+  return {show,release,transport(state){
+    busy=['Playing','Loading'].includes(state);
+    if(root.closest('[hidden]')||!layout)return;
+    if(state==='Paused'&&!direct)show(false,true);
+    else refresh();
+  }};
+}

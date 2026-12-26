@@ -6,7 +6,10 @@ import {bindProject} from './project/view.js';
 import {bindSequenceView} from './sequencer/view.js';
 import {bindGbsListing} from './analyzer/gbs_listing.js';
 import {streamPlayer,streamGbs,streamLabel} from './stream_player.js';
-import {streamApu} from './driver/apu.js';
+import {bindPerformance} from './keyboard_view.js';
+import {bindReference} from './sequencer/reference_view.js';
+import {runLegendApu} from './driver/legend_apu.js';
+import {auditionNote,streamApu} from './driver/apu.js';
 import {createGbsDriver} from '../vgm_analyzer/gbs/driver.js';
 import {registerSnapshot,gbsCursor,renderWindow} from './analyzer/gbs_playback.js';
 import {gbsTracks} from '../synth-dmg/gbs.js';
@@ -23,7 +26,7 @@ function createMonitor(id){
 }
 const hex=(v,n=2)=>v.toString(16).toUpperCase().padStart(n,'0');
 
-let context,generation=0,profile;
+let context,generation=0,profile,attacks,playCall;
 const engines=[];
 function stop(){
   sequenceView.release();
@@ -47,8 +50,19 @@ const chip=bindChip($('gbsChip'),current=>audio(current,2));
 const project=bindProject(stop,audio,restoreAnalyzer,await localProjects());
 const gbsMonitor=createMonitor('gbsMonitor');
 let session,measuredKey,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
-const transport=bindTransport($('transport'),'gbs',chip);
+const reference=bindReference($('gbsReference'));
+const keyboard=bindPerformance($('gbsKeyboard'),{chip,audio,driver(direct){
+  if(direct)return {profile};
+  const {bytes,track}=session.tracks.get($('track').value);
+  return {profile,notes:sequenceView.attacks()??attacks??[],call:playCall,
+    channel:sequenceView.channel(),selected:sequenceView.selected(),
+    preview:(note,midi)=>['ffl1','ffl3'].includes(profile)?
+      runLegendApu(bytes,track,profile,180,{preview:{note,midi}}):
+      {ticks:Array.from({length:180},auditionNote(bytes,profile,sequenceView.programs()?.patches,note,midi))}};
+}});
+const transport=bindTransport($('transport'),'gbs',chip,keyboard);
 function resetGbs(){
+  keyboard.release();playCall=null;
   gbsPlayer?.stop();
   gbsPlayer=null;
   gbsMonitor.clear();listing.position(null);sequenceView.position(null);
@@ -65,6 +79,8 @@ const sequenceView=bindSequenceView(stop,(sequence,bytes,frames)=>{
 const listing=bindGbsListing(call=>startGbs(false,call));
 const views=Array.from($('views').querySelectorAll('button'));
 function showView(id){
+  const fromChip=!$('gbsChip').hidden;
+  keyboard.release();
   chip.release();
   sequenceView.release();
   for(const button of views){
@@ -72,6 +88,8 @@ function showView(id){
     button.setAttribute('aria-pressed',String(panel===id));
     $(panel).hidden=panel!==id;
   }
+  if(id==='gbsReference')reference(profile,sequenceView.channel());
+  if(id==='gbsKeyboard')keyboard.show(fromChip?true:undefined);
   if(id==='gbsChip')chip.show();
   if(id==='sequenceView')sequenceView.show();
   if(id==='gbsListing')listing.refresh();
@@ -100,10 +118,10 @@ async function startGbs(step,from=0){
       const values=[],last=[];
       const player=gbsPlayer=streamPlayer(context,apu,next,
         t=>registerSnapshot(values,t.words,t.call?3:0,last),(state,t)=>{
-          transport(state,streamLabel(state,t));
           const pos=t.call<gbsTrace.frames.length-1?t.call:null;
-          listing.position(pos);sequenceView.position(pos);
+          playCall=t.call;listing.position(pos);sequenceView.position(pos);
           chip.update(t.view);
+          transport(state,streamLabel(state,t));
           gbsMonitor.paint(t.view,t.call,t.call?'PLAY '+t.call:'INIT');
           if(state==='End')gbsPlayer=null;
         },error=>{resetGbs();transport('Error',error.message);});
@@ -121,10 +139,10 @@ async function startGbs(step,from=0){
     gbsPlayer=flowPlayer(context,buffer,frames.length,(state,call)=>{
       const i=call-1;
       const tick=tickLabel(frames,i);
-      transport(state,positionLabel(trace,state,i));
-      listing.position(i);sequenceView.position(i);
+      playCall=i;listing.position(i);sequenceView.position(i);
       const snapshot=cursor(i);
       chip.update(snapshot);gbsMonitor.paint(snapshot,i,tick);
+      transport(state,positionLabel(trace,state,i));
       if(state==='End')gbsPlayer=null;
     },i=>frames[i]);
     if(step)gbsPlayer.step();
@@ -137,7 +155,7 @@ async function startGbs(step,from=0){
 }
 $('driverSource').onchange=stop;
 $('gbsPlay').onclick=()=>startGbs(false);
-$('gbsStep').onclick=()=>gbsPlayer?gbsPlayer.step():startGbs(true);
+$('gbsStep').onclick=()=>{keyboard.release();if(gbsPlayer)gbsPlayer.step();else startGbs(true);};
 $('gbsPause').onclick=()=>{sequenceView.release();gbsPlayer?.toggle();};
 $('gbsStop').onclick=()=>stop();
 function clear(){
@@ -192,7 +210,7 @@ function measure(){
   w.onmessage=({data})=>{
     if(worker!==w)return;
     if(data.error)return finish(data.error);
-    profile=data.sequence?.profile;
+    profile=data.sequence?.profile;attacks=data.notes;
     finish((unlimited?'Unlimited playback · analysis limited to ':'')+data.seconds+' s · '+data.waveBytes+' Wave RAM byte writes');
     gbsTrace=data.trace;measuredKey=key;
     transport('Ready');
@@ -208,7 +226,7 @@ function measure(){
     for(const button of views){
       const id=button.getAttribute('aria-controls');
       button.hidden=id==='sequenceView'?(!data.sequence||!!listingOnly):
-        ['gbsListing','verification'].includes(id)&&!data.sequence;
+        ['gbsListing','verification','gbsReference'].includes(id)&&!data.sequence;
     }
     showView(listingOnly?'gbsListing':data.sequence?'sequenceView':'channels');
     inspect(data.intervals);

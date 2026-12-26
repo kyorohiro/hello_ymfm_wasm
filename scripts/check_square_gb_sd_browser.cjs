@@ -67,6 +67,29 @@ async function check(engine){
     await page.keyboard.up('a');
     await page.locator('#projectGraph').getByText('Undo').click();
     await page.click('#backToSequence');
+    await page.click('[aria-controls=projectKeyboard]');
+    const board=page.locator('#projectKeyboard');
+    assert.equal(await board.locator('.key').count(),36);
+    assert.match(await board.locator('select option:checked').textContent(),/NOTE .*PLAY/);
+    await page.evaluate(()=>window.good=false);
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.good&&document.querySelector('#projectKeyboard output').textContent.startsWith('MIDI'));
+    assert.equal(await page.textContent('#projectKeyStatus'),'');
+    await page.keyboard.down('s');
+    await page.keyboard.up('a');
+    assert.equal(await board.locator('.key[aria-pressed=true]').count(),1);
+    await board.getByText('Sound Chip',{exact:true}).click();
+    await page.keyboard.up('s');
+    assert.equal(await board.locator('.key[aria-pressed=true]').count(),0);
+    await board.getByLabel('Raise octave').click();
+    await page.evaluate(()=>window.good=false);
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.good);
+    await page.click('[aria-controls=projectReference]');
+    await page.keyboard.up('a');
+    await page.fill('#projectReference input','NOTE');
+    assert.match(await page.textContent('#projectReference tbody'),/NOTE pitch/);
+    await page.click('[aria-controls=projectSourceView]');
     await page.click('#projectClose');
     assert(await page.isHidden('#projectAudition'));
     await page.evaluate(()=>window.good=false);
@@ -332,6 +355,18 @@ async function check(engine){
       await page.waitForSelector('#gbsRows tr');
       assert.match(await page.textContent('#gbsTitle'),channels===4?/Legend III/:/The Final Fantasy Legend/);
       assert(!await page.isVisible('[aria-controls=sequenceView]'));
+      await page.click('[aria-controls=gbsReference]');
+      assert.equal(await page.locator('#gbsReference button').count(),channels);
+      if(channels===4){
+        await page.click('#gbsReference button:last-child');
+        assert.match(await page.textContent('#gbsReference tbody'),/NOISE/);
+      }
+      await page.click('[aria-controls=gbsKeyboard]');
+      assert(await page.locator('#gbsKeyboard select option').count()>0);
+      await page.evaluate(()=>window.starts=0);
+      await page.keyboard.down('a');
+      await page.waitForFunction(()=>window.starts>0);
+      await page.keyboard.up('a');
       await page.click('[aria-controls=verification]');
       assert.match(await page.textContent('#fetchCheck'),/commands matched/);
       assert.match(await page.textContent('#fetchCheck'),/APU writes matched/);

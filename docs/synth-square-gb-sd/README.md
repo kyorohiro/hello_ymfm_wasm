@@ -6,6 +6,14 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。配布用にはルートで `node scripts/package_itch_square_gb_sd.mjs 0.1.0` を実行。展開後の手順は ZIP 内の START.txt に記載。
 
+## Keyboard と Reference
+
+Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause 中に試奏する。DMG Synth と同じ Guitar / Bass / Ukulele の配列で、画面のキーまたは対応する PC キーを使う。弦・フレット・オクターブを切り替えられる。試奏は単音で、離鍵すると止まる。曲の再生位置やファイルは変わらない。
+
+- **Sound Driver** では CH と発音箇所（命令アドレスと PLAY 回）を選ぶ。Sequence で試奏対象を指定していればその発音を優先する。曲の設定と変調を最長 180 PLAY 分再現する。Unlimited の Project でも候補の抽出は先頭 120 秒まで。Sa・Ga 3 の CH4 はどのキーでも選択した NOISE を鳴らす。
+- **Sound Chip** から Keyboard を開くと、その CH のレジスター設定を使って APU を直接鳴らす。音が出ない場合は出力先、音量、Wave のレベルを確認する。未対応の GBS ではこのモードのみ使える。
+- **Reference** は対応作品ごとに CH を選び、命令名・構文・説明・表示中の Opcode 表記を検索できる。例えば聖剣伝説の CH2 では TEMPO、CH3 では WAVE が見つかる。Reference の CH 選択は編集中の CH を変えない。
+
 ## Sound Chip
 
 Project と GBS Analyzer の再生バー下にある **Sound Chip** で、音源に書き込んだ値と実際の出力波形・スペクトルを確認する。Show all は4CHを並べる。橙の点はトリガー書き込み、数値の強調は変化した設定を示す。表示する音量は初期値、周波数は設定値からの計算で、APU 内のエンベロープやスイープの瞬時値は取得していない。

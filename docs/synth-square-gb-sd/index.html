@@ -99,6 +99,8 @@
 <button aria-controls="sequenceView">Sequence</button>
 <button aria-controls="gbsListing">Trace</button>
 <button aria-controls="gbsChip">Sound Chip</button>
+<button aria-controls="gbsReference" aria-pressed="false">Reference</button>
+<button aria-controls="gbsKeyboard" aria-pressed="false">Keyboard</button>
 <button aria-controls="channels">Channels</button>
 <button aria-controls="registerView">Registers</button>
 <button aria-controls="verification">Driver check</button>
@@ -141,6 +143,8 @@
 <label><input type="checkbox" id="gbsFollow" checked> Follow</label><span id="gbsPosition"></span></div>
 <div class="scroll" id="gbsScroll"><table><thead><tr><th>Play from</th><th>CH</th><th>PC</th><th>Bytes</th><th>Opcode</th><th>Operands</th><th title="Next observed instruction on the same channel">Next PC</th></tr></thead><tbody aria-hidden="true" id="beforeRows"></tbody><tbody id="gbsRows"></tbody><tbody aria-hidden="true" id="afterRows"></tbody></table></div>
 </div>
+<div id="gbsKeyboard" class="performance analysisPane" hidden></div>
+<div id="gbsReference" class="opcodes analysisPane" hidden></div>
 <div id="gbsChip" class="chipPane analysisPane" hidden></div>
 <div id="channels" class="analysisPane" hidden>
 <div class="scroll"><table><thead><tr><th>Channel</th><th>Triggers</th><th>Later writes</th><th>Duty Δ</th><th>Level writes</th><th>Pitch Δ</th><th>Min delay</th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -176,7 +180,11 @@
 <nav class="projectViews" aria-label="Project views">
 <button aria-controls="projectSourceView" aria-pressed="true">Sequence</button>
 <button aria-controls="projectChip" aria-pressed="false">Sound Chip</button>
+<button aria-controls="projectReference" aria-pressed="false">Reference</button>
+<button aria-controls="projectKeyboard" aria-pressed="false">Keyboard</button>
 </nav>
+<div id="projectKeyboard" class="performance analysisPane" hidden></div>
+<div id="projectReference" class="opcodes analysisPane" hidden></div>
 <div id="projectChip" class="chipPane analysisPane" hidden></div>
 <div id="projectSourceView">
 <div class="row"><div id="projectChannels"><button>CH1</button><button>CH2</button><button>CH3</button><button hidden>CH4</button></div><button id="backToSequence" hidden>← Back to Sequence</button><code id="projectPath"></code></div>

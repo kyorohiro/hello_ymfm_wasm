@@ -4,6 +4,17 @@ import {frame} from '../flow_player.js';
 import {auditionNote} from '../driver/apu.js';
 import {hex} from './tables.js';
 
+export function renderNote(context,apu,ticks){
+  const buffer=context.createBuffer(2,frame(ticks.length),44100);
+  for(let i=0;i<ticks.length;i++){
+    for(const word of ticks[i])apu.writeGameboyApu(word>>8,word&255);
+    const pcm=apu.processFrames(frame(i+1)-frame(i));
+    buffer.copyToChannel(pcm.left,0,frame(i));
+    buffer.copyToChannel(pcm.right,1,frame(i));
+  }
+  return buffer;
+}
+
 export function bindAudition(audio,project){
   const $=id=>document.getElementById(id);
   const field=name=>$((project?'project':'sd')+name);
@@ -56,7 +67,7 @@ export function bindAudition(audio,project){
     choice.selectedIndex=Math.max(0,notes.findLastIndex(n=>n.call<=call));
     describe();
   }
-  const visible=()=>!box.hidden&&notes.length&&(project?!$('project').hidden:
+  const visible=()=>!box.closest('[hidden]')&&notes.length&&(project?!$('project').hidden:
     !$('trace').hidden&&!$('sdTables').hidden&&!$('sequenceView').hidden);
   const reset=bindKeyboard(keys,visible,async midi=>{
     const current=session={};
@@ -71,13 +82,7 @@ export function bindAudition(audio,project){
       if(session!==current||!prepared)return;
       const {context,apu}=prepared;
       // Finite single-note preview. The original score never advances here.
-      const buffer=context.createBuffer(2,frame(ticks.length),44100);
-      for(let i=0;i<ticks.length;i++){
-        for(const word of ticks[i])apu.writeGameboyApu(word>>8,word&255);
-        const pcm=apu.processFrames(frame(i+1)-frame(i));
-        buffer.copyToChannel(pcm.left,0,frame(i));
-        buffer.copyToChannel(pcm.right,1,frame(i));
-      }
+      const buffer=renderNote(context,apu,ticks);
       const node=current.node=context.createBufferSource();
       node.buffer=buffer;
       node.connect(context.destination);
@@ -88,5 +93,5 @@ export function bindAudition(audio,project){
       if(session===current){release();status.textContent=error.message;}
     }
   },release);
-  return {select,release,close};
+  return {select,release,close,selected:()=>notes[choice.selectedIndex]};
 }

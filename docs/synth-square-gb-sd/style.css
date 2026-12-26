@@ -301,3 +301,21 @@ h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
 #workbench .chipOutput button{font-size:12px;color:#deeee8;background:#264246;border-color:#547070;padding:2px 7px}
 #workbench .chipOutput button[aria-pressed=true]{color:#152f30;background:#99e2bf}
 .chipOutput canvas{display:block;width:100%;height:clamp(76px,13vh,132px)}
+
+.performance,.opcodes{padding:8px 2px;font-size:14px}
+.performance .row,.opcodes .row{gap:6px 12px;margin-bottom:8px}
+.performance .row>div,.opcodes .row>div{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.performance .row>.modeSwitch{gap:0}
+.performance p,.opcodes p{color:#475960;margin:6px 0 12px}
+.performance .is-selected{background:#095f54;color:#fff}
+.performance output{color:#86432f;font-weight:bold}
+.performance .key-row{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(2px,.4vw,6px);margin:5px 0}
+.performance .key-row:nth-child(3){padding-left:3%}
+.performance .key-row:nth-child(4){padding-left:7%}
+#workbench .performance .key{display:grid;min-width:0;padding:9px 0;touch-action:none;user-select:none}
+.performance .key span{font:clamp(10px,2vw,13px) monospace}
+.opcodes table{width:100%;font-size:13px}
+.opcodes td{white-space:normal;vertical-align:top}
+.opcodes td:nth-child(-n+2){font-family:monospace;color:#095f54}
+.opcodes input{padding:5px 8px}
+.opcodes :is(th,td){text-align:left;white-space:normal;overflow-wrap:anywhere}

@@ -13,6 +13,8 @@ import {bindTransport,positionLabel} from '../transport.js';
 import {streamApu} from '../driver/apu.js';
 import {streamPlayer,streamLabel} from '../stream_player.js';
 import {flowPlayer} from '../flow_player.js';
+import {bindPerformance} from '../keyboard_view.js';
+import {bindReference} from '../sequencer/reference_view.js';
 import {bindChip} from '../chip.js';
 import {gbsCursor,registerSnapshot,renderWindow} from '../analyzer/gbs_playback.js';
 
@@ -21,17 +23,28 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const panel=$('project'),text=$('projectText'),host=$('projectEditor');
   const play=$('projectPlay'),pause=$('projectPause'),halt=$('projectStop');
   const chip=bindChip($('projectChip'),current=>audio(current,2));
-  const transport=bindTransport($('projectTransport'),'project',chip);
+  const reference=bindReference($('projectReference'));
+  const keyboard=bindPerformance($('projectKeyboard'),{chip,audio,driver(direct){
+    if(direct)return {profile:current.profile};
+    const result=runProject(fs,song,seconds.value==='unlimited'?120:Number(seconds.value));
+    return {profile:current.profile,channel,call:task?.call,notes:result.notes,selected:audition.selected(),
+      preview:(note,midi)=>auditionProjectNote(linked(),current.profile,note,midi)};
+  }});
+  const transport=bindTransport($('projectTransport'),'project',chip,keyboard);
   const views=panel.querySelectorAll('.projectViews button');
-  function showChip(active){
-    if(active)audition.close();else chip.release();
-    $('projectChip').hidden=!active;
-    $('projectSourceView').hidden=active;
-    for(const b of views)b.setAttribute('aria-pressed',String(!$(b.getAttribute('aria-controls')).hidden));
-    if(active)chip.show();
+  function showView(id){
+    const fromChip=!$('projectChip').hidden;
+    keyboard.release();audition.release();chip.release();
+    for(const b of views){
+      const name=b.getAttribute('aria-controls');
+      $(name).hidden=name!==id;
+      b.setAttribute('aria-pressed',String(name===id));
+    }
+    if(id==='projectChip')chip.show();
+    if(id==='projectReference')reference(current.profile,channel);
+    if(id==='projectKeyboard')keyboard.show(fromChip?true:undefined);
   }
-  views[0].onclick=()=>showChip(false);
-  views[1].onclick=()=>showChip(true);
+  for(const b of views)b.onclick=()=>showView(b.getAttribute('aria-controls'));
   const seconds=$('projectSeconds');
   const tabs=[...$('projectChannels').children];
   let fs,song,path,parts,channel=1,editor,loading,task,player,current;
@@ -126,7 +139,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     }catch(error){audition.close();report(error);}
   }
   function stop(){
-    audition.release();
+    keyboard.release();audition.release();
     task=null;player?.stop();player=null;
     editor?.highlight(null);
     transport('Stopped');
@@ -239,7 +252,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     if(!keepAudition&&!view)audition.close();
     back.hidden=true;back.onclick=null;
     tables=null;
-    show(true);stop();showChip(false);
+    show(true);stop();showView('projectSourceView');
     if(next!==song&&next.endsWith('.seq'))chip.clear();
     path=next;persist();
     const owner=current;
@@ -425,9 +438,12 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   };
   pause.onclick=()=>player?.toggle();
   halt.onclick=stop;
-  seconds.onchange=()=>{audition.close();if(task)stop();};
+  seconds.onchange=()=>{
+    audition.close();if(task)stop();
+    if(!$('projectKeyboard').hidden)keyboard.show();
+  };
   play.onclick=()=>start(false);
-  $('projectStep').onclick=()=>player?player.step():start(true);
+  $('projectStep').onclick=()=>{keyboard.release();if(player)player.step();else start(true);};
   async function start(step){
     audition.close();stop();transport('Loading','Loading audio…');
     const token=task={},isCurrent=()=>task===token;

@@ -207,6 +207,8 @@ export function bindSequenceView(stop,updateTrace,audio){
   buttons.forEach((button,i)=>button.onclick=()=>select(i+1));
   follow.onchange=()=>position(call,true);
   return {
+    channel:()=>channel,selected:audition.selected,
+    attacks(){if(parts)preview();return result?.notes;},
     preview,programs:()=>result?.programs,release:audition.release,
     load(data){audition.close();editor?.clear();input=null;mode(null);input=data;channel=null;call=null;active=null;source.replaceChildren();lines.clear();events=[];},
     show(){if(channel===null)select(1);else position(call,true);},

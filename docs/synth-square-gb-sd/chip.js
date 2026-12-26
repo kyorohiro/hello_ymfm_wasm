@@ -172,10 +172,10 @@ export function bindChip(root,audio){
     session=null;player?.stop();player=null;note=undefined;reset();paint();
   }
   const canPlay=()=>!box.disabled&&!root.closest('[hidden]')&&!document.querySelector('dialog[open]');
-  const reset=bindKeyboard(find('.chipKeys'),canPlay,async midi=>{
+  async function play(midi,onError){
     const id=session={};
     note=midi;dirty=true;paint();
-    function fail(error){release();info.textContent=error.message;}
+    function fail(error){release();info.textContent=error.message;onError?.(error);}
     try{
       const prepared=await audio(()=>id===session);
       if(id!==session||!prepared)return;
@@ -189,9 +189,10 @@ export function bindChip(root,audio){
       player=streamPlayer(prepared.context,prepared.apu,next,()=>null,()=>{},fail,{ahead:.07});
       player.resume();
     }catch(error){if(id===session)fail(error);}
-  },release);
+  }
+  const reset=bindKeyboard(find('.chipKeys'),canPlay,play,release);
   build();paint();
-  return {release,show(){paint();output();},output,
+  return {release,play,channel:()=>ch,select:i=>tabs[i].click(),registers:()=>v.slice(),show(){paint();output();},output,
     clear(){triggers.clear();last=[];original=initialRegisters();v=original.slice();edited=false;release();},
     transport(next){
       if(state===next&&!session)return;

@@ -13,6 +13,8 @@
 
 ## 既存リポジトリ内の再利用
 
+Keyboard は [DMG Synth と共用の鍵盤 UI](../synth/synth_keyboard.js) を利用する。配列と入力モードは Tetorica の試奏機能。Reference は Monaco と共通の [聖剣伝説・Sa・Ga 2 の命令定義](sequencer/language.js) と [Sa・Ga 1・3 の命令定義](project/legend.js) から生成する。解析根拠は [SPEC](SPEC.md) と [PROBES](PROBES.md) に記録している。
+
 [GBS driver](../vgm_analyzer/gbs/driver.js)・[CPU](../vgm_analyzer/gbs/cpu.js)・[GBS 入力](../synth-dmg/gbs.js) は BSD-3-Clause。[fflate](../playground/vendor/fflate-LICENSE) は MIT。[DMG コアの出典](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/README.md) と [ライセンス](../../third_party/tetorica-soundchip-native/vendor/mame-gameboy/LICENSE) を保持。MAME gb.cpp 0e6df89e98f10a05af5fd4df32572982e1709c81、gb.h fca00cace9e40ca70d82bbcc6dbd82167325e12b。配布時は [既存の著作権表示](../attribution.md) と個別ライセンスを含める。ベースのリポジトリは 53cc0baf。
 
 ## CH2 実験を追うための索引
