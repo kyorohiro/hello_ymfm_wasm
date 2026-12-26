@@ -6,6 +6,19 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。アプリ本体の単独 ZIP 配布は未対応。
 
+## M5 までにできること
+
+| 目的 | 入口 | 保存されるもの |
+| --- | --- | --- |
+| 原本の命令と発音を追う | GBS Analyzer → Open GBS / ZIP… | 原本はセッション内のみ。確認済みの版は解析後に別途 Project を作成する |
+| 原本と変更後の挙動を比較する | GBS Analyzer → Edit copy | 一時編集。残すときは Save .seq を使う |
+| 自作・取り込み済みの曲を編集する | Project → Files → sequences/ | 曲と共有表をブラウザーに自動保存。Project ZIP で持ち出せる |
+| 発音時点の設定で鍵盤を弾く | Project → NOTE を右クリック → Audition Instrument | 変更した共有表。試奏した音を単独の楽器ファイルとしては保存しない |
+
+GBS がなくても初期 Project の `main.seq` で始められる。CH1 の NOTE を試奏し、Volume を開いて値を変え、同じ鍵を押し直すと違いを確認できる。
+
+**検証範囲**　[確認済みの2版](analyzer/gbs_sequence.js) に限り、聖剣伝説（FFA）30曲と Sa・Ga2（FFL2）19曲の[各冒頭30秒](PROBES.md#m4-project)で命令位置、表参照、APU 書き込みを照合した。全曲の終端や他の版は未検証。[鍵盤試奏](PROBES.md#m5-audition) は762条件中705条件で180 PLAY 分、残る57条件は取り込めた範囲で Analyzer の単音モデルと一致した。
+
 ## Project で作曲・保存する
 
 上の **Project** 一覧で切り替える。最初は自作用の Tetorica（FFA）。各 Project は独立した Files と作成時に決めた1種類のドライバーを持つ。切り替えると再生が止まり、前回選択したファイル、曲、CH、フォルダーの開閉状態が戻る。左上の **☰** に New、Import、Export がある。
@@ -82,11 +95,11 @@ Playback で GBS driver（初期値）と Tetorica driver（独自実装）を�
 
 ## 境界とデータ設計
 
-- 互換層は作品・地域・版ごとに識別する。プロファイルはユーザーが明示し、GBS タイトルから ROM 版を推定しない。英語版の資料に基づく静的解析と、実行した GBS の観測を別ビューにする。
-- 入力は読み取り専用、セッション限定。GBS は [ファイル展開](../synth-dmg/gbs.js) と [SM83 簡易実行器](../vgm_analyzer/gbs/driver.js) を再利用。レジスターの書き込みをサンプル時刻付きで観測する。DMG の音色、Voice 割当、Cassette、設定を読み書きしない。
+- 互換層は作品・地域・版ごとに識別する。新規作成時はドライバーを選ぶ。GBS の取り込み時はファイルの SHA-256 で確認済みの版を識別する。英語版の資料に基づく静的解析と、実行した GBS の観測を別ビューにする。
+- 原本 GBS は読み取り専用、セッション限定。展開した曲と共有表は Project に保存する。GBS は [ファイル展開](../synth-dmg/gbs.js) と [SM83 簡易実行器](../vgm_analyzer/gbs/driver.js) を再利用。レジスターの書き込みをサンプル時刻付きで観測する。DMG の音色、Voice 割当、Cassette、設定を読み書きしない。
 - 音源は [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) と既存 WASM。DMG の audio.js と code_host.js はプリセット依存のため直接採用しない。自作音色の試奏は TETORICA 独自機能。Code タブは休止中。保存済みの JS は実行しない。
 - [Virtual Files](../js/tetorica_virtual_files/filesystem.js) の構成は [M4 Project](SPEC.md#m4-project) を参照。
-- 互換ランタイムは将来、トラック別 PC、待ち、音長、表カーソル、ループ状態から時刻付き書き込みを出す。比較は同じ APU に入力する前のアドレス・値・順序・時刻で行う。原作側の仕様を特定できるまで、試奏用の MIDI 番号や独自の時間単位を原作命令として扱わない。
+- [独自ドライバー](driver/apu.js) はトラック別 PC、待ち、音長、表カーソル、ループ状態から時刻付き書き込みを出す。比較は同じ APU に入力する前のアドレス・値・順序・時刻で行う。鍵盤試奏用の MIDI 番号は Tetorica の入力方式。
 
 Next PC は同じ CH が次に読んだ命令番地。JUMP / REPEAT / REPEAT 2 / JUMPIF の指定先と一致した行に ↪ を付ける。窓の最後など、次の読み取りがないときは — を表示する。Step は命令単位ではなくドライバー呼び出し単位で進む。
 
@@ -96,19 +109,22 @@ Next PC は同じ CH が次に読んだ命令番地。JUMP / REPEAT / REPEAT 2 /
 - 既存の実験はフッターの [Experimental tools](lab.html) にまとめた。[lab.js](lab.js) は実験画面でのみ読み込む。下記の Sequence lab、Pulse lab、Instrument tables はこちらで試せる。
 - [命令の読み取り](sequence.js)、[再生制御](flow_player.js)、[レジスター表示](sequence_monitor.js) は共通。
 
-## 試す
+## Analyzer と実験画面を試す
 
-1. [Analyzer](index.html) で手元の GBS / ZIP を選択。5–120 秒は集計窓の設定。各 CH の直近128トリガーについて、最初の128更新時刻を確認できる。同時刻の上下バイトは最終値を表示。集計は窓全体。解析後に Play で選択した窓だけを再生できる。自動再生や曲データの保存は行わない。
-2. Sequence にトラック断片を16進数で入力する。例として `E0 01 D3 FF` を CH1 と CH3 で比較するとオペランド長の違いが分かる。GBS profile と CH を切り替え、`E7 8F FF` を比較すると [作品による解釈の違い](PROBES.md) が分かる。プロファイルが変えるのは現時点では E7 のみ。自動で ROM 全体を解釈する機能はまだない。
+1. [Analyzer](index.html) で手元の GBS / ZIP を選択。5–120 秒は集計窓の設定。各 CH の直近128トリガーについて、最初の128更新時刻を確認できる。同時刻の上下バイトは最終値を表示。集計は窓全体。解析後に Play で選択した窓だけを再生できる。自動再生はしない。対応版の Project への取り込みと自動保存は上記のとおり。
+2. ここからは [Experimental tools](lab.html) を開く。Sequence にトラック断片を16進数で入力する。例として `E0 01 D3 FF` を CH1 と CH3 で比較するとオペランド長の違いが分かる。GBS profile と CH を切り替え、`E7 8F FF` を比較すると [作品による解釈の違い](PROBES.md) が分かる。プロファイルが変えるのは現時点では E7 のみ。自動で ROM 全体を解釈する機能はまだない。
 3. Pulse lab で CH2 の Duty、初期音量、減衰速度を決めて1秒試奏する。音量変化は実際に APU に任せる。独自 API は `pulse(write, settings)` で作成し、`instrument.noteOn(60)`、必要なフレームを生成、`instrument.noteOff()` の順。write は FF10 基準のレジスターオフセットと値を受け取る。原作側の音符番号とは無関係。
 4. Instrument tables で CH2 bytes に `90 9E 9F 80` と入力し、継続と休符を比較する。9E を 90 に変更すると同じ音の再発音と表の先頭への復帰を確認できる。[比較実験](PROBES.md) の条件に限定した表示。
 
 5. Sequence 内の Loop trace を開く。初期例はカウンターを3に設定し、CH2 を発音してから残り1なら終了する。比較値を 01 から 02 にすると2周目で終了する。テキストのラベルは開始番地に追従する。以下の16進例は各 CH の Show Hex を押して入力し、開始番地を変更した場合は分岐先も合わせる。E7 は十進128固定、表示は先頭1024行まで。Play で同じ高さのパルスを3回試奏できる。Instrument tables で E0 と E4 を変更すると次の Play から反映される。試奏は先頭の時間を消費する命令が下位 0〜D、FF まで600 PLAY 間隔以内の断片に限る。
 
+6. 同じ画面で `D2 90 D8 90 9C FF` を入力し、Play を押す。D2 でオクターブを設定し、D8 で1段上げ、9C でさらに1オクターブ上を鳴らす。Period code 列は順に $60B、$706、$783。Instrument tables のビブラート初期値は広い音域で試せるよう −1、+1 に変更した。
+
 ## 再検証
 
 ルートから `node --test docs/synth-square-gb-sd/*.test.mjs docs/vgm_analyzer/gbs_driver.test.mjs` と `node scripts/check_square_gb_sd_browser.cjs` を実行。後者は Playwright の Chromium / WebKit が必要。自作のカウンターで既存の captureGbs → VGM パーサーと末尾64書き込みの時刻・値・順序を比較。共通 CPU を使用しており、独立エミュレーターとの照合は未実施。手元の GBS に自作入力を与える比較は [別途実施](PROBES.md)。
-6. 同じ画面で `D2 90 D8 90 9C FF` を入力し、Play を押す。D2 でオクターブを設定し、D8 で1段上げ、9C でさらに1オクターブ上を鳴らす。Period code 列は順に $60B、$706、$783。Instrument tables のビブラート初期値は広い音域で試せるよう −1、+1 に変更した。
+
+## Experimental tools の実験例
 
 ### 2つの Pulse を試す
 
