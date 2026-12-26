@@ -290,3 +290,24 @@ CH1 の E0、E4、D3 の後に 00〜DF 各1件、および E0、E1、E3+E2、E4�
 - A=128、B=0 の 90 → 9E では表を継続。C0 → 9E では PLAY 3 から次の tick を待ち、観測中に E4 の書き込みなし。同じ C0 → 9E で B=32 にすると PLAY 10 に待ちが明け、CH2 は PLAY 12 に +1 を書く。
 
 5 × 6 × 13 × 2 で各780条件、2作品で1,560条件が一致。実験 A〜S 累計46,500条件。
+
+### GBS monitor と VGM 変換の照合
+
+[ローカル用検査](check_gbs_window.mjs) を使い、冒頭の表と同じ SHA-256 のユーザー提供 GBS を変更せずに検査した。各曲の最初の 5 秒を対象にホスト初期化 3 件を含む全書き込みを時刻・順序・レジスター・値で照合。ファイル出力と音声出力はない。
+
+```sh
+node docs/synth-square-gb-sd/check_gbs_window.mjs /path/to/ffa.gbs /path/to/ffl2.gbs
+```
+
+| GBS | 曲数 | 一致した書き込み | 不一致 |
+|---|---:|---:|---:|
+| Final Fantasy Adventure | 30 | 14,412 | 0 |
+| Final Fantasy Legend II | 19 | 10,584 | 0 |
+
+[GBS 実行器の captureGbs](../vgm_analyzer/gbs/driver.js) と [VGM パーサー](../js/ym2612vgm.js) を経由した結果との比較。SM83 は共通のため、実機との比較や全曲全区間の保証は含まない。[合成入力のテスト](gbs_playback.test.mjs) ではタイマーと VBlank の両方を確認する。
+
+### GBS Sequence の命令観測
+
+上の [check_gbs_window.mjs](check_gbs_window.mjs) で同じ2ファイルを指定すると、5秒の書き込み照合に続いて各曲の冒頭30秒の [命令取得位置](SPEC.md) を検査する。FFA は30曲で14,137件、FFL2 は19曲で11,514件。全曲で CH1〜3 の先頭番地が曲表に一致し、作品内で曲表の行の重複はなく、UNKNOWN や引数不足もなかった。命令の意味や独自演奏の正しさは別途検証する。
+
+リポジトリ直下で `node scripts/check_square_gb_sd_browser.cjs <FFA.gbs> <FFL2.gbs>` を実行。Chromium と WebKit で各ファイルの CH2 に絞り、時刻ボタンと音声開始オフセットの差が1ms未満であることを確認した。

@@ -22,11 +22,11 @@ function decode(op,ch){
   if(op===0xe0)return ['VOLUME',ch===3?1:2];
   return controls.get(op)??['UNKNOWN',0];
 }
-export function disassemble(bytes,ch,profile='unknown'){
+export function disassemble(bytes,ch,profile='unknown',limit=Infinity){
   if(!['unknown','ffa','ffl2'].includes(profile))throw Error('Unsupported GBS profile');
   if(![1,2,3].includes(ch))throw Error('Select CH1–3');
   const rows=[];
-  for(let pc=0;pc<bytes.length;){
+  for(let pc=0;pc<bytes.length&&rows.length<limit;){
     const op=bytes[pc];
     if(op===0xe7&&ch!==2){
       const name={ffa:'SELF LOOP at $4361 · decoding stopped',

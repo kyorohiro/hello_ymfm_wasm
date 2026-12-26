@@ -1,0 +1,456 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {counterBoundary,traceFlow,stereoWrites} from './flow.js';
+import {prepareSequence,renderSequence,sequenceVgm} from './sequence_vgm.js';
+import {bindComparison} from './compare_panel.js';
+import {bindSequenceMonitor} from './sequence_monitor.js';
+import {bindRoll} from './piano_roll.js';
+import {flowPlayer,frame} from './flow_player.js';
+import {assemble,toSource} from './sequence_text.js';
+import {disassemble} from './sequence.js';
+import {pulsePreview,previewCommands,pulsePhase} from './timing.js';
+import {pulse,tablePulse,tableWave} from './instrument.js';
+import {bindTableEditor} from './table_editor.js';
+import {bindSequenceFiles} from './sequence_files.js';
+import {bindTableFiles} from './table_files.js';
+import {bindWaveEditor} from './wave_editor.js';
+import {bindKeyboard} from './keyboard.js';
+import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
+import moduleFactory from '../generated/gameboy_apu_wasm.js';
+
+const $=id=>document.getElementById(id);
+function createMonitor(id){
+  const root=$(id);
+  root.append($('channelTemplate').content.cloneNode(true));
+  return bindSequenceMonitor(root,id==='gbsMonitor');
+}
+const flowMonitor=createMonitor('flowMonitor');
+const hex=(v,n=2)=>v.toString(16).toUpperCase().padStart(n,'0');
+for(const button of document.querySelectorAll('nav button'))button.onclick=()=>{
+  for(const item of document.querySelectorAll('nav button')){
+    item.setAttribute('aria-pressed',String(item===button));
+    $(item.dataset.panel).hidden=item!==button;
+  }
+  stop();
+};
+function readHex(id){
+    const words=$(id).value.trim().split(/\s+/);
+    if(words.some(w=>!/^([a-f\d]{2})$/i.test(w)))throw Error('Enter space-separated hex bytes.');
+    return Uint8Array.from(words,w=>parseInt(w,16));
+}
+function decode(){
+  try{
+    const rows=disassemble(readHex('hex'),Number($('channel').value),$('profile').value);
+    $('listing').textContent=rows.map(r=>hex(r.pc,4)+'   '+Array.from(r.data,v=>hex(v)).join(' ').padEnd(14)+r.name+' '+r.args.map(v=>'$'+hex(v)).join(' ')).join('\n');
+  }catch(error){$('listing').textContent=error.message;}
+}
+$('hex').oninput=$('channel').onchange=$('profile').onchange=decode;decode();
+let context,engine,source,generation=0;
+const clearComparison=bindComparison(compileEditor);
+const roll=bindRoll($('pianoRoll'));
+let held=null,transport=null;
+let marked=[];
+function clearMarks(){
+  for(const row of marked)row.removeAttribute('aria-current');
+  marked=[];
+}
+const resetKeys=bindKeyboard($('keys'),()=>!$('tables').hidden,playKey,stop);
+function stop(){
+  generation++;
+  flowMonitor.clear();
+  transport?.stop();
+  transport=null;
+  roll.position(null);
+  clearMarks();
+  $('flowPause').disabled=true;
+  $('flowPause').textContent='Pause';
+  $('flowStep').disabled=$('flowPlay').disabled;
+  $('flowWrites').textContent=$('flowPC').textContent='';
+  source?.stop();source?.disconnect();source=null;
+  if(held){
+    clearTimeout(held.timer);
+    for(const node of held.nodes){node.stop();node.disconnect();}
+    held.instrument?.noteOff();
+    held=null;
+    $('keyStatus').textContent='Ready';
+  }
+  resetKeys();
+  $('sound').textContent=$('flowSound').textContent='';
+}
+$('stop').onclick=stop;
+function values(){$('vol').textContent=$('volume').value;$('pace').textContent=$('decay').value;}
+$('volume').oninput=$('decay').oninput=values;values();
+async function prepareApu(ticket){
+    context??=new AudioContext();
+    engine??=GameboyApuAudioEngine.create({moduleFactory,masterVolume:.22});
+    const [apu]=await Promise.all([engine,context.resume()]);
+    if(generation!==ticket)return;
+    apu.reset();
+    return apu;
+}
+
+// Schedule short, contiguous buffers. Derive every boundary from the total
+// PLAY count so rounding to 44.1 kHz cannot accumulate over a long hold.
+
+function readWaveBank(){
+  const bytes=readHex('waveBank');
+  if(bytes.length%16)throw Error('CH3 · enter 16 bytes per waveform');
+  return bytes;
+}
+const waveSettings=bindWaveEditor(readWaveBank);
+const firstStep=channel=>channel===3?2:pulsePhase(channel)||3;
+let auditionChannel=2;
+const channels=document.querySelectorAll('[data-audition]');
+function selectAudition(channel){
+  $('waveEditor').hidden=channel!==3;
+  $('levelsGraph').hidden=$('pulseVolume').hidden=$('prediction').hidden=channel===3;
+  if(channel!==auditionChannel){
+    stop();
+    auditionChannel=channel;
+    $('firstUpdate').textContent='';
+  }
+  for(const button of channels)button.setAttribute('aria-pressed',String(Number(button.dataset.audition)===channel));
+  const first=firstStep(channel);
+  $('phaseHint').textContent='Table steps · PLAY '+[first,first+3,first+6].join(', ')+'…';
+}
+for(const button of channels){
+  button.onclick=()=>selectAudition(Number(button.dataset.audition));
+}
+selectAudition(auditionChannel);
+
+async function playKey(key){
+  const channel=auditionChannel;
+  const ticket=generation;
+  const status=$('keyStatus');
+  const session=held={nodes:new Set()};
+  status.textContent='Preparing APU…';
+  function fail(error){
+    if(ticket!==generation)return;
+    stop();
+    status.textContent=error.message;
+  }
+  try{
+    const settings=channel===3
+      ?{...waveSettings(),vibrato:{address:0x5200,bytes:readHex('offsets')}}
+      :tableSettings();
+    const apu=await prepareApu(ticket);
+    if(!apu||ticket!==generation)return;
+    const first=firstStep(channel);
+    const changes=[];
+    let call=-1,when=context.currentTime;
+    apu.writeGameboyApu(22,128);
+    apu.writeGameboyApu(20,119);
+    apu.writeGameboyApu(21,channel===1?0x11:channel===2?0x22:0x44);
+    const instrument=session.instrument=(channel===3?tableWave:tablePulse)((reg,value)=>{
+      apu.writeGameboyApu(reg,value);
+      if(call+1===first)changes.push('NR'+(reg+(channel===1?10:channel===2?15:20))+'='+hex(value));
+    },{...settings,channel});
+    instrument.noteOn(key);
+    call=0;
+    function fill(){
+      if(ticket!==generation)return;
+      try{
+        const now=context.currentTime;
+        when=Math.max(when,now);
+        while(when<now+.08){
+          const base=frame(call);
+          const buffer=context.createBuffer(2,frame(call+3)-base,44100);
+          for(let i=0;i<3;i++,call++){
+            instrument.step();
+            if(call+1===first)$('firstUpdate').textContent='CH'+channel+' · PLAY '+first+' · '+changes.join(' → ');
+            const pcm=apu.processFrames(frame(call+1)-frame(call));
+            buffer.copyToChannel(pcm.left,0,frame(call)-base);
+            buffer.copyToChannel(pcm.right,1,frame(call)-base);
+          }
+          const node=context.createBufferSource();
+          node.buffer=buffer;
+          node.connect(context.destination);
+          session.nodes.add(node);
+          node.onended=()=>{session.nodes.delete(node);node.disconnect();};
+          node.start(when);
+          when+=buffer.duration;
+        }
+        session.timer=setTimeout(fill,20);
+      }catch(error){fail(error);}
+    }
+    status.textContent='Playing · MIDI '+key+' · CH'+channel+(channel===3?' · Wave · one octave below pulse':' · 50% duty');
+    fill();
+  }catch(error){fail(error);}
+}
+
+async function playBuffer(status,render,onReady){
+  stop();const ticket=generation;
+  try{
+    status.textContent='Preparing APU…';
+    const apu=await prepareApu(ticket);
+    if(!apu||ticket!==generation)return;
+    const trace=status===$('sound')?[]:null;
+    const write=(r,v)=>{apu.writeGameboyApu(r,v);trace?.push('$'+hex(0xff10+r)+'   $'+hex(v));};
+    const buffer=render(apu,write,trace);
+    if(onReady)return onReady(buffer);
+    source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
+    source.onended=()=>{if(ticket===generation){source.disconnect();source=null;status.textContent='Ready';}};
+    source.start();status.textContent='Playing';
+  }catch(error){if(ticket===generation)status.textContent=error.message;}
+}
+
+$('play').onclick=()=>playBuffer($('sound'),(apu,write,trace)=>{
+    write(22,128);write(20,119);write(21,34);
+    const instrument=pulse(write,{duty:$('duty').selectedIndex,volume:Number($('volume').value),decay:Number($('decay').value)});
+    instrument.noteOn($('key').valueAsNumber);
+    const buffer=context.createBuffer(2,44100,44100);
+    for(let i=0;i<44100;i+=1024){
+      const pcm=apu.processFrames(Math.min(1024,44100-i));
+      buffer.copyToChannel(pcm.left,0,i);buffer.copyToChannel(pcm.right,1,i);
+    }
+    instrument.noteOff();
+    $('writes').textContent=trace.join('\n');
+    return buffer;
+});
+window.addEventListener('pagehide',()=>{stop();engine?.then(a=>a.dispose(),()=>{});engine=null;context?.close();context=null;});
+
+function tableSettings(){return {
+      volume:{address:0x5100,bytes:readHex('levels')},
+      vibrato:{address:0x5200,bytes:readHex('offsets')}};}
+function preview(){
+  clearComparison();
+  const rows=$('updates');
+  rows.replaceChildren();
+  $('pitchSummary').textContent='';
+  try{
+    const {notes,tempos,changes}=previewCommands(Number($('tempo').value),readHex('fragment'));
+    const {events,summary}=pulsePreview(tempos,notes,tableSettings());
+    const {end,onset,loop,min,max}=summary;
+    const elapsed=calls=>(calls*70224*1000/4194304).toFixed(2)+' ms';
+    $('pitchSummary').textContent=[
+      'First note + holds · PLAY 1–'+(end-1),
+      onset===null?'No pitch shift':'First shift at PLAY '+onset+' (+'+elapsed(onset-1)+')',
+      min===null?'No E4 write':'E4 offsets '+min+' to '+max,
+      loop===null?'No table repeat':'Table loop '+loop+' PLAY ('+elapsed(loop)+')'
+    ].join(' · ');
+    let total=0;
+    function add(call,label,writes){
+      if(++total>256)return;
+      const row=rows.insertRow();
+      row.insertCell().textContent=call;
+      row.insertCell().textContent=elapsed(call-1);
+      const dacOff=writes.some(([r,v])=>r===7&&v<8);
+      row.insertCell().textContent=dacOff?label+' · DAC off':label;
+      row.insertCell().textContent=writes.map(([r,v])=>'NR'+(15+r)+'='+hex(v)).join(' → ')||'—';
+    }
+    for(const [i,event] of events.entries()){
+      if(changes[i]!==undefined)add(event.start,'E7 '+hex(changes[i])+' · Tempo '+changes[i],[]);
+      const action={14:'Continue',15:'Rest'}[notes[i]&15]??'Note';
+      add(event.start,hex(notes[i])+' · '+action,event.writes);
+      for(const {call,writes} of event.updates)add(call,'Table',writes);
+    }
+    const stalled=events.at(-1).stall;
+    if(!stalled)add(events.at(-1).end,'FF · End',[[8,255],[9,7]]);
+    $('previewStatus').textContent=(total>256?'First 256 rows · ':'')+
+      (stalled?'E7 00 · sequence paused · 512 PLAY preview · '+
+        (stalled==='waiting'?'Table updates waiting for next tick. ':'No further sequence commands. '):'')+
+      'Prediction · startup writes omitted · NR24 bit 7 retriggers the pulse.';
+  }catch(error){
+    rows.replaceChildren();
+    $('previewStatus').textContent=error.message;
+  }
+}
+for(const id of ['levels','offsets','tempo','fragment'])$(id).oninput=preview;
+preview();
+
+function trackEditor(prefix,channel,start){
+  const text=$(prefix+'Text'),raw=$(prefix+'Bytes'),button=$(prefix+'Mode');
+  const format=bytes=>Array.from(bytes,n=>hex(n)).join(' ');
+  text.value=toSource(readHex(raw.id),channel,start());
+  function bytes(lines){
+    return text.hidden?readHex(raw.id):assemble(text.value,channel,start(),lines);
+  }
+  function setMode(isHex){
+    text.hidden=isHex;
+    raw.hidden=!isHex;
+    button.textContent=isHex?'Show text':'Show Hex';
+  }
+  button.onclick=()=>{
+    try{
+      const base=start();
+      if(!Number.isInteger(base))throw Error('Enter a hex start address.');
+      const data=bytes();
+      if(text.hidden){
+        // Preserve comments and user labels across an inspection-only round trip.
+        const source=toSource(data,channel,base);
+        let prior;
+        try{prior=format(assemble(text.value,channel,base));}catch{/* Original labels may now overflow. */}
+        if(prior!==format(data))text.value=source;
+      }else raw.value=format(data);
+      setMode(!text.hidden);
+      showFlow();
+    }catch(error){$('flowStatus').textContent='CH'+channel+' · '+error.message;}
+  };
+  raw.oninput=text.oninput=showFlow;
+  return {
+    bytes,
+    snapshot:()=>({text:text.value,hex:text.hidden?raw.value:null}),
+    restore(draft){
+      text.value=draft.text;
+      raw.value=draft.hex??'';
+      setMode(draft.hex!==null);
+    }
+  };
+}
+const editors={
+  1:trackEditor('one',1,()=>0x5300),
+  2:trackEditor('flow',2,()=>/^[a-f0-9]{1,4}$/i.test($('base').value)?parseInt($('base').value,16):NaN),
+  3:trackEditor('wave',3,()=>0x5400)
+};
+let currentFlow,flowTimeline;
+function showFlow(){
+  stop();
+  clearComparison();
+  currentFlow=null;
+  $('exportStatus').textContent='';
+  roll.render([]);
+  $('flowExport').disabled=$('flowStep').disabled=$('flowPlay').disabled=true;
+  const body=$('flowRows');
+  body.replaceChildren();
+  try{
+    const address=$('base').value;
+    if(!/^[0-9a-f]{1,4}$/i.test(address))throw Error('Enter a hex start address.');
+    const tracks=[];
+    function track(channel,base){
+      try{
+        const lines=new Map();
+        const bytes=editors[channel].bytes(lines);
+        tracks.push({channel,bytes,base,lines,...traceFlow(bytes,base,channel,$('profile').value)});
+      }catch(error){throw Error('CH'+channel+' · '+error.message);}
+    }
+    track(2,parseInt(address,16));
+    if($('pair').checked)track(1,0x5300);
+    if($('waveOn').checked)track(3,0x5400);
+    const routing=stereoWrites(...[2,1,3].map(ch=>tracks.find(t=>t.channel===ch)));
+    const timeline=tracks.flatMap(track=>track.rows.map(row=>({track,row})));
+    timeline.sort((a,b)=>a.row.call-b.row.call);
+    for(const {track:{channel,bytes,base},row:step} of timeline.slice(0,1024)){
+      const {call,pc,size,before,counter,next,period}=step;
+      const row=body.insertRow();
+      const data=bytes.subarray(pc-base,pc-base+size);
+      const label=disassemble(data,channel)[0].name.split(' · ')[0];
+      const command=label+' '+Array.from(data,v=>hex(v)).join(' ')+
+        (step.op===0xe0&&channel!==3?' · $'+hex(step.volume,4)+(channel===1?' · next note':' · next volume update'):'')+
+        (step.op===0xe4?' · $'+hex(step.vibrato,4):'')+
+        (step.op===0xe6?' · '+['Mute','Right','Left','L + R'][step.stereo]+' · NR51=$'+hex(routing.get(step)):'');
+      for(const value of [call,channel,'$'+hex(pc,4),command,period===null?'—':'$'+hex(period,3),before+' → '+counter,(step.priorSecond??'—')+' → '+(step.second??'—'),next===null?'—':'$'+hex(next,4)])
+        row.insertCell().textContent=value;
+    }
+    roll.render(tracks);
+    currentFlow=tracks;
+    flowTimeline=timeline;
+    $('flowExport').disabled=$('flowStep').disabled=$('flowPlay').disabled=false;
+    const boundary=counterBoundary(tracks,$('profile').value);
+    const summary=boundary?' · Last END at PLAY '+boundary.end+
+      (boundary.resetPlay?' · Counter reset at PLAY '+boundary.resetPlay:' · Counters retained after END')+
+      ' · INIT → '+boundary.initial.join(' / '):'';
+    $('flowStatus').textContent=tracks.map(t=>'CH'+t.channel+' · '+t.reason+' · '+t.rows.length+' steps').join(' / ')+
+      (timeline.length>1024?' · first 1024 shown':'')+summary;
+  }catch(error){
+    $('flowStatus').textContent=error.message;
+  }
+}
+$('waveOn').onchange=()=>{$('waveTrack').hidden=!$('waveOn').checked;showFlow();};
+$('waveBank').oninput=()=>{stop();clearComparison();};
+$('waveBank').addEventListener('change',clearComparison);
+$('pair').onchange=()=>{$('oneTrack').hidden=!$('pair').checked;showFlow();};
+$('profile').addEventListener('change',showFlow);
+$('base').oninput=showFlow;
+showFlow();
+
+$('flowStop').onclick=stop;
+$('loopLab').ontoggle=()=>{if(!$('loopLab').open)stop();};
+function monitor(calls,reads){
+  const display=flowMonitor.start(currentFlow,calls,reads);
+  const positions=new Map();
+  let cursor=0;
+  const rows=$('flowRows').rows;
+  const viewport=$('flowRows').closest('.scroll');
+  let latest=0;
+  return (state,call)=>{
+    display(call);
+    roll.position(call);
+    const end=state==='End';
+    $('flowPause').disabled=end;
+    $('flowPause').textContent=state==='Paused'?'Resume':'Pause';
+    $('flowStep').disabled=end||state==='Playing';
+    $('flowSound').textContent=state+' · PLAY '+call+' / '+(calls.length-1);
+    $('flowWrites').textContent=calls[call].map(([r,v])=>'$'+hex(0xff10+r)+'='+hex(v)).join('  ')||'No register writes';
+    const root=$('flowRows');
+    // Account for every instruction even if animation frames were skipped.
+    if(!flowTimeline[cursor]||flowTimeline[cursor].row.call>call){
+      root.classList.toggle('waiting',latest!==call);
+      return;
+    }
+    while(cursor<flowTimeline.length&&flowTimeline[cursor].row.call<=call){
+      const {track,row}=flowTimeline[cursor];
+      if(row.call!==latest){clearMarks();latest=row.call;}
+      const element=rows[cursor++];
+      if(element){element.setAttribute('aria-current','step');marked.push(element);}
+      const line=track.lines.get(row.pc);
+      positions.set(track.channel,'CH'+track.channel+' $'+hex(row.pc,4)+
+        (line?' L'+line:' +'+(row.pc-track.base))+(row.op===255?' END':''));
+    }
+    root.classList.toggle('waiting',latest!==call);
+    $('flowPC').textContent=[1,2,3].map(ch=>positions.get(ch)).filter(Boolean).join(' · ');
+    const first=marked[0];
+    if(first){
+      const y=first.getBoundingClientRect().top-viewport.getBoundingClientRect().top;
+      if(y<0||y+first.offsetHeight*marked.length>viewport.clientHeight)
+        viewport.scrollTop+=y-viewport.clientHeight/4;
+    }
+  };
+}
+$('flowPlay').onclick=()=>startFlow(false);
+$('flowStep').onclick=()=>transport?transport.step():startFlow(true);
+$('flowPause').onclick=()=>{
+  transport?.toggle();
+};
+function compileEditor(reads){
+  if(!currentFlow)throw Error('Fix the sequence errors before comparing.');
+  const settings=tableSettings();
+  if(currentFlow.some(t=>t.channel===3))settings.wave={address:0x5500,bytes:readWaveBank()};
+  return prepareSequence(currentFlow,settings,reads);
+}
+$('flowExport').onclick=()=>{
+  if(!currentFlow)return;
+  try{
+    const bytes=sequenceVgm(compileEditor());
+    const link=document.createElement('a');
+    const name=$('sequenceName').value.trim().replace(/[^- _\p{L}\p{M}\p{N}]/gu,'_');
+    link.download=(name||'sequence')+'.vgm';
+    link.href=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    link.click();
+    $('exportStatus').textContent=link.download+' · '+bytes.length+' bytes';
+  }catch(error){$('exportStatus').textContent=error.message;}
+};
+function startFlow(singleStep){
+  if(!currentFlow)return;
+  let calls;
+  const reads=[];
+  try{calls=compileEditor(reads);}
+  catch(error){$('flowSound').textContent=error.message;return;}
+  playBuffer($('flowSound'),(apu,write)=>{
+    const buffer=context.createBuffer(2,frame(calls.length-2),44100);
+    renderSequence(calls,write,(count,offset)=>{
+      const pcm=apu.processFrames(count);
+      buffer.copyToChannel(pcm.left,0,offset);
+      buffer.copyToChannel(pcm.right,1,offset);
+    });
+    return buffer;
+  },buffer=>{
+    transport=flowPlayer(context,buffer,calls.length-1,monitor(calls,reads));
+    if(singleStep)transport.step();
+    else transport.resume();
+  });
+}
+
+bindTableEditor($('levels'),0x5100,readHex,preview);
+bindTableEditor($('offsets'),0x5200,readHex,preview);
+bindTableFiles();
+bindSequenceFiles(editors);

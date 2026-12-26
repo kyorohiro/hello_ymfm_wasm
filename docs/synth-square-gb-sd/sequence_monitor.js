@@ -30,7 +30,7 @@ export function sequenceFrames(tracks,calls,reads=[]){
   });
 }
 
-export function bindSequenceMonitor(root){
+export function bindSequenceMonitor(root,gbs=false){
   const tbody=root.querySelector('tbody'),regs=root.querySelector('.registers');
   const readouts=[];
   function cell(parent,tag,label){
@@ -39,19 +39,34 @@ export function bindSequenceMonitor(root){
     parent.append(item);
     return item;
   }
-  for(let i=0;i<3;i++){
+  if(gbs){
+    const headers=root.querySelectorAll('thead th');
+    headers[0].textContent='CH';
+    headers[1].textContent='DAC';
+    headers[2].textContent='Pitch';
+    headers[2].title='Period code or CH4 noise control (NR43)';
+    root.querySelector('.lookups').closest('details').remove();
+    root.querySelector('.registers').previousElementSibling.textContent=
+      'Last writes in hex, including host setup. Env/Lvl = NR12, NR22, NR32 or NR42. CH4 shows NR43 in hex. DAC enabled does not mean audible. Trig marks a trigger write in this call.';
+  }
+  for(let i=0;i<(gbs?4:3);i++){
     const row=tbody.insertRow(),base=i*5;
     cell(row,'th','CH'+(i+1));
     function field(indices,format){readouts.push({el:row.insertCell(),indices,format});}
-    field([],f=>f.states[i]);
-    field([base+3,base+4],({values:v})=>v[base+3]===undefined||v[base+4]===undefined?
+    if(gbs){
+      const dac=i===2?10:base+2;
+      field([dac],({values:v})=>v[dac]===undefined?'—':(v[dac]&(i===2?128:248))?'On':'Off');
+    }else field([],f=>f.states[i]);
+    if(i===3)field([18],f=>f.values[18]===undefined?'—':'$'+hex(f.values[18]));
+    else field([base+3,base+4],({values:v})=>v[base+3]===undefined||v[base+4]===undefined?
       '—':String(((v[base+4]&7)<<8)|v[base+3]));
-    field([base+1],({values:v})=>i===2?'Wave':v[base+1]===undefined?'—':['12.5%','25%','50%','75%'][v[base+1]>>6]);
+    if(i===3)field([],()=>'Noise');
+    else field([base+1],({values:v})=>i===2?'Wave':v[base+1]===undefined?'—':['12.5%','25%','50%','75%'][v[base+1]>>6]);
     field([base+2],({values:v})=>hex(v[base+2]));
     field([21],({values:v})=>['Off','R','L','LR'][((v[21]>>i)&1)|((v[21]>>(i+3))&2)]);
     field([],f=>f.triggers.has(base+4)?'Yes':'—');
   }
-  for(const [label,start,count] of [['NR1',0,5],['NR2',6,4],['NR3',10,5],['NR5',20,3],['Wave',32,16]]){
+  for(const [label,start,count] of [['NR1',0,5],['NR2',6,4],['NR3',10,5],...(gbs?[['NR4',16,4]]:[]),['NR5',20,3],['Wave',32,16]]){
     const group=cell(regs,'div','');
     for(let r=start;r<start+count;r++){
       const name=label==='Wave'?'FF'+hex(16+r):label+(r%5);
@@ -60,7 +75,7 @@ export function bindSequenceMonitor(root){
     }
   }
   const tableCells=[];
-  for(let channel=1;channel<=3;channel++){
+  for(let channel=1;!gbs&&channel<=3;channel++){
     const row=root.querySelector('.lookups tbody').insertRow();
     cell(row,'th','CH'+channel);
     for(const kind of ['volume','vibrato']){
@@ -70,29 +85,30 @@ export function bindSequenceMonitor(root){
     }
   }
   const position=root.querySelector('.monitorPlay');
+  function paint(f,call,label){
+    root.hidden=false;
+    position.textContent=label;
+    for(const {el,key} of tableCells){
+      const entry=f.tables[key];
+      el.classList.toggle('read',entry?.call===call);
+      if(!entry){el.textContent='—';continue;}
+      const {kind,address,value,duration,attack}=entry;
+      const data=kind==='volume'?'$'+hex(value):String(value);
+      const label='$'+hex(address)+' '+data+(attack?' Attack':' ×'+duration)+' @'+entry.call;
+      if(el.textContent!==label)el.textContent=label;
+    }
+    for(const {el,indices,format} of readouts){
+      const value=format(f);
+      if(el.textContent!==value)el.textContent=value;
+      el.className=indices.some(r=>f.changed.has(r))?'changed':indices.some(r=>f.touched.has(r))?'repeated':'';
+    }
+  }
   return {
     clear(){root.hidden=true;},
+    paint,
     start(tracks,calls,reads){
       const frames=sequenceFrames(tracks,calls,reads);
-      return call=>{
-        const f=frames[call];
-        root.hidden=false;
-        position.textContent='PLAY '+call;
-        for(const {el,key} of tableCells){
-          const entry=f.tables[key];
-          el.classList.toggle('read',entry?.call===call);
-          if(!entry){el.textContent='—';continue;}
-          const {kind,address,value,duration,attack}=entry;
-          const data=kind==='volume'?'$'+hex(value):String(value);
-          const label='$'+hex(address)+' '+data+(attack?' Attack':' ×'+duration)+' @'+entry.call;
-          if(el.textContent!==label)el.textContent=label;
-        }
-        for(const {el,indices,format} of readouts){
-          const value=format(f);
-          if(el.textContent!==value)el.textContent=value;
-          el.className=indices.some(r=>f.changed.has(r))?'changed':indices.some(r=>f.touched.has(r))?'repeated':'';
-        }
-      };
+      return call=>paint(frames[call],call,'PLAY '+call);
     }
   };
 }

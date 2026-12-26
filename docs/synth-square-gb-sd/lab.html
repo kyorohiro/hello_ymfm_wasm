@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../tetorica_square_gb_sd_synth.webp">
+<title>TETORICA Square GB SD Synth</title>
+<link rel="stylesheet" href="./style.css">
+<template id="channelTemplate">
+<div class="scroll"><table aria-label="Track events and APU writes"><thead><tr>
+<th>Track</th><th>Event</th><th>Period</th><th>Duty</th><th>Env/Lvl</th><th>Pan</th><th>Trig</th>
+</tr></thead><tbody></tbody></table></div>
+<span class="monitorPlay"></span>
+<details><summary>Register writes · <span class="changed">changed</span> / <span class="repeated">same</span></summary>
+<div>Last bytes written, in hex. Env/Lvl = NR12, NR22 or NR32. Trig = trigger write this PLAY. Hardware envelope and actual output are not measured.</div>
+<div class="registers"></div></details>
+<details><summary>Table reads · Volume / Vibrato</summary>
+<table class="lookups"><thead><tr><th>Track</th><th>Volume</th><th>Vibrato</th></tr></thead><tbody></tbody></table>
+<div>Last pair · address, value × duration, @PLAY. Green = read now. Attack uses the initial volume byte. CH3 sets level directly.</div>
+</details>
+</template>
+<header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>DRIVER LAB · 01</small></header>
+<nav><a href="./index.html">Analyzer</a><button aria-pressed="true" data-panel="sequence">Sequence lab</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">Instrument tables</button></nav>
+<section id="sequence">
+<h2>Track fragment · experimental disassembly</h2>
+<p>Enter one track starting at an opcode. The GBS profile selects how CH1 and CH3 interpret E7 and sets the starting value of Counter 2 in Loop trace. Branches are not executed.</p>
+<div class="row">
+<label>GBS profile <select id="profile"><option value="unknown">Unspecified</option><option value="ffa">Final Fantasy Adventure</option><option value="ffl2">Final Fantasy Legend II</option></select></label>
+<select id="channel" aria-label="Track type"><option value="1">CH1 · Pulse</option><option value="2" selected>CH2 · Pulse</option><option value="3">CH3 · Wave</option></select></div>
+<textarea id="hex" aria-label="Sequence bytes" spellcheck="false" rows="3" maxlength="12000">D3 E5 80 E7 30 FF</textarea>
+<pre id="listing"></pre>
+<details id="loopLab" open>
+<summary>Sequence editor · Loop trace</summary>
+<details id="sequenceFiles">
+<summary>Files · Sequences</summary>
+<p>Save all three track drafts, enabled channels, CH2 address and GBS profile. Save instrument tables separately.</p>
+<div class="row"><input id="sequenceName" value="My sequence" aria-label="Sequence name" maxlength="48">
+<button class="primary" id="saveSequence">Save sequence</button>
+<button id="exportSequence">Export JSON</button><button id="importSequence">Import JSON…</button>
+<input type="file" hidden id="sequenceInput" accept=".json"></div>
+<div id="localSequence"><div class="row"><select id="sequenceList" aria-label="Saved sequences"></select>
+<button id="loadSequence">Load sequence</button><button id="deleteSequence">Delete…</button></div></div>
+<output id="sequenceStatus">Import opens a draft. Save sequence keeps a copy in this browser.</output>
+</details>
+<p>Write one command per line. Changes update the trace immediately. Play uses all enabled tracks.</p>
+<details><summary>Command reference · TETORICA notation</summary>
+<p>NOTE C#, 8 · HOLD 8 · REST 8 · OCTAVE 3 · SHIFT +1<br>
+Pitches C C# D D# E F F# G G# A A# B C+ C#+ · lengths 96 72 48 32 36 24 16 18 12 8 6 4 3</p>
+<p>COUNTER 3 · loop: · REPEAT loop · JUMPIF 1, done · COUNTER2 2 · REPEAT2 loop · JUMP loop · done: · END</p>
+<p>Pulse only · DUTY $80 · VOLUME $5100<br>Wave only · WAVE $5500 · VOLUME $40<br>All · VIBRATO $5200 · STEREO 3</p>
+<p>Use decimal numbers or $hex. A semicolon starts a comment. Editing Hex regenerates text without comments or custom label names.</p>
+<p>E7 fixed at $80 · D3 start · 50% initial duty. E5 sets duty (00, 40, 80 or C0). Both pulses read Instrument tables with independent timing. D0–D7 set octave, D8–DB raise it by 1–4, DC–DF lower it by 1–4. Low digits 0–D select pitch, E continues, F rests. End with FF. Targets are absolute addresses, low byte first.</p>
+<p>EA sets Counter 2. E9 decrements it and jumps if nonzero. Without EA, select a GBS profile above.</p>
+<p><strong>E0 · Pulse volume</strong>　Try 90 E0 07 51 9E 90 FF on both pulses. CH1 switches on the next note, CH2 on the next volume update or note.</p>
+<p><strong>E4 · Vibrato</strong>　Try 90 E4 07 52 8E FF to switch tables during a held note. Edit both tables in Instrument tables.</p>
+<p><strong>E6 · Stereo</strong>　00 Mute · 01 Right · 02 Left · 03 Both. Each track controls its own output.</p>
+</details>
+<label>CH2 start address $<input id="base" value="5000" size="4" maxlength="4"></label>
+<div class="row"><strong>CH2</strong>
+<button id="flowMode">Show Hex</button></div>
+<textarea id="flowText" aria-label="CH2 source" rows="7" spellcheck="false" maxlength="100000"></textarea>
+<textarea hidden aria-label="CH2 bytes" id="flowBytes" rows="2" maxlength="12000" spellcheck="false">E3 03 80 EB 01 0A 50 E2 02 50 FF</textarea>
+<label><input type="checkbox" id="pair"> Add CH1</label>
+<div id="oneTrack" hidden><div class="row"><strong>CH1 · $5300</strong>
+<button id="oneMode">Show Hex</button></div>
+<textarea id="oneText" aria-label="CH1 · $5300 source" rows="7" spellcheck="false" maxlength="100000"></textarea>
+<textarea hidden aria-label="CH1 · $5300 bytes" id="oneBytes" rows="2" maxlength="12000" spellcheck="false">D2 E3 03 80 E2 03 53 FF</textarea></div>
+<label><input type="checkbox" id="waveOn"> Add CH3 Wave</label>
+<div id="waveTrack" hidden>
+<div class="row"><strong>CH3 · $5400</strong>
+<button id="waveMode">Show Hex</button></div>
+<textarea id="waveText" aria-label="CH3 · $5400 source" rows="7" spellcheck="false" maxlength="100000"></textarea>
+<textarea hidden aria-label="CH3 · $5400 bytes" id="waveBytes" rows="2" maxlength="12000" spellcheck="false">E8 00 55 E0 40 D3 80 E8 10 55 80 80 FF</textarea>
+<label>Wave bank · $5500 · 16 bytes per waveform<textarea id="waveBank" rows="2" maxlength="1500" spellcheck="false">01 23 45 67 89 AB CD EF FE DC BA 98 76 54 32 10
+FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
+<p>E8 loads and triggers a waveform. E0 sets level (00 mute, 20 full, 40 half, 60 quarter). CH3 uses the vibrato from Instrument tables.</p>
+</div>
+<div class="row">
+<button id="flowPlay" class="primary">Play</button>
+<button id="flowPause" disabled>Pause</button>
+<button id="flowStop">Stop</button>
+<button id="flowStep" title="Advance one PLAY without sound">Step PLAY</button>
+<button id="flowExport" disabled>Export VGM</button>
+<span id="flowSound"></span>
+<output id="exportStatus"></output>
+</div>
+<code id="flowPC" aria-label="Last instruction per channel, line or byte offset"></code>
+<code id="flowWrites" aria-label="APU writes this PLAY"></code>
+<div class="channelMonitor" id="flowMonitor" hidden></div>
+<details id="pianoRoll" open hidden>
+<summary>Piano Roll<span class="rollLimit"></span></summary>
+<div class="rollPanel"><div class="rollLabels"></div>
+<div class="rollView"><div class="rollGrid"><div class="rollCursor" hidden></div></div></div></div>
+<code class="rollInfo" aria-live="polite"></code>
+</details>
+<details id="compareVgm">
+<summary>Compare with VGM / VGZ</summary>
+<p>Compare writes in order from sample 0 at 44,100 Hz. An extra write shifts later pairs. First six differences shown.</p>
+<div class="row">
+<input id="compareFile" type="file" accept=".vgm,.vgz" aria-label="Reference VGM or VGZ">
+<select id="compareScope" aria-label="Registers to compare">
+<option value="all">All registers</option><option value="pulse1">CH1 Pulse</option>
+<option value="pulse2">CH2 Pulse</option><option value="wave">CH3 Wave controls</option>
+<option value="ram">Wave RAM</option><option value="noise">CH4 Noise</option>
+<option value="mixer">Mixer / Power</option></select>
+<button id="compareRun" disabled>Compare</button>
+</div>
+<output id="compareResult"></output>
+<div class="scroll" id="compareTable" hidden><table>
+<thead><tr><th>#</th><th>PLAY</th><th>Sequence</th><th>Sample</th><th>VGM</th><th>Sample</th><th>VGM − Seq</th></tr></thead>
+<tbody id="compareRows"></tbody></table></div>
+</details>
+<output id="flowStatus"></output>
+<div class="scroll" style="max-height:320px"><table>
+<thead><tr><th>PLAY</th><th>CH</th><th>PC</th><th>Instruction</th><th>Period code</th><th>Counter 1</th><th>Counter 2</th><th>Next PC</th></tr></thead>
+<tbody id="flowRows"></tbody></table></div>
+</details>
+</section>
+<section id="patch" hidden>
+<h2>CH2 · Pulse</h2>
+<p>TETORICA audition tool · hardware envelope only. Independent of the game drivers.</p>
+<div class="row">
+<label>Duty <select id="duty"><option>12.5%</option><option>25%</option><option selected>50%</option><option>75%</option></select></label>
+<label>Initial volume <b id="vol"></b><input type="range" min="0" max="15" value="8" id="volume"></label>
+<label>Decay pace <b id="pace"></b><input type="range" min="0" max="7" value="3" id="decay"></label>
+<label>MIDI key <input id="key" type="number" value="60" min="36" max="96"></label>
+<button class="primary" id="play">Play 1 s</button><button id="stop">Stop</button></div>
+<output id="sound"></output><pre id="writes"></pre>
+</section>
+<section id="tables" hidden>
+<details id="tableFiles">
+<summary>Files · Instrument tables</summary>
+<p>One set saves all three banks in /tables/wave/, /tables/volume/ and /tables/vibrato/.</p>
+<div class="row"><input id="tableName" value="My tables" aria-label="Set name" maxlength="48">
+<button class="primary" id="saveTables">Save set</button>
+<button id="exportTables">Export JSON</button><button id="importTables">Import JSON…</button>
+<input type="file" hidden id="tableInput" accept=".json"></div>
+<div id="localTables"><div class="row"><select id="tableList" aria-label="Saved sets"></select>
+<button id="loadTables">Load set</button><button id="deleteTables">Delete…</button></div></div>
+<output id="tableStatus">Import loads the editors. Save set keeps a copy in this browser.</output>
+</details>
+<p>Drag a segment vertically to edit. Width shows duration in steps of 3 PLAY calls. Use ‹ › to reach the next table. Changes apply on the next key press.</p>
+<label id="pulseVolume">E0 · Volume at $5100 · raw NR12 / NR22<textarea rows="2" id="levels" spellcheck="false" maxlength="500">01 F2 01 92 00 00 51
+01 50 02 40 00 07 51</textarea></label>
+<div id="levelsGraph" class="tableGraph">
+<canvas width="960" height="180" tabindex="0" aria-label="Level by duration. Left and right select, up and down change value, Shift with up and down changes duration."></canvas>
+<code></code>
+<div class="row">
+<button aria-label="Previous entry">‹</button><button aria-label="Next entry">›</button>
+Duration <button aria-label="Shorter">−</button><button aria-label="Longer">+</button>
+Level <button aria-label="Decrease Level">−</button><button aria-label="Increase Level">+</button>
+<button>Undo</button></div></div>
+<label>E4 · Vibrato at $5200 · signed pitch offset<textarea rows="2" id="offsets" spellcheck="false" maxlength="500">03 FF 01 01 00 00 52
+01 F8 01 08 00 07 52</textarea></label>
+<div id="offsetsGraph" class="tableGraph">
+<canvas width="960" height="180" tabindex="0" aria-label="Offset by duration. Left and right select, up and down change value, Shift with up and down changes duration."></canvas>
+<code></code>
+<div class="row">
+<button aria-label="Previous entry">‹</button><button aria-label="Next entry">›</button>
+Duration <button aria-label="Shorter">−</button><button aria-label="Longer">+</button>
+Offset <button aria-label="Decrease Offset">−</button><button aria-label="Increase Offset">+</button>
+<button>Undo</button></div></div>
+<div class="row">
+<strong>Hold to audition</strong>
+<div role="group" aria-label="Keyboard channel">
+<button data-audition="1" aria-pressed="false">CH1</button>
+<button data-audition="2" aria-pressed="true">CH2</button>
+<button data-audition="3" aria-pressed="false">CH3 Wave</button>
+</div>
+<span id="phaseHint"></span>
+</div>
+<div id="waveEditor" hidden>
+<div class="row"><strong>E8 · Wave</strong>
+<button id="wavePrev" aria-label="Previous waveform">−</button>
+<code id="waveAddress"></code>
+<button id="waveNext" aria-label="Next waveform">+</button>
+<button id="waveUndo">Undo stroke</button>
+<span id="waveInfo" aria-live="polite"></span></div>
+<canvas tabindex="0" id="waveDraw" width="960" height="256" aria-label="Wave RAM. Draw or use left and right to select a sample, up and down to change it."></canvas>
+<code id="waveHex"></code>
+<div class="row"><strong>E0 · NR32</strong>
+<div role="group" aria-label="Wave output level">
+<button data-level="0" aria-pressed="false">00 Off</button>
+<button data-level="32" aria-pressed="false">20 Full</button>
+<button data-level="64" aria-pressed="true">40 Half</button>
+<button data-level="96" aria-pressed="false">60 ¼</button>
+</div></div>
+<p>Draw 32 levels or use arrow keys. Changes apply on the next key press. Loop trace shares this bank and uses its own E8 and E0 commands.</p>
+</div>
+<div id="keys" role="group" aria-label="Instrument piano C4 to C5"></div>
+<output id="keyStatus">Hold A–K or press a piano key.</output>
+<code id="firstUpdate"></code>
+<div id="prediction"><h2>CH2 · Sequence prediction</h2>
+<div class="row">
+<label>E7 · Tempo <input type="number" id="tempo" min="1" max="255" value="128"></label>
+<label>D3 · CH2 bytes <input id="fragment" value="90 9E 9F 80" maxlength="65" size="32"></label>
+</div>
+<p>Start with a note. High digit 0–C sets length. Low digits 0–D select pitch ($706 for 0), E continues the tables, F rests. Up to 8 events. Insert E7 and a hex tempo between events. Try <code>90 E7 40 9E E7 80 8E</code>.</p>
+<output id="pitchSummary"></output>
+<output id="previewStatus"></output>
+<div class="scroll"><table><thead><tr><th>PLAY</th><th>Elapsed</th><th>Event</th><th>Writes in order</th></tr></thead><tbody id="updates"></tbody></table></div></div>
+</section>
+<footer><a href="PROBES.md">Experiments</a><a href="README.md">Design</a><a href="SPEC.md">Measurements</a><a href="SOURCES.md">Sources</a><a href="TODO.md">TODO</a></footer>
+<script type="module" src="./lab.js"></script>
+</html>

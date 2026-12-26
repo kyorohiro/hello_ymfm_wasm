@@ -96,7 +96,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 
 ## CH2 鍵盤試奏
 
-[実験 I・J・R・S](PROBES.md) の発音と変調の観測から [表の処理](timing.js) を再利用。[鍵盤入力](keyboard.js) と [Web Audio の予約](app.js) は独自の試奏機能。[APU](../js/gameboyapuaudioengine.js)、[85音の書き込み比較と PCM 試験](instrument.test.mjs)、[Chromium / WebKit の操作試験](../../scripts/check_square_gb_sd_browser.cjs) を参照。今回は GBS の比較条件を追加していない。
+[実験 I・J・R・S](PROBES.md) の発音と変調の観測から [表の処理](timing.js) を再利用。[鍵盤入力](keyboard.js) と [Web Audio の予約](lab.js) は独自の試奏機能。[APU](../js/gameboyapuaudioengine.js)、[85音の書き込み比較と PCM 試験](instrument.test.mjs)、[Chromium / WebKit の操作試験](../../scripts/check_square_gb_sd_browser.cjs) を参照。今回は GBS の比較条件を追加していない。
 
 ## CH1 / CH2 の試奏比較
 
@@ -126,7 +126,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 
 ## Loop trace の再生位置とステップ表示
 
-[既存の命令・書き込みタイミング](flow.js) と [観測記録](PROBES.md) に基づく [再生制御](flow_player.js)、[行番号の記録](sequence_text.js)、[画面との連動](app.js)。[全600区間の境界と再開位置の試験](flow_player.test.mjs)、[Chromium / WebKit の操作試験](../../scripts/check_square_gb_sd_browser.cjs)。Pause と Step PLAY は TETORICA の試奏機能。追加の GBS 観測は行っていない。
+[既存の命令・書き込みタイミング](flow.js) と [観測記録](PROBES.md) に基づく [再生制御](flow_player.js)、[行番号の記録](sequence_text.js)、[画面との連動](lab.js)。[全600区間の境界と再開位置の試験](flow_player.test.mjs)、[Chromium / WebKit の操作試験](../../scripts/check_square_gb_sd_browser.cjs)。Pause と Step PLAY は TETORICA の試奏機能。追加の GBS 観測は行っていない。
 
 ## Piano Roll
 
@@ -156,3 +156,5 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 - [表更新](timing.js) の根拠は [実験記録](PROBES.md)。[演奏 API のテスト](code_driver.test.mjs) と [ファイルのテスト](table_files.test.mjs) は自作データを使う。JavaScript API は TETORICA の設計。
 
 - Code エディターは [TETORICA 共通エディター](../synth/synth_monaco_editor.js) と [Playground の型定義登録](../playground/playground_monaco.js) を再利用。型は [Square GB SD 専用](square-gb.d.ts)。[Microsoft Monaco Editor 0.52.2](https://github.com/microsoft/monaco-editor/tree/v0.52.2) は [DMG Synth 同梱版](../synth-dmg/vendor/monaco/README.md) を参照。[MIT ライセンス](../synth-dmg/vendor/monaco/LICENSE) と [第三者表示](../synth-dmg/vendor/monaco/ThirdPartyNotices.txt) を配布時にも保持する。
+
+GBS の命令表示はユーザー提供の2ファイルを [既存 SM83 実行器](../vgm_analyzer/gbs/driver.js) で観測したもの。[識別番地](SPEC.md)・[追試結果](PROBES.md)・[観測器](analyzer/gbs_sequence.js)・[照合スクリプト](check_gbs_window.mjs)。原データは同梱しない。

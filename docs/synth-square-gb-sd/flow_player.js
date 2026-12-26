@@ -2,18 +2,18 @@
 // The final PLAY carries END writes but has no following audio interval.
 export const frame=intervals=>Math.round(intervals*70224*44100/4194304);
 
-export function playAt(sample,last){
+export function playAt(sample,last,boundary=frame){
   let low=1,high=last;
   while(low<high){
     const mid=Math.ceil((low+high)/2);
-    if(frame(mid-1)<=sample)low=mid;
+    if(boundary(mid-1)<=sample)low=mid;
     else high=mid-1;
   }
   return low;
 }
 
 // Keep one immutable render. Resume from the paused sample, never retrigger the APU.
-export function flowPlayer(context,buffer,last,display){
+export function flowPlayer(context,buffer,last,display,boundary=frame){
   let node,animation,start,offset=0,call=0;
   function detach(){
     cancelAnimationFrame(animation);
@@ -28,15 +28,16 @@ export function flowPlayer(context,buffer,last,display){
     return Math.min(buffer.length,offset+Math.max(0,elapsed));
   }
   function update(){
-    const next=playAt(position(),last);
+    const next=playAt(position(),last,boundary);
     if(next!==call){
       call=next;
       display('Playing',call);
     }
     animation=requestAnimationFrame(update);
   }
-  function resume(){
+  function resume(from){
     if(node||call===last)return;
+    if(from!==undefined)offset=boundary(from);
     node=context.createBufferSource();
     node.buffer=buffer;
     node.connect(context.destination);
@@ -56,12 +57,12 @@ export function flowPlayer(context,buffer,last,display){
     if(!node)return;
     offset=position();
     detach();
-    call=playAt(offset,last);
+    call=playAt(offset,last,boundary);
     display(call===last?'End':'Paused',call);
   }
   function step(){
     if(node||call===last)return;
-    offset=frame(call++);
+    offset=boundary(call++);
     display(call===last?'End':'Paused',call);
   }
   return {toggle:()=>node?pause():resume(),resume,step,stop:detach};

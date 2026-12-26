@@ -6,17 +6,31 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。単独 ZIP 配布は未対応。
 
+## GBS から始める
+
+[Analyzer](index.html) で手元の GBS / ZIP を開き、曲を選ぶ。[確認済みの2版](PROBES.md) では実行順に CH、命令番地、バイト、命令名、引数を表示する。Channel で CH を絞り、時刻ボタンでその INIT / PLAY の先頭から全チャンネルを聴ける。Follow は再生位置への自動追従。1ページ128件、最大50,000件。未実行の分岐は含まない。
+
+音声は GBS 内のドライバーが出力した APU 書き込みから準備する。独自ドライバーによる命令列の再生は[最初の到達点](TODO.md)。未確認版や SHA-256 が使えない環境では命令表示を省く。JavaScript の入力や VGM は不要。VGM 比較は Sequence lab の任意の検証機能。
+
 ## 境界とデータ設計
 
 - 互換層は作品・地域・版ごとに識別する。プロファイルはユーザーが明示し、GBS タイトルから ROM 版を推定しない。英語版の資料に基づく静的解析と、実行した GBS の観測を別ビューにする。
 - 入力は読み取り専用、セッション限定。GBS は [ファイル展開](../synth-dmg/gbs.js) と [SM83 簡易実行器](../vgm_analyzer/gbs/driver.js) を再利用。レジスターの書き込みをサンプル時刻付きで観測する。DMG の音色、Voice 割当、Cassette、設定を読み書きしない。
-- 音源は [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) と既存 WASM。DMG の audio.js と code_host.js はプリセット依存のため直接採用しない。自作音色の試奏は TETORICA 独自機能。Code は [共通 JS Runtime](../js/playground_code_runtime.js) を使用する。
-- [Virtual Files](../js/tetorica_virtual_files/filesystem.js) の現在のパスは下記 Code 節を参照。将来の拡張案。/project.json に profile と版、/songs/<id>.json に各トラックの先頭参照、/tracks/<id>.seq に命令列、/tables/{wave,volume,vibrato}/ に共有データ。参照は (profile, bank, CPU address, kind) をキーにし、同じ表の共有と別バンクの同番地を区別する。ROM のオフセットと CPU 番地は別フィールド。未解析領域は生バイトのまま保持し編集不可。/extensions/ に試奏設定を隔離。これらのパスは設計案であり、原作 ROM 内のファイル名ではない。
+- 音源は [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) と既存 WASM。DMG の audio.js と code_host.js はプリセット依存のため直接採用しない。自作音色の試奏は TETORICA 独自機能。Code タブは休止中。保存済みの JS は実行しない。
+- [Virtual Files](../js/tetorica_virtual_files/filesystem.js) の将来の拡張案。/project.json に profile と版、/songs/<id>.json に各トラックの先頭参照、/tracks/<id>.seq に命令列、/tables/{wave,volume,vibrato}/ に共有データ。参照は (profile, bank, CPU address, kind) をキーにし、同じ表の共有と別バンクの同番地を区別する。ROM のオフセットと CPU 番地は別フィールド。未解析領域は生バイトのまま保持し編集不可。/extensions/ に試奏設定を隔離。これらのパスは設計案であり、原作 ROM 内のファイル名ではない。
 - 互換ランタイムは将来、トラック別 PC、待ち、音長、表カーソル、ループ状態から時刻付き書き込みを出す。比較は同じ APU に入力する前のアドレス・値・順序・時刻で行う。原作側の仕様を特定できるまで、試奏用の MIDI 番号や独自の時間単位を原作命令として扱わない。
+
+Next PC は同じ CH が次に読んだ命令番地。JUMP / REPEAT / REPEAT 2 / JUMPIF の指定先と一致した行に ↪ を付ける。窓の最後など、次の読み取りがないときは — を表示する。Step は命令単位ではなくドライバー呼び出し単位で進む。
+
+## 画面とコードの構成
+
+- [Analyzer](index.html) は [app.js](app.js) から起動する。[analyzer/](analyzer/) に GBS 観測・再生・一覧・Worker を置く。
+- 既存の実験はフッターの [Experimental tools](lab.html) にまとめた。[lab.js](lab.js) は実験画面でのみ読み込む。下記の Sequence lab、Pulse lab、Instrument tables はこちらで試せる。
+- [命令の読み取り](sequence.js)、[再生制御](flow_player.js)、[レジスター表示](sequence_monitor.js) は共通。
 
 ## 試す
 
-1. GBS monitor で手元の GBS / ZIP を選択。5–120 秒は集計窓の設定。各 CH の直近128トリガーについて、最初の128更新時刻を確認できる。同時刻の上下バイトは最終値を表示。集計は窓全体。CPU 書き込みを調べる機能で、原曲の再生や曲データの保存は行わない。
+1. [Analyzer](index.html) で手元の GBS / ZIP を選択。5–120 秒は集計窓の設定。各 CH の直近128トリガーについて、最初の128更新時刻を確認できる。同時刻の上下バイトは最終値を表示。集計は窓全体。解析後に Play で選択した窓だけを再生できる。自動再生や曲データの保存は行わない。
 2. Sequence にトラック断片を16進数で入力する。例として `E0 01 D3 FF` を CH1 と CH3 で比較するとオペランド長の違いが分かる。GBS profile と CH を切り替え、`E7 8F FF` を比較すると [作品による解釈の違い](PROBES.md) が分かる。プロファイルが変えるのは現時点では E7 のみ。自動で ROM 全体を解釈する機能はまだない。
 3. Pulse lab で CH2 の Duty、初期音量、減衰速度を決めて1秒試奏する。音量変化は実際に APU に任せる。独自 API は `pulse(write, settings)` で作成し、`instrument.noteOn(60)`、必要なフレームを生成、`instrument.noteOff()` の順。write は FF10 基準のレジスターオフセットと値を受け取る。原作側の音符番号とは無関係。
 4. Instrument tables で CH2 bytes に `90 9E 9F 80` と入力し、継続と休符を比較する。9E を 90 に変更すると同じ音の再発音と表の先頭への復帰を確認できる。[比較実験](PROBES.md) の条件に限定した表示。
@@ -181,39 +195,9 @@ Sequence の Piano Roll の下にある **Compare with VGM / VGZ** を開き、�
 
 [実験 T　手元の VGM / VGZ と GBS の一括照合手順と49件の結果](SURVEY.md)
 
-## Code で音色を試す
-
-**Code → Run** で初期コードが CH2 を繰り返し鳴らす。**Stop** またはタブ移動で停止する。**Tables** の **Current editors** は Instrument tables の未保存の値も使う。保存した表を選ぶと、名前を固定するための呼び出し例が横に表示される。選択自体は再読み込みでリセットされる。
-
-```js
-const sd = await useSoundChip("square-gb");
-const instrument = sd.instrument(CH2, { duty: 2 });
-instrument.noteOn(60);
-await beat(1);
-instrument.noteOff();
-```
-
-- CH1 / CH2 は Pulse。duty は 0〜3。CH3 は Wave。wave は 0 始まりの波形番号、level は NR32 の値 0、32、64、96。全チャンネルで MIDI 36〜120 と Vibrato 表を使う。
-- 例として「Test」を保存した場合、`sd.instrument(CH3, { set: "Test", wave: 0 })` はその表を使う。存在しない名前はエラーになる。
-- `await file("/tables/volume/Test.hex")` で保存した表を、`await file("/songs/Test.sequence.json", {type:"json"})` で同名の保存済み Sequence 草稿を読める。表の種類は wave、volume、vibrato。草稿の読み込みだけでは演奏しない。
-- **Save** または Ctrl / Cmd + S で /index.js をこのブラウザーに保存。再読み込みでは復元のみ行う。Run は未保存の内容でも実行する。信頼できる JavaScript だけを実行すること。
-
-### 保存した Sequence を Code から再生
-
-Sequence タブで有限の曲を **Save sequence** で保存し、Code の **Saved Sequence** で名前を選ぶ。横に表示される呼び出し例を /index.js に記入して Run を押す。選択だけではコードは変化しない。
-
-```js
-const sd = await useSoundChip("square-gb");
-await sd.playSequence("My sequence");
-```
-
-保存した表を固定する場合は第2引数に `{ set: "Test" }` を渡す。試奏と同じく最大 600 PLAY 区間。先に全楽器を noteOff し、再生完了を await してから次の音を鳴らす。Stop はコードと再生をまとめて止める。
-
-Code を開くと Monaco が読み込まれる。`sd.` で候補を表示。Ctrl / Cmd + Enter で実行。[API .d.ts](square-gb.d.ts) は他のエディターや AI 用にも保存可能。読み込み失敗時はテキスト欄で編集できる。
-
 ### Sequence の演奏を追う
 
-Sequence で **Play** または **Step PLAY** を押すと CH1〜3 のモニターが開く。**Pause** で表示を固定し、**Step PLAY** で 1 回ずつ進める。自然終了では最後の状態が残り、**Stop** で閉じる。Code の `await sd.playSequence(...)` にも同じ表示が出る。単独の instrument 操作は対象外。
+Sequence で **Play** または **Step PLAY** を押すと CH1〜3 のモニターが開く。**Pause** で表示を固定し、**Step PLAY** で 1 回ずつ進める。自然終了では最後の状態が残り、**Stop** で閉じる。
 
 - Event はトラックの音名、Hold、Rest、End。Trig はその PLAY にトリガー書き込みがあったことを示す。音符と再トリガーを区別できる。
 - Period は 11 bit の周期コード。Env/Lvl は Pulse のエンベロープ設定または Wave のレベル設定を 16 進数で表示する。実際の出力音量は表さない。
@@ -221,8 +205,14 @@ Sequence で **Play** または **Step PLAY** を押すと CH1〜3 のモニタ�
 
 ### 音量とビブラートの読み取り位置
 
-Sequence の **Step PLAY** を押し、モニターの **Table reads · Volume / Vibrato** を開く。Code の `sd.playSequence()` でも同じ表を確認できる。
+Sequence の **Step PLAY** を押し、モニターの **Table reads · Volume / Vibrato** を開く。
 
 - `$5200 -1 ×3 @3` は PLAY 3 に $5200 のペアを読み、周期の補正値が −1、保持期間が表の更新 3 回分という意味。緑は今の PLAY で読んだセル。次の読み取りまで表示を保持する。
 - Volume の値は NR12 / NR22 に書くバイト全体を 16 進数で示す。Attack は発音開始時の初期値。CH3 は E0 で NR32 を直接指定するので Volume の番地はない。
 - 休符と END でも最後の参照位置を残す。表の表示だけでは発音中かどうかは分からない。
+
+### GBS の再生と 4CH モニター
+
+[Analyzer](index.html) で手元の GBS または ZIP を開き、曲と Window を選ぶ。解析が終わると Play / Pause / Stop / Step が表示される。最初に Step を押すと INIT を無音で表示し、以降はドライバーの PLAY 呼び出しを 1 回ずつ進める。Resume でその位置から音を出せる。窓の終端で停止し、曲・窓・画面の変更でも停止する。再生前に窓全体の音声を準備するので、長い窓では準備時間がかかる。
+
+CH1〜3 の Pitch は周期コード、CH4 は Noise 設定 NR43 の 16 進数。DAC On は発音可能な設定を示す。Trig はその呼び出しでトリガーを書いた場合の印。Register writes を開くと Wave RAM を含む各レジスターを確認できる。実際の出力音量、ドライバー内の音名や表の番地はこの表示からは確定できない。
