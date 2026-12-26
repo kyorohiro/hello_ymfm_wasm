@@ -13,7 +13,7 @@ button,::file-selector-button{cursor:pointer;font-weight:600}button[aria-pressed
 section{padding:clamp(12px,2vw,24px);border:1px solid #c2c6bd;border-radius:12px;background:#fafaf6}
 p{color:#475960;margin:10px 0}output{display:block;margin:12px 0;color:#085b52}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px;border-bottom:1px solid #ced3cc;white-space:nowrap}th:first-child,td:first-child{text-align:left}
-pre,textarea{display:block;width:100%;padding:14px;border:none;background:#172e31;color:#d5f7ce;border-radius:6px;overflow:auto;max-height:34vh;font:14px/1.55 monospace}
+pre,textarea:not([hidden]){display:block;width:100%;padding:14px;border:none;background:#172e31;color:#d5f7ce;border-radius:6px;overflow:auto;max-height:34vh;font:14px/1.55 monospace}
 input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{margin-right:12px}
 #keys{display:grid;grid-template-columns:repeat(16,1fr);grid-template-rows:44px 32px;gap:2px;max-width:590px;touch-action:none;user-select:none}
 #keys button{grid-row:1/3;padding:0 0 6px;align-content:end;min-width:0}
@@ -61,20 +61,37 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 <select id="channel" aria-label="Track type"><option value="1">CH1 · Pulse</option><option value="2" selected>CH2 · Pulse</option><option value="3">CH3 · Wave</option></select></div>
 <textarea id="hex" aria-label="Sequence bytes" spellcheck="false" rows="3" maxlength="12000">D3 E5 80 E7 30 FF</textarea>
 <pre id="listing"></pre>
-<details id="loopLab">
-<summary>Loop trace · E1 / E2 / E3 / E9 / EA / EB</summary>
+<details id="loopLab" open>
+<summary>Sequence editor · Loop trace</summary>
+<p>Write one command per line. Changes update the trace immediately. Play uses all enabled tracks.</p>
+<details><summary>Command reference · TETORICA notation</summary>
+<p>NOTE C#, 8 · HOLD 8 · REST 8 · OCTAVE 3 · SHIFT +1<br>
+Pitches C C# D D# E F F# G G# A A# B C+ C#+ · lengths 96 72 48 32 36 24 16 18 12 8 6 4 3</p>
+<p>COUNTER 3 · loop: · REPEAT loop · JUMPIF 1, done · COUNTER2 2 · REPEAT2 loop · JUMP loop · done: · END</p>
+<p>Pulse only · DUTY $80 · VOLUME $5100<br>Wave only · WAVE $5500 · VOLUME $40<br>All · VIBRATO $5200 · STEREO 3</p>
+<p>Use decimal numbers or $hex. A semicolon starts a comment. Editing Hex regenerates text without comments or custom label names.</p>
 <p>E7 fixed at $80 · D3 start · 50% initial duty. E5 sets duty (00, 40, 80 or C0). Both pulses read Instrument tables with independent timing. D0–D7 set octave, D8–DB raise it by 1–4, DC–DF lower it by 1–4. Low digits 0–D select pitch, E continues, F rests. End with FF. Targets are absolute addresses, low byte first.</p>
 <p>EA sets Counter 2. E9 decrements it and jumps if nonzero. Without EA, select a GBS profile above.</p>
 <p><strong>E0 · Pulse volume</strong>　Try 90 E0 07 51 9E 90 FF on both pulses. CH1 switches on the next note, CH2 on the next volume update or note.</p>
 <p><strong>E4 · Vibrato</strong>　Try 90 E4 07 52 8E FF to switch tables during a held note. Edit both tables in Instrument tables.</p>
 <p><strong>E6 · Stereo</strong>　00 Mute · 01 Right · 02 Left · 03 Both. Each track controls its own output.</p>
-<label>Start address $<input id="base" value="5000" size="4" maxlength="4"></label>
-<label>CH2 bytes<textarea id="flowBytes" rows="2" maxlength="12000" spellcheck="false">E3 03 80 EB 01 0A 50 E2 02 50 FF</textarea></label>
+</details>
+<label>CH2 start address $<input id="base" value="5000" size="4" maxlength="4"></label>
+<div class="row"><strong>CH2</strong>
+<button id="flowMode">Show Hex</button></div>
+<textarea id="flowText" aria-label="CH2 source" rows="7" spellcheck="false" maxlength="100000"></textarea>
+<textarea hidden aria-label="CH2 bytes" id="flowBytes" rows="2" maxlength="12000" spellcheck="false">E3 03 80 EB 01 0A 50 E2 02 50 FF</textarea>
 <label><input type="checkbox" id="pair"> Add CH1</label>
-<label id="oneTrack" hidden>CH1 bytes · start $5300<textarea id="oneBytes" rows="2" maxlength="12000" spellcheck="false">D2 E3 03 80 E2 03 53 FF</textarea></label>
+<div id="oneTrack" hidden><div class="row"><strong>CH1 · $5300</strong>
+<button id="oneMode">Show Hex</button></div>
+<textarea id="oneText" aria-label="CH1 · $5300 source" rows="7" spellcheck="false" maxlength="100000"></textarea>
+<textarea hidden aria-label="CH1 · $5300 bytes" id="oneBytes" rows="2" maxlength="12000" spellcheck="false">D2 E3 03 80 E2 03 53 FF</textarea></div>
 <label><input type="checkbox" id="waveOn"> Add CH3 Wave</label>
 <div id="waveTrack" hidden>
-<label>CH3 bytes · start $5400<textarea id="waveBytes" rows="2" maxlength="12000" spellcheck="false">E8 00 55 E0 40 D3 80 E8 10 55 80 80 FF</textarea></label>
+<div class="row"><strong>CH3 · $5400</strong>
+<button id="waveMode">Show Hex</button></div>
+<textarea id="waveText" aria-label="CH3 · $5400 source" rows="7" spellcheck="false" maxlength="100000"></textarea>
+<textarea hidden aria-label="CH3 · $5400 bytes" id="waveBytes" rows="2" maxlength="12000" spellcheck="false">E8 00 55 E0 40 D3 80 E8 10 55 80 80 FF</textarea>
 <label>Wave bank · $5500 · 16 bytes per waveform<textarea id="waveBank" rows="2" maxlength="1500" spellcheck="false">01 23 45 67 89 AB CD EF FE DC BA 98 76 54 32 10
 FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <p>E8 loads and triggers a waveform. E0 sets level (00 mute, 20 full, 40 half, 60 quarter). CH3 uses the vibrato from Instrument tables.</p>

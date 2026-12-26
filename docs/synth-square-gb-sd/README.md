@@ -21,7 +21,7 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 3. Pulse lab で CH2 の Duty、初期音量、減衰速度を決めて1秒試奏する。音量変化は実際に APU に任せる。独自 API は `pulse(write, settings)` で作成し、`instrument.noteOn(60)`、必要なフレームを生成、`instrument.noteOff()` の順。write は FF10 基準のレジスターオフセットと値を受け取る。原作側の音符番号とは無関係。
 4. Instrument tables で CH2 bytes に `90 9E 9F 80` と入力し、継続と休符を比較する。9E を 90 に変更すると同じ音の再発音と表の先頭への復帰を確認できる。[比較実験](PROBES.md) の条件に限定した表示。
 
-5. Sequence 内の Loop trace を開く。初期例はカウンターを3に設定し、CH2 を発音してから残り1なら終了する。比較値を 01 から 02 にすると2周目で終了する。開始番地を変えたときはジャンプ先の絶対番地も合わせる。E7 は十進128固定、表示は先頭1024行まで。Play で同じ高さのパルスを3回試奏できる。Instrument tables で E0 と E4 を変更すると次の Play から反映される。試奏は先頭の時間を消費する命令が下位 0〜D、FF まで600 PLAY 間隔以内の断片に限る。
+5. Sequence 内の Loop trace を開く。初期例はカウンターを3に設定し、CH2 を発音してから残り1なら終了する。比較値を 01 から 02 にすると2周目で終了する。テキストのラベルは開始番地に追従する。以下の16進例は各 CH の Show Hex を押して入力し、開始番地を変更した場合は分岐先も合わせる。E7 は十進128固定、表示は先頭1024行まで。Play で同じ高さのパルスを3回試奏できる。Instrument tables で E0 と E4 を変更すると次の Play から反映される。試奏は先頭の時間を消費する命令が下位 0〜D、FF まで600 PLAY 間隔以内の断片に限る。
 
 ## 再検証
 
@@ -121,3 +121,21 @@ Instrument tables の E0 と E4 は、各区間の横幅が持続時間、縦位
 - ‹ › で表の端を越えると別の表に移動する。初期例では E4 の $5207 以降も編集できる。表示している表を切り替えても鍵盤は $5200 から読む。別の表を鳴らすには Loop trace で E4 の参照先を指定する。
 
 編集中の値は16進欄と CH2 の予測に反映される。押鍵中の音はそのまま続き、次の押鍵から新しい値を使う。保存するには Files → Save set を押す。
+
+### Sequence editor で命令を書く
+
+Sequence → Sequence editor · Loop trace の CH2 欄に入力して Play を押す。上の Track fragment は独立した逆アセンブル欄。次は同じ音の反復を検査する例。
+
+```text
+COUNTER 3
+again:
+    NOTE C, 12  ; length in driver units
+    JUMPIF 1, done
+    REPEAT again
+done:
+    END
+```
+
+Show Hex で実際のバイトを確認し、Show text で戻る。表示だけの往復ではコメントやラベルを保持する。Hex を変更すると再変換時に元のコメントが消え、ラベルは番地から生成される。誤記は CH と行番号で表示する。Add CH1 と Add CH3 Wave で別のトラックを追加できる。画面の Command reference に書式一覧がある。
+
+テキストはこのページ内の下書き。Files の Save set には含まれない。再読み込み前に必要な内容をコピーしておく。

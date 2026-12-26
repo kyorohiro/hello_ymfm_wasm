@@ -49,7 +49,20 @@ async function check(engine){
     assert.match(await page.textContent('#listing'),/0001 +8F +REST/);
     await page.selectOption('#channel','2');
     assert.match(await page.textContent('#listing'),/TEMPO \$8F/);
-    await page.click('#loopLab summary');
+    assert.match(await page.inputValue('#flowText'),/JUMPIF \$01, L500A/);
+    const source='COUNTER 3\nagain: NOTE C, 12 ; test\nJUMPIF 1, done\nREPEAT again\ndone: END';
+    await page.fill('#flowText','REPEAT missing');
+    assert.match(await page.textContent('#flowStatus'),/CH2 · Line 1/);
+    assert(await page.isDisabled('#flowPlay'));
+    await page.fill('#flowText',source);
+    await page.click('#flowPlay');
+    await page.waitForFunction(()=>window.good===true);
+    await page.evaluate(()=>{delete window.good;});
+    await page.click('#flowMode');
+    assert.equal(await page.inputValue('#flowBytes'),'E3 03 80 EB 01 0A 50 E2 02 50 FF');
+    await page.click('#flowMode');
+    assert.equal(await page.inputValue('#flowText'),source);
+    await page.click('#flowMode');
     assert.equal(await page.locator('#flowRows tr').count(),10);
     assert.match(await page.textContent('#flowStatus'),/END/);
     await page.fill('#flowBytes','E3 03 EA 06 9F FF');
@@ -77,6 +90,7 @@ async function check(engine){
     await page.fill('#flowBytes','E6 04 90 FF');
     assert.match(await page.textContent('#flowStatus'),/Unverified E6/);
     await page.check('#pair');
+    await page.click('#oneMode');
     for(const id of ['#flowBytes','#oneBytes'])await page.fill(id,'90 E0 07 51 9E 90 FF');
     assert.match(await page.textContent('#flowRows'),/[$]5107 · next volume update/);
     assert.match(await page.textContent('#flowRows'),/[$]5107 · next note/);
@@ -112,6 +126,7 @@ async function check(engine){
     await page.evaluate(()=>{delete window.good;});
     assert(await page.evaluate(()=>window.changed));
     await page.check('#waveOn');
+    await page.click('#waveMode');
     assert.match(await page.textContent('#flowStatus'),/CH3 · END/);
     await page.click('#flowPlay');
     await page.waitForFunction(()=>window.good!==undefined);

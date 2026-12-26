@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
+import {assemble,toSource} from './sequence_text.js';
 import {disassemble} from './sequence.js';
 import {pulsePreview,previewCommands,pulsePhase} from './timing.js';
 import {pulse,tablePulse,tableWave} from './instrument.js';
@@ -295,25 +296,59 @@ function preview(){
 for(const id of ['levels','offsets','tempo','fragment'])$(id).oninput=preview;
 preview();
 
+function trackEditor(prefix,channel,start){
+  const text=$(prefix+'Text'),raw=$(prefix+'Bytes'),button=$(prefix+'Mode');
+  const format=bytes=>Array.from(bytes,n=>hex(n)).join(' ');
+  text.value=toSource(readHex(raw.id),channel,start());
+  function bytes(){
+    return text.hidden?readHex(raw.id):assemble(text.value,channel,start());
+  }
+  button.onclick=()=>{
+    try{
+      const base=start();
+      if(!Number.isInteger(base))throw Error('Enter a hex start address.');
+      const data=bytes();
+      if(text.hidden){
+        // Preserve comments and user labels across an inspection-only round trip.
+        const source=toSource(data,channel,base);
+        let prior;
+        try{prior=format(assemble(text.value,channel,base));}catch{/* Original labels may now overflow. */}
+        if(prior!==format(data))text.value=source;
+      }else raw.value=format(data);
+      text.hidden=!text.hidden;
+      raw.hidden=!text.hidden;
+      button.textContent=text.hidden?'Show text':'Show Hex';
+      showFlow();
+    }catch(error){$('flowStatus').textContent='CH'+channel+' · '+error.message;}
+  };
+  raw.oninput=text.oninput=showFlow;
+  return bytes;
+}
+const editors={
+  1:trackEditor('one',1,()=>0x5300),
+  2:trackEditor('flow',2,()=>/^[a-f0-9]{1,4}$/i.test($('base').value)?parseInt($('base').value,16):NaN),
+  3:trackEditor('wave',3,()=>0x5400)
+};
 let currentFlow;
 function showFlow(){
   stop();
   currentFlow=null;
+  $('flowPlay').disabled=true;
   const body=$('flowRows');
   body.replaceChildren();
   try{
     const address=$('base').value;
     if(!/^[0-9a-f]{1,4}$/i.test(address))throw Error('Enter a hex start address.');
     const tracks=[];
-    function track(channel,id,base){
+    function track(channel,base){
       try{
-        const bytes=readHex(id);
+        const bytes=editors[channel]();
         tracks.push({channel,bytes,base,...traceFlow(bytes,base,channel,$('profile').value)});
       }catch(error){throw Error('CH'+channel+' · '+error.message);}
     }
-    track(2,'flowBytes',parseInt(address,16));
-    if($('pair').checked)track(1,'oneBytes',0x5300);
-    if($('waveOn').checked)track(3,'waveBytes',0x5400);
+    track(2,parseInt(address,16));
+    if($('pair').checked)track(1,0x5300);
+    if($('waveOn').checked)track(3,0x5400);
     const routing=stereoWrites(...[2,1,3].map(ch=>tracks.find(t=>t.channel===ch)));
     const timeline=tracks.flatMap(track=>track.rows.map(row=>({track,row})));
     timeline.sort((a,b)=>a.row.call-b.row.call);
@@ -330,6 +365,7 @@ function showFlow(){
         row.insertCell().textContent=value;
     }
     currentFlow=tracks;
+    $('flowPlay').disabled=false;
     const boundary=counterBoundary(tracks,$('profile').value);
     const summary=boundary?' · Last END at PLAY '+boundary.end+
       (boundary.resetPlay?' · Counter reset at PLAY '+boundary.resetPlay:' · Counters retained after END')+
@@ -342,10 +378,9 @@ function showFlow(){
 }
 $('waveOn').onchange=()=>{$('waveTrack').hidden=!$('waveOn').checked;showFlow();};
 $('waveBank').oninput=stop;
-$('waveBytes').oninput=showFlow;
 $('pair').onchange=()=>{$('oneTrack').hidden=!$('pair').checked;showFlow();};
 $('profile').addEventListener('change',showFlow);
-$('oneBytes').oninput=$('flowBytes').oninput=$('base').oninput=showFlow;
+$('base').oninput=showFlow;
 showFlow();
 
 $('flowStop').onclick=stop;

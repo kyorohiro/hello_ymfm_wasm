@@ -115,3 +115,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 音量表とビブラート表のグラフ
 
 [実験 J・O・R・S](PROBES.md) と [表の読み取り](timing.js) に基づく [編集画面](table_editor.js)。NR12 / NR22 のビット割り当ては [Pan Docs の Audio Registers](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) を参照。[値の往復と番地の検査](table_editor.test.mjs)、[ブラウザーの操作試験](../../scripts/check_square_gb_sd_browser.cjs)。新たな GBS 観測は行っていない。
+
+## Sequence のテキスト入力
+
+[実験 G・I・L〜Q](PROBES.md) と [命令表示](sequence.js)、[Loop trace](flow.js) の既存の検証範囲に基づく。[テキスト変換](sequence_text.js)、[符号化・分岐の往復試験](sequence_text.test.mjs)、[ブラウザー操作と試奏](../../scripts/check_square_gb_sd_browser.cjs)。記法は独自設計。原作の制作ツールの記法は未確認。
