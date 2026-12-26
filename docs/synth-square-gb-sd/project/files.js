@@ -1,37 +1,38 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createVirtualFileSystem} from '../../js/tetorica_virtual_files/filesystem.js';
+import {compileLegend} from './legend.js';
 import {compileSong} from '../sequencer/file.js';
 import {modelWindow,auditionDriverNote} from '../driver/apu.js';
 import {hex,reference} from '../sequencer/tables.js';
 
 const format='tetorica-square-gb-project-1';
-export const extensions={volume:'vol',vibrato:'vib',wave:'wave'};
+export const extensions={volume:'vol',vibrato:'vib',wave:'wave',driver:'dat'};
 export const sequencePath=n=>'/sequences/track-'+String(n).padStart(2,'0')+'.seq';
 export const tablePath=(kind,name)=>'/tables/'+kind+'/'+name+'.'+extensions[kind];
 const channels=[1,2,3];
 
 export function projectFiles(profile,entries,source){
-  if(!['ffa','ffl2'].includes(profile))throw Error('Unsupported profile');
+  if(!['ffa','ffl2','ffl1','ffl3'].includes(profile))throw Error('Unsupported profile');
   return createVirtualFileSystem([{path:'/project.json',data:JSON.stringify({format,profile,source},null,2)},...entries]);
 }
 export function sequenceText(parts){
-  return channels.map(ch=>{
+  return (parts[4]?[1,2,3,4]:channels).map(ch=>{
     const {base,bounded,text}=parts[ch];
     return '[CH'+ch+' '+hex(base)+(bounded?' bounded':'')+']\n'+text+'\n';
   }).join('');
 }
-export function readSequence(text){
+export function readSequence(text,profile){
   const parts={};
   let ch=0;
   for(const line of text.replace(/\r\n?/g,'\n').replace(/\n$/,'').split('\n')){
-    const match=/^\[CH([123]) \$([0-7][\da-f]{3})( bounded)?\]$/i.exec(line);
+    const match=/^\[CH([1234]) \$([0-7][\da-f]{3})( bounded)?\]$/i.exec(line);
     if(match){
-      if(Number(match[1])!==++ch)throw Error('Expected CH1, CH2, CH3 in order');
+      if(Number(match[1])!==++ch)throw Error('Expected channels in order');
       parts[ch]={base:parseInt(match[2],16),bounded:!!match[3],lines:[]};
     }else if(!ch)throw Error('Expected a project sequence header');
     else parts[ch].lines.push(line);
   }
-  if(ch!==3)throw Error('Expected three channels');
+  if(ch!==(profile==='ffl3'?4:3))throw Error('Wrong channel count');
   for(const part of Object.values(parts)){
     part.text=part.lines.join('\n');
     delete part.lines;
@@ -90,11 +91,14 @@ export function linkTables(fs){
 }
 export function runProject(fs,path,seconds){
   const {profile,format:id}=JSON.parse(fs.get('/project.json').data);
-  if(format!==id||!['ffa','ffl2'].includes(profile))throw Error('Unsupported project');
+  if(format!==id||!['ffa','ffl2','ffl1','ffl3'].includes(profile))throw Error('Unsupported project');
   const {bank,access,resolveTable}=linkTables(fs);
-  const parts=readSequence(fs.get(path).data);
+  const parts=readSequence(fs.get(path).data,profile);
   for(const part of Object.values(parts))part.resolveTable=resolveTable;
-  const programs={...compileSong(parts),bank,access};
+  const programs={bank,access};
+  if(profile==='ffl1'||profile==='ffl3'){
+    for(const key of Object.keys(parts))programs[key]=compileLegend(parts[key],Number(key),profile);
+  }else Object.assign(programs,compileSong(parts));
   const track=Number(/track-(\d+)\.seq$/.exec(path)?.[1]??1);
   return {...modelWindow(null,track,profile,seconds,programs),programs};
 }
@@ -120,6 +124,7 @@ export function auditionProjectNote(tables,profile,note,midi){
 }
 
 export function newProject(profile='ffa'){
+  if(!['ffa','ffl2'].includes(profile))throw Error('No template for this driver');
   const initial=profile==='ffa'?0x4192:0x418c;
   return projectFiles(profile,[
     {path:'/sequences/main.seq',data:sequenceText({
@@ -145,7 +150,7 @@ export function openProject(text){
   const paths=new Set();
   for(const item of entries){
     if(typeof item?.data!=='string'||typeof item.path!=='string'||
-      !/^\/(project\.json|sequences\/[\w-]+\.seq|tables\/(volume|vibrato|wave)\/\w+\.(vol|vib|wave))$/.test(item.path))
+      !/^\/(project\.json|sequences\/[\w-]+\.seq|tables\/(volume|vibrato|wave|driver)\/\w+\.(vol|vib|wave|dat))$/.test(item.path))
       throw Error('Invalid project file');
     if(paths.has(item.path))throw Error('Duplicate path '+item.path);
     paths.add(item.path);
@@ -156,7 +161,7 @@ export function openProject(text){
   }
   const fs=createVirtualFileSystem(entries);
   const meta=JSON.parse(fs.get('/project.json')?.data??'{}');
-  if(meta.format!==format||!['ffa','ffl2'].includes(meta.profile)||!entries.some(e=>e.path.endsWith('.seq')))throw Error('Unsupported project');
-  for(const item of entries)if(item.path.endsWith('.seq'))readSequence(item.data);
+  if(meta.format!==format||!['ffa','ffl2','ffl1','ffl3'].includes(meta.profile)||!entries.some(e=>e.path.endsWith('.seq')))throw Error('Unsupported project');
+  for(const item of entries)if(item.path.endsWith('.seq'))readSequence(item.data,meta.profile);
   return fs;
 }

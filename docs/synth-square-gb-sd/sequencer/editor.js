@@ -141,7 +141,7 @@ export async function createEditor(host,onChange,onLine,tables){
       context.set(target()?.kind??'');
       const pos=editor.getPosition();
       const line=pos?editor.getModel()?.getLineContent(pos.lineNumber):'';
-      note.set(/^\s*(?:[a-z_]\w*:\s*)?note\s/i.test(line??''));
+      note.set(dialects.has(editor.getModel())&&/^\s*(?:[a-z_]\w*:\s*)?note\s/i.test(line??''));
     };
     editor.addAction({
       id:'square-gb.audition',label:'Audition Instrument',
@@ -186,12 +186,12 @@ export async function createEditor(host,onChange,onLine,tables){
       const prev=editor.getModel();
       if(prev)states.set(prev,editor.saveViewState());
       if(!models.has(part)){
-        const model=m.editor.createModel(part.text,language);
-        dialects.set(model,instructions(ch));
+        const model=m.editor.createModel(part.text,part.compile?'plaintext':language);
+        if(!part.compile)dialects.set(model,instructions(ch));
         models.set(part,model);
         function validate(){
           const errors=[];
-          try{compilePart(part,ch);}
+          try{if(part.compile)part.compile(ch);else compilePart(part,ch);}
           catch(error){
             const n=Number(/^Line (\d+)/.exec(error.message)?.[1]??1);
             errors.push({severity:m.MarkerSeverity.Error,message:error.message,startLineNumber:n,

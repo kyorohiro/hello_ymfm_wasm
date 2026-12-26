@@ -22,7 +22,7 @@ export function legendObserver(profile){
 function first(op){
   if(op<0xe0){
     const key=op>>4;
-    return [(key===13?'REST':key===12?'HOLD':'NOTE +'+key)+' · length code '+(op&15),0];
+    return [(key===12?'REST':key===13?'HOLD':'NOTE +'+key)+' · length code '+(op&15),0];
   }
   if(op===0xe0)return ['TEMPO',1];
   if(op<0xf0)return ['LEVEL '+(op&15),0];

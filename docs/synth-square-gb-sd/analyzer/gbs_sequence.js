@@ -47,7 +47,7 @@ export function observeSequence(bytes,track,digest){
           if(channels.every((ch,j)=>{
             const p=at(table)+2*(i*channels.length+j);
             return first[ch]===(bytes[p]|bytes[p+1]<<8);
-          }))return {title,profile,slot:i+1,events,traceOnly:true,channels:channels.length};
+          }))return {title,profile,slot:i+1,events,listingOnly:true,channels:channels.length};
         }
         return null;
       }

@@ -37,7 +37,7 @@ for(const [profile,count,channels,total] of [['ffl1',17,3,31820],['ffl3',20,4,67
       for(let i=0;i<7200;i++)assert.deepEqual(driver.next(),baseline());
       const sequence=driver.sequence();
       assert.equal(sequence?.profile,profile);
-      assert.equal(sequence.traceOnly,true);
+      assert.equal(sequence.listingOnly,true);
       assert.deepEqual(compareFetches(bytes,t,sequence,7199),{matched:sequence.events.length,error:null});
       slots.add(sequence.slot);
       assert.equal(new Set(sequence.events.map(e=>e.channel)).size,channels);
@@ -120,3 +120,84 @@ test('III · CH4 selects NR43 with the high nibble',{skip:!process.env.FFL3_RAW}
   for(let i=0;i<20;i++)for(const w of next())if(w.register===0x12)noise.push(w.value);
   assert.deepEqual(noise.slice(0,3),[2,2,3].map(id=>bytes[at(0x4619)+id]));
 });
+
+import {modelWindow,compareWrites} from './driver/apu.js';
+import {captureWindow} from './analyzer/gbs_playback.js';
+import {importTracks} from './project/import.js';
+import {runProject,sequencePath,readSequence,sequenceText} from './project/files.js';
+import {projectZip,importProject} from './project/archive.js';
+import {compileLegend} from './project/legend.js';
+
+test('Legend dialects validate lengths, CH4, branch labels and source lines',()=>{
+  const compile=(text,ch=1,profile='ffl1')=>compileLegend({base:0x5000,text},ch,profile);
+  const p=compile('start:\nNOTE 2, 6\nREST 8\nHOLD 8\nJUMP start');
+  assert.deepEqual([...p.rows.values()].map(r=>r.op),[0x26,0xc8,0xd8,0xfe]);
+  assert.deepEqual(p.rows.get(0x5003).args,[0x5000]);
+  assert.equal(p.lines.get(0x5000),2);
+  assert.throws(()=>compile('NOTE 2, 15'),/Line 1/);
+  assert.throws(()=>compile('NOISE 5, 3',1,'ffl3'),/Invalid/);
+  assert.throws(()=>compile('JUMP missing'),/Missing target/);
+  assert.throws(()=>compile('DUTY 256',2,'ffl3'),/byte/);
+  assert.equal(compile('NOISE 5, 15',4,'ffl3').rows.get(0x5000).op,0x5f);
+});
+
+for(const [profile,count,total] of [['ffl1',17,250079],['ffl3',20,308236]]){
+  const path=process.env[profile.toUpperCase()+'_RAW'];
+  test(profile+' · original vs independent driver and standalone ZIP at 120 seconds',{skip:!path},async()=>{
+    const bytes=new Uint8Array(readFileSync(path));
+    const digest=createHash('sha256').update(bytes).digest('hex');
+    const fs=await importProject(projectZip(importTracks(bytes,profile,digest)));
+    let writes=0,edited=false;
+    for(let t=1;t<=count;t++){
+      const ref=captureWindow(createGbsDriver(bytes,t),120).trace;
+      const file=sequencePath(t);
+      for(const model of [modelWindow(bytes,t,profile,120),runProject(fs,file,120)])
+        assert.equal(compareWrites(ref,model.trace,model),null);
+      writes+=ref.words.length;
+      if(edited)continue;
+      const parts=readSequence(fs.get(file).data,profile);
+      const part=parts[profile==='ffl1'?1:4];
+      const match=/^(NOTE|NOISE) (\d+),/m.exec(part.text);
+      if(!match)continue;
+      part.text=part.text.replace(match[0],match[1]+' '+((Number(match[2])+1)%12)+',');
+      fs.writeText(file,sequenceText(parts));
+      const changed=runProject(fs,file,120).trace;
+      edited=!!compareWrites(ref,changed);
+    }
+    assert.equal(writes,total);
+    assert(edited);
+  });
+}
+
+// Inject short, synthetic control probes into RAM copies only. Exercise
+// a held note, a rest and a restart independently of the original score.
+for(const profile of ['ffl1','ffl3']){
+  const path=process.env[profile.toUpperCase()+'_RAW'];
+  test(profile+' · timed pitch, level, hold and rest on the reference CPU',{skip:!path},()=>{
+    const original=new Uint8Array(readFileSync(path)),{load}=readGbsHeader(original);
+    const first=profile==='ffl1',at=a=>112+a-load,bytes=new Uint8Array(at(0x8000));
+    assert(original.length<at(0x7000));
+    bytes.set(original);
+    const slot=bytes[112+(first?12:9)];
+    const table=at(first?0x4635:0x482f)+(slot-1)*(first?6:8);
+    for(let i=0;i<(first?3:4);i++){
+      bytes.set([0,112+i],table+2*i);
+      const controls=[];
+      if(first){
+        if(!i)controls.push(0xe0,60);
+        controls.push(0xef,0xf1);
+      }else{
+        if(!i)controls.push(0xf7,128);
+        if(i!==3)controls.push(0xe2,0xf4,0,0x76);
+        if(i===2)controls.push(0xf0,32,0xf8,0,0x77);
+        else controls.push(0xf0,0,0x75);
+      }
+      bytes.set([...controls,0x09,0xc9,0xd9,0x1a,255],at(0x7000+i*256));
+    }
+    bytes.set([2,0xa1,255,0x82],at(0x7500));
+    bytes.set([1,0,1,2,1,255,0,0,0x76],at(0x7600));
+    const ref=captureWindow(createGbsDriver(bytes,1),5).trace;
+    const model=modelWindow(bytes,1,profile,5);
+    assert.equal(compareWrites(ref,model.trace,model),null);
+  });
+}

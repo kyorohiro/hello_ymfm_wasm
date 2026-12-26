@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {compileLegend} from './legend.js';
 import {newProject,openProject,saveProject,runProject,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
   sequencePath,tablePath,tableText,readTable,extensions} from './files.js';
 import {bindAudition} from '../sequencer/audition.js';
@@ -121,6 +122,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     $('toAnalyzer').setAttribute('aria-pressed',String(!active));
   }
   function report(error){stop();transport('Error',error.message);}
+  const legend=()=>current.profile==='ffl1'||current.profile==='ffl3';
   function selectChannel(ch){
     audition.close();channel=ch;persist();
     tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i+1===ch)));
@@ -151,7 +153,9 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     const hint=$('projectHint');
     try{
       const {base,bytes}=readTable(text.value,path);
-      if(kind==='wave'){
+      if(kind==='driver'){
+        hint.textContent='Driver table · Hex bytes at '+hex(base)+' · Keep addresses fixed when editing.';
+      }else if(kind==='wave'){
         waves.hidden=false;
         wave.load(()=>bytes,base,true,offset);
         hint.textContent='CH3 · Draw or use arrow keys. Each waveform uses 16 bytes at the address shown.';
@@ -214,10 +218,15 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     }
     song=path;
     $('projectSong').title=$('projectSong').textContent=song.split('/').pop();
-    if(!view)parts=readSequence(file.data);
+    if(!view)parts=readSequence(file.data,current.profile);
     for(const part of Object.values(parts))part.resolveTable=(kind,name)=>
       linked().resolveTable(kind,name);
     hint.textContent='Right-click NOTE to audition its instrument, or a table name / $address to edit it.';
+    if(legend()){
+      hint.textContent=(current.profile==='ffl1'?'I · NOTE 0–11, length code 0–14':'III · NOTE / CH4 NOISE 0–11, length code 0–15')+' · $hex operands · JUMP label';
+      const profile=current.profile;
+      for(const part of Object.values(parts))part.compile=ch=>compileLegend(part,ch,profile);
+    }
     if(view){
       editor.restoreView(view);
       return;
@@ -242,13 +251,15 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       if(fs.list().some(f=>f.path.toLowerCase()===next.toLowerCase()))throw Error('Name already in use');
       let data;
       if(kind==='sequences'){
-        data=sequenceText({1:{base:0x5000,text:'END'},2:{base:0x6000,text:'TEMPO 128\nEND'},3:{base:0x7000,text:'END'}});
+        const parts={1:{base:0x5000,text:'END'},2:{base:0x6000,text:'TEMPO 128\nEND'},3:{base:0x7000,text:'END'}};
+        if(current.profile==='ffl3')parts[4]={base:0x4000,text:'END'};
+        data=sequenceText(parts);
       }else{
         const addr=prompt('Start address in hex, e.g. 4400');
         if(addr===null)return;
         if(!/^[0-7][0-9a-f]{3}$/i.test(addr))throw Error('Expected 0000–7FFF');
         const base=parseInt(addr,16);
-        data=tableText(base,kind==='wave'?new Uint8Array(16):[8,kind==='volume'?0x80:0,0,base&255,base>>8]);
+        data=tableText(base,kind==='driver'?[0]:kind==='wave'?new Uint8Array(16):[8,kind==='volume'?0x80:0,0,base&255,base>>8]);
       }
       fs.writeText(next,data);
       try{linkTables(fs);}catch(error){fs.delete(next);throw error;}
@@ -263,7 +274,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       b.dataset.path=p;b.textContent=p.split('/').pop();b.onclick=()=>select(p);
       parent.append(b);
     }
-    for(const kind of ['sequences',...Object.keys(extensions)]){
+    for(const kind of ['sequences',...(legend()?['driver']:['volume','vibrato','wave'])]){
       const prefix=kind==='sequences'?'/sequences/':'/tables/'+kind+'/';
       const group=document.createElement('details'),label=document.createElement('summary'),plus=document.createElement('button');
       plus.textContent='+';plus.title='Add '+kind;plus.className='addFile';
@@ -287,6 +298,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       editor?.clear();parts=null;
     }
     current=entry;
+    tabs[3].hidden=entry.profile!=='ffl3';
     ({fs,song,channel}=entry);
     path=null;
     picker.value=String(entry.id);

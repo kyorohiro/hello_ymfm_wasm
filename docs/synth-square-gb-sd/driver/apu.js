@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {runLegendApu} from './legend_apu.js';
 import {runSequence} from './sequence.js';
 import {readTable,pulsePeriod} from '../timing.js';
 import {loadWave,wavePitch} from '../wave.js';
@@ -111,6 +112,7 @@ function createDriver(bytes,profile,programs){
 }
 
 export function runApu(bytes,track,profile,plays,programs){
+  if(profile==='ffl1'||profile==='ffl3')return runLegendApu(bytes,track,profile,plays,programs);
   const {command,update,calls,reads,origins,notes}=createDriver(bytes,profile,programs);
   const {events}=runSequence(bytes,track,profile,plays,{command,update},programs);
   return {calls,reads,origins,events,notes};

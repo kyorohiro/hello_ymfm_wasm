@@ -18,7 +18,7 @@ self.onmessage=async({data})=>{
         const {matched,error}=compareFetches(data.bytes,data.track,report.sequence,report.trace.frames.length-2);
         report.fetchCheck=error?'First mismatch after '+matched+' commands · '+error:
           matched+' commands matched · PC, channel and PLAY order';
-        if(!error&&!report.sequence.traceOnly){
+        if(!error){
           const model=modelWindow(data.bytes,data.track,report.sequence.profile,data.seconds);
           const mismatch=compareWrites(report.trace,model.trace,model);
           if(mismatch)report.fetchCheck+=' · '+mismatch;

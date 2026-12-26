@@ -7,35 +7,48 @@ const lengths={
   ffl3:[144,96,72,48,36,32,24,18,16,12,9,8,6,4,3,2]
 };
 
-export function runLegendSequence(bytes,track,profile,plays){
+export function runLegendSequence(bytes,track,profile,plays,listener={},programs){
   if(!Object.hasOwn(legendReaders,profile))throw Error('Unsupported legend driver');
   if(!Number.isInteger(plays)||plays<1||plays>10000)throw RangeError('Invalid PLAY count');
-  if(!Number.isInteger(track)||track<1||track>bytes[4])throw Error('Invalid track');
+  if(!programs&&(!Number.isInteger(track)||track<1||track>bytes[4]))throw Error('Invalid track');
   const first=profile==='ffl1';
-  const load=bytes[6]|bytes[7]<<8;
-  const slot=bytes[112+(first?12:9)+track-1];
-  if(!slot||slot>bytes[4])throw Error('Invalid song table slot');
+  const load=programs?0:bytes[6]|bytes[7]<<8;
+  const slot=programs?track:bytes[112+(first?12:9)+track-1];
+  if(!programs&&(!slot||slot>bytes[4]))throw Error('Invalid song table slot');
   const {table,channels}=legendReaders[profile];
   const parts=channels.map((channel,j)=>{
     const index=112+table-load+2*((slot-1)*channels.length+j);
-    if(index<112||index+1>=bytes.length)throw Error('Table outside payload');
-    return {channel,pc:bytes[index]|bytes[index+1]<<8,wait:1,counter:0,second:0,done:false};
+    if(!programs&&(index<112||index+1>=bytes.length))throw Error('Table outside payload');
+    return {channel,pc:programs?programs[channel].base:bytes[index]|bytes[index+1]<<8,wait:1,counter:0,second:0,done:false};
   });
   const events=[];
   let tempo=first?255:60,phase=first?0:255;
   function tick(call){
+    listener.beforeTick?.(call);
     for(const t of parts){
-      if(t.done||--t.wait)continue;
+      if(t.done)continue;
+      t.wait--;
+      listener.wait?.(t.channel,t.wait);
+      if(t.wait)continue;
       for(let step=0;;step++){
         const {pc:address,channel}=t,index=112+address-load;
         if(step>=256||events.length>=50000)throw Error('Instruction limit');
-        if(index<112||index>=bytes.length||address>=0x8000)throw Error('PC outside payload');
-        const op=bytes[index];
-        const row=legendInstruction(bytes.subarray(index),profile,channel);
-        if(row.name==='UNKNOWN')throw Error('Unsupported command at $'+address.toString(16));
+        let op,row,size;
+        if(programs){
+          row=programs[channel].rows.get(address);
+          if(!row)throw Error('CH'+channel+' · Missing instruction at $'+address.toString(16));
+          ({op,size}=row);
+        }else{
+          if(index<112||index>=bytes.length||address>=0x8000)throw Error('PC outside payload');
+          op=bytes[index];
+          row=legendInstruction(bytes.subarray(index),profile,channel);
+          if(row.name==='UNKNOWN')throw Error('Unsupported command at $'+address.toString(16));
+          size=row.data.length;
+        }
         const [value,target]=row.args;
         events.push({call,channel,address});
-        t.pc+=row.data.length;
+        listener.command?.(call,channel,address,op,row.args);
+        t.pc+=size;
         if(op<0xe0){
           t.wait=lengths[profile][op&15];
           if(!t.wait)throw Error('Unknown duration');
@@ -72,6 +85,7 @@ export function runLegendSequence(bytes,track,profile,plays){
       phase+=tempo;
       if(phase>=256){phase-=256;tick(call);tick(call);}
     }
+    listener.update?.(call);
   }
   return {slot,events};
 }

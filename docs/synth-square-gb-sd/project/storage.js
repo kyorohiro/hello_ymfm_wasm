@@ -13,7 +13,7 @@ export function restore(data){
     throw Error('Invalid saved project list');
   const items=data.items.map(({files,song,path,channel,dirty})=>{
     const fs=openProject(files);
-    if(!fs.get(song)||!song.endsWith('.seq')||(path&&!fs.get(path))||![1,2,3].includes(channel))
+    if(!fs.get(song)||!song.endsWith('.seq')||(path&&!fs.get(path))||(![1,2,3].includes(channel)&&!(channel===4&&JSON.parse(fs.get('/project.json').data).profile==='ffl3')))
       throw Error('Invalid saved project selection');
     return {fs,song,path,channel,dirty};
   });

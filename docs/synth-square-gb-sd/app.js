@@ -166,19 +166,17 @@ function measure(){
     $('driverChoice').hidden=!modelTrace;
     if(!modelTrace)$('driverSource').value='gbs';
     $('fetchCheck').textContent=data.fetchCheck??'';
-    const traceOnly=data.sequence?.traceOnly;
-    $('verificationScope').textContent=traceOnly
-      ?'Sequence timing and control flow only. Audio uses the original GBS driver. APU writes have not been compared.'
-      :'Tetorica playback is available when command positions and APU writes match for this window.';
-    if(data.sequence&&!traceOnly)sequenceView.load({sequence:data.sequence,notes:data.notes,reads:data.reads,digest:data.digest,hasModel:!!modelTrace,frames:gbsTrace.frames,seconds:data.seconds,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
+    const listingOnly=data.sequence?.listingOnly;
+    $('verificationScope').textContent='Tetorica playback is available when command positions and APU writes match for this window.';
+    if(data.sequence&&!listingOnly)sequenceView.load({sequence:data.sequence,notes:data.notes,reads:data.reads,digest:data.digest,hasModel:!!modelTrace,frames:gbsTrace.frames,seconds:data.seconds,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
     listing.load(data.sequence,t.bytes,gbsTrace.frames);
     $('gbsControls').hidden=false;
     for(const button of views){
       const id=button.getAttribute('aria-controls');
-      button.hidden=id==='sequenceView'?(!data.sequence||!!traceOnly):
+      button.hidden=id==='sequenceView'?(!data.sequence||!!listingOnly):
         ['gbsListing','verification'].includes(id)&&!data.sequence;
     }
-    showView(traceOnly?'gbsListing':data.sequence?'sequenceView':'channels');
+    showView(listingOnly?'gbsListing':data.sequence?'sequenceView':'channels');
     inspect(data.intervals);
     data.channels.forEach((c,i)=>{
       const row=$('rows').insertRow();

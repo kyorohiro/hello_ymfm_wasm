@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {legendParts} from './legend.js';
 import {copySong} from '../sequencer/draft.js';
 import {reference,hex} from '../sequencer/tables.js';
 import {modelWindow} from '../driver/apu.js';
@@ -15,7 +16,20 @@ export function importTracks(bytes,profile,digest,seconds=120){
       owners[i]=kind;
     }
   }
+  // Include adjacent keys, even if no original note needed them.
+  if(profile==='ffl1'){
+    access('driver',0x4412,60*2);
+    access('driver',0x43ea,16);
+  }else if(profile==='ffl3'){
+    access('driver',0x4114,0x41be-0x4114);
+    access('driver',0x4619,12);
+  }
   for(let track=1;track<=bytes[4];track++){
+    if(profile==='ffl1'||profile==='ffl3'){
+      const {events}=modelWindow(bytes,track,profile,seconds,{access});
+      entries.push({path:sequencePath(track),data:sequenceText(legendParts(bytes,profile,events))});
+      continue;
+    }
     const parts=copySong({bytes,track,sequence:{profile}});
     entries.push({path:sequencePath(track),data:sequenceText(parts)});
     for(const ch of [1,2,3])for(const line of parts[ch].text.split('\n')){

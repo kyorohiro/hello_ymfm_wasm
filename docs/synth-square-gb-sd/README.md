@@ -12,18 +12,26 @@ Open GBS / ZIP… で手元のファイルを開く。[確認した版](SPEC.md)
 
 | 作品 | Trace（再生位置・命令・分岐） | 独自再生・Project 取込 |
 | --- | --- | --- |
-| 魔界塔士 Sa・Ga / The Final Fantasy Legend | CH1–3 | 未対応 |
+| 魔界塔士 Sa・Ga / The Final Fantasy Legend | CH1–3 | 対応 |
 | Sa・Ga2 / Final Fantasy Legend II | CH1–3 | 対応 |
-| Sa・Ga3 / Final Fantasy Legend III | CH1–4（Noise 含む） | 未対応 |
+| Sa・Ga3 / Final Fantasy Legend III | CH1–4（Noise 含む） | 対応 |
 | 聖剣伝説 / Final Fantasy Adventure | CH1–3 | 対応 |
 
-I と III は原本のドライバーを実行して Trace を開く。Driver check では、独自に計算した命令の番地・CH・実行タイミングを原本と比較できる。音源への書き込みは比較対象外。既存の Project は変更しない。異なる版では汎用 GBS 再生・レジスター観測のみになる場合がある。
+I と III は原本のドライバーを実行して Trace を開く。Driver check では、独自に計算した命令の番地・CH・実行タイミングを原本と比較できる。APU 書き込みも一致した区間は Playback で Tetorica driver を選べる。異なる版では汎用 GBS 再生・レジスター観測のみになる場合がある。
+
+### Sa・Ga1 と 3 を編集する
+
+GBS を開くと別 Project に全曲の冒頭120秒で実行された命令と共有表が入る。Files → sequences/ で曲と CH を選択し、Monaco で変更して Play。Project ZIP を開き直せば GBS なしで再生できる。取り込んだデータの扱いには注意する。
+
+- `NOTE 2, 6` の先頭は半音番号 0–11、末尾は長さコード（I は 0–14、III は 0–15）。III の CH4 は `NOISE 2, 6` の先頭でノイズ表を引く。数値は10進、$付きは16進。複数バイトの表アドレスは下位、上位の順。分岐はラベル名。
+- `LIMIT` は観測範囲の境界。テンポ変更などでここに達すると、未取得の命令を再生せずエラーで停止する。共有表は tables/driver/ の番地と16進バイトを編集できる。[音長とレジスター制御](SPEC.md#legend-apu)
+- I と III は Project のテキスト編集・構文検査・行追従に対応。以降の Edit copy、専用補完、グラフ編集、右クリック単音試奏は II と Adventure 用。
 
 ## M5 までにできること
 
 | 目的 | 入口 | 保存されるもの |
 | --- | --- | --- |
-| 原本の命令と発音を追う | GBS Analyzer → Open GBS / ZIP… | 原本はセッション内のみ。II と Adventure の比較成功時は別途 Project を作成する |
+| 原本の命令と発音を追う | GBS Analyzer → Open GBS / ZIP… | 原本はセッション内のみ。4作品の比較成功時は別途 Project を作成する |
 | 原本と変更後の挙動を比較する | GBS Analyzer → Edit copy | 一時編集。残すときは Save .seq を使う |
 | 自作・取り込み済みの曲を編集する | Project → Files → sequences/ | 曲と共有表をブラウザーに自動保存。Project ZIP で持ち出せる |
 | 発音時点の設定で鍵盤を弾く | Project → NOTE を右クリック → Audition Instrument | 変更した共有表。試奏した音を単独の楽器ファイルとしては保存しない |
@@ -39,10 +47,10 @@ GBS がなくても初期 Project の `main.seq` で始められる。CH1 の NO
 **＋** または **☰ → New Project…** で作成方法を選ぶ。
 
 - **Template** で名前を付け、聖剣伝説（FFA、初期値）か Sa・Ga2（FFL2）を選ぶ。どちらも GBS なしで自作用の単音の例から始められる。
-- **GBS / ZIP…** でファイルを選ぶ。作品は自動判定する。Sa・Ga1 と 3 は Analyzer のみ。GBS Analyzer の **Open GBS / ZIP…** や **☰ → Import → GBS / ZIP…** からも同じ操作ができる。聖剣伝説・Sa・Ga2 の[確認済みの GBS](PROBES.md) を開くと、解析に成功した時点で全曲と共有表を取り込んだ新しい Project に切り替わる。名前は GBS ファイル名。同名の場合は連番で区別する。ZIP に複数の GBS があるときは最初の1本を処理し、GBS Analyzer で別の GBS の曲を選ぶとそのファイルも処理する。同じ取り込み内で曲や解析時間を変えても Project は重複しない。
+- **GBS / ZIP…** でファイルを選ぶ。作品は自動判定する。GBS Analyzer の **Open GBS / ZIP…** や **☰ → Import → GBS / ZIP…** からも同じ操作ができる。4作品の[確認済みの GBS](SPEC.md) を開くと、解析に成功した時点で全曲と共有表を取り込んだ新しい Project に切り替わる。名前は GBS ファイル名。同名の場合は連番で区別する。ZIP に複数の GBS があるときは最初の1本を処理し、GBS Analyzer で別の GBS の曲を選ぶとそのファイルも処理する。同じ取り込み内で曲や解析時間を変えても Project は重複しない。
 - **GBS Analyzer** で原本を解析する。未対応の版は解析可能な範囲で APU を表示し、Project は維持する。Analyzer の Edit copy は別の一時編集で、Project の保存対象外。
 - 左の **Files** は右側と独立してスクロールできる。ファイルを選ぶと右側で編集できる。狭い画面では一覧が上に移動する。ヘッダーの **Files** で表示を切り替える。
-- Files で曲と CH を選び、Monaco で編集する。**Play** は表示中の曲名の3CHを同時に試奏する。表を開いた状態でも直前の曲を試せる。編集後はもう一度 Play を押す。Window で5、30、60、120秒を選べる。読み込み中も Stop で中断できる。
+- Files で曲と CH を選び、Monaco で編集する。**Play** は選択曲の全 CHを同時に試奏する。表を開いた状態でも直前の曲を試せる。編集後はもう一度 Play を押す。Window で5、30、60、120秒を選べる。読み込み中も Stop で中断できる。
 - **Pause** で一時停止し、**Resume** で続きから再生する。**Step +1 tick** は停止中なら INIT を実行し、以降は PLAY を1回ずつ進める。一時停止中は経過秒数とその回の APU 書き込み件数を表示する。
 - フォルダーの **+** で曲や表を追加する。例えば volume に lead を作ると CH1 / CH2 で `VOLUME lead` と書ける。初期例には lead がある。表の先頭行は番地、続きは16進バイト。[形式と制限](SPEC.md#m4-project)
 - Project の Sequence で `VOLUME lead` の `lead` を右クリックし、**Open Volume Table** を選ぶ。`VIBRATO` と `WAVE` にも対応する。**Go to Definition**、Cmd＋クリック（Windows / Linux は Ctrl＋クリック）でも開ける。**← Back to Sequence** で元の CH・カーソル位置に戻る。
