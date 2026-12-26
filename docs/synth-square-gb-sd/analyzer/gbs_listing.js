@@ -7,17 +7,33 @@ export function bindGbsListing(play){
   const $=id=>document.getElementById(id);
   const root=$('gbsListing'),body=$('gbsRows'),scroll=$('gbsScroll');
   const channel=$('gbsChannel'),follow=$('gbsFollow');
-  const pageSize=128;
-  let events=[],current=null,page=0,source,active=-1;
-  function draw(next){
-    page=next;
-    active=-1;
+  // Match the fixed row height in style.css. Keep a buffer above and below
+  // the viewport so a page boundary never changes the scroll position.
+  const height=24,buffer=48;
+  const spacer=id=>{
+    const cell=$(id).insertRow().insertCell();
+    cell.colSpan=7;
+    return cell;
+  };
+  const before=spacer('beforeRows'),after=spacer('afterRows');
+  let events=[],current=null,source,active=-1,start=0,end=0;
+  function highlight(){
+    for(const row of body.querySelectorAll('[aria-current]'))row.removeAttribute('aria-current');
+    if(active<0)return;
+    for(let i=Math.min(active,end-1);i>=start&&events[i].call===events[active].call;i--)
+      body.rows[i-start].setAttribute('aria-current','step');
+  }
+  function draw(){
+    if(!source||root.hidden)return;
+    const top=Math.floor(scroll.scrollTop/height);
+    const bottom=top+Math.ceil(scroll.clientHeight/height);
+    if(end&&(start===0||top>=start+12)&&(end===events.length||bottom<=end-12))return;
+    start=Math.max(0,top-buffer);
+    end=Math.min(events.length,bottom+buffer);
+    before.style.height=start*height+'px';
+    after.style.height=(events.length-end)*height+'px';
     body.replaceChildren();
-    scroll.scrollTop=0;
-    $('gbsPrev').disabled=page===0;
-    $('gbsNext').disabled=(page+1)*pageSize>=events.length;
-    $('gbsPage').textContent=(page+1)+' / '+Math.max(1,Math.ceil(events.length/pageSize));
-    for(const event of events.slice(page*pageSize,(page+1)*pageSize)){
+    for(const event of events.slice(start,end)){
       const {bytes,load,profile,frames}=source;
       const row=body.insertRow();
       const button=document.createElement('button');
@@ -30,7 +46,8 @@ export function bindGbsListing(play){
       let op;
       try{op=describeInstruction(bytes,load,profile,event);}catch{/* Truncated operand. */}
       row.insertCell().textContent=op?Array.from(op.data,n=>hex(n)).join(' '):'—';
-      row.insertCell().textContent=op?.name??'Unknown';
+      const opcode=row.insertCell();
+      opcode.textContent=opcode.title=op?.name??'Unknown';
       row.insertCell().textContent=op?.args.map(n=>'$'+hex(n)).join(', ')??'';
       const next=row.insertCell();
       next.textContent='—';
@@ -41,6 +58,18 @@ export function bindGbsListing(play){
         if(target)next.className='branchTarget';
       }
     }
+    highlight();
+  }
+  function refresh(){
+    if(!source||root.hidden)return;
+    highlight();
+    if(follow.checked&&active>=0){
+      // Keep a fixed reading line, with room to see upcoming commands.
+      const target=Math.max(0,(active-Math.floor(scroll.clientHeight*.48/height))*height);
+      const nearby=Math.abs(scroll.scrollTop-target)<scroll.clientHeight;
+      scroll.scrollTo({top:target,behavior:nearby&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
+    }
+    draw();
   }
   function position(call){
     current=call;
@@ -53,31 +82,28 @@ export function bindGbsListing(play){
     }
     const index=lo-1;
     if(index===active)return;
-    if(index>=0&&follow.checked&&Math.floor(index/pageSize)!==page)draw(Math.floor(index/pageSize));
     active=index;
-    for(const row of body.querySelectorAll('[aria-current]'))row.removeAttribute('aria-current');
-    const row=body.rows[index-page*pageSize];
-    if(!row)return;
-    for(let i=index;i>=page*pageSize&&events[i].call===events[index].call;i--)
-      body.rows[i-page*pageSize].setAttribute('aria-current','step');
-    if(follow.checked){
-      const top=row.getBoundingClientRect().top-scroll.getBoundingClientRect().top;
-      if(top<30||top+row.offsetHeight>scroll.clientHeight)scroll.scrollTop+=top-scroll.clientHeight/2;
+    $('gbsPosition').textContent=(active+1)+' / '+events.length;
+    if(!root.hidden){
+      if(follow.checked)refresh();
+      else highlight();
     }
   }
   channel.onchange=()=>{
     events=source.events.filter(e=>!Number(channel.value)||e.channel===Number(channel.value));
-    draw(0);position(current);
+    start=end=0;
+    active=-2;
+    scroll.scrollTop=0;
+    draw();
+    position(current);
   };
-  follow.onchange=()=>{active=-1;position(current);};
-  for(const [id,delta] of [['gbsPrev',-1],['gbsNext',1]])$(id).onclick=()=>{
-    follow.checked=false;
-    draw(page+delta);position(current);
-  };
+  follow.onchange=refresh;
+  scroll.onscroll=draw;
+  new ResizeObserver(refresh).observe(scroll);
   function clear(){
     root.hidden=true;body.replaceChildren();source=null;events=[];current=null;
   }
-  return {clear,position,load(sequence,bytes,frames){
+  return {clear,position,refresh,load(sequence,bytes,frames){
     clear();
     if(!sequence){
       $('report').textContent+=' · Unverified driver revision. Register playback only.';

@@ -40,6 +40,16 @@ function resetGbs(){
   $('gbsPlay').disabled=$('gbsStep').disabled=false;
 }
 const listing=bindGbsListing(call=>startGbs(false,call));
+const views=Array.from($('views').querySelectorAll('button'));
+function showView(id){
+  for(const button of views){
+    const panel=button.getAttribute('aria-controls');
+    button.setAttribute('aria-pressed',String(panel===id));
+    $(panel).hidden=panel!==id;
+  }
+  if(id==='gbsListing')listing.refresh();
+}
+for(const button of views)button.onclick=()=>showView(button.getAttribute('aria-controls'));
 async function startGbs(step,from=0){
   stop();
   const ticket=generation,trace=$('driverSource').value==='model'?modelTrace:gbsTrace;
@@ -133,6 +143,10 @@ function measure(){
     $('fetchCheck').textContent=data.fetchCheck??'';
     listing.load(data.sequence,t.bytes,gbsTrace.frames);
     $('gbsControls').hidden=false;
+    for(const button of views){
+      button.hidden=!data.sequence&&['gbsListing','verification'].includes(button.getAttribute('aria-controls'));
+    }
+    showView(data.sequence?'gbsListing':'channels');
     inspect(data.intervals);
     data.channels.forEach((c,i)=>{
       const row=$('rows').insertRow();

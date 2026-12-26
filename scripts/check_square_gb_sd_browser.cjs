@@ -47,6 +47,7 @@ async function check(engine){
     assert.equal(await page.locator('#rows tr').count(),4);
     assert(!await page.isVisible('#gbsListing'));
     assert.equal(await page.locator('#changes tr').count(),128);
+    await page.click('[aria-controls=registerView]');
     await page.click('#gbsStep');
     await page.waitForSelector('#gbsMonitor');
     assert.equal(await page.locator('#gbsMonitor tbody tr').count(),4);
@@ -475,6 +476,22 @@ async function check(engine){
       assert.match(await page.textContent('#gbsTitle'),/Table #/);
       assert.match(await page.textContent('#fetchCheck'),/commands matched/);
       assert.match(await page.textContent('#fetchCheck'),/APU writes matched/);
+      assert(!await page.isVisible('#rows'));
+      assert(await page.locator('#gbsScroll').evaluate(el=>el.clientHeight>=24*10));
+      assert.equal(await page.locator('#gbsRows tr').first().evaluate(el=>el.offsetHeight),24);
+      await page.setViewportSize({width:1280,height:720});
+      const visible=await page.locator('#gbsScroll').evaluate(el=>{
+        const bounds=el.getBoundingClientRect();
+        const top=el.querySelector('thead').getBoundingClientRect().bottom;
+        const bottom=Math.min(bounds.bottom,innerHeight);
+        return Math.floor((bottom-top)/el.querySelector('#gbsRows tr').offsetHeight);
+      });
+      console.log(engine.name(),'1280x720 complete rows',visible);
+      assert(visible>=14);
+      await page.uncheck('#gbsFollow');
+      await page.locator('#gbsScroll').evaluate(el=>el.scrollTop=128*24);
+      await page.waitForFunction(()=>document.querySelector('#beforeRows td').offsetHeight>0);
+      await page.check('#gbsFollow');
       await page.selectOption('#driverSource','model');
       await page.selectOption('#gbsChannel','2');
       const row=page.locator('#gbsRows tr').filter({hasText:/▶ [1-9]/}).first();
@@ -485,6 +502,20 @@ async function check(engine){
       await page.waitForSelector('#gbsRows [aria-current]');
       assert(Math.abs(await page.evaluate(()=>window.seek)-time)<.001);
       assert(await page.evaluate(()=>window.good));
+      await page.click('[aria-controls=channels]');
+      assert(await page.isVisible('#rows'));
+      await page.click('[aria-controls=registerView]');
+      assert(await page.isVisible('#gbsMonitor'));
+      await page.click('[aria-controls=verification]');
+      assert(await page.isVisible('#fetchCheck'));
+      await page.click('[aria-controls=gbsListing]');
+      await page.waitForSelector('#gbsRows [aria-current]');
+      assert.equal(await page.evaluate(()=>window.starts),1);
+      await page.waitForFunction(()=>{
+        const el=document.querySelector('#gbsScroll');
+        const active=el.querySelector('[aria-current]')?.getBoundingClientRect();
+        return active&&active.top>=el.getBoundingClientRect().top&&active.bottom<=el.getBoundingClientRect().bottom;
+      });
       await page.click('#gbsStop');
     }
     assert.deepEqual(errors,[]);

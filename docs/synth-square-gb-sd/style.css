@@ -76,21 +76,53 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 .lookups .read{background:#99ddc6;color:#172e31}
 .lookups td{white-space:normal}
 @container (width < 540px){.lookups td{height:3.7em}}
-#gbsScroll{height:clamp(240px,40vh,520px);margin:6px 0;font:13px monospace}
+#gbsScroll{font:13px monospace}
 #gbsScroll th{position:sticky;top:0;background:#e1ede8}
-#gbsScroll td{padding:3px 6px;text-align:left}
+#gbsScroll td{text-align:left}
 #gbsScroll th{text-align:left}
-#gbsScroll button{padding:2px 6px;min-width:8em}
 #gbsRows [aria-current]{background:#ffe0ac}
 #trace{margin-top:14px}
-#gbsListing{margin:12px 0}
-#gbsScroll table{min-width:660px;table-layout:fixed}
+#gbsScroll table{table-layout:fixed}
 #gbsScroll th:nth-child(1){width:9em}
 #gbsScroll th:nth-child(2){width:4em}
 #gbsScroll th:nth-child(3){width:6em}
 #gbsScroll th:nth-child(4){width:11em}
 #gbsScroll th:nth-child(6){width:10em}
 #gbsScroll th:last-child{width:8em}
-#gbsScroll td:nth-child(5){white-space:normal}
 #gbsRows .branchTarget{font-weight:bold;color:#07584d;background:#a7e4ce}
 #gbsRows [aria-current] td:first-child{box-shadow:inset 4px 0 #a04412}
+
+/* Keep transport and view controls in place while each view scrolls. */
+body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;height:100dvh;display:flex;flex-direction:column;font-size:14px}
+.analyzer h1{font-size:clamp(18px,3vw,26px);margin:0 0 4px}
+.analyzer footer{margin:6px 0 0;font-size:12px}
+.analyzer #trace{display:flex;flex-direction:column;min-height:0;flex:1;margin-top:8px;padding:10px}
+#trace .row{gap:6px 10px}
+#trace button,#trace select,#trace ::file-selector-button{padding:3px 9px}
+#inputs input{width:226px}
+#track{min-width:130px;flex:1}
+#report{margin:4px 0;font-size:13px}
+#gbsControls,#gbsListing{display:flex;flex:1;min-height:0;flex-direction:column;margin:0}
+#views{margin:8px 0 6px;border-bottom:2px solid #095f54;gap:4px;flex-wrap:nowrap;overflow:auto}
+#views button{border-radius:6px 6px 0 0;border-bottom:none;white-space:nowrap}
+#views button[aria-pressed=true]{background:#095f54;color:white}
+.analysisPane{flex:1;overflow:auto;min-height:0}
+#registerView #gbsMonitor:not([hidden]) + #monitorHint{display:none}
+#gbsStatus,#gbsPosition{font-variant-numeric:tabular-nums}
+#gbsPause{min-width:6em}
+#gbsStatus{margin-left:auto}
+#gbsListing .row{font-size:13px}
+#gbsTitle{margin-right:auto}
+#gbsPosition{min-width:12ch;text-align:right}
+#gbsScroll{height:auto;flex:1;min-height:132px;margin:5px 0 0;overflow-anchor:none;overscroll-behavior:contain}
+#gbsScroll table{min-width:820px;border-collapse:separate;border-spacing:0}
+#gbsScroll th{padding:4px 6px;z-index:1}
+#gbsScroll td{height:24px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gbsScroll #gbsRows button{padding:0 5px;line-height:19px;min-width:8em;border-radius:4px}
+#gbsScroll tbody[aria-hidden] td{padding:0;border:0}
+@media(max-height:540px),(max-width:670px){
+  body.analyzer{height:auto;min-height:100dvh}
+  #gbsScroll,.analysisPane{flex:none;height:60dvh}
+  #trace{position:relative}
+  #gbsControls>.row{position:sticky;top:0;z-index:2;background:#fafaf6;padding:4px 0}
+}

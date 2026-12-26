@@ -5,6 +5,7 @@
 <link rel="icon" href="../tetorica_square_gb_sd_synth.webp">
 <title>TETORICA Square GB SD Synth</title>
 <link rel="stylesheet" href="./style.css">
+<body class="analyzer">
 <template id="channelTemplate">
 <div class="scroll"><table aria-label="Track events and APU writes"><thead><tr>
 <th>Track</th><th>Event</th><th>Period</th><th>Duty</th><th>Env/Lvl</th><th>Pan</th><th>Trig</th>
@@ -20,9 +21,8 @@
 </template>
 <header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>GBS ANALYZER</small></header>
 <section id="trace">
-<h2>Open GBS or ZIP</h2>
-<div class="row"><input type="file" id="file" accept=".gbs,.zip" aria-label="GBS or ZIP"><label>Window <select id="seconds"><option>5</option><option selected>30</option><option>60</option><option>120</option></select> s</label></div>
-<select id="track" hidden aria-label="Subtune"></select>
+<div class="row" id="inputs"><strong>GBS / ZIP</strong><input type="file" id="file" accept=".gbs,.zip" aria-label="GBS or ZIP"><label>Window <select id="seconds"><option>5</option><option selected>30</option><option>60</option><option>120</option></select> s</label>
+<select id="track" hidden aria-label="Subtune"></select></div>
 <output id="report">Follow CH1–3 opcodes in supported Final Fantasy Adventure and Final Fantasy Legend II files. Other GBS files show APU writes only.</output>
 <div id="gbsControls" hidden>
 <div class="row">
@@ -33,22 +33,33 @@
 <button id="gbsStep" title="Advance one driver call">Step</button>
 <span id="gbsStatus"></span>
 </div>
+<nav id="views" aria-label="Analyzer views">
+<button aria-controls="gbsListing">Seq log</button>
+<button aria-controls="channels">Channels</button>
+<button aria-controls="registerView">Registers</button>
+<button aria-controls="verification">Driver check</button>
+</nav>
 <div id="gbsListing" hidden>
-<details><summary>Independent sequence check</summary><p id="fetchCheck"></p><p>Tetorica playback is available when command positions and APU writes match for this window.</p></details>
 <div class="row"><strong id="gbsTitle"></strong><label>Channel <select id="gbsChannel"><option value="0">All</option><option value="1">CH1</option><option value="2">CH2</option><option value="3">CH3</option></select></label>
-<label><input type="checkbox" id="gbsFollow" checked> Follow</label><button id="gbsPrev">Previous</button><span id="gbsPage"></span><button id="gbsNext">Next</button></div>
-<div class="scroll" id="gbsScroll"><table><thead><tr><th>Play from</th><th>CH</th><th>PC</th><th>Bytes</th><th>Opcode</th><th>Operands</th><th title="Next observed instruction on the same channel">Next PC</th></tr></thead><tbody id="gbsRows"></tbody></table></div>
+<label><input type="checkbox" id="gbsFollow" checked> Follow</label><span id="gbsPosition"></span></div>
+<div class="scroll" id="gbsScroll"><table><thead><tr><th>Play from</th><th>CH</th><th>PC</th><th>Bytes</th><th>Opcode</th><th>Operands</th><th title="Next observed instruction on the same channel">Next PC</th></tr></thead><tbody aria-hidden="true" id="beforeRows"></tbody><tbody id="gbsRows"></tbody><tbody aria-hidden="true" id="afterRows"></tbody></table></div>
 </div>
-<div class="channelMonitor" id="gbsMonitor" hidden></div>
+<div id="channels" class="analysisPane" hidden>
 <div class="scroll"><table><thead><tr><th>Channel</th><th>Triggers</th><th>Later writes</th><th>Duty Δ</th><th>Level writes</th><th>Pitch Δ</th><th>Min delay</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p>Min delay measures the earliest pitch change after a trigger. Hardware sweep and envelope steps are not CPU writes.</p>
 <div id="intervals" hidden>
 <div class="row"><label>Trigger window <select id="voice"></select></label><select id="interval" aria-label="Trigger"></select></div>
 <p id="summary"></p>
-<div class="scroll" style="max-height:260px"><table><thead><tr><th>After trigger</th><th>Pitch code</th><th>Nominal Hz</th><th>Duty</th><th>Level code</th></tr></thead><tbody id="changes"></tbody></table></div>
+<div class="scroll" ><table><thead><tr><th>After trigger</th><th>Pitch code</th><th>Nominal Hz</th><th>Duty</th><th>Level code</th></tr></thead><tbody id="changes"></tbody></table></div>
 <p>Last 128 triggers per channel · first 128 update times each. Level is the programmed initial volume or CH3 output code, not measured loudness.</p>
 </div>
-<details><summary>Last 64 writes · time / address / value</summary><pre id="log"></pre></details>
+</div>
+<div id="registerView" class="analysisPane" hidden>
+<div class="channelMonitor" id="gbsMonitor" hidden></div>
+<p id="monitorHint">Play or step to inspect the four APU channels.</p>
+<details><summary>Last 64 writes in window · time / address / value</summary><pre id="log"></pre></details>
+</div>
+<div id="verification" class="analysisPane" hidden><h2>Independent sequence check</h2><p id="fetchCheck"></p><p>Tetorica playback is available when command positions and APU writes match for this window.</p></div>
 </div>
 </section>
 <footer><a href="./lab.html">Experimental tools</a><a href="PROBES.md">Experiments</a><a href="README.md">Design</a><a href="SPEC.md">Measurements</a><a href="SOURCES.md">Sources</a><a href="TODO.md">TODO</a></footer>
