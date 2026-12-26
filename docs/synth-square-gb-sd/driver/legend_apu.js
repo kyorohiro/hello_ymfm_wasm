@@ -59,7 +59,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
     }
     throw Error('Macro cycle');
   }
-  function beforeTick(call){
+  function beforeTick(call,remaining){
     origin=null;
     write(call,0,0);
     for(const t of parts.slice(1,4)){
@@ -68,6 +68,9 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
       const {ch,r,macros:m}=t,key=t.pending>>4,attack=t.pending!==15&&key<12;
       t.pending=15;
       if(attack){
+        // A pending I note attacks on the next internal tick. More ticks
+        // may follow inside that same PLAY, notably at startup.
+        if(t.attack)t.attack.remaining=remaining;
         t.base=word(0x4412+t.offset+key*2);
         for(const x of m.slice(0,3)){x.pos=0;x.wait=1;}
       }else if(key===12)t.base=65535;
@@ -101,6 +104,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
       notes.push({ch,address,call,tempo,key:op>>4,wave:parts[3].wave,level:t.level,
         duty:t.duty,pan:(pan>>(ch-1))&17,env:t.env,mod:t.mod,
         macros:first?t.macros.map(m=>m.base):undefined});
+      if(first)t.attack=notes.at(-1);
     }
     if(first){
       if(op<224)t.pending=op;
@@ -195,35 +199,39 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
       if(n.wave===undefined)throw Error('No wave loaded before the note');
       wave(1,n.wave);
     }
-    let limit;
-    function step(i,run){
-      try{run();}
-      catch(error){
-        if(i===1||!programs.isMissing?.(error))throw error;
-        limit=error.message;
-        plays=i-1;
-      }
-    }
     if(first){
       for(const other of parts.slice(1))other.done=other!==t;
       t.macros=n.macros.map(id=>cursor(id));
       t.pending=(pitch%12)<<4;
-      let phase=0;
-      for(let i=1;i<=plays;i++)step(i,()=>{
-        if(i===1)beforeTick(i);
-        else{
-          phase=(phase+n.tempo)&255;
-          while(phase>=60){phase-=60;beforeTick(i);}
-        }
-      });
     }else{
       t.mod=n.mod;t.env=n.env;t.ready=1;
       stereo(1,ch,n.pan);
       if(ch<=2)write(1,t.r-1,n.duty??0);
       command(1,ch,n.address,(ch===4?n.key:pitch%12)<<4,[]);
-      for(let i=1;i<=plays;i++)step(i,()=>update(n.call+i-1,i));
     }
-    return {limit,ticks:Array.from({length:plays},(_,i)=>i?calls[i+1]??[]:[...calls[0],...calls[1]])};
+    let phase=0,elapsed=0;
+    function drain(){
+      const writes=calls.flat();
+      calls.length=0;
+      return writes;
+    }
+    return {
+      tick(){
+        if(!first)update(n.call+elapsed,1);
+        else{
+          if(!elapsed){beforeTick(1);phase=n.remaining??0;}
+          else phase=(phase+n.tempo)&255;
+          while(phase>=60){phase-=60;beforeTick(1);}
+        }
+        elapsed++;
+        return drain();
+      },
+      rest(){
+        command(1,ch,n.address,first?0xc0:0xd0,[]);
+        if(first)beforeTick(1);
+        return drain();
+      }
+    };
   }
   const listener=first?{command,beforeTick}:{command,update,wait(ch,n){parts[ch].ready=n;}};
   if(streaming)return {...listener,calls,reads,notes};

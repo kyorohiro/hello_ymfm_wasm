@@ -420,3 +420,35 @@ FFA 選曲7番（曲表3番）では反復直後の CH1 $4D83 と CH2 $4D0D が�
 FFL2 の57件は追加の Vibrato 読み取り（$7A0D、54件）か Volume 読み取り（$7A49、3件）が必要になり、6〜17 PLAY までの比較。元の演奏で読んでいない領域を延長のために取り込まない。不足した tick の途中の書き込みは使わない。先頭から必要な表がない場合はエラー。CH3 の E0 は NR32 の値で、E8 が波形を指定する。
 
 これは同じ [独自ドライバー](driver/apu.js) に対するデータ経路の照合。実機の単音機能や全条件の可聴性の検証ではない。[自作例](project.test.mjs)で反復と CH3、範囲制限を、[ブラウザー](../../scripts/check_square_gb_sd_browser.cjs)で初期曲の発音と Volume 編集前後の PCM 変化を確認する。
+
+<a id="held-note"></a>
+## Keyboard で発音を保持する（2026-12-27）
+
+出発点は [0.1.5 の鍵盤](https://github.com/kyorohiro/hello_ymfm_wasm/blob/36cea256/docs/synth-square-gb-sd/keyboard_view.js)。従来も変調表を使っていたが、180 PLAY 分を先に生成し、離鍵時に音声ノードを停止していた。今回の根拠は [FFA / II の観測](#m5-audition)、[I / III の観測と版情報](SPEC.md#legend-apu)、[資料・著者・ライセンス](SOURCES.md) と下記の自作テスト。外部の曲やプログラムを追加していない。
+
+### 読む順序
+
+1. [Project](project/view.js) または [Analyzer](app.js) の Keyboard が、CH と NOTE の実行回を選ぶ。同じ命令アドレスでも設定が違う場合がある。
+2. [createDriverInstrument](driver/apu.js) の noteOn は新しい単音の初回書き込みを返す。tick は次の PLAY 1回分を返す。各要素の上位8ビットは FF10 からのオフセット、下位8ビットは値。新たな押鍵では表を引き直す。
+3. [holdNote](keyboard_view.js) は [frame](flow_player.js) の累積フレーム差で4 PLAY ずつ生成する。44,100 Hz で 1 PLAY は 70,224 / 4,194,304 秒。APU はその間も自分のクロックで進む。音量や周波数の書き込みがない PLAY でも音が変わり得る。
+4. 離鍵時は予約音をすべて停止し、noteOff で REST 相当の書き込みを APU に送る。これは Tetorica の単音演奏規約。既に生成した音声の巻き戻しや、離鍵後の余韻の再現は行わない。ドライバーに汎用 MIDI 入力が存在したという意味ではない。
+
+| 対象 | 保持中に進めるもの | 離鍵に使う処理 |
+| --- | --- | --- |
+| 聖剣伝説 / Sa・Ga II | [音量・音程表](timing.js) を CH2 → CH1 → CH3 の順で更新。選択した PLAY の位相と観測済みの初回待ちを使う | 下位桁 F。Pulse は周期、Wave は出力レベルを書き換える |
+| Sa・Ga I | [クロック](driver/legend_sequence.js) と [4種のマクロ](driver/legend_apu.js)。音量、音程、Duty、定位を独立に進める | 上位桁 C を予約し、内部 tick を1回進める |
+| Sa・Ga III | [音程・音量表](driver/legend_apu.js) を CH2 → CH1 → CH3 と CH4 の順で更新。CH4 は選択した NOISE の番号を維持 | 上位桁 D。CH4 は NR42、NR43、NR44 の順 |
+
+### ROM・GBS 不要の追試
+
+このディレクトリで Node.js 22 以降を使い、次を実行する。ソース ZIP にも同じテストを収録。
+
+```sh
+node --test performance.test.mjs
+```
+
+[比較コード](performance.test.mjs) は [聖剣伝説・II](project/files.js) と [I・III](project/legend_template.js) の自作テンプレートを使う。各 CH1 の最初の NOTE と同じ音程（聖剣伝説・II は MIDI 72、I・III は 60）で単音を開始。初期化と発音前の設定を除き、最初の NR12 から NR11〜NR14 の書き込み値、順序、空の回を含む45 PLAY を比較。4件とも一致。600 PLAY まで継続、再発音、離鍵、二重停止、III の Noise も試す。
+
+I では初期位相に 255 を加算し、60 を引くごとに内部 tick を実行する。テンプレートの初回は NOTE を読んだ次の内部 tick で発音し、残りは 135。同じ PLAY 内にさらに2 tick ある。旧試奏のように発音直後の位相を 0 にすると、次の NR13 の変化が PLAY 2 から PLAY 4 に遅れる。そこで発音時に残量を記録し、同じ PLAY の残りを消化するようにした。
+
+これは同じ独自ドライバーを2通りに動かした比較。原本との独立照合は上記の既存調査を参照。元の APU の発振位相、直前の音から続く定位マクロ、次の命令や他 CH によるテンポ変更、すべての入力版との一致は保証しない。未取得の表に進んだ場合は試奏を止める。

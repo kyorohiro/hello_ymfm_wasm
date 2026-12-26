@@ -10,7 +10,7 @@ import {waveGraph} from '../wave_editor.js';
 import {projectZip,importProject} from './archive.js';
 import {snapshot} from './storage.js';
 import {bindTransport,positionLabel} from '../transport.js';
-import {streamApu} from '../driver/apu.js';
+import {createDriverInstrument,streamApu} from '../driver/apu.js';
 import {streamPlayer,streamLabel} from '../stream_player.js';
 import {flowPlayer} from '../flow_player.js';
 import {bindPerformance,createPerformanceKeys} from '../keyboard_view.js';
@@ -29,7 +29,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     if(direct)return {profile:current.profile};
     const result=runProject(fs,song,seconds.value==='unlimited'?120:Number(seconds.value));
     return {profile:current.profile,channel,call:task?.call,notes:result.notes,selected:audition.selected(),
-      preview:(note,midi)=>auditionProjectNote(linked(),current.profile,note,midi)};
+      instrument:note=>createDriverInstrument(null,current.profile,linked,note)};
   }});
   const transport=bindTransport($('projectTransport'),'project',chip,keyboard);
   const views=panel.querySelectorAll('.projectViews button');

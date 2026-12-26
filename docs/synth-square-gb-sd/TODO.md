@@ -1,6 +1,17 @@
 # Square GB SD Synth
 
-## 0.1.0 公開後の順序
+## M6 · Sound Driver を楽器として使う
+
+[追試と実装の境界](PROBES.md#held-note) · [調査資料](SOURCES.md)
+
+- [x] M6.1 4作品の発音処理を内部の noteOn / tick / noteOff にまとめる。自作の CH1 で Sequence と発音後の書き込みを比較する。
+- [x] M6.2 Project と Analyzer の Keyboard で保持中の変調を継続する。離鍵や別キーで予約した音も止める。NOTE パネルの短い試奏は残す。
+- [ ] M6.3 CH2、Wave、III の Noise でも曲中の書き込み順を比較。特に I の定位マクロの途中、テンポ変更、III の同時更新を切り分ける。
+- [ ] M6.4 Project で発音箇所から名前付き Instrument を保存。版、CH、表の参照、必要な初期値を明記し、ZIP 再読込後も同じ変調を確認。表を共有するか複製するか決定する。
+- [ ] M6.5 同じ発音処理を JavaScript に公開。音声クロックで更新し、Keyboard と同じ設定・同じ長さで書き込みを比較。型宣言と Monaco 補完を用意する。
+- [ ] M6.6 保持中の編集、再発音、競合時の扱いを決め、原作にない機能を明示する。
+
+## 0.1.0 公開後の順序（当初案）
 
 1. Sa・Ga I / III の独自ドライバーと Project 編集。下記の順に進める。
 2. JavaScript API。ドライバー別の表を参照し、instrument.noteOn(60) と noteOff() で制御する。
@@ -30,7 +41,7 @@
 
 [操作と保存範囲](README.md) · [原本との比較](PROBES.md#m4-project) · [鍵盤試奏の制限](PROBES.md#m5-audition)
 
-**保留中**　Instrument の独立保存と JavaScript API の再導入は候補。原作で独立した Instrument ファイルを確認したわけではない。ファイル形式や共有表を参照するか複製するかは未決定。
+**M6 へ移行**　原作で独立した Instrument ファイルを確認したわけではない。ファイル形式や共有表を参照するか複製するかは未決定。
 
 ## 最初の到達点 M1（[検証完了](PROBES.md)）
 

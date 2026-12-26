@@ -165,10 +165,51 @@ export function auditionNote(bytes,profile,patches,note,midi){
   return auditionDriverNote(bytes,profile,{patches},note,midi);
 }
 
+// Isolated, monophonic performance. One tick is one PLAY interval.
+// An attack takes a fresh snapshot of the linked tables and starts at the
+// selected occurrence's phase. It never executes subsequent score commands.
+export function createDriverInstrument(bytes,profile,link,note){
+  if(!['ffa','ffl1','ffl2','ffl3'].includes(profile))throw Error('Unknown driver');
+  if(!Number.isInteger(note.ch)||note.ch<1||note.ch>(profile==='ffl3'?4:3))throw Error('Invalid channel');
+  let voice;
+  function tick(){
+    if(!voice)return [];
+    try{return voice.tick();}
+    catch(error){voice=null;throw error;}
+  }
+  return {
+    noteOn(midi){
+      voice=null;
+      const programs=link();
+      voice=profile==='ffl1'||profile==='ffl3'
+        ?runLegendApu(bytes,1,profile,0,{...programs,preview:{note,midi}},true)
+        :startPulseWave(bytes,profile,programs,note,midi);
+      return tick();
+    },
+    tick,
+    noteOff(){
+      const old=voice;
+      voice=null;
+      return old?old.rest():[];
+    }
+  };
+}
+
 export function auditionDriverNote(bytes,profile,programs,note,midi){
+  const instrument=createDriverInstrument(bytes,profile,()=>programs,note);
+  let attack=instrument.noteOn(midi);
+  return ()=>{
+    if(!attack)return instrument.tick();
+    const writes=attack;
+    attack=null;
+    return writes;
+  };
+}
+
+function startPulseWave(bytes,profile,programs,note,midi){
   if(!Number.isInteger(midi)||midi<36||midi>120)throw Error('Choose MIDI 36–120');
   const {ch,call,address,volume,vibrato,wave,duty,pan}=note;
-  const {command,update,calls}=createDriver(bytes,profile,programs);
+  const {command,update,calls,reads}=createDriver(bytes,profile,programs,true);
   const send=(op,value)=>command(1,ch,address,op,value,0);
   send(0xe6,pan);
   if(ch===3){
@@ -179,16 +220,19 @@ export function auditionDriverNote(bytes,profile,programs,note,midi){
   send(0xe4,vibrato);
   send(0xd0+Math.floor((midi-36)/12));
   send((midi-36)%12);
-  const init=[...calls[0],...calls[1]];
-  // Keep the artificial attack separate from the original PLAY numbers.
-  calls.length=0;
   let elapsed=0;
-  return ()=>{
-    const writes=elapsed===0?init:[];
-    const tick=call+elapsed;
-    if(elapsed>=(note.delay??0))update(tick,0);
-    elapsed++;
-    return writes.concat(calls[tick]??[]);
+  function drain(){
+    const writes=calls.flat();
+    calls.length=reads.length=0;
+    return writes;
+  }
+  return {
+    tick(){
+      if(elapsed>=(note.delay??0))update(call+elapsed,0);
+      elapsed++;
+      return drain();
+    },
+    rest(){send(0x0f);return drain();}
   };
 }
 

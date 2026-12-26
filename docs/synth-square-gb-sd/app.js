@@ -9,8 +9,7 @@ import {bindGbsListing} from './analyzer/gbs_listing.js';
 import {streamPlayer,streamGbs,streamLabel} from './stream_player.js';
 import {bindPerformance,createPerformanceKeys} from './keyboard_view.js';
 import {bindReference} from './sequencer/reference_view.js';
-import {runLegendApu} from './driver/legend_apu.js';
-import {auditionNote,streamApu} from './driver/apu.js';
+import {createDriverInstrument,streamApu} from './driver/apu.js';
 import {createGbsDriver} from '../vgm_analyzer/gbs/driver.js';
 import {registerSnapshot,gbsCursor,renderWindow} from './analyzer/gbs_playback.js';
 import {gbsTracks} from '../synth-dmg/gbs.js';
@@ -61,12 +60,10 @@ let session,measuredKey,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
 const reference=bindReference($('gbsReference'));
 const keyboard=bindPerformance($('gbsKeyboard'),{chip,audio,shortcuts,driver(direct){
   if(direct)return {profile};
-  const {bytes,track}=session.tracks.get($('track').value);
+  const {bytes}=session.tracks.get($('track').value);
   return {profile,notes:sequenceView.attacks()??attacks??[],call:playCall,
     channel:sequenceView.channel(),selected:sequenceView.selected(),
-    preview:(note,midi)=>['ffl1','ffl3'].includes(profile)?
-      runLegendApu(bytes,track,profile,180,{preview:{note,midi}}):
-      {ticks:Array.from({length:180},auditionNote(bytes,profile,sequenceView.programs()?.patches,note,midi))}};
+    instrument:note=>createDriverInstrument(bytes,profile,()=>({patches:sequenceView.programs()?.patches}),note)};
 }});
 const transport=bindTransport($('transport'),'gbs',chip,keyboard);
 function resetGbs(){

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createVirtualFileSystem} from '../../js/tetorica_virtual_files/filesystem.js';
 import {legendTemplate} from './legend_template.js';
-import {runLegendApu} from '../driver/legend_apu.js';
 import {compileLegend} from './legend.js';
 import {compileSong} from '../sequencer/file.js';
 import {modelWindow,auditionDriverNote} from '../driver/apu.js';
@@ -117,8 +116,6 @@ export function projectNotes(result,ch,line){
 
 // Read the current linked bank on every attack, including edits made after selection.
 export function auditionProjectNote(tables,profile,note,midi){
-  if(profile==='ffl1'||profile==='ffl3')
-    return runLegendApu(null,1,profile,180,{...tables,preview:{note,midi},isMissing:e=>e instanceof MissingTableByte});
   const step=auditionDriverNote(null,profile,tables,note,midi);
   const ticks=[];
   for(let i=0;i<180;i++){

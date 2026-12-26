@@ -140,6 +140,13 @@ async function check(engine){
     await page.keyboard.down('a');
     await page.waitForFunction(()=>window.good&&document.querySelector('#projectKeyboard output').textContent.startsWith('MIDI'));
     assert.equal(await page.textContent('#projectKeyStatus'),'');
+    // The old pre-rendered preview ended after 180 PLAY calls (~3.01s).
+    await page.waitForTimeout(3250);
+    assert.equal(await board.locator('.key[aria-pressed=true]').count(),1);
+    await page.waitForFunction(()=>window.peak()>.0001);
+    await page.keyboard.up('a');
+    await page.waitForFunction(()=>window.peak()===0);
+    await page.keyboard.down('a');
     await page.keyboard.down('s');
     await page.keyboard.up('a');
     assert.equal(await board.locator('.key[aria-pressed=true]').count(),1);

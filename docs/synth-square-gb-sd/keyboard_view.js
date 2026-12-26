@@ -2,7 +2,7 @@
 import {chipOutput} from './chip_output.js';
 import {createFretboardState,createFretboardLayout,renderFretboardControls,buildKeyboard,
   setInstrument,setFretPosition,setStringWindowIndex} from '../synth/synth_keyboard.js';
-import {renderNote} from './sequencer/audition.js';
+import {frame} from './flow_player.js';
 import {hex} from './sequencer/tables.js';
 
 export function playable(profile,ch,midi){
@@ -40,6 +40,46 @@ export function createPerformanceKeys(){
   return keys;
 }
 
+// Schedule small batches on the audio clock. Keep the fractional frame
+// remainder across batches and cancel every queued node on key release.
+export function holdNote({context,apu},instrument,midi,fail){
+  const nodes=new Set();
+  let timer,elapsed=0,next,closed=false;
+  function send(writes){
+    for(const word of writes)apu.writeGameboyApu(word>>8,word&255);
+  }
+  function stop(){
+    if(closed)return;
+    closed=true;
+    clearTimeout(timer);
+    for(const node of nodes){node.onended=null;node.stop();node.disconnect();}
+    nodes.clear();
+    try{send(instrument.noteOff());}catch(error){fail(error);}
+  }
+  function pump(){
+    if(closed)return;
+    try{
+      const start=frame(elapsed);
+      const buffer=context.createBuffer(apu.outputs,frame(elapsed+4)-start,44100);
+      for(let i=0;i<4;i++,elapsed++){
+        send(elapsed?instrument.tick():instrument.noteOn(midi));
+        apu.render(buffer,frame(elapsed+1)-frame(elapsed),frame(elapsed)-start);
+      }
+      const node=context.createBufferSource();
+      node.buffer=buffer;
+      node.connect(chipOutput(context));
+      node.onended=()=>{nodes.delete(node);node.disconnect();};
+      next=Math.max(next??0,context.currentTime);
+      node.start(next);
+      nodes.add(node);
+      next+=buffer.duration;
+      timer=setTimeout(pump,Math.max(0,(next-context.currentTime-.05)*1000));
+    }catch(error){stop();fail(error);}
+  }
+  pump();
+  return stop;
+}
+
 export function bindPerformance(root,{chip,audio,driver,shortcuts}){
   root.innerHTML=`<div class="row"><div class="modeSwitch"><button>Sound Driver</button><button>Sound Chip</button></div>
     <div class="channels"></div><select aria-label="Note source"></select></div>
@@ -58,7 +98,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts}){
     const prev=owner;owner=null;
     prev.key.setAttribute('aria-pressed','false');
     if(prev.direct)chip.release();
-    if(prev.node){prev.node.onended=null;prev.node.stop();prev.node.disconnect();}
+    prev.stop?.();
     status.textContent='';
   }
   function up(id){if(owner?.id===id)release();}
@@ -71,17 +111,11 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts}){
     function fail(error){if(token===owner){release();status.textContent=error.message;}}
     if(direct)return chip.play(midi,fail);
     try{
-      const {ticks,limit}=data.preview(notes[choice.selectedIndex],midi);
+      const instrument=data.instrument(notes[choice.selectedIndex]);
       const ready=await audio(()=>owner===token,2);
       if(token!==owner)return;
       if(!ready)return release();
-      const {context,apu}=ready;
-      const node=context.createBufferSource();
-      node.buffer=renderNote(context,apu,ticks);
-      node.connect(chipOutput(context));
-      node.onended=()=>{if(token===owner)release();};
-      node.start();token.node=node;
-      if(limit)status.textContent+=' · '+limit;
+      token.stop=holdNote(ready,instrument,midi,fail);
     }catch(error){fail(error);}
   }
   function render(){
@@ -122,7 +156,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts}){
     get('p').textContent=busy?'Pause or stop playback to audition.':direct?
       (muted?'Channel muted · check level and routing in Sound Chip.':'Uses the current Sound Chip settings.'):
       data.error||(!notes.length?'No attack on this channel in the analysis window.':
-        'Uses the selected attack and driver modulation for up to 180 PLAY calls.');
+        'Hold a key to follow the selected attack and modulation tables.');
     if(ch===4)get('p').textContent+=' All keys trigger the same noise.';
     for(const b of get('.channels').children)b.setAttribute('aria-pressed',String(b.textContent==='CH'+ch));
     render();

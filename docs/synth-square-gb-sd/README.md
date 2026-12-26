@@ -10,7 +10,7 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause 中に試奏する。DMG Synth と同じ Guitar / Bass / Ukulele の配列で、画面のキーまたは対応する PC キーを使う。弦・フレット・オクターブ（−2〜+2）を切り替えられる。Sequence の試奏パネルと Sound Chip でも、同じ配列の PC キー（1〜0、Q〜P、A〜L、Z〜M）を使える。試奏は単音で、離鍵すると止まる。曲の再生位置やファイルは変わらない。
 
-- **Sound Driver** では CH と発音箇所（命令アドレスと PLAY 回）を選ぶ。Sequence で試奏対象を指定していればその発音を優先する。曲の設定と変調を最長 180 PLAY 分再現する。Unlimited の Project でも候補の抽出は先頭 120 秒まで。Sa・Ga 3 の CH4 はどのキーでも選択した NOISE を鳴らす。
+- **Sound Driver** では CH と発音箇所（命令アドレスと PLAY 回）を選ぶ。Sequence で試奏対象を指定していればその発音を優先する。キーを押している間、発音時の設定で変調表を進める。音量表やハードウェアの設定によって途中で無音になることがある。取り込んだ表に不足があれば停止して表示する。[4作品の比較と追試](PROBES.md#held-note)。Unlimited の Project でも候補の抽出は先頭 120 秒まで。Sa・Ga 3 の CH4 はどのキーでも選択した NOISE を鳴らす。
 - **Sound Chip** から Keyboard を開くと、その CH のレジスター設定を使って APU を直接鳴らす。音が出ない場合は出力先、音量、Wave のレベルを確認する。未対応の GBS ではこのモードのみ使える。
 - **Reference** は対応作品ごとに CH を選び、命令名・構文・説明・表示中の Opcode 表記を検索できる。例えば聖剣伝説の CH2 では TEMPO、CH3 では WAVE が見つかる。Reference の CH 選択は編集中の CH を変えない。
 
@@ -96,7 +96,7 @@ GBS がなくても初期 Project の `main.seq` で始められる。CH1 の NO
 2. PC キーで試奏する。エディターにフォーカスがあるときは文字入力を優先する。画面で弾くには Keyboard タブを開く。
 3. パネルの Volume、Vibrato、Wave を押すと、その回に使った表を開ける。グラフを変更して同じ鍵を弾き直す。共有表の編集はほかの曲にも反映される。**← Back to Sequence** で戻り、× で試奏パネルを閉じる。
 
-試奏は Tetorica の単音機能。発音時の設定と表の更新位相を使い、以降の曲の命令は進めない。キーを離すか最大180 PLAY（約3秒）で止まる。取り込んだ表の末尾を越える場合は直前で止め、試奏できた長さと不足した番地を表示する。[検証結果](PROBES.md#m5-audition)
+試奏は Tetorica の単音機能。発音時の設定と表の更新位相を使い、以降の曲の命令は進めない。NOTE パネル内ではキーを離すか最大180 PLAY（約3秒）で止まる。取り込んだ表の末尾を越える場合は直前で止め、試奏できた長さと不足した番地を表示する。[検証結果](PROBES.md#m5-audition)
 
 ### ブラウザー内の自動保存
 
@@ -112,7 +112,7 @@ Project 一覧、各 Files、選択中の Project・ファイル・曲・CH を�
 
 **Edit copy** で3チャンネルの複製を Monaco で編集する。例えば CH2 の TEMPO を変更して Play を押すと、指定した秒数分を Tetorica driver で試奏できる。構文エラーは該当行に表示する。編集すると試奏は停止し、次の Play / Step で全 CH を組み直す。Trace と Registers も複製に切り替わる。Channels と Driver check は原本で確認する。
 
-**NOTE の試奏**。停止中か Pause 中に、原本では水色の NOTE 行をクリックする。Edit copy では Monaco の NOTE 行にカーソルを置き、**Audition NOTE** を押す。PC キーまたは Keyboard タブで単音を鳴らせる。離すと停止し、長押しは約3秒まで。CH3 は Pulse より1オクターブ低く鳴る。
+**NOTE の試奏**。停止中か Pause 中に、原本では水色の NOTE 行をクリックする。Edit copy では Monaco の NOTE 行にカーソルを置き、**Audition NOTE** を押す。PC キーまたは Keyboard タブで単音を鳴らせる。離すと停止する。NOTE パネルでの長押しは約3秒まで。Keyboard タブでは保持を続けられる。CH3 は Pulse より1オクターブ低く鳴る。
 
 同じ行が繰り返される場合は PLAY 番号で発音した回を選ぶ。解析時間内に実行されなかった行は試奏できない。発音時点の設定で音量と変調の表を進める。以降の曲の命令は追わない。試奏だけなら Pause 位置を保てる。テーブルや命令を編集すると曲の再生も停止する。
 
