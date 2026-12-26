@@ -3,9 +3,28 @@ import {sample,stroke} from './wave.js';
 
 export function bindWaveEditor(readBank){
   const $=id=>document.getElementById(id);
-  const canvas=$('waveDraw'),ctx=canvas.getContext('2d'),bank=$('waveBank');
+  const bank=$('waveBank');
+  let level=64;
+  for(const button of document.querySelectorAll('[data-level]'))button.onclick=()=>{
+    level=Number(button.dataset.level);
+    for(const item of document.querySelectorAll('[data-level]'))
+      item.setAttribute('aria-pressed',String(item===button));
+  };
+  const graph=waveGraph($,bytes=>{
+    bank.value=Array.from({length:bytes.length/16},(_,i)=>
+      Array.from(bytes.subarray(i*16,i*16+16),n=>n.toString(16).toUpperCase().padStart(2,'0')).join(' ')).join('\n');
+    bank.dispatchEvent(new Event('change'));
+  });
+  const refresh=()=>graph.load(readBank,0x5500);
+  bank.addEventListener('input',refresh);
+  refresh();
+  return ()=>({wave:graph.wave(),level});
+}
+
+export function waveGraph($,write){
+  const canvas=$('waveDraw'),ctx=canvas.getContext('2d');
   const hex=n=>n.toString(16).toUpperCase().padStart(2,'0');
-  let offset=0,bytes,previous,drag,cursor=0,level=64;
+  let offset=0,bytes,previous,drag,cursor=0,base;
   const selected=()=>bytes.subarray(offset,offset+16);
   function draw(){
     ctx.fillStyle='#172e31';
@@ -19,32 +38,33 @@ export function bindWaveEditor(readBank){
       ctx.fillStyle='#35635b';
       ctx.fillRect(i*30+1,y+16,28,240-y);
     }
-    $('waveAddress').textContent='$'+hex(0x5500+offset);
+    $('waveAddress').textContent='$'+hex(base+offset).padStart(4,'0');
     $('wavePrev').disabled=offset===0;
     $('waveNext').disabled=offset+16>=bytes.length;
     $('waveUndo').disabled=!previous;
     $('waveInfo').textContent='Sample '+cursor+' · Level '+sample(wave,cursor)+' / 15';
-    $('waveHex').textContent=Array.from(wave,hex).join(' ');
+    if($('waveHex'))$('waveHex').textContent=Array.from(wave,hex).join(' ');
   }
-  function refresh(){
+  function load(readBank,address,reset=false){
+    base=address;
+    if(reset)offset=cursor=0;
     previous=drag=null;
     try{
       bytes=readBank();
+      if(!bytes.length||bytes.length%16)throw Error('Expected 16 bytes per waveform · edit hex');
       if(offset>=bytes.length)offset=0;
     }catch(error){
       bytes=null;
       $('waveInfo').textContent=error.message;
       $('waveAddress').textContent='—';
-      $('waveHex').textContent='';
+      if($('waveHex'))$('waveHex').textContent='';
       $('wavePrev').disabled=$('waveNext').disabled=$('waveUndo').disabled=true;
     }
+    canvas.hidden=!bytes;
     draw();
   }
-  bank.addEventListener('input',refresh);
   function save(){
-    bank.value=Array.from({length:bytes.length/16},(_,i)=>
-      Array.from(bytes.subarray(i*16,i*16+16),hex).join(' ')).join('\n');
-    bank.dispatchEvent(new Event("change"));
+    write(bytes);
     draw();
   }
   function move(delta){
@@ -55,11 +75,6 @@ export function bindWaveEditor(readBank){
   $('wavePrev').onclick=()=>move(-16);
   $('waveNext').onclick=()=>move(16);
   $('waveUndo').onclick=()=>{selected().set(previous);previous=drag=null;save();};
-  for(const button of document.querySelectorAll('[data-level]'))button.onclick=()=>{
-    level=Number(button.dataset.level);
-    for(const item of document.querySelectorAll('[data-level]'))
-      item.setAttribute('aria-pressed',String(item===button));
-  };
   function paint(e){
     if(drag?.id!==e.pointerId)return;
     const box=canvas.getBoundingClientRect();
@@ -94,9 +109,8 @@ export function bindWaveEditor(readBank){
       save();
     }
   };
-  refresh();
-  return ()=>{
+  return {load,wave(){
     if(!bytes)throw Error('Check Wave bank in Loop trace');
-    return {wave:selected().slice(),level};
-  };
+    return selected().slice();
+  }};
 }

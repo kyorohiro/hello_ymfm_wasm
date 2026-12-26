@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {newProject,openProject,saveProject,runProject,linkTables,sequenceText,readSequence,
-  sequencePath,tablePath,tableText,extensions} from './files.js';
+  sequencePath,tablePath,tableText,readTable,extensions} from './files.js';
+import {tableGraph} from '../table_editor.js';
+import {waveGraph} from '../wave_editor.js';
 import {projectZip,importProject} from './archive.js';
 import {snapshot} from './storage.js';
 import {bindTransport,positionLabel} from '../transport.js';
@@ -80,6 +82,43 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     task?.highlight?.();
   }
   tabs.forEach((tab,i)=>tab.onclick=()=>selectChannel(i+1));
+  const graph=$('projectGraph'),waves=$('projectWave');
+  function saveText(){
+    fs.writeText(path,text.value);
+    changed();
+  }
+  function writeGraph(bytes){
+    // Keep the address, whitespace and any untouched bytes as typed.
+    if(graph.hidden&&waves.hidden)return;
+    let i=0;
+    text.value=text.value.replace(/\b[\da-f]{2}\b/gi,token=>{
+      const byte=bytes[i++];
+      return byte===parseInt(token,16)?token:byte.toString(16).padStart(2,'0').toUpperCase();
+    });
+    saveText();
+  }
+  const loadGraph=tableGraph(graph,writeGraph),wave=waveGraph($,writeGraph);
+  function refreshGraph(){
+    graph.hidden=waves.hidden=true;
+    if(!path.startsWith('/tables/'))return;
+    const kind=path.split('/')[2];
+    const hint=$('projectHint');
+    try{
+      const {base,bytes}=readTable(text.value,path);
+      if(kind==='wave'){
+        waves.hidden=false;
+        wave.load(()=>bytes,base,true);
+        hint.textContent='CH3 · Draw or use arrow keys. Each waveform uses 16 bytes at the address shown.';
+      }else{
+        graph.hidden=false;
+        const volume=kind==='volume';
+        $('projectValue').textContent=volume?'Level':'Pitch offset';
+        loadGraph(()=>bytes,base,volume);
+        hint.textContent=(volume?'CH1 / CH2 · Level 0–15':'CH1–3 · Signed period offset')+
+          ' · Drag vertically to edit. Hex pairs are duration / value. 00 lo hi jumps to an address.';
+      }
+    }catch(error){hint.textContent=error.message;}
+  }
   async function select(next){
     show(true);stop();path=next;persist();
     const owner=current;
@@ -88,13 +127,13 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     $('projectPath').textContent=path;
     $('projectChannels').hidden=!isSong;
     host.hidden=!isSong;text.hidden=isSong;
+    graph.hidden=waves.hidden=true;
     const hint=$('projectHint');
     transport('Ready');
     if(!isSong){
       text.value=file.data;text.readOnly=path==='/project.json';
-      hint.textContent=text.readOnly?'Project metadata':path.endsWith('.wave')?
-        'Wave · @$address followed by 16 hex bytes, two samples per byte.':
-        'Hex · @$address, then duration / value pairs. 00 lo hi jumps to an address.';
+      if(text.readOnly)hint.textContent='Project metadata';
+      else refreshGraph();
       return;
     }
     song=path;
@@ -114,7 +153,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
 
     }catch(error){loading=null;report(error);}
   }
-  text.oninput=()=>{if(!text.readOnly){fs.writeText(path,text.value);changed();}};
+  text.oninput=()=>{if(!text.readOnly){saveText();refreshGraph();}};
   function add(kind){
     const name=prompt('File name without extension');
     if(!name)return;

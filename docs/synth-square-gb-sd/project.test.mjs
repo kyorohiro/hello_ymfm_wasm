@@ -47,3 +47,20 @@ test('a reference into another volume table shares its suffix after import',()=>
   assert(words.includes(0x0240)&&words.includes(0x0740));
   assert.equal(bytes[112+0x203],0x60);
 });
+
+for(const profile of ['ffa','ffl2'])test(profile+' project table edits reach pulse pitch, envelope and Wave RAM after reopening',()=>{
+  const fs=newProject(profile),path='/sequences/main.seq';
+  fs.writeText(path,fs.get(path).data.replace('[CH3 $7000]\nEND','[CH3 $7000]\nWAVE triangle\nVOLUME $20\nOCTAVE 3\nNOTE C, 24\nEND'));
+  const before=runProject(fs,path,5).trace;
+  function edit(path,from,to){
+    fs.writeText(path,fs.get(path).data.replace(from,to));
+  }
+  edit('/tables/volume/lead.vol','20 92','21 82');
+  edit('/tables/vibrato/steady.vib','10 00','10 FF');
+  edit('/tables/wave/triangle.wave','01 23','11 23');
+  const after=runProject(openProject(saveProject(fs)),path,5).trace;
+  const values=(trace,reg)=>Array.from(trace.words).filter(w=>w>>8===reg).map(w=>w&255);
+  assert(values(after,2).includes(0x82));
+  assert(values(after,32).includes(0x11));
+  assert.notDeepEqual(values(after,3),values(before,3));
+});

@@ -37,6 +37,18 @@ export function editValue(raw,value,volume){
 export function bindTableEditor(field,base,read,preview){
   const volume=field.id==='levels';
   const root=document.getElementById(field.id+'Graph');
+  const load=tableGraph(root,bytes=>{
+    let cursor=0;
+    field.value=field.value.replace(/[a-f\d]{2}/gi,()=>hex(bytes[cursor++]));
+    preview();
+  });
+  const refresh=()=>load(()=>read(field.id),base,volume);
+  field.addEventListener('input',refresh);
+  refresh();
+}
+
+export function tableGraph(root,write){
+  let base,volume;
   const canvas=root.querySelector('canvas'),ctx=canvas.getContext('2d');
   const info=root.querySelector('code');
   const [prev,next,shorter,longer,lower,higher,undo]=root.querySelectorAll('button');
@@ -86,11 +98,12 @@ export function bindTableEditor(field,base,read,preview){
     higher.disabled=v===(volume?15:127);
     undo.disabled=!backup;
   }
-  function refresh(){
+  function refresh(read,address,isVolume){
+    base=address;volume=isVolume;
     drag=backup=parts=null;
     section=index=0;
     try{
-      bytes=read(field.id);
+      bytes=read();
       parts=sections(bytes,base);
       canvas.hidden=false;
       draw();
@@ -100,12 +113,9 @@ export function bindTableEditor(field,base,read,preview){
       for(const button of root.querySelectorAll('button'))button.disabled=true;
     }
   }
-  field.addEventListener('input',refresh);
   function save(){
-    let cursor=0;
-    field.value=field.value.replace(/[a-f\d]{2}/gi,()=>hex(bytes[cursor++]));
+    write(bytes);
     draw();
-    preview();
   }
   function move(dir){
     if(!parts||drag)return;
@@ -162,5 +172,5 @@ export function bindTableEditor(field,base,read,preview){
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
     if(drag?.id===e.pointerId)drag=null;
   };
-  refresh();
+  return refresh;
 }

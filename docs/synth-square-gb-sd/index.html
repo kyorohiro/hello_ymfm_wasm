@@ -151,6 +151,21 @@
 </div>
 <div class="row"><div id="projectChannels"><button>CH1</button><button>CH2</button><button>CH3</button></div><code id="projectPath"></code></div>
 <div id="projectEditor" hidden></div>
+<div id="projectGraph" class="tableGraph" hidden>
+<canvas width="960" height="180" tabindex="0" aria-label="Left and right select a step. Up and down change its value. Shift with up and down changes duration."></canvas>
+<code></code>
+<div class="row">
+<button aria-label="Previous entry">‹</button><button aria-label="Next entry">›</button>
+Duration <button aria-label="Shorter">−</button><button aria-label="Longer">+</button>
+<span id="projectValue"></span><button aria-label="Decrease value">−</button><button aria-label="Increase value">+</button>
+<button>Undo</button>
+</div></div>
+<div id="projectWave" hidden>
+<canvas id="waveDraw" width="960" height="256" tabindex="0" aria-label="Draw 32 samples or select and edit with arrow keys"></canvas>
+<div class="row"><code id="waveAddress"></code>
+<button id="wavePrev" aria-label="Previous waveform">‹</button><button id="waveNext" aria-label="Next waveform">›</button>
+<span id="waveInfo"></span><button id="waveUndo">Undo</button></div>
+</div>
 <textarea hidden id="projectText" spellcheck="false" aria-label="Project file contents"></textarea>
 <p id="projectHint"></p>
 </div>

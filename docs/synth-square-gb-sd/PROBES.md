@@ -394,3 +394,16 @@ FFA 選曲7番（曲表3番）では反復直後の CH1 $4D83 と CH2 $4D0D が�
 | FFL2 | 19 | 55 | 57,959 |
 
 原本の CPU 実行と APU 書き込みを比較。命令位置（PLAY、CH、PC）と表読み取りは原本を直接参照する独自モデルとも一致。120秒は表の収集範囲で、比較は各曲30秒。途中参照は[合成例](project.test.mjs)で後半の変更が両 CH に届くことを確認した。[ブラウザーテスト](../../scripts/check_square_gb_sd_browser.cjs) に同じ2ファイルを渡すと新規作成、取り込み、ダウンロード、ページ再読み込み、復元、試奏を確認できる。
+
+## M5 Project
+
+[確認済み2版](#m4-project) をローカルで [importTracks](project/import.js) の既定窓（各曲最大120秒）で取り込み、Files の表ごとに [readTable](project/files.js) を実行。Volume / Vibrato は [sections](table_editor.js) が項目とジャンプ先を解釈できること、Wave は長さが16バイトの倍数であることを確認した。
+
+| 対象 | Volume | Vibrato | Wave | 形式エラー |
+| --- | ---: | ---: | ---: | ---: |
+| FFA | 18 | 3 | 6 | 0 |
+| FFL2 | 24 | 6 | 5 | 0 |
+
+集計単位はファイル。未読領域や全曲の聴感は検査対象外。ファイル外へジャンプする表や途中までの波形はグラフで補完せず、16進欄で扱う。
+
+[ブラウザー検査](../../scripts/check_square_gb_sd_browser.cjs) では初期 Project で音量の下位4ビット保持、持続時間、負の変位、波形の片側4ビット、Undo、不完全な16進入力からの復帰を確認。[自作曲のテスト](project.test.mjs) では両 profile で3種類の表を変更して保存・復元し、NR12、NR13、Wave RAM の書き込みを確認する。

@@ -41,6 +41,13 @@ export function readSequence(text){
 export function tableText(base,bytes){
   return '@'+hex(base)+'\n'+Array.from(bytes,b=>hex(b,2).slice(1)).join(' ')+'\n';
 }
+export function readTable(data,path){
+  const [head,...tokens]=data.trim().split(/\s+/);
+  if(!/^@\$[0-7][\da-f]{3}$/i.test(head)||!tokens.length||tokens.some(t=>!/^[0-9a-f]{2}$/i.test(t)))throw Error('Expected @$address and hex bytes in '+path);
+  const base=parseInt(head.slice(2),16);
+  if(base+tokens.length>32768)throw Error('Table outside bank at '+path);
+  return {base,bytes:Uint8Array.from(tokens,t=>parseInt(t,16))};
+}
 export function linkTables(fs){
   const bank=new Uint8Array(32768),owners=[],names=new Map();
   for(const {path,data} of fs.list()){
@@ -48,17 +55,14 @@ export function linkTables(fs){
     const [, ,kind,file]=path.split('/');
     const name=file.split('.')[0];
     if(!Object.hasOwn(extensions,kind)||path!==tablePath(kind,name)||!/^\w+$/.test(name))throw Error('Invalid path '+path);
-    const [head,...tokens]=data.trim().split(/\s+/);
-    if(!/^@\$[0-7][\da-f]{3}$/i.test(head)||!tokens.length||tokens.some(t=>!/^[0-9a-f]{2}$/i.test(t)))throw Error('Expected @$address and hex bytes in '+path);
-    const base=parseInt(head.slice(2),16);
-    if(base+tokens.length>bank.length)throw Error('Table outside bank at '+path);
+    const {base,bytes}=readTable(data,path);
     const key=kind+'/'+name.toUpperCase();
     if(names.has(key))throw Error('Duplicate table '+key);
     names.set(key,base);
-    tokens.forEach((token,i)=>{
+    bytes.forEach((byte,i)=>{
       if(owners[base+i])throw Error('Overlapping tables at '+hex(base+i));
       owners[base+i]=kind;
-      bank[base+i]=parseInt(token,16);
+      bank[base+i]=byte;
     });
   }
   function resolveTable(kind,name){
