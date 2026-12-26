@@ -14,7 +14,7 @@ export function readGbsHeader(bytes) {
 }
 
 // Optional test observer receives CPU ROM addresses (instruction and data reads).
-export function createGbsDriver(bytes, track, {onRomRead}={}) {
+export function createGbsDriver(bytes, track, {onRomRead,onApuWrite}={}) {
   const {count,load,init,play,stack}=readGbsHeader(bytes);
   if (!Number.isInteger(track)||track<1||track>count) throw Error('Invalid GBS subtune');
   const rom=bytes.subarray(112), ram=new Uint8Array(65536);
@@ -31,7 +31,10 @@ export function createGbsDriver(bytes, track, {onRomRead}={}) {
     if(a>=0x2000&&a<0x4000){bank=v||1;return;}
     if(a<0x8000)return;
     ram[a>=0xe000&&a<0xfe00?a-0x2000:a]=v;
-    if(a>=0xff10&&a<=0xff3f)events.push({type:'gameboy-dmg-write',register:a-0xff10,value:v,chipIndex:0});
+    if(a>=0xff10&&a<=0xff3f){
+      onApuWrite?.(a-0xff10,v);
+      events.push({type:'gameboy-dmg-write',register:a-0xff10,value:v,chipIndex:0});
+    }
   }
   ram[0xff06]=bytes[14];ram[0xff07]=bytes[15]&7;
   write(0xff26,0x80);write(0xff24,0x77);write(0xff25,0xff);

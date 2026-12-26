@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Local observations only. No audio, payload bytes or per-song traces exported.
+import {createSfx} from './sfx.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -15,8 +16,8 @@ const layouts={
   ffl3:[0xffbc,0x66f2,0x6774]
 };
 
-function prepare(bytes,track,redirect,onRomRead){
-  const next=createGbsDriver(bytes,track,{onRomRead});
+function prepare(bytes,track,redirect,onRomRead,onApuWrite){
+  const next=createGbsDriver(bytes,track,{onRomRead,onApuWrite});
   next();
   if(redirect){
     // II only. Change the INIT mailbox destination in the emulated checkpoint.
@@ -77,6 +78,7 @@ export function probe(bytes){
   }
   return {profile,count,normal:scan(false),redirected:redirected?scan(true):null,
     size,active,timing:timing(bytes,profile),conflict:conflict(bytes,profile,count),
+    durations:durations(bytes,profile),comparison:compareSfx(bytes,profile,count),
     loops:loops(bytes,profile),recovery:recovery(bytes,profile,count),
     nullRecovery:profile==='ffl3'?recovery(bytes,profile,count,true):null};
 }
@@ -87,7 +89,7 @@ function synthetic(original,profile,oneShot){
   const [slot,pulse,noise]=layouts[profile];
   const bytes=new Uint8Array(original),at=a=>112+a-readGbsHeader(bytes).load;
   const start=2*noise-pulse;
-  const p=start,n=start+16;
+  const p=start,n=start+24;
   bytes.set([p&255,p>>8],at(pulse));
   bytes.set([n&255,n>>8],at(noise));
   bytes.set([3,0,64,0x88,23,128,2,0,64,0x88,24,128,0],at(p));
@@ -228,4 +230,83 @@ function recovery(original,profile,count,nullPointer=false){
     }
     return stats;
   });
+}
+
+// Align the bus observer at SFX dispatch, after BGM.
+// Both streams finish together. Restoration belongs to the BGM driver.
+function compareSfx(original,profile,count){
+  const {bytes,p,n,slot}=synthetic(original,profile,false);
+  const {load}=readGbsHeader(bytes);
+  const first=profile==='ffl1';
+  const stats={plays:0,writes:0,ends:0};
+  for(let track=1;track<=count;track++){
+    const times=track<=16?track-1:3;
+    const length=track%4+1;
+    function stream(base,data,second){
+      const target=base+1;
+      const source=Uint8Array.of((first?0xe0:0xf0)|times,base===p?1:length,...data,base===p?length:1,...second,
+        first?0xf0:0xef,target&255,target>>8,0);
+      bytes.set(source,112+base-load);
+      return {base,bytes:source};
+    }
+    const input={pulse:stream(p,[0x21,0x81,0x98,23,0x83],[0,64,136,24,1]),noise:stream(n,[0x78,47],[0x87,48])};
+    const entry={ffl1:0x6af0,ffa:0x4965,ffl2:0x4949,ffl3:0x478e}[profile];
+    let route,nr51,observing=false,ends=0;
+    const actual=[],expected=[];
+    const next=prepare(bytes,track,profile==='ffl2',a=>{
+      if(a===entry){observing=true;nr51=route;}
+      if(a===p+input.pulse.bytes.length-1)ends|=1;
+      if(a===n+input.noise.bytes.length-1)ends|=2;
+    },(r,v)=>{
+      if(observing)expected.push([r,v]);
+      if(r===21)route=v;
+    });
+    const driver=createSfx(profile,(r,v)=>actual.push([r,v]));
+    driver.start(input);
+    const end=(length+1)*(times||256);
+    for(let i=0;i<=end;i++){
+      observing=false;
+      actual.length=expected.length=0;
+      ends=0;
+      if(i===0)request(next,slot,1);
+      else next();
+      assert(observing);
+      assert.equal(ends,i===end?3:0);
+      const ended=driver.tick(nr51);
+      if(i===end){
+        assert.deepEqual(ended,[1,4]);
+        stats.ends++;
+      }else{
+        assert.deepEqual(ended,[]);
+        assert.deepEqual(actual,expected,`${profile} track ${track} PLAY +${i}`);
+        stats.plays++;
+        stats.writes+=actual.length;
+      }
+    }
+  }
+  return stats;
+}
+
+function durations(original,profile){
+  const {bytes,p,n,slot}=synthetic(original,profile,true);
+  const {load}=readGbsHeader(bytes);
+  const at=a=>112+a-load;
+  let end=0;
+  const next=prepare(bytes,1,profile==='ffl2',a=>{
+    if(a===p+6)end|=1;
+    if(a===n+3)end|=2;
+  });
+  const state=next.save(),max=profile==='ffl1'?223:238;
+  for(let length=1;length<=max;length++){
+    bytes[at(p)]=bytes[at(n)]=length;
+    next.restore(state);
+    end=0;
+    request(next,slot,1);
+    for(let i=1;i<=length;i++){
+      assert.equal(end,0);
+      next();
+    }
+    assert.equal(end,3);
+  }
+  return max;
 }

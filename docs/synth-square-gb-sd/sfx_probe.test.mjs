@@ -20,7 +20,7 @@ test('SFX requests, retrigger and channel contention across four revisions',{ski
   const seen=new Set();
   for(const path of paths){
     const bytes=await readFile(path),original=Buffer.from(bytes);
-    const {profile,count,normal,redirected,size,active,timing,conflict,loops,recovery,nullRecovery}=probe(bytes);
+    const {profile,count,normal,redirected,size,active,timing,conflict,loops,recovery,nullRecovery,durations,comparison}=probe(bytes);
     assert(bytes.equals(original));
     seen.add(profile);
     const [tracks,masks,pulse,noise,other,afterPulse,afterNoise]=expected[profile];
@@ -37,6 +37,9 @@ test('SFX requests, retrigger and channel contention across four revisions',{ski
     });
     const [ch1,ch4]=recovery;
     const first=profile==='ffl1';
+    assert.equal(durations,first?223:238);
+    const [plays,writes]={ffa:[1331,8360],ffl1:[1193,8338],ffl2:[1220,7700],ffl3:[1226,7760]}[profile];
+    assert.deepEqual(comparison,{plays,writes,ends:count});
     assert.deepEqual(ch1.end,first?{'0,1,2,3,4':16,'2,4,0,1,2,3,4':1}:{'0,1,2,3,4':count});
     assert.deepEqual(ch4.end,first?{none:count}:{'17,18,19':count});
     assert.deepEqual([ch1.held,ch1.paired,ch1.matched,ch1.baselinePairs,ch4.held],
