@@ -154,3 +154,5 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 - [TETORICA 共通 Runtime](../js/playground_code_runtime.js) の useSoundChip、liveLoop、beat、停止時のノート管理。Square GB SD 独自の [接続部](code_host.js) から [既存 APU](../js/gameboyapuaudioengine.js) を使用。
 - [Virtual Files](../js/tetorica_virtual_files/filesystem.js) と [読み取り API](../js/tetorica_virtual_files/reader.js) を利用。DMG Synth のプロジェクトとは保存先を分離。
 - [表更新](timing.js) の根拠は [実験記録](PROBES.md)。[演奏 API のテスト](code_driver.test.mjs) と [ファイルのテスト](table_files.test.mjs) は自作データを使う。JavaScript API は TETORICA の設計。
+
+- Code エディターは [TETORICA 共通エディター](../synth/synth_monaco_editor.js) と [Playground の型定義登録](../playground/playground_monaco.js) を再利用。型は [Square GB SD 専用](square-gb.d.ts)。[Microsoft Monaco Editor 0.52.2](https://github.com/microsoft/monaco-editor/tree/v0.52.2) は [DMG Synth 同梱版](../synth-dmg/vendor/monaco/README.md) を参照。[MIT ライセンス](../synth-dmg/vendor/monaco/LICENSE) と [第三者表示](../synth-dmg/vendor/monaco/ThirdPartyNotices.txt) を配布時にも保持する。

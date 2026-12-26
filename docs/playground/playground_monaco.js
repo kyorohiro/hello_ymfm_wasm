@@ -403,7 +403,8 @@ export async function registerMonacoPlaygroundGlobals(
     let declarations = await response.text();
     if(options.transformDeclarations)declarations=options.transformDeclarations(declarations,name,chip);
     else if (name === 'tetorica-playground-globals') declarations = selectPlaygroundDeclarations(declarations, chip);
-    const uri = monaco.Uri.parse(`file:///${name}.d.ts`);
+    // App-local declaration paths may contain ../, which the TS worker cannot resolve as a model ID.
+    const uri = monaco.Uri.parse(new URL(`${name}.d.ts`, "file:///").href);
     monaco.languages.typescript.javascriptDefaults.addExtraLib(declarations, uri.toString());
     const model = monaco.editor.getModel(uri) ?? monaco.editor.createModel(declarations, 'typescript', uri);
     if(model.getValue()!==declarations)model.setValue(declarations);

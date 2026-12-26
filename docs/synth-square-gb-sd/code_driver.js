@@ -7,7 +7,7 @@ function bytes(text){
 }
 
 // TETORICA performance API. A table set is a snapshot, not a mutable voice.
-export function codeDriver(write,load,wake=()=>{}){
+export function codeDriver(write,load,wake=()=>{},beforeNote=()=>{}){
   const active=new Map();
   const owners=new WeakMap();
   function noteOff(index){
@@ -28,6 +28,7 @@ export function codeDriver(write,load,wake=()=>{}){
         :tablePulse(write,{channel:index+1,duty,volume:{address:0x5100,bytes:bytes(tables.volume)},vibrato});
       const handle={
         noteOn(key){
+          beforeNote();
           voice.noteOn(key);
           active.set(index,voice);
           wake();

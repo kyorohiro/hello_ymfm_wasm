@@ -197,3 +197,16 @@ instrument.noteOff();
 - 例として「Test」を保存した場合、`sd.instrument(CH3, { set: "Test", wave: 0 })` はその表を使う。存在しない名前はエラーになる。
 - `await file("/tables/volume/Test.hex")` で保存した表を、`await file("/songs/Test.sequence.json", {type:"json"})` で同名の保存済み Sequence 草稿を読める。表の種類は wave、volume、vibrato。草稿の読み込みだけでは演奏しない。
 - **Save** または Ctrl / Cmd + S で /index.js をこのブラウザーに保存。再読み込みでは復元のみ行う。Run は未保存の内容でも実行する。信頼できる JavaScript だけを実行すること。
+
+### 保存した Sequence を Code から再生
+
+Sequence タブで有限の曲を **Save sequence** で保存し、Code の **Saved Sequence** で名前を選ぶ。横に表示される呼び出し例を /index.js に記入して Run を押す。選択だけではコードは変化しない。
+
+```js
+const sd = await useSoundChip("square-gb");
+await sd.playSequence("My sequence");
+```
+
+保存した表を固定する場合は第2引数に `{ set: "Test" }` を渡す。試奏と同じく最大 600 PLAY 区間。先に全楽器を noteOff し、再生完了を await してから次の音を鳴らす。Stop はコードと再生をまとめて止める。
+
+Code を開くと Monaco が読み込まれる。`sd.` で候補を表示。Ctrl / Cmd + Enter で実行。[API .d.ts](square-gb.d.ts) は他のエディターや AI 用にも保存可能。読み込み失敗時はテキスト欄で編集できる。

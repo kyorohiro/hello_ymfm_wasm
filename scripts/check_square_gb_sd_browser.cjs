@@ -6,7 +6,7 @@ const server=require('node:http').createServer(async(req,res)=>{
   try{
     const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
     if(!file.startsWith(root+path.sep))throw Error();
-    const type={'.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.webp':'image/webp'}[path.extname(file)];
+    const type={'.css':'text/css','.ts':'text/plain','.ttf':'font/ttf','.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.webp':'image/webp'}[path.extname(file)];
     if(!type)throw Error();
     const data=await fs.readFile(file);res.writeHead(200,{'Content-Type':type});res.end(data);
   }catch{res.writeHead(404);res.end();}
@@ -358,6 +358,23 @@ async function check(engine){
     const file=await download;
     assert.equal(file.suggestedFilename(),'Wave 1.tables.json');
     await page.click('[data-panel=code]');
+    const ready=()=>page.waitForSelector('#codeHost[data-ready=true]',{timeout:15000});
+    const edit=source=>page.evaluate(text=>{
+      const editor=monaco.editor.getEditors()[0];
+      editor.setValue(text);editor.focus();
+    },source);
+    await ready();
+    const completions=await page.evaluate(async()=>{
+      const model=monaco.editor.getEditors()[0].getModel();
+      const worker=await monaco.languages.typescript.getJavaScriptWorker();
+      const service=await worker(model.uri);
+      const code=model.getValue();
+      const result=await service.getCompletionsAtPosition(model.uri.toString(),code.indexOf('sd.instrument')+3,{});
+      const diagnostics=await service.getSemanticDiagnostics(model.uri.toString());
+      if(diagnostics.length)throw Error(diagnostics.map(x=>x.messageText).join('\n'));
+      return result.entries.map(item=>item.name);
+    });
+    assert(completions.includes('instrument')&&completions.includes('playSequence'));
     await page.selectOption('#codeTables','Wave 1');
     await page.evaluate(()=>{window.good=false;});
     await page.click('#runCode');
@@ -367,7 +384,7 @@ async function check(engine){
     const stoppedStarts=await page.evaluate(()=>window.starts);
     await page.waitForTimeout(120);
     assert.equal(await page.evaluate(()=>window.starts),stoppedStarts);
-    await page.fill('#codeText', "const sd=await useSoundChip('square-gb'); sd.instrument(CH2,{set:'missing'});");
+    await edit("const sd=await useSoundChip('square-gb'); sd.instrument(CH2,{set:'missing'});");
     await page.click('#runCode');
     await page.waitForFunction(()=>document.querySelector('#codeState').textContent.includes('Unknown table set'));
     const js=`const sd=await useSoundChip('square-gb');
@@ -377,11 +394,12 @@ voice.noteOn(60);
 await sleep(0.25);
 voice.noteOff();
 log('Released');`;
-    await page.fill('#codeText',js);
-    await page.press('#codeText','Control+s');
+    await edit(js);
+    await page.keyboard.press(process.platform==='darwin'?'Meta+s':'Control+s');
     assert.match(await page.textContent('#codeSaved'),/Saved/);
     await page.reload();
     await page.click('[data-panel=code]');
+    await ready();
     assert.equal(await page.inputValue('#codeText'),js);
     assert.equal(await page.evaluate(()=>window.starts??0),0);
     assert(await page.isDisabled('#stopCode'));
@@ -447,6 +465,18 @@ log('Released');`;
     await page.click('#flowPlay');
     await page.waitForFunction(()=>window.good===true);
     await page.click('#flowStop');
+    const preview=await page.evaluate(()=>Array.from(window.previous));
+    await page.click('[data-panel=code]');
+    await ready();
+    assert.match(await page.textContent('#songCall'),/playSequence\("Wave 1"\)/);
+    await edit('const sd=await useSoundChip("square-gb"); await sd.playSequence("Wave 1"); log("Finished");');
+    await page.evaluate(()=>{window.previous=null;window.good=false;});
+    await page.click('#runCode');
+    await page.waitForFunction(()=>window.good||document.querySelector('#stopCode').disabled);
+    assert(await page.evaluate(()=>window.good),await page.textContent('#codeState'));
+    await page.waitForFunction(()=>document.querySelector('#codeLog').textContent.includes('Finished'));
+    await page.click('[data-panel=sequence]');
+    assert.deepEqual(await page.evaluate(()=>Array.from(window.previous)),preview);
     await page.click('#deleteSequence');
     await page.fill('#flowText','END');
     await page.setInputFiles('#sequenceInput',await song.path());

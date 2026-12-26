@@ -14,7 +14,7 @@ button,::file-selector-button{cursor:pointer;font-weight:600}button[aria-pressed
 section{padding:clamp(12px,2vw,24px);border:1px solid #c2c6bd;border-radius:12px;background:#fafaf6}
 p{color:#475960;margin:10px 0}output{display:block;margin:12px 0;color:#085b52}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px;border-bottom:1px solid #ced3cc;white-space:nowrap}th:first-child,td:first-child{text-align:left}
-pre,textarea:not([hidden]){display:block;width:100%;padding:14px;border:none;background:#172e31;color:#d5f7ce;border-radius:6px;overflow:auto;max-height:34vh;font:14px/1.55 monospace}
+pre:not(.monaco-editor *),textarea:not([hidden],.monaco-editor *){display:block;width:100%;padding:14px;border:none;background:#172e31;color:#d5f7ce;border-radius:6px;overflow:auto;max-height:34vh;font:14px/1.55 monospace}
 input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{margin-right:12px}
 #keys{display:grid;grid-template-columns:repeat(16,1fr);grid-template-rows:44px 32px;gap:2px;max-width:590px;touch-action:none;user-select:none}
 #keys button{grid-row:1/3;padding:0 0 6px;align-content:end;min-width:0}
@@ -65,7 +65,10 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 .rollBlock:focus,.rollBlock:hover{outline:2px solid white;outline-offset:-2px}
 .rollCursor{position:absolute;top:0;bottom:0;width:2px;transform:translateX(-1px);background:#ff7161;z-index:1;pointer-events:none}
 .rollInfo{overflow:auto;white-space:nowrap}
-#codeText{height:clamp(230px,45vh,540px);max-height:none;margin-top:10px;tab-size:2}
+#codeHost:not([data-ready]){position:absolute;visibility:hidden;width:1px}
+#codeHost,#codeText{height:clamp(230px,45vh,540px);max-height:none;margin-top:10px;tab-size:2}
+[hidden]{display:none!important}
+#codeCall,#songCall{overflow-wrap:anywhere}
 </style>
 <header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>DRIVER LAB · 01</small></header>
 <nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">Instrument tables</button><button aria-pressed="false" data-panel="code">Code</button></nav>
@@ -266,11 +269,14 @@ Offset <button aria-label="Decrease Offset">−</button><button aria-label="Incr
 <div class="row">
 <strong>/index.js</strong>
 <button class="primary" id="runCode">Run</button><button id="stopCode" disabled>Stop</button>
-<button id="saveCode">Save</button><span id="codeSaved"></span>
+<button id="saveCode">Save</button><a href="./square-gb.d.ts" download>API .d.ts</a><span id="codeSaved"></span>
 </div>
 <p>Choose a table set for <code>sd.instrument(CH2)</code>. Run uses the current selection. Only run JavaScript you trust.</p>
 <div class="row"><label>Tables <select id="codeTables"></select></label>
 <code id="codeCall"></code></div>
+<div class="row" id="codeSongs" hidden><label>Saved Sequence <select id="codeSong"></select></label>
+<code id="songCall"></code></div>
+<div id="codeHost"></div><span id="codeNote" hidden></span>
 <textarea id="codeText" aria-label="JavaScript source" rows="12" spellcheck="false" maxlength="65536">const sd = await useSoundChip("square-gb");
 const instrument = sd.instrument(CH2);
 
@@ -284,6 +290,7 @@ liveLoop("pulse", async () => {
 <output id="codeState">Ready</output>
 <pre id="codeLog" hidden></pre>
 <details><summary>JavaScript API · TETORICA extension</summary>
+<p>Save a finite Sequence first. Use <code>await sd.playSequence("My sequence")</code> with all notes released. The selected tables apply unless you pass a set name.</p>
 <p>CH1 and CH2 use Pulse tables. CH3 uses Wave. All three use the vibrato table. MIDI keys 36–120.</p>
 <pre>const sd = await useSoundChip("square-gb");
 const pulse = sd.instrument(CH1, { duty: 2 });

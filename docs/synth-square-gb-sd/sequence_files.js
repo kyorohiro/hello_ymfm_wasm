@@ -39,7 +39,7 @@ export function sequenceFiles(storage,fs=createVirtualFileSystem()){
 export function bindSequenceFiles(editors,fs){
   const $=id=>document.getElementById(id);
   const profile=$('profile'),base=$('base'),enabled=[$('pair'),null,$('waveOn')];
-  bindFiles({
+  return bindFiles({
     id:'sequence',group:'Sequence',target:'all three track drafts and the GBS profile',
     openFiles:storage=>sequenceFiles(storage,fs),suffix:'.sequence.json',limit:2*1024*1024,parse:parseSequence,
     capture:name=>sequence(name,{

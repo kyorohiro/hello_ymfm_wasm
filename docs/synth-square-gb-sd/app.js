@@ -26,7 +26,7 @@ for(const button of document.querySelectorAll('nav button'))button.onclick=()=>{
     $(item.dataset.panel).hidden=item!==button;
   }
   stop();
-  if(button.dataset.panel==='code')refreshCodeTables();
+  if(button.dataset.panel==='code'){refreshCodeTables();openEditor();}
 };
 let tracks,worker,timer,version=0;
 function clear(){
@@ -520,7 +520,7 @@ bindTableEditor($('levels'),0x5100,readHex,preview);
 bindTableEditor($('offsets'),0x5200,readHex,preview);
 const codeFs=createVirtualFileSystem();
 const savedTables=bindTableFiles(codeFs);
-bindSequenceFiles(editors,codeFs);
+const savedSongs=bindSequenceFiles(editors,codeFs);
 
 const codeKey='tetorica-square-gb-sd-code-v1/index.js';
 const editor=$('codeText'),tableChoice=$('codeTables');
@@ -532,6 +532,10 @@ function refreshCodeTables(){
   tableChoice.replaceChildren(new Option('Current editors',''),
     ...(savedTables?.names()??[]).map(n=>new Option(n,n)));
   if(name&&savedTables?.names().includes(name))tableChoice.value=name;
+  const songs=$('codeSong'),previous=songs.value;
+  songs.replaceChildren(...(savedSongs?.names()??[]).map(n=>new Option(n,n)));
+  if(savedSongs?.names().includes(previous))songs.value=previous;
+  $('codeSongs').hidden=!songs.value;
   updateCodeCall();
 }
 function loadCodeTables(name){
@@ -542,9 +546,10 @@ function loadCodeTables(name){
 editor.oninput=()=>{
   $('codeSaved').textContent='Unsaved';
 };
-tableChoice.onchange=updateCodeCall;
+$('codeSong').onchange=tableChoice.onchange=updateCodeCall;
 function updateCodeCall(){
   const arg=tableChoice.value?', { set: '+JSON.stringify(tableChoice.value)+' }':'';
+  $('songCall').textContent='await sd.playSequence('+JSON.stringify($('codeSong').value)+arg+');';
   $('codeCall').textContent='sd.instrument(CH2'+arg+')';
 };
 $('saveCode').onclick=()=>{
@@ -578,6 +583,10 @@ $('runCode').onclick=async()=>{
     if(ticket!==generation)return;
     codeFs.writeText('/index.js',sourceText);
     codeSession=codeHost({apu,context,fs:codeFs,load:(name=selected)=>loadCodeTables(name),
+      loadSong(name){
+        if(!savedSongs?.names().includes(name))throw Error('Unknown saved Sequence: '+name);
+        return savedSongs.load(name);
+      },
       onError:fail,
       onState:state=>{if(ticket===generation)status.textContent=state.status;},
       onLog:line=>{
@@ -589,3 +598,32 @@ $('runCode').onclick=async()=>{
     await codeSession.run(sourceText);
   }catch(error){fail(error);}
 };
+
+let codeTools;
+async function openEditor(){
+  try{
+    $('codeNote').textContent='Loading JavaScript editor…';
+    $('codeNote').hidden=Boolean($('codeHost').dataset.ready);
+    const [{setupSynthMonacoEditor},{initializePlaygroundMonaco}]=await Promise.all([
+      import('../synth/synth_monaco_editor.js'),import('../playground/playground_monaco.js?v=fm2610-code-monaco-1')
+    ]);
+    codeTools??=setupSynthMonacoEditor({
+      textarea:editor,editorHost:$('codeHost'),editorNote:$('codeNote'),
+      visible:()=>!$('code').hidden,getPath:()=>'/index.js',listFiles:()=>codeFs.list(),
+      chip:'square-gb',declarationsOnly:true,onEdit:()=>editor.oninput(),run:()=>$('runCode').click(),
+      initialize:options=>initializePlaygroundMonaco({
+        ...options,monacoLoaderUrl:new URL('../synth-dmg/vendor/monaco/vs/loader.js',import.meta.url).href,
+        declarationFiles:['../synth-square-gb-sd/square-gb'],
+        onMonacoEditorReady(info){
+          options.onMonacoEditorReady(info);
+          const {monaco,monacoEditor}=info;
+          monacoEditor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,()=>$('saveCode').click());
+        }
+      })
+    });
+    if(await codeTools.load())codeTools.layout();
+  }catch{
+    $('codeNote').hidden=false;
+    $('codeNote').textContent='Monaco unavailable. Using plain text.';
+  }
+}

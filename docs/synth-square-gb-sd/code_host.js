@@ -1,15 +1,53 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 import {codeDriver} from './code_driver.js';
+import {compileSavedSequence} from './code_sequence.js';
+import {renderSequence} from './sequence_vgm.js';
 import {frame} from './flow_player.js';
 
-export function codeHost({apu,context,fs,load,onState,onLog,onError}){
-  let closed=false,timer,call=0,when=0;
+export function codeHost({apu,context,fs,load,loadSong,onState,onLog,onError}){
+  let sequenceEnd,closed=false,timer,call=0,when=0;
   const nodes=new Set();
   const write=(r,v)=>{if(!closed)apu.writeGameboyApu(r,v);};
   const driver=codeDriver(write,load,()=>{
     if(timer==null)timer=setTimeout(fill,0);
+  },()=>{
+    if(sequenceEnd)throw Error('Wait for playSequence to finish.');
   });
+  function init(){
+    write(22,128);write(20,119);write(21,0x77);
+  }
+  driver.client.playSequence=async(name,{set}={})=>{
+    if(closed)throw Error('Code stopped');
+    if(sequenceEnd||driver.playing)throw Error('Release all notes and await the previous sequence first.');
+    const calls=compileSavedSequence(loadSong(name),load(set));
+    const buffer=context.createBuffer(2,frame(calls.length-2),44100);
+    apu.reset();
+    try{
+      renderSequence(calls,write,(count,offset)=>{
+        const pcm=apu.processFrames(count);
+        buffer.copyToChannel(pcm.left,0,offset);
+        buffer.copyToChannel(pcm.right,1,offset);
+      });
+    }finally{apu.reset();init();}
+    const node=context.createBufferSource();
+    node.buffer=buffer;
+    node.connect(context.destination);
+    nodes.add(node);
+    await new Promise((resolve,reject)=>{
+      sequenceEnd=error=>{
+        node.onended=null;
+        nodes.delete(node);
+        node.disconnect();
+        sequenceEnd=null;
+        if(error)reject(error);
+        else resolve();
+      };
+      node.onended=()=>sequenceEnd();
+      try{node.start(Math.max(when,context.currentTime));}
+      catch(error){sequenceEnd(error);}
+    });
+  };
   function fill(){
     timer=null;
     if(closed||!driver.playing)return;
@@ -37,8 +75,10 @@ export function codeHost({apu,context,fs,load,onState,onLog,onError}){
   }
   function silence(){
     clearTimeout(timer);timer=null;
+    for(const node of nodes)node.stop();
+    sequenceEnd?.();
     driver.stop();
-    for(const node of nodes){node.stop();node.disconnect();}
+    for(const node of nodes)node.disconnect();
     nodes.clear();
   }
   const runtime=createPlaygroundCodeRuntime({
@@ -46,7 +86,7 @@ export function codeHost({apu,context,fs,load,onState,onLog,onError}){
     resolveNoteTarget:driver.resolveNoteTarget,readFile:fs.createFileReader(),
     ensureReady(){
       if(closed)throw Error('Code stopped');
-      write(22,128);write(20,119);write(21,0x77);
+      init();
     },
     now:()=>context.currentTime,stopSoundChips:silence,onState,onLog
   });

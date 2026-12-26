@@ -247,3 +247,9 @@ Pause は再生中のバッファーのフレーム位置を保存する。Step 
 [Code 用ドライバー](code_driver.js) は instrument 作成時に表を複製する。共通 Runtime の CH1 / CH2 / CH3 定数の値は 0 / 1 / 2。物理 CH ごとに最後の noteOn が優先され、置き換えられた別ハンドルの noteOff は無効。同じハンドルの再発音は変調を先頭から再開する。Pulse は NR12 / NR22、Wave は NR32 を 0 にして消音する。CH4 と効果音の競合処理は対象外。
 
 [実験 K・L・R](PROBES.md) で観測した更新順を [試奏処理](instrument.js) に利用。Code では各発音を起点に PLAY を 1 から数え、CH1 は 1、CH3 は 2、CH2 は 3 から 3 回ごとに表を進める。曲全体の割り込み位相を再現する保証はない。[音声処理](code_host.js) は PLAY 間隔を 70224 / 4194304 秒とし、累積時間を 44100 Hz で丸める。約 40 ms 先までバッファーを予約するため、JavaScript の beat や sleep 後の発音・消音はサンプル単位の同期を保証しない。Stop は予約済みバッファーも停止する。
+
+### playSequence（TETORICA 拡張）
+
+[保存曲の変換](code_sequence.js) は CH2 の保存番地、CH1 の $5300、CH3 の $5400 と保存プロファイルを使用。有効なトラックで hex が null ならテキストを組み立て、それ以外は Hex を優先する。不完全な Hex を古いテキストで代用しない。表は曲とは別に指定する。[Sequence と共通の試奏処理](sequence_vgm.js) で全区間を事前レンダーする。Code の BPM は曲の E7 に影響しない。単一の APU を使い、同時演奏の競合はエラーにする。
+
+[自動テスト](sequence_vgm.test.mjs) でテキストと Hex が混ざった自作3トラックの全 PLAY 書き込みを比較。[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) は別の自作曲で試奏と Code の左出力の先頭最大 4096 サンプルを比較する。これはアプリ内の経路比較で、原作との一致判定ではない。

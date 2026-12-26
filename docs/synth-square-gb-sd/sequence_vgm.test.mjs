@@ -71,3 +71,23 @@ test('600 intervals without cumulative rounding drift, rejecting longer or infin
   assert.throws(()=>repeated(76),/600 PLAY/);
   assert.throws(()=>prepareSequence([track(2,0xe1,0,80)],settings),/finite sequence/);
 });
+
+import {compileSavedSequence} from './code_sequence.js';
+import {toSource} from './sequence_text.js';
+const banks={volume:'01 F2 01 92 00 00 51',vibrato:'03 FF 01 01 00 00 52',
+  wave:'00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF'};
+const draft={name:'Test',profile:'unknown',base:'5060',tracks:[
+  {enabled:true,hex:'E6 01 90 FF',text:'ignored'},
+  {enabled:true,hex:null,text:toSource(Uint8Array.of(0x90,0x9e,0x9f,255),2,0x5060)},
+  {enabled:true,hex:'E8 00 55 E0 40 90 FF',text:''}
+]};
+test('Code and Sequence generate identical PLAY writes for a mixed Hex and text trio',()=>{
+  assert.deepEqual(compileSavedSequence(draft,banks),trio());
+  assert.deepEqual(compileSavedSequence({...draft,tracks:draft.tracks.map((t,i)=>i===1?t:
+    {...t,enabled:false,hex:'bad'})},banks),prepareSequence([track(2,144,158,159,255)],settings));
+});
+test('Code rejects incomplete saved drafts without using stale text',()=>{
+  assert.throws(()=>compileSavedSequence({...draft,base:''},banks),/start address/);
+  assert.throws(()=>compileSavedSequence({...draft,tracks:draft.tracks.map((t,i)=>i===1?
+    {...t,hex:'F'}:t)},banks),/CH2.*hex/);
+});
