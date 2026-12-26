@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pulsePreview,tempoMarkers,pulseFragment,markerCalls,lengthUnits,readTable,createPulseUpdates} from './timing.js';
+import {previewCommands,pulsePreview,tempoMarkers,pulseFragment,markerCalls,lengthUnits,readTable,createPulseUpdates} from './timing.js';
 
 test('E7 boundary predictions retain half units',()=>{
   assert.deepEqual(markerCalls(128,[12,12,12,12]),[1,3,7,9,13]);
@@ -82,4 +82,30 @@ test('E4 prediction distinguishes a short note, delay, loop and a fresh attack',
   assert.deepEqual(read(64,0x90),read(128,0x90,0x9e));
   settings.vibrato.bytes.fill(0,3,4);
   assert.equal(read(128,0x80).loop,6);
+});
+
+test('E7 during a hold preserves E4 countdown and absolute update phase',()=>{
+  const settings={volume:{address:0x5100,bytes:Uint8Array.of(255,130)},
+    vibrato:{address:0x5200,bytes:Uint8Array.of(1,1,2,254,3,3,0,0,82)}};
+  function play(...bytes){
+    const {notes,tempos}=previewCommands(128,bytes);
+    return pulsePreview(tempos,notes,settings);
+  }
+  const {events,summary}=play(0x90,0xe7,64,0x9e,0xe7,128,0x8e);
+  assert.deepEqual(events.map(e=>e.start),[1,9,25]);
+  assert.deepEqual(events.flatMap(e=>e.updates.map(u=>u.call)),[3,6,12,21,24,30]);
+  assert.deepEqual(summary,{end:37,onset:3,loop:18,min:-2,max:3});
+  const frozen=play(0xc0,0xe7,0,0x9e,0xe7,128,0x8e);
+  assert.equal(frozen.events.length,2);
+  assert.equal(frozen.events[1].stall,'waiting');
+  assert.equal(frozen.summary.onset,null);
+  assert.equal(play(0x90,0xe7,0,0x9e).summary.loop,18);
+  assert.equal(play(0xc0,0xe7,32,0x9e).summary.onset,12);
+});
+test('CH2 preview validates inline tempo bytes and counts only track events',()=>{
+  const read=(...bytes)=>previewCommands(128,bytes);
+  for(const bytes of [[144,231],[144,231,0],[231,64,144],[144,231,64,231,32,144]])
+    assert.throws(()=>read(...bytes),/E7/);
+  assert.throws(()=>read(...Array(9).fill(144)),/8 notes/);
+  assert.deepEqual(read(144,231,255,158,158).tempos,[128,255,255]);
 });

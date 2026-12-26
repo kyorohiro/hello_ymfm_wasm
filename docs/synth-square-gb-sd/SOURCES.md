@@ -89,3 +89,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 R の変調周期
 
 [GBS の PLAY 時間換算](../vgm_analyzer/gbs/driver.js) と [Pan Docs の周波数レジスター](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) を参照。E4 の読み取り間隔と音長の関係は [自作の合成試験](vibrato_probe.mjs) で観測した。[予測処理](timing.js)、[単体試験](timing.test.mjs)、[画面試験](../../scripts/check_square_gb_sd_browser.cjs)。
+
+## 実験 S の E7 と継続
+
+[既存の GBS 実行環境](../vgm_analyzer/gbs/driver.js) の ROM 読み取り監視とレジスター記録を [自作の比較器](vibrato_probe.mjs) で照合。端数と表の待ち時間の扱いは [実験 C・F・R・S](PROBES.md) の観測に基づく。[時間計算とプレビュー](timing.js)、[回帰試験](timing.test.mjs)、[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs)。

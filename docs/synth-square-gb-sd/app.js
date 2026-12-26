@@ -2,7 +2,7 @@
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
 import {disassemble} from './sequence.js';
-import {pulsePreview} from './timing.js';
+import {pulsePreview,previewCommands} from './timing.js';
 import {pulse} from './instrument.js';
 import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
 import moduleFactory from '../generated/gameboy_apu_wasm.js';
@@ -142,9 +142,8 @@ function preview(){
   rows.replaceChildren();
   $('pitchSummary').textContent='';
   try{
-    const notes=readHex('fragment');
-    if(notes.length>8)throw Error('Enter up to 8 notes or rests.');
-    const {events,summary}=pulsePreview(Number($('tempo').value),notes,tableSettings());
+    const {notes,tempos,changes}=previewCommands(Number($('tempo').value),readHex('fragment'));
+    const {events,summary}=pulsePreview(tempos,notes,tableSettings());
     const {end,onset,loop,min,max}=summary;
     const elapsed=calls=>(calls*70224*1000/4194304).toFixed(2)+' ms';
     $('pitchSummary').textContent=[
@@ -164,12 +163,16 @@ function preview(){
       row.insertCell().textContent=writes.map(([r,v])=>'NR'+(15+r)+'='+hex(v)).join(' → ')||'—';
     }
     for(const [i,event] of events.entries()){
+      if(changes[i]!==undefined)add(event.start,'E7 '+hex(changes[i])+' · Tempo '+changes[i],[]);
       const action={14:'Continue',15:'Rest'}[notes[i]&15]??'Note';
       add(event.start,hex(notes[i])+' · '+action,event.writes);
       for(const {call,writes} of event.updates)add(call,'Table',writes);
     }
-    add(events.at(-1).end,'FF · End',[[8,255],[9,7]]);
+    const stalled=events.at(-1).stall;
+    if(!stalled)add(events.at(-1).end,'FF · End',[[8,255],[9,7]]);
     $('previewStatus').textContent=(total>256?'First 256 rows · ':'')+
+      (stalled?'E7 00 · sequence paused · 512 PLAY preview · '+
+        (stalled==='waiting'?'Table updates waiting for next tick. ':'No further sequence commands. '):'')+
       'Prediction · startup writes omitted · NR24 bit 7 retriggers the pulse.';
   }catch(error){
     rows.replaceChildren();

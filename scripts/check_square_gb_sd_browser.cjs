@@ -148,6 +148,16 @@ async function check(engine){
     assert.match(await page.textContent('#pitchSummary'),/No pitch shift · No E4 write/);
     await page.fill('#tempo','24');
     assert.match(await page.textContent('#updates'),/80 · NoteNR22=82 → NR23=06 → NR24=8721[0-9.]+ msTable/);
+    await page.fill('#tempo','128');
+    await page.fill('#fragment','90 E7 40 9E E7 80 8E');
+    assert.match(await page.textContent('#updates'),/E7 40 · Tempo 64/);
+    assert.equal(await page.locator('#updates tr:last-child td:first-child').textContent(),'37');
+    await page.fill('#fragment','C0 E7 00 9E E7 80 8E');
+    assert.match(await page.textContent('#previewStatus'),/waiting for next tick/);
+    assert.doesNotMatch(await page.textContent('#updates'),/FF · End|E7 80/);
+    await page.fill('#fragment','90 E7');
+    assert.match(await page.textContent('#previewStatus'),/Expected E7/);
+    assert.equal(await page.textContent('#pitchSummary'),'');
     await page.click('[data-panel=patch]');await page.click('#play');
     await page.waitForFunction(()=>window.good!==undefined||!['','Preparing APU…'].includes(document.querySelector('#sound').textContent));
     assert(await page.evaluate(()=>window.good),await page.textContent('#sound'));

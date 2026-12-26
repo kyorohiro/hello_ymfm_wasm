@@ -81,9 +81,9 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <h2>CH2 · Driver write preview</h2>
 <div class="row">
 <label>E7 · Tempo <input type="number" id="tempo" min="1" max="255" value="128"></label>
-<label>D3 · CH2 bytes <input id="fragment" value="90 9E 9F 80" maxlength="23" size="23"></label>
+<label>D3 · CH2 bytes <input id="fragment" value="90 9E 9F 80" maxlength="65" size="32"></label>
 </div>
-<p>Start with a note. High digit 0–C sets length. Low digits 0–D select pitch ($706 for 0), E continues the tables, F rests. Up to 8 bytes.</p>
+<p>Start with a note. High digit 0–C sets length. Low digits 0–D select pitch ($706 for 0), E continues the tables, F rests. Up to 8 events. Insert E7 and a hex tempo between events. Try <code>90 E7 40 9E E7 80 8E</code>.</p>
 <p>Tables use hex duration / value pairs. One step every three PLAY calls. Zero duration jumps to the following little-endian address.</p>
 <label>E0 · Volume at $5100 · raw NR12 / NR22<textarea rows="2" id="levels" spellcheck="false" maxlength="500">01 F2 01 92 00 00 51
 01 50 02 40 00 07 51</textarea></label>
