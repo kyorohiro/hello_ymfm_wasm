@@ -10,6 +10,7 @@ import {outputTrace,outputEngine,measure} from './output.mjs';
 import {checkSweep,checkNested,checkFlow,checkPulseFlow,checkPitch,checkPulseLimits,checkPair,checkWave,checkStereo,checkVibratoSwitch,checkVolumeSwitch} from './flow_probe.mjs';
 import {endingTrace} from './endings.mjs';
 import {checkRestart} from "./restart_probe.mjs";
+import {checkE4Sites} from './survey_e4.mjs';
 import {checkTempoHolds,checkVibratoTiming} from './vibrato_probe.mjs';
 import {songEntry} from './sequence.js';
 
@@ -247,6 +248,7 @@ for(const path of process.argv.slice(2)){
     const bounds={min:-Infinity,maxExclusive:Infinity};
     const {title,start,run}=fixture(bytes);
     console.log(title,'CH2 duty 50% · 44100 Hz · PLAY 15–24');
+    console.log('CH2 E4 bus markers',checkE4Sites(start,createHash('sha256').update(bytes).digest('hex')));
     const legend=title==='Final Fantasy Legend II';
     console.log("Tempo hold cases",checkTempoHolds(start,legend));
     console.log("Vibrato timing cases",checkVibratoTiming(start,legend));

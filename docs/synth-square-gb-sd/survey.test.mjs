@@ -34,3 +34,26 @@ test('require two timed period cycles within a single CH2 trigger interval',()=>
   a.at(-1).t+=739;
   assert.deepEqual(modulation(a),[]);
 });
+
+import {observeE4,verifyCycle} from './survey_e4.mjs';
+
+test('E4 cycle audit checks signed wrap, observed jump, duration, write and table origin',()=>{
+  const read=a=>[1,255,2,1,0,0,82][a-0x5200];
+  const points=[{tick:3,period:2047},{tick:6,period:1},{tick:12,period:2047}];
+  function check(patch){
+    const rows=new Map(points.map(({tick,period},i)=>[tick,{
+      target:0x5200,entry:i===1?0x5202:0x5200,jump:i===2?0x5204:null,
+      base:0,period,offset:i===1?1:-1,duration:i===1?2:1
+    }]));
+    patch?.(rows);
+    return verifyCycle({rows,read},points);
+  }
+  assert.equal(check(),'verified');
+  assert.equal(check(r=>r.delete(6)),'noRead');
+  assert.equal(check(r=>r.get(6).entry++),'pointer');
+  assert.equal(check(r=>r.get(12).jump=null),'order');
+  assert.equal(check(r=>r.get(6).duration++),'timing');
+  assert.equal(check(r=>r.get(6).period++),'write');
+  assert.equal(check(r=>r.get(6).offset++),'value');
+  assert.equal(observeE4({},'unknown'),null);
+});

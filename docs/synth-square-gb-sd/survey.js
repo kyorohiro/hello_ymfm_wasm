@@ -66,7 +66,7 @@ export function stats(events){
 
 // CH2 only. Collapse split period writes at each GBS PLAY. Require two
 // complete cycles plus a return, no intervening retrigger or parked period.
-export function modulation(events){
+export function modulation(events,onCycle){
   const cycles=[];
   let period=0,start=null,points=[];
   function finish(){
@@ -79,6 +79,7 @@ export function modulation(events){
         }
         if(ok){
           const values=points.slice(i,i+n).map(p=>p.period);
+          onCycle?.(points.slice(i,i+2*n+1));
           cycles.push({delay:points[1].tick-start,span,depth:Math.max(...values)-Math.min(...values)});
           return;
         }

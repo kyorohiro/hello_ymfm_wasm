@@ -144,3 +144,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 T
 
 [手元の入力の識別と観測結果](SURVEY.md)・[一括実行](survey.mjs)・[集計条件](survey.js)・[合成入力試験](survey.test.mjs)。[GBS の初期化と時刻](../vgm_analyzer/gbs/driver.js)、[VGM 読み込み](../synth-dmg/song_preview.js)、[共有パーサー](../js/ym2612vgm.js)、[fflate のライセンス](../playground/vendor/fflate-LICENSE) を参照。外部の新規コードや楽曲の追加なし。
+
+## 実験 U
+
+[実験 T と U の手順・入力識別](SURVEY.md)・[試験列の配置](probe.mjs)・[SM83 の ROM 読み取り通知](../vgm_analyzer/gbs/driver.js)・[発生順の照合](survey_e4.mjs)・[回帰試験](survey.test.mjs)。表の長さと符号付き変位の比較基準は [実験 R・S](PROBES.md) と [既存の表読み取り処理](timing.js)。番地は手元の2版の GBS に自作入力を与えて観測した。外部コード・楽曲・波形の追加なし。
