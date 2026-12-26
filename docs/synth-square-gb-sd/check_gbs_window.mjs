@@ -36,6 +36,56 @@ function checkReads(bytes,track,{reads,trace}){
   return index;
 }
 
+// FFA track 7 only. Run the original CPU without rendering hours of audio.
+// Controls reuse the verified original's fetch sites, changing only E2 to
+// E1 (same target) in private copies to isolate each fall-through.
+function checkRepeatExits(bytes,digest){
+  const {load}=readGbsHeader(bytes);
+  const at=pc=>112+pc-load;
+  const exits=[0x4d83,0x4d0d,0x4dad];
+  const last=442690;
+  for(const [i,exit] of exits.entries()){
+    assert.deepEqual(extractChannel(bytes,7,'ffa',i+1).boundaries,[exit]);
+    assert.equal(bytes[at(exit-3)],0xe2);
+  }
+  function probe(jumps){
+    const data=bytes.slice();
+    for(const ch of jumps)data[at(exits[ch-1]-3)]=0xe1;
+    const driver=observeSequence(data,7,digest);
+    for(let call=0;call<last;call++)driver.next(); // includes INIT
+    if(jumps.length===3)driver.next();
+    else assert.throws(driver.next,/instruction budget/);
+    const {events,slot}=driver.sequence();
+    assert.equal(slot,3);
+    assert(events.length<50000);
+    return exits.map((exit,i)=>{
+      const track=events.filter(e=>e.channel===i+1);
+      const target=data[at(exit-2)]|data[at(exit-1)]<<8;
+      const branches=track.filter(e=>e.address===exit-3);
+      const count=i===2&&!jumps.length?255:256;
+      assert.equal(branches.length,count);
+      assert.equal(branches[0].call,2159);
+      assert.equal(branches.at(-1).call,count===256?last:440962);
+      let n=0;
+      for(const [index,event] of track.entries()){
+        if(event.address!==exit-3)continue;
+        if(n)assert([1727,1728].includes(event.call-branches[n-1].call));
+        const next=track[index+1];
+        assert.equal(next.address,n===255&&!jumps.includes(i+1)?exit:target);
+        n++;
+      }
+      return track.filter(e=>e.call===last).map(e=>e.address);
+    });
+  }
+  const original=probe([]);
+  assert.deepEqual(original[0].slice(-2),[0x4d83,0x4d86]);
+  assert(original[1].includes(0x4d0d));
+  assert(!original[2].includes(0x4dad));
+  assert.equal(probe([1])[2].at(-1),0x4dad);
+  probe([1,2,3]);
+  console.log('FFA track 7 · repeat exits and two controls checked through PLAY '+last);
+}
+
 for(const path of process.argv.slice(2)){
   const bytes=new Uint8Array(await readFile(path));
   const {count}=readGbsHeader(bytes);
@@ -62,6 +112,7 @@ for(const path of process.argv.slice(2)){
     const window=captureWindow(driver.next,30);
     const seq=driver.sequence();
     assert(seq,'Expected a calibrated revision and matching table entry');
+    if(seq.profile==='ffa'&&track===7)checkRepeatExits(bytes,digest);
     const check=compareFetches(bytes,track,seq,window.trace.frames.length-2);
     assert.equal(check.error,null,'Track '+track+' after '+check.matched+' commands · '+check.error);
     const model=modelWindow(bytes,track,seq.profile,30);

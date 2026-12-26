@@ -54,6 +54,8 @@ export function runSequence(bytes,track,profile,plays,listener,programs){
           const key=op===0xe2?'counter':'second';
           t[key]=(t[key]-1)&255;
           if(t[key])t.pc=value;
+          else if(program&&t.pc===program.base+code.length)
+            fail('Line '+program.lines.get(address)+' · Repeat exited the copy. Add END or JUMP after it.');
         }
         if(op===0xeb&&t.counter===value)t.pc=dest;
         if(op===0xe7&&channel===2)tempo=value;

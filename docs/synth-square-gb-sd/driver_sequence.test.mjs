@@ -115,7 +115,20 @@ test('draft rejects invalid targets, accidental fallthrough and bad stereo',()=>
 test('bounded repeat exit stops at the copy boundary without reading the GBS',()=>{
   const bytes=fixture()(0xe7,128,0xff);
   const part=compilePart({base:0x5100,text:'COUNTER 1\nREPEAT $5100',bounded:true},1);
-  assert.throws(()=>runSequence(bytes,1,'ffa',1,null,{1:part}),/Outside edited channel/);
+  assert.throws(()=>runSequence(bytes,1,'ffa',1,null,{1:part}),/CH1 \$5102 · Line 2 · Repeat exited the copy/);
+});
+
+test('an initially zero counter exits on repeat 256 and respects an explicit END',()=>{
+  const bytes=fixture()(0xe7,128,0xff);
+  const play=(suffix,plays)=>runSequence(bytes,1,'ffa',plays,null,{
+    1:compilePart({base:0x5100,text:'loop: REST 3\nREPEAT loop'+suffix,bounded:true},1)
+  });
+  const finished=play('\nEND',1000).events.filter(e=>e.channel===1);
+  assert.equal(finished.filter(e=>e.address===0x5101).length,256);
+  assert.equal(finished.at(-1).address,0x5104);
+  const exit=finished.at(-1).call;
+  assert.doesNotThrow(()=>play('',exit-1));
+  assert.throws(()=>play('',exit),/CH1 \$5101 · Line 2 · Repeat exited the copy/);
 });
 
 import {encodeSequence,decodeSequence,maxBytes} from './sequencer/file.js';

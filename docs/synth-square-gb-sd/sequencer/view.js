@@ -139,7 +139,7 @@ export function bindSequenceView(stop,updateTrace){
     try{
       const {blocks,boundaries,count,size,entry}=extractChannel(input.bytes,input.track,input.sequence.profile,ch);
       info.textContent=hex(entry)+' · '+count+' commands · '+size+' bytes verified';
-      if(boundaries.length)info.textContent+=' · Repeat exit not decoded at '+boundaries.map(hex).join(', ');
+      if(boundaries.length)info.textContent+=' · Repeat exit outside this copy at '+boundaries.map(hex).join(', ');
       const fragment=document.createDocumentFragment();
       for(const block of blocks){
         const addresses=new Map(Array.from(block.lines,([pc,n])=>[n,pc]));
