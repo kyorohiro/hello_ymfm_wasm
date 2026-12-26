@@ -158,3 +158,5 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 - Code エディターは [TETORICA 共通エディター](../synth/synth_monaco_editor.js) と [Playground の型定義登録](../playground/playground_monaco.js) を再利用。型は [Square GB SD 専用](square-gb.d.ts)。[Microsoft Monaco Editor 0.52.2](https://github.com/microsoft/monaco-editor/tree/v0.52.2) は [DMG Synth 同梱版](../synth-dmg/vendor/monaco/README.md) を参照。[MIT ライセンス](../synth-dmg/vendor/monaco/LICENSE) と [第三者表示](../synth-dmg/vendor/monaco/ThirdPartyNotices.txt) を配布時にも保持する。
 
 GBS の命令表示はユーザー提供の2ファイルを [既存 SM83 実行器](../vgm_analyzer/gbs/driver.js) で観測したもの。[識別番地](SPEC.md)・[追試結果](PROBES.md)・[観測器](analyzer/gbs_sequence.js)・[照合スクリプト](check_gbs_window.mjs)。原データは同梱しない。
+
+選曲順と命令進行の根拠は提供 GBS の [照合記録](PROBES.md)、[既存の音長モデル](timing.js)、[分岐の実験](flow.js)。[独自実行](driver/sequence.js) と [合成入力テスト](driver_sequence.test.mjs) を参照。

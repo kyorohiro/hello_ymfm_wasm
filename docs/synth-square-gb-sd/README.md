@@ -10,6 +10,8 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 [Analyzer](index.html) で手元の GBS / ZIP を開き、曲を選ぶ。[確認済みの2版](PROBES.md) では実行順に CH、命令番地、バイト、命令名、引数を表示する。Channel で CH を絞り、時刻ボタンでその INIT / PLAY の先頭から全チャンネルを聴ける。Follow は再生位置への自動追従。1ページ128件、最大50,000件。未実行の分岐は含まない。
 
+Independent sequence check を開くと、[独自の命令進行](driver/sequence.js) と GBS 内のドライバーで一致した命令数、または最初の差が分かる。照合は PLAY 番号・CH・PC・取得順が対象。
+
 音声は GBS 内のドライバーが出力した APU 書き込みから準備する。独自ドライバーによる命令列の再生は[最初の到達点](TODO.md)。未確認版や SHA-256 が使えない環境では命令表示を省く。JavaScript の入力や VGM は不要。VGM 比較は Sequence lab の任意の検証機能。
 
 ## 境界とデータ設計

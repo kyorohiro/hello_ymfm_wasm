@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {songEntry,disassemble} from '../sequence.js';
+import {lengthUnits} from '../timing.js';
+
+// The two verified GBS wrappers have a one-based subtune map at payload +14.
+// These addresses do not describe cartridge images or other GBS rips.
+const tables={ffa:0x4a12,ffl2:0x49f5};
+export function readTrackStarts(bytes,track,profile){
+  if(!Object.hasOwn(tables,profile))throw Error('Unsupported driver profile');
+  const count=bytes[4],load=bytes[6]|bytes[7]<<8;
+  if(!Number.isInteger(track)||track<1||track>count)throw Error('Invalid track');
+  const slot=bytes[112+14+track-1];
+  if(!slot||slot>count)throw Error('Invalid song table slot');
+  const offset=112+tables[profile]-load+6*(slot-1);
+  if(offset<112)throw Error('Song table outside payload');
+  return {slot,load,...songEntry(bytes,offset)};
+}
+
+// Data-only execution. No CPU, register trace or observed track positions.
+export function runSequence(bytes,track,profile,plays){
+  if(!Number.isInteger(plays)||plays<1||plays>10000)throw RangeError('Invalid PLAY count');
+  const starts=readTrackStarts(bytes,track,profile);
+  const tracks=[2,1,3].map(channel=>({channel,pc:starts['ch'+channel],
+    units:0,counter:0,second:profile==='ffl2'?10:0,done:false}));
+  const events=[];
+  let phase=59,tempo;
+  for(let call=1;call<=plays;call++){
+    for(const t of tracks){
+      if(t.done||Math.floor(t.units/2)*256>phase)continue;
+      for(let steps=0;;steps++){
+        const {channel,pc:address}=t;
+        const offset=112+address-starts.load;
+        const fail=msg=>{throw Error('PLAY '+call+' CH'+channel+' $'+address.toString(16)+' · '+msg);};
+        if(steps>=256||events.length>=50000)fail('Instruction limit');
+        if(offset<112||offset>=bytes.length||address>=0x8000)fail('PC outside payload');
+        let row;
+        try{row=disassemble(bytes.subarray(offset,offset+4),channel,profile,1)[0];}
+        catch(error){fail(error.message);}
+        const op=bytes[offset],[value,dest]=row.args;
+        events.push({call,channel,address});
+        t.pc+=row.data.length;
+        if(op<0xd0){
+          t.units+=lengthUnits(op>>4);
+          break;
+        }
+        if(op===0xff){t.done=true;break;}
+        if(op===0xe1)t.pc=value;
+        if(op===0xe3)t.counter=value;
+        if(op===0xea)t.second=value;
+        if(op===0xe2||op===0xe9){
+          const key=op===0xe2?'counter':'second';
+          t[key]=(t[key]-1)&255;
+          if(t[key])t.pc=value;
+        }
+        if(op===0xeb&&t.counter===value)t.pc=dest;
+        if(op===0xe7&&channel===2)tempo=value;
+        if(row.name==='UNKNOWN'||(op===0xe7&&channel!==2&&profile==='ffa'))
+          fail('Unsupported opcode $'+op.toString(16));
+      }
+    }
+    if(tracks.every(t=>t.done))break;
+    if(tempo===undefined)throw Error('Missing initial CH2 tempo');
+    phase+=tempo;
+  }
+  return {slot:starts.slot,events};
+}
+
+// Compare only after the independent pass. INIT is call zero.
+export function compareFetches(bytes,track,reference,plays){
+  const actual=runSequence(bytes,track,reference.profile,plays);
+  if(actual.slot!==reference.slot)return {matched:0,error:'Song table slot mismatch'};
+  const observed=reference.events.filter(e=>e.call<=plays);
+  for(let i=0;i<Math.max(actual.events.length,observed.length);i++){
+    const a=actual.events[i],b=observed[i];
+    if(!a||!b||a.call!==b.call||a.channel!==b.channel||a.address!==b.address){
+      const describe=e=>e?'PLAY '+e.call+' CH'+e.channel+' $'+e.address.toString(16).toUpperCase():'end';
+      return {matched:i,error:'GBS '+describe(b)+' / model '+describe(a)};
+    }
+  }
+  return {matched:observed.length,error:null};
+}

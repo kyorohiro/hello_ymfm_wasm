@@ -33,6 +33,7 @@
 <span id="gbsStatus"></span>
 </div>
 <div id="gbsListing" hidden>
+<details><summary>Independent sequence check</summary><p id="fetchCheck"></p><p>Compares command positions and timing only. Playback uses the GBS driver.</p></details>
 <div class="row"><strong id="gbsTitle"></strong><label>Channel <select id="gbsChannel"><option value="0">All</option><option value="1">CH1</option><option value="2">CH2</option><option value="3">CH3</option></select></label>
 <label><input type="checkbox" id="gbsFollow" checked> Follow</label><button id="gbsPrev">Previous</button><span id="gbsPage"></span><button id="gbsNext">Next</button></div>
 <div class="scroll" id="gbsScroll"><table><thead><tr><th>Play from</th><th>CH</th><th>PC</th><th>Bytes</th><th>Opcode</th><th>Operands</th><th title="Next observed instruction on the same channel">Next PC</th></tr></thead><tbody id="gbsRows"></tbody></table></div>

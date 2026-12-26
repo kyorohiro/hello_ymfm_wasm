@@ -126,6 +126,7 @@ function measure(){
     if(data.error)return finish(data.error);
     finish(data.seconds+' s · '+data.waveBytes+' Wave RAM byte writes');
     gbsTrace=data.trace;
+    $('fetchCheck').textContent=data.fetchCheck??'';
     listing.load(data.sequence,t.bytes,gbsTrace.frames);
     $('gbsControls').hidden=false;
     inspect(data.intervals);

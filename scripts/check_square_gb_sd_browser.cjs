@@ -473,6 +473,7 @@ async function check(engine){
       await page.setInputFiles('#file',file);
       await page.waitForSelector('#gbsRows tr');
       assert.match(await page.textContent('#gbsTitle'),/Table #/);
+      assert.match(await page.textContent('#fetchCheck'),/commands matched/);
       await page.selectOption('#gbsChannel','2');
       const row=page.locator('#gbsRows tr').filter({hasText:/▶ [1-9]/}).first();
       assert.equal(await row.locator('td').nth(1).textContent(),'2');

@@ -311,3 +311,9 @@ node docs/synth-square-gb-sd/check_gbs_window.mjs /path/to/ffa.gbs /path/to/ffl2
 上の [check_gbs_window.mjs](check_gbs_window.mjs) で同じ2ファイルを指定すると、5秒の書き込み照合に続いて各曲の冒頭30秒の [命令取得位置](SPEC.md) を検査する。FFA は30曲で14,137件、FFL2 は19曲で11,514件。全曲で CH1〜3 の先頭番地が曲表に一致し、作品内で曲表の行の重複はなく、UNKNOWN や引数不足もなかった。命令の意味や独自演奏の正しさは別途検証する。
 
 リポジトリ直下で `node scripts/check_square_gb_sd_browser.cjs <FFA.gbs> <FFL2.gbs>` を実行。Chromium と WebKit で各ファイルの CH2 に絞り、時刻ボタンと音声開始オフセットの差が1ms未満であることを確認した。
+
+### 独自の命令進行と SM83 の照合
+
+冒頭の命令番地から逆引きした曲表行を選曲順に並べ、その並びと一致する領域を提供 GBS 内で調べた。両版でペイロード +14 に発見。以降の [独自実行](driver/sequence.js) は版、選曲番号、GBS バイト列、PLAY 回数のみを入力にする。同じ資料での整合性確認であり、別版での検証は未実施。
+
+このディレクトリで `node check_gbs_window.mjs <FFA.gbs> <FFL2.gbs>` を実行。冒頭30秒で [SM83 の観測](analyzer/gbs_sequence.js) と曲表行、命令数、取得順、各 PLAY 番号、CH、PC を照合した。FFA 30曲14,137件、FFL2 19曲11,514件で差異0。両側で版情報と曲表エントリーの読み方は共通。冒頭5秒の既存 VGM 経由の書き込み比較とは別の試験。独自側からの音声出力、音色表の値、APU 書き込みは今回の一致に含まない。

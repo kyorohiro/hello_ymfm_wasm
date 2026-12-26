@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {compareFetches} from './driver/sequence.js';
 // Local comparison only. Never export the sequence, writes or audio.
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -33,6 +34,8 @@ for(const path of process.argv.slice(2)){
     const window=captureWindow(driver.next,30);
     const seq=driver.sequence();
     assert(seq,'Expected a calibrated revision and matching table entry');
+    const check=compareFetches(bytes,track,seq,window.trace.frames.length-2);
+    assert.equal(check.error,null,'Track '+track+' after '+check.matched+' commands · '+check.error);
     slots.add(seq.slot);
     const channels=new Set();
     for(const e of seq.events){
@@ -45,5 +48,5 @@ for(const path of process.argv.slice(2)){
     assert.equal(channels.size,3);
   }
   assert.equal(slots.size,count);
-  console.log(digest,commands,'commands',count,'tracks',total,'writes matched');
+  console.log(digest,commands,'command positions matched',count,'tracks',total,'writes matched');
 }
