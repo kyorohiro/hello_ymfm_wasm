@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {instructions,suggestions,hover,signature,branchAt} from './language.js';
+import {instructions,suggestions,hover,signature,branchAt,labelUses} from './language.js';
 import {compilePart} from './draft.js';
 
 export async function createEditor(host,onChange){
@@ -51,6 +51,36 @@ export async function createEditor(host,onChange){
       return {uri:model.uri,range:range(line,start,start+name.length)};
     }
   });
+  function uses(model,{lineNumber,column}){
+    const entries=dialects.get(model);
+    if(entries)return labelUses(model.getLinesContent(),lineNumber,column-1,entries);
+  }
+  const span=({line,from,end})=>range(line,from,end);
+  m.languages.registerReferenceProvider(language,{
+    provideReferences(model,position,{includeDeclaration}){
+      const hit=uses(model,position);
+      if(!hit)return [];
+      const locations=includeDeclaration?[hit.definition,...hit.references]:hit.references;
+      return locations.map(loc=>({uri:model.uri,range:span(loc)}));
+    }
+  });
+  m.languages.registerRenameProvider(language,{
+    resolveRenameLocation(model,position){
+      const hit=uses(model,position);
+      if(!hit)return {rejectReason:'Select a uniquely defined label or branch target.'};
+      const {from,end,word}=hit.token;
+      return {range:range(position.lineNumber,from,end),text:word};
+    },
+    provideRenameEdits(model,position,name){
+      const hit=uses(model,position);
+      if(!hit)return {edits:[],rejectReason:'Cannot resolve this label.'};
+      const rejectReason=hit.conflict(name);
+      if(rejectReason)return {edits:[],rejectReason};
+      return {edits:[hit.definition,...hit.references].map(loc=>({
+        resource:model.uri,versionId:model.getVersionId(),textEdit:{range:span(loc),text:name}
+      }))};
+    }
+  });
   m.languages.registerHoverProvider(language,{
     provideHover(model,{lineNumber:n,column}){
       const entries=dialects.get(model);
@@ -61,7 +91,14 @@ export async function createEditor(host,onChange){
         {value:'`'+target.detail.replaceAll('`','')+'`'}
       ]};
       const hit=hover(model.getLineContent(n),column-1,entries);
-      if(!hit)return;
+      if(!hit){
+        const label=uses(model,{lineNumber:n,column});
+        if(!label)return;
+        const count=label.references.length;
+        return {range:span(label.definition),contents:[
+          {value:count+' branch reference'+(count===1?'':'s')+' · Shift+F12 to view · F2 to rename'}
+        ]};
+      }
       const {start,entry}=hit;
       return {range:range(n,start,start+entry.name.length),contents:[
         {value:'**'+entry.opcode+'** · `'+entry.syntax+'`'},{value:entry.description}

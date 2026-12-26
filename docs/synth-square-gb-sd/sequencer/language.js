@@ -105,7 +105,7 @@ function describe(dest){
   return 'Line '+dest.line+' · '+(dest.next.line===dest.line?'':'command on '+dest.next.line+' · ')+dest.next.command;
 }
 
-export function branchAt(line,offset,entries,allLines){
+function branchToken(line,entries){
   const {name,start}=parse(line);
   const entry=entries.get(name);
   if(entry?.args.at(-1)!=='target')return;
@@ -113,10 +113,41 @@ export function branchAt(line,offset,entries,allLines){
   const args=text.slice(start+name.length).split(',');
   const word=args.at(-1).trim();
   if(args.length!==entry.args.length||!/^[a-z_]\w*$/i.test(word))return;
-  const from=text.length-word.length;
-  if(offset<from||offset>text.length)return;
-  const dest=destinations(allLines()).get(word.toUpperCase());
-  if(dest)return {from,end:text.length,dest,detail:describe(dest)};
+  return {from:text.length-word.length,end:text.length,word};
+}
+
+function contains(token,offset){
+  return token&&offset>=token.from&&offset<=token.end;
+}
+
+export function branchAt(line,offset,entries,allLines){
+  const token=branchToken(line,entries);
+  if(!contains(token,offset))return;
+  const dest=destinations(allLines()).get(token.word.toUpperCase());
+  if(dest)return {...token,dest,detail:describe(dest)};
+}
+
+// Keep identifiers local to one model. A label and a branch can share a line.
+export function labelUses(lines,n,offset,entries){
+  const line=lines[n-1],match=label.exec(line);
+  const declaration=match&&{from:match[0].indexOf(match[1]),end:match[0].length-1,word:match[1]};
+  const token=contains(declaration,offset)?declaration:branchToken(line,entries);
+  if(!contains(token,offset))return;
+  const key=token.word.toUpperCase(),labels=destinations(lines),dest=labels.get(key);
+  if(!dest)return;
+  const definition={line:dest.line,from:dest.column,end:dest.column+dest.name.length};
+  const references=[];
+  for(const [i,text] of lines.entries()){
+    const ref=branchToken(text,entries);
+    if(ref&&ref.word.toUpperCase()===key)references.push({line:i+1,...ref});
+  }
+  function conflict(name){
+    if(!/^[a-z_]\w*$/i.test(name))return 'Use letters, digits and underscores. Start with a letter or underscore.';
+    const next=name.toUpperCase();
+    if(next!==key&&(labels.has(next)||lines.some(s=>branchToken(s,entries)?.word.toUpperCase()===next)))
+      return 'That label is already used in this channel.';
+  }
+  return {token,definition,references,conflict};
 }
 
 export function suggestions(line,offset,entries,allLines){

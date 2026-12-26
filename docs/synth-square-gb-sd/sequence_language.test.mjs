@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {instructions,suggestions,hover,signature,branchAt} from './sequencer/language.js';
+import {instructions,suggestions,hover,signature,branchAt,labelUses} from './sequencer/language.js';
 import {assemble,commands} from './sequence_text.js';
 
 const list=(ch,line,lines=[])=>suggestions(line,line.length,instructions(ch),()=>lines).map(item=>item.label);
@@ -92,4 +92,31 @@ test('invalid or ambiguous targets do not navigate',()=>{
   for(const line of ['JUMP $4020','VOLUME here','JUMPIF here','; JUMP here']){
     assert.equal(branchAt(line,line.length-1,instructions(2),()=>['here: END']),undefined);
   }
+});
+
+test('rename only touches local branch operands and the exact definition',()=>{
+  const lines=['  END: JUMPIF 1, end ; END','REPEAT End','REPEAT2 END','JUMP end','END'];
+  const entries=instructions(1);
+  const hit=labelUses(lines,1,3,entries);
+  assert.deepEqual(hit.references.map(r=>r.line),[1,2,3,4]);
+  assert.deepEqual(labelUses(lines,1,18,entries).definition,hit.definition);
+  assert.equal(labelUses(lines,1,24,entries),undefined);
+  assert.equal(labelUses(lines,5,1,entries),undefined);
+  const result=lines.slice();
+  for(const {line,from,end} of [hit.definition,...hit.references].reverse()){
+    const s=result[line-1];
+    result[line-1]=s.slice(0,from)+'out'+s.slice(end);
+  }
+  assert.equal(result[0],'  out: JUMPIF 1, out ; END');
+  assert.deepEqual(assemble(lines.join('\n'),1,0),assemble(result.join('\n'),1,0));
+});
+
+test('label rename rejects duplicate, invalid and unresolved destinations',()=>{
+  const lines=['intro: END','tail: END','JUMP orphan','JUMP $1234'];
+  const entries=instructions(3);
+  const hit=labelUses(lines,1,0,entries);
+  for(const name of ['TAIL','Orphan','1start','two words','', 'new:'])assert.ok(hit.conflict(name));
+  for(const name of ['INTRO','_new2'])assert.equal(hit.conflict(name),undefined);
+  assert.equal(labelUses(lines,4,7,entries),undefined);
+  assert.equal(labelUses([...lines,'INTRO: END'],1,1,entries),undefined);
 });

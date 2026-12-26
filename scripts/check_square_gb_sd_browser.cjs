@@ -579,7 +579,7 @@ async function check(engine){
       await page.keyboard.press('Escape');
       await page.evaluate(()=>{
         const editor=window.monaco.editor.getEditors()[0];
-        editor.setValue('JUMP finish\nREST 3\nfinish: END');
+        editor.setValue('JUMP finish\nREPEAT finish\nfinish: END');
         editor.setPosition({lineNumber:1,column:8});
         editor.focus();
       });
@@ -587,6 +587,23 @@ async function check(engine){
       await page.getByText(/Line 3 · END/).first().waitFor();
       await page.keyboard.press('F12');
       await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getPosition().lineNumber===3);
+      await page.evaluate(()=>window.monaco.editor.getEditors()[0].focus());
+      await page.keyboard.press('Shift+F12');
+      await page.waitForSelector('#draftHost .reference-zone-widget .view-line');
+      // Let Monaco finish deferred tree layout and word highlighting before closing the preview.
+      await page.waitForTimeout(600);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#draftHost .reference-zone-widget',{state:'hidden'});
+      await page.evaluate(()=>{
+        const editor=window.monaco.editor.getEditors()[0];
+        editor.setPosition({lineNumber:1,column:8});
+        editor.focus();
+      });
+      await page.keyboard.press('F2');
+      await page.waitForSelector('#draftHost .rename-box input:focus');
+      await page.keyboard.type('done');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getValue()==='JUMP done\nREPEAT done\ndone: END');
       await page.evaluate(()=>window.monaco.editor.getEditors()[0].setValue('INVALID'));
       await page.click('#gbsPlay');
       await transport('Error',['Play','Step +1 tick']);
