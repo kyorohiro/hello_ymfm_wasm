@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {chipOutput} from './chip_output.js';
 import {createFretboardState,createFretboardLayout,renderFretboardControls,buildKeyboard,
   setInstrument,setFretPosition,setStringWindowIndex} from '../synth/synth_keyboard.js';
 import {renderNote} from './sequencer/audition.js';
@@ -12,7 +13,34 @@ export function playable(profile,ch,midi){
   return midi>=low&&midi<low+(profile==='ffl1'?60:85);
 }
 
-export function bindPerformance(root,{chip,audio,driver}){
+// Each workspace shares the Keyboard tab's tuning across its audition panels.
+export function createPerformanceKeys(){
+  const keys={
+    layout:createFretboardLayout({state:createFretboardState()}),
+    bind(visible,press,release){
+      let owner;
+      function cancel(){if(owner)release();}
+      window.addEventListener('keydown',e=>{
+        if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.isComposing||e.target.isContentEditable||
+          e.target.closest?.('input,select,textarea,dialog')||!visible()||document.querySelector('dialog[open]'))return;
+        const char=e.code.replace(/^(Key|Digit)/,'').toLowerCase();
+        const entry=keys.layout.entries.find(n=>n.key===char);
+        if(!entry)return;
+        e.preventDefault();
+        cancel();
+        owner=e.code;
+        press(entry.midi);
+      });
+      window.addEventListener('keyup',e=>{if(e.code===owner)cancel();});
+      window.addEventListener('blur',cancel);
+      document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
+      return ()=>{owner=null;};
+    }
+  };
+  return keys;
+}
+
+export function bindPerformance(root,{chip,audio,driver,shortcuts}){
   root.innerHTML=`<div class="row"><div class="modeSwitch"><button>Sound Driver</button><button>Sound Chip</button></div>
     <div class="channels"></div><select aria-label="Note source"></select></div>
     <p></p>
@@ -50,7 +78,7 @@ export function bindPerformance(root,{chip,audio,driver}){
       const {context,apu}=ready;
       const node=context.createBufferSource();
       node.buffer=renderNote(context,apu,ticks);
-      node.connect(context.destination);
+      node.connect(chipOutput(context));
       node.onended=()=>{if(token===owner)release();};
       node.start();token.node=node;
       if(limit)status.textContent+=' · '+limit;
@@ -58,7 +86,7 @@ export function bindPerformance(root,{chip,audio,driver}){
   }
   function render(){
     release();
-    layout=createFretboardLayout({state,octave});
+    shortcuts.layout=layout=createFretboardLayout({state,octave});
     renderFretboardControls({instrumentRoot:get('.instrument'),positionRoot:get('.position'),
       fretDisplayRoot:get('.fret'),stringDisplayRoot:get('.range'),stringWindowRoot:get('.strings'),state,
       onInstrumentChange(v){setInstrument(state,v);render();},

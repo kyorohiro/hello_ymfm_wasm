@@ -8,7 +8,7 @@ import {modelWindow} from '../driver/apu.js';
 import {extractChannel} from './extract.js';
 
 const hex=n=>'$'+n.toString(16).toUpperCase().padStart(4,'0');
-export function bindSequenceView(stop,updateTrace,audio){
+export function bindSequenceView(stop,updateTrace,audio,shortcuts){
   const $=id=>document.getElementById(id);
   const root=$('sequenceView'),source=$('sourceLines'),info=$('sourceInfo');
   const buttons=Array.from(root.querySelectorAll(':scope > .row > button:nth-child(-n+3)'));
@@ -20,7 +20,7 @@ export function bindSequenceView(stop,updateTrace,audio){
   let editor,loading,parts,result;
   let refresh;
   const tables=bindTables(changed);
-  const audition=bindAudition(audio);
+  const audition=bindAudition(audio,shortcuts);
   $('sdPick').onclick=()=>{
     try{
       preview();

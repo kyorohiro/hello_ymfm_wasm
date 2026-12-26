@@ -28,11 +28,7 @@ export async function renderWindow({frames,offsets,words},apu,buffer,current,pro
   for(let i=0;i<frames.length-1;i++){
     for(let j=offsets[i];j<offsets[i+1];j++)apu.writeGameboyApu(words[j]>>8,words[j]&255);
     const count=frames[i+1]-frames[i];
-    if(count){
-      const pcm=apu.processFrames(count);
-      buffer.copyToChannel(pcm.left,0,frames[i]);
-      buffer.copyToChannel(pcm.right,1,frames[i]);
-    }
+    if(count)apu.render(buffer,count,frames[i]);
     if(performance.now()>deadline){
       await new Promise(resolve=>setTimeout(resolve,0));
       if(!current())return false;

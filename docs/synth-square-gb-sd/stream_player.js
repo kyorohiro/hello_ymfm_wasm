@@ -30,10 +30,8 @@ export function streamPlayer(context,apu,next,snapshot,display,fail,{ahead=.3}={
     const count=(pending?.sample??frame(tick.call+1))-tick.sample;
     for(const word of tick.words)apu.writeGameboyApu(word>>8,word&255);
     if(count){
-      const pcm=apu.processFrames(count);
-      tick.buffer=context.createBuffer(2,count,rate);
-      tick.buffer.copyToChannel(pcm.left,0);
-      tick.buffer.copyToChannel(pcm.right,1);
+      tick.buffer=context.createBuffer(apu.outputs,count,rate);
+      apu.render(tick.buffer,count,0);
     }
     tick.view=snapshot(tick);
     tick.count=count;

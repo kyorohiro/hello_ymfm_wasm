@@ -8,17 +8,21 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 ## Keyboard と Reference
 
-Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause 中に試奏する。DMG Synth と同じ Guitar / Bass / Ukulele の配列で、画面のキーまたは対応する PC キーを使う。弦・フレット・オクターブを切り替えられる。試奏は単音で、離鍵すると止まる。曲の再生位置やファイルは変わらない。
+Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause 中に試奏する。DMG Synth と同じ Guitar / Bass / Ukulele の配列で、画面のキーまたは対応する PC キーを使う。弦・フレット・オクターブ（−2〜+2）を切り替えられる。Sequence の試奏パネルと Sound Chip でも、同じ配列の PC キー（1〜0、Q〜P、A〜L、Z〜M）を使える。試奏は単音で、離鍵すると止まる。曲の再生位置やファイルは変わらない。
 
 - **Sound Driver** では CH と発音箇所（命令アドレスと PLAY 回）を選ぶ。Sequence で試奏対象を指定していればその発音を優先する。曲の設定と変調を最長 180 PLAY 分再現する。Unlimited の Project でも候補の抽出は先頭 120 秒まで。Sa・Ga 3 の CH4 はどのキーでも選択した NOISE を鳴らす。
 - **Sound Chip** から Keyboard を開くと、その CH のレジスター設定を使って APU を直接鳴らす。音が出ない場合は出力先、音量、Wave のレベルを確認する。未対応の GBS ではこのモードのみ使える。
 - **Reference** は対応作品ごとに CH を選び、命令名・構文・説明・表示中の Opcode 表記を検索できる。例えば聖剣伝説の CH2 では TEMPO、CH3 では WAVE が見つかる。Reference の CH 選択は編集中の CH を変えない。
 
+## Mixer と Master
+
+Project と GBS Analyzer の **Mixer** はGB APU 全体の音量と CH1〜CH4 個別の Mute を共有する。ヘッダーの **Master** はその後段で出力全体を調整する。どちらも 0〜380% で、初期値は GB 28%、Master 70%。再生と単音試奏の両方に反映される。**Setting → GB rendering** の初期値は **Stereo**。1台分の APU で左右を合成し、停止中に設定した Mute を次の再生・試奏に反映する。**Live CH mute** は4組のステレオ出力を生成する。再生中も CH ごとに消音でき、解除するとその時点の音に戻る。モードは停止中に切り替え、ブラウザーに選択を保存する。音量はブラウザータブ内で共有し、Project やレジスター記録には保存しない。
+
 ## Sound Chip
 
 Project と GBS Analyzer の再生バー下にある **Sound Chip** で、音源に書き込んだ値と実際の出力波形・スペクトルを確認する。Show all は4CHを並べる。橙の点はトリガー書き込み、数値の強調は変化した設定を示す。表示する音量は初期値、周波数は設定値からの計算で、APU 内のエンベロープやスイープの瞬時値は取得していない。
 
-1. Play → Pause または Stop。CH を選び、A〜K または画面鍵盤で試奏する。Step でも試せる。
+1. Play → Pause または Stop。CH を選び、PC キーまたは Keyboard タブで試奏する。Step でも試せる。− と ＋ の間の数値を左右にドラッグすると、試奏中にも値を調整できる。
 2. 消音されていたら Last trigger でその CH の直近の有効なトリガー設定を呼び戻す。必要なら音量と左右の出力を調整する。CH3 は波形を直接描ける。
 3. 試奏は専用 APU で選択 CH だけを鳴らす。音程は鍵盤で指定し、長さカウンターは使わず CH3 の DAC はオンにする。CH4 はどの鍵でも同じノイズ設定を使う。設定変更中は再トリガーする。
 4. Reset all edits でレジスター表示に戻す。試奏の変更は保存されず、再生再開や Step で元のドライバーに戻る。ドライバーの変調を聴くには Sequence の NOTE を右クリックして Audition Instrument を選ぶ。
@@ -87,8 +91,8 @@ GBS がなくても初期 Project の `main.seq` で始められる。CH1 の NO
 ### Project の NOTE を試奏する
 
 1. `main.seq` の CH1 で `NOTE C, 24` を右クリックし、**Audition Instrument** を選ぶ。曲の再生は停止する。同じ行を何度も通る場合は **PLAY** で発音した回を選べる。指定 Window 中に発音していない行は試奏できない。
-2. 画面鍵盤か PC の A W S E D F T G Y H U J K で C4〜C5 を弾く。エディターにフォーカスがあるときは文字入力を優先する。画面鍵盤をクリックすると演奏に戻る。
-3. パネルの Volume、Vibrato、Wave を押すと、その回に使った表を開ける。グラフを変更して同じ鍵を弾き直す。共有表の編集はほかの曲にも反映される。**← Back to Sequence** で戻り、× で鍵盤を閉じる。
+2. PC キーで試奏する。エディターにフォーカスがあるときは文字入力を優先する。画面で弾くには Keyboard タブを開く。
+3. パネルの Volume、Vibrato、Wave を押すと、その回に使った表を開ける。グラフを変更して同じ鍵を弾き直す。共有表の編集はほかの曲にも反映される。**← Back to Sequence** で戻り、× で試奏パネルを閉じる。
 
 試奏は Tetorica の単音機能。発音時の設定と表の更新位相を使い、以降の曲の命令は進めない。キーを離すか最大180 PLAY（約3秒）で止まる。取り込んだ表の末尾を越える場合は直前で止め、試奏できた長さと不足した番地を表示する。[検証結果](PROBES.md#m5-audition)
 
@@ -106,9 +110,9 @@ Project 一覧、各 Files、選択中の Project・ファイル・曲・CH を�
 
 **Edit copy** で3チャンネルの複製を Monaco で編集する。例えば CH2 の TEMPO を変更して Play を押すと、指定した秒数分を Tetorica driver で試奏できる。構文エラーは該当行に表示する。編集すると試奏は停止し、次の Play / Step で全 CH を組み直す。Trace と Registers も複製に切り替わる。Channels と Driver check は原本で確認する。
 
-**NOTE の試奏**。停止中か Pause 中に、原本では水色の NOTE 行をクリックする。Edit copy では Monaco の NOTE 行にカーソルを置き、**Audition NOTE** を押す。右側の鍵盤か PC の A W S E D F T G Y H U J K で単音を鳴らせる。離すと停止し、長押しは約3秒まで。CH3 は Pulse より1オクターブ低く鳴る。
+**NOTE の試奏**。停止中か Pause 中に、原本では水色の NOTE 行をクリックする。Edit copy では Monaco の NOTE 行にカーソルを置き、**Audition NOTE** を押す。PC キーまたは Keyboard タブで単音を鳴らせる。離すと停止し、長押しは約3秒まで。CH3 は Pulse より1オクターブ低く鳴る。
 
-同じ行が繰り返される場合は PLAY 番号で発音した回を選ぶ。解析時間内に実行されなかった行には鍵盤が出ない。発音時点の設定で音量と変調の表を進める。以降の曲の命令は追わない。試奏だけなら Pause 位置を保てる。テーブルや命令を編集すると曲の再生も停止する。
+同じ行が繰り返される場合は PLAY 番号で発音した回を選ぶ。解析時間内に実行されなかった行は試奏できない。発音時点の設定で音量と変調の表を進める。以降の曲の命令は追わない。試奏だけなら Pause 位置を保てる。テーブルや命令を編集すると曲の再生も停止する。
 
 **Original** で原本に戻る。もう一度 Edit copy を押すと同じ曲の編集を続けられる。元の GBS は書き換えない。
 

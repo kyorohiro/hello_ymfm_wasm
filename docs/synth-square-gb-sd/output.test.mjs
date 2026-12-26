@@ -72,3 +72,56 @@ test('held CH2 moves right to left without another note trigger',async()=>{
     }
   }finally{engine.dispose();}
 });
+
+import {createChannelApu} from './chip_output.js';
+
+test('Mixer · all 16 mute combinations preserve APU stereo routing and phase',async()=>{
+  const split=await createChannelApu(()=>outputEngine(44100));
+  const ref=await outputEngine(44100);
+  try{
+    split.reset();
+    ref.reset();
+    const writes=[[22,128],[20,117],[21,255],[1,128],[2,240],[4,134],
+      [6,64],[7,192],[9,135],[32,255],[10,128],[12,32],[14,134],
+      [17,240],[18,35],[19,128]];
+    for(const [r,v] of writes){
+      ref.writeGameboyApu(r,v);
+      split.writeGameboyApu(r,v);
+    }
+    for(let mask=0;mask<16;mask++){
+      if(mask===8){
+        ref.writeGameboyApu(21,0x5a);
+        split.writeGameboyApu(21,0x5a);
+      }
+      const parts=[];
+      split.render({copyToChannel(pcm,i){parts[i]=pcm.slice();}},1024,0);
+      if(!mask)assert.ok(parts.length===8&&parts.every(pcm=>pcm.some(Boolean)));
+      for(let i=0;i<4;i++)ref.setChannelMuted(i,!!(mask&(1<<i)));
+      const {left,right}=ref.processFrames(1024);
+      for(let side=0;side<2;side++){
+        const expected=side?right:left;
+        for(let t=0;t<expected.length;t++){
+          let sum=0;
+          for(let i=0;i<4;i++)if(!(mask&(1<<i)))sum+=parts[2*i+side][t];
+          assert.ok(Math.abs(sum-expected[t])<1e-6);
+        }
+      }
+    }
+  }finally{ref.dispose();split.dispose();}
+});
+
+test('Stereo uses one APU and applies channel mutes at reset',async()=>{
+  let count=0;
+  const apu=await createChannelApu(()=>{count++;return outputEngine(44100);},false);
+  try{
+    assert.equal(count,1);
+    assert.equal(apu.outputs,2);
+    for(const [muted,audible] of [[[true],true],[[false,true],false],[[],true]]){
+      apu.reset(muted);
+      for(const [r,v] of [[22,128],[20,119],[21,255],[6,64],[7,192],[9,135]])apu.writeGameboyApu(r,v);
+      const parts=[];
+      apu.render({copyToChannel(pcm,i){parts[i]=pcm.some(Boolean);}},1024,0);
+      assert.deepEqual(parts,[audible,audible]);
+    }
+  }finally{apu.dispose();}
+});

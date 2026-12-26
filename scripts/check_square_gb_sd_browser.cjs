@@ -18,15 +18,38 @@ async function check(engine){
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(8000);
     await page.addInitScript(()=>{
+      // Keep the mixer graph running. Silence only the final speaker connection.
+      const connect=AudioNode.prototype.connect;
+      AudioNode.prototype.connect=function(target,...args){
+        if(target!==this.context.destination)return connect.call(this,target,...args);
+        const silent=this.context.createGain();
+        silent.gain.value=0;
+        connect.call(silent,target);
+        if(this instanceof AnalyserNode)window.meter=this;
+        return connect.call(this,silent);
+      };
+      window.peak=()=>{
+        const wave=new Float32Array(window.meter.fftSize);
+        window.meter.getFloatTimeDomainData(wave);
+        return Math.max(...wave.map(Math.abs));
+      };
       const original=AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start=function(...args){
-        this.disconnect();
+        window.renderChannels=this.buffer.numberOfChannels;
         window.seek=args[1]??0;
         window.starts=(window.starts??0)+1;
-        const pcm=this.buffer.getChannelData(0);
+        const side=i=>{
+          const pcm=this.buffer.getChannelData(i).slice();
+          for(let j=i+2;j<this.buffer.numberOfChannels;j+=2){
+            const part=this.buffer.getChannelData(j);
+            for(let n=0;n<pcm.length;n++)pcm[n]+=part[n];
+          }
+          return pcm;
+        };
+        const pcm=side(0);
         window.changed=window.previous?.some((v,i)=>pcm[i]!==v);
         window.previous=pcm.slice(0,4096);
-        window.activeSides=[0,1].map(ch=>this.buffer.getChannelData(ch).some(x=>Math.abs(x)>.0001));
+        window.activeSides=[0,1].map(ch=>side(ch).some(x=>Math.abs(x)>.0001));
         window.good=pcm.every(Number.isFinite)&&pcm.some(x=>Math.abs(x)>.0001);
         return original.apply(this,args);
       };
@@ -48,22 +71,56 @@ async function check(engine){
     await page.click('#toggleFiles');
     await page.click('[data-path="/sequences/main.seq"]');
     await page.waitForSelector('#projectEditor .monaco-editor');
+    async function belowPlay(prefix){
+      const play=await page.locator('#'+prefix+'Play').boundingBox();
+      const status=await page.locator('#'+prefix+'Status').boundingBox();
+      assert(Math.abs(status.x-play.x)<1&&status.y>=play.y+play.height-1);
+    }
+    await belowPlay('project');
+    assert.equal(await page.getAttribute('#projectSetting button','aria-pressed'),'true');
+    await page.click('#projectPlay');
+    await page.waitForSelector('#projectTransport[data-state=Playing]');
+    assert.equal(await page.evaluate(()=>window.renderChannels),2);
+    assert(await page.isDisabled('#projectMixer button'));
+    assert(await page.isDisabled('#projectSetting button'));
+    await page.click('#projectStop');
+    await page.click('[aria-controls=projectSetting]');
+    await page.locator('#projectSetting button').last().click();
+    assert.equal(await page.locator('#gbsSetting button').last().getAttribute('aria-pressed'),'true');
+    await page.evaluate(()=>window.good=false);
+    await page.click('[aria-controls=projectMixer]');
+    assert.equal(await page.inputValue('#masterVolume'),'70');
+    assert.equal(await page.inputValue('#projectMixerVolume'),'28');
+    await page.click('#projectMixer button');
+    assert.equal(await page.getAttribute('#gbsMixer button','aria-pressed'),'true');
+    await page.click('[aria-controls=projectSourceView]');
     await page.selectOption('#projectSeconds','5');
     await page.locator('#projectEditor .view-line').getByText('NOTE',{exact:true}).first().click({button:'right'});
     const auditionItem=page.locator('.monaco-menu:visible').getByText('Audition Instrument');
     await auditionItem.hover();
     await page.waitForTimeout(300);
     await auditionItem.click();
-    await page.waitForSelector('#projectKeys button');
+    await page.waitForSelector('#projectOccurrence:visible');
+    assert.equal(await page.locator('#projectKeys,#keys,.chipKeys').count(),0);
     assert.match(await page.textContent('#projectSettings'),/CH1.*Duty 50%.*Volume \$4200.*Vibrato \$4192/);
     await page.keyboard.down('a');
-    await page.waitForFunction(()=>window.good&&document.querySelector('#projectKeyStatus').textContent==='MIDI 60');
+    await page.waitForFunction(()=>window.good&&document.querySelector('#projectKeyStatus').textContent==='MIDI 45');
     await page.keyboard.up('a');
     assert.equal(await page.textContent('#projectKeyStatus'),'');
+    assert.equal(await page.evaluate(()=>window.renderChannels),8);
+    assert.equal(await page.evaluate(()=>window.peak()),0);
+    await page.click('[aria-controls=projectMixer]');
+    await page.locator('#projectMixerVolume').press('ArrowRight');
+    assert.equal(await page.inputValue('#gbsMixerVolume'),'29');
+    await page.click('#projectMixer button');
+    await page.locator('#masterVolume').press('ArrowLeft');
+    assert.equal(await page.textContent('output[for=masterVolume]'),'69%');
+    await page.click('[aria-controls=projectSourceView]');
     await page.click('#projectSettings button');
     await page.locator('#projectGraph').getByLabel('Decrease value').click();
     await page.keyboard.down('a');
-    await page.waitForFunction(()=>window.changed&&document.querySelector('#projectKeyStatus').textContent==='MIDI 60');
+    await page.waitForFunction(()=>window.peak()>.0001);
+    await page.waitForFunction(()=>window.changed&&document.querySelector('#projectKeyStatus').textContent==='MIDI 45');
     await page.keyboard.up('a');
     await page.locator('#projectGraph').getByText('Undo').click();
     await page.click('#backToSequence');
@@ -116,6 +173,19 @@ async function check(engine){
     await page.click('#projectPause');
     await page.waitForFunction(()=>window.good);
     await projectTransport('Playing',['Pause','Stop']);
+    await page.click('[aria-controls=projectMixer]');
+    await page.waitForFunction(()=>window.peak()>.0001);
+    const mutes=page.locator('#projectMixer button');
+    assert.equal(await mutes.count(),4);
+    for(const button of await mutes.all())await button.click();
+    await page.waitForFunction(()=>window.peak()===0);
+    for(const button of await mutes.all())await button.click();
+    await page.waitForFunction(()=>window.peak()>.0001);
+    await page.locator('#masterVolume').press('Home');
+    await page.waitForFunction(()=>window.peak()===0);
+    await page.locator('#masterVolume').press('PageUp');
+    await page.waitForFunction(()=>window.peak()>.0001);
+    await page.click('[aria-controls=projectSourceView]');
     await page.click('#projectPause');
     await projectTransport('Paused',['Resume','Stop','Step +1 tick']);
     await page.click('#projectStop');
@@ -127,6 +197,27 @@ async function check(engine){
     await chip.getByText('Spectrum',{exact:true}).click();
     await chip.getByText('CH4 Noise',{exact:true}).click();
     assert(await chip.getByLabel('LFSR 7 bit').isVisible());
+    const divisor=chip.locator('.chipFields>div').filter({hasText:'Divisor'});
+    const number=divisor.locator('b');
+    await number.scrollIntoViewIfNeeded();
+    const rect=await number.boundingBox(),x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+    const initial=Number(await number.textContent());
+    await page.keyboard.down('a');
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+(initial>3?-46:46),y);
+    assert.equal(Number(await number.textContent()),initial+(initial>3?-2:2));
+    await page.mouse.move(x-180,y);
+    assert.equal(await number.textContent(),'0');
+    assert(await divisor.getByLabel('Decrease Divisor').isDisabled());
+    await page.mouse.move(x+180,y);
+    assert.equal(await number.textContent(),'7');
+    await page.mouse.up();
+    await page.mouse.move(x,y);
+    assert.equal(await number.textContent(),'7');
+    await page.keyboard.up('a');
+    await divisor.getByLabel('Decrease Divisor').click();
+    assert.equal(await number.textContent(),'6');
     await chip.getByText('CH3 Wave',{exact:true}).click();
     assert(await chip.getByLabel('Draw 32 Wave RAM samples').isVisible());
     await chip.getByText('CH1 Pulse + Sweep',{exact:true}).click();
@@ -138,7 +229,7 @@ async function check(engine){
     assert.equal(await chip.getByLabel('Duty 25%').getAttribute('aria-pressed'),'true');
     await page.evaluate(()=>window.good=false);
     await page.keyboard.down('a');
-    await page.waitForFunction(()=>window.good&&document.querySelector('#projectChip .chipInfo span').textContent==='MIDI 60');
+    await page.waitForFunction(()=>window.good&&document.querySelector('#projectChip .chipInfo span').textContent==='MIDI 57');
     await page.keyboard.up('a');
     await page.click('#projectPause');
     assert(await chip.getByLabel('Duty 25%').isDisabled());
@@ -149,6 +240,8 @@ async function check(engine){
     await page.click('#projectStop');
     assert.equal(await chip.locator('.dmg-overview-grid').textContent(),retained);
     await chip.locator('.recall').click();
+    await page.click('[aria-controls=projectSetting]');
+    await page.locator('#projectSetting button').first().click();
     await page.click('[aria-controls=projectSourceView]');
     await page.selectOption('#projectSeconds','5');
     await page.evaluate(()=>{
@@ -259,6 +352,7 @@ async function check(engine){
     await transport('Stopped',['Play','Step +1 tick']);
     await page.click('#gbsStep');
     await page.waitForSelector('#gbsMonitor');
+    await belowPlay('gbs');
     assert.equal(await page.locator('#gbsMonitor tbody tr').count(),4);
     assert.equal(await page.textContent('#gbsMonitor .monitorPlay'),'INIT');
     await transport('Paused',['Resume','Stop','Step +1 tick']);
@@ -314,7 +408,7 @@ async function check(engine){
         await auditionItem.hover();
         await page.waitForTimeout(300);
         await auditionItem.click();
-        await page.waitForSelector('#projectKeys button');
+        await page.waitForSelector('#projectOccurrence:visible');
         await page.evaluate(()=>window.good=false);
         await page.keyboard.down('a');
         await page.waitForFunction(()=>window.good);
@@ -991,11 +1085,11 @@ async function check(engine){
       await page.click('#gbsStep');
       await page.waitForFunction(()=>document.querySelector('#transport').dataset.state==='Paused');
       await page.click('#sdPick');
-      await page.waitForSelector('#keys button');
+      await page.waitForSelector('#sdOccurrence:visible');
       assert.match(await page.textContent('#sdSettings'),/CH2 .*Volume .*Vibrato/);
       await page.evaluate(()=>{window.good=false;});
       await page.keyboard.down('a');
-      await page.waitForFunction(()=>window.good&&document.querySelector('#sdKeyStatus').textContent==='MIDI 60');
+      await page.waitForFunction(()=>window.good&&document.querySelector('#sdKeyStatus').textContent==='MIDI 45');
       await page.keyboard.up('a');
       assert.equal(await page.textContent('#sdKeyStatus'),'');
       assert.equal(await page.getAttribute('#transport','data-state'),'Paused');
@@ -1005,10 +1099,10 @@ async function check(engine){
       await page.locator('#sourceLines [data-note]').first().click();
       assert.match(await page.textContent('#sdSettings'),/CH3 .*Wave .*NR32/);
       await page.keyboard.down('s');
-      await page.waitForFunction(()=>document.querySelector('#sdKeyStatus').textContent==='MIDI 62');
+      await page.waitForFunction(()=>document.querySelector('#sdKeyStatus').textContent==='MIDI 46');
       await page.keyboard.up('s');
       await page.click('#sdClose');
-      assert(!await page.isVisible('#keys'));
+      assert(!await page.isVisible('#sdAudition'));
       await saved.delete();
       await page.click('#toProject');
       await page.waitForSelector('#projectEditor .monaco-editor');

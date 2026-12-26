@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {bindMixer,createChannelApu} from './chip_output.js';
 import {bindChip} from './chip.js';
 import {localProjects} from './project/storage.js';
 import {bindTransport,positionLabel,tickLabel} from './transport.js';
@@ -6,7 +7,7 @@ import {bindProject} from './project/view.js';
 import {bindSequenceView} from './sequencer/view.js';
 import {bindGbsListing} from './analyzer/gbs_listing.js';
 import {streamPlayer,streamGbs,streamLabel} from './stream_player.js';
-import {bindPerformance} from './keyboard_view.js';
+import {bindPerformance,createPerformanceKeys} from './keyboard_view.js';
 import {bindReference} from './sequencer/reference_view.js';
 import {runLegendApu} from './driver/legend_apu.js';
 import {auditionNote,streamApu} from './driver/apu.js';
@@ -28,30 +29,37 @@ const hex=(v,n=2)=>v.toString(16).toUpperCase().padStart(n,'0');
 
 let context,generation=0,profile,attacks,playCall;
 const engines=[];
+let wasm;
+function disposeEngines(){
+  for(const engine of engines.splice(0))engine?.then(apu=>apu.dispose(),()=>{});
+}
+const mixer=bindMixer(disposeEngines);
 function stop(){
   sequenceView.release();
   generation++;
   resetGbs();
 }
 async function prepareApu(ticket,current=()=>true,streaming=false){
-    context??=new AudioContext();
+    if(!context){context=new AudioContext();mixer.connect(context);}
     // Audition resets its engine while a stream may still be in progress.
-    const engine=engines[Number(streaming)]??=GameboyApuAudioEngine.create({moduleFactory,masterVolume:.22});
+    const engine=engines[Number(streaming)]??=createChannelApu(()=>
+      GameboyApuAudioEngine.create({moduleFactory:options=>wasm??=moduleFactory(options)}),mixer.live);
     const [apu]=await Promise.all([engine,context.resume()]);
-    if(generation!==ticket||!current())return;
-    apu.reset();
+    if(generation!==ticket||!current()||engines[Number(streaming)]!==engine)return;
+    apu.reset(mixer.muted);
     return apu;
 }
 async function audio(current,streaming){
   const apu=await prepareApu(generation,current,streaming);
   if(apu)return {apu,context};
 }
-const chip=bindChip($('gbsChip'),current=>audio(current,2));
+const shortcuts=createPerformanceKeys();
+const chip=bindChip($('gbsChip'),current=>audio(current,2),shortcuts);
 const project=bindProject(stop,audio,restoreAnalyzer,await localProjects());
 const gbsMonitor=createMonitor('gbsMonitor');
 let session,measuredKey,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
 const reference=bindReference($('gbsReference'));
-const keyboard=bindPerformance($('gbsKeyboard'),{chip,audio,driver(direct){
+const keyboard=bindPerformance($('gbsKeyboard'),{chip,audio,shortcuts,driver(direct){
   if(direct)return {profile};
   const {bytes,track}=session.tracks.get($('track').value);
   return {profile,notes:sequenceView.attacks()??attacks??[],call:playCall,
@@ -75,10 +83,11 @@ const sequenceView=bindSequenceView(stop,(sequence,bytes,frames)=>{
 },async current=>{
   const apu=await prepareApu(generation,current);
   if(apu)return {apu,context};
-});
+},shortcuts);
 const listing=bindGbsListing(call=>startGbs(false,call));
 const views=Array.from($('views').querySelectorAll('button'));
 function showView(id){
+  const fromNote=!$('sequenceView').hidden&&sequenceView.selected();
   const fromChip=!$('gbsChip').hidden;
   keyboard.release();
   chip.release();
@@ -89,7 +98,7 @@ function showView(id){
     $(panel).hidden=panel!==id;
   }
   if(id==='gbsReference')reference(profile,sequenceView.channel());
-  if(id==='gbsKeyboard')keyboard.show(fromChip?true:undefined);
+  if(id==='gbsKeyboard')keyboard.show(fromChip?true:fromNote?false:undefined);
   if(id==='gbsChip')chip.show();
   if(id==='sequenceView')sequenceView.show();
   if(id==='gbsListing')listing.refresh();
@@ -131,7 +140,7 @@ async function startGbs(step,from=0){
     }
     const trace=preview??($('driverSource').value==='model'?modelTrace:gbsTrace);
     const {frames}=trace;
-    const buffer=context.createBuffer(2,frames.at(-1),44100);
+    const buffer=context.createBuffer(apu.outputs,frames.at(-1),44100);
     if(!await renderWindow(trace,apu,buffer,()=>ticket===generation,fraction=>{
       transport('Loading','Rendering audio… '+Math.floor(fraction*100)+'%');
     })||ticket!==generation)return;
@@ -287,7 +296,7 @@ window.addEventListener('pagehide',()=>{
   version++;
   project.stop();
   clear();
-  for(const engine of engines.splice(0))engine?.then(apu=>apu.dispose(),()=>{});
+  disposeEngines();
   context?.close();
   context=null;
 });

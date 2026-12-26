@@ -25,7 +25,7 @@ for(const timer of [false,true]){
     let offset=0;
     await renderWindow(trace,{
       writeGameboyApu(r,v){actual.push([offset,r,v]);},
-      processFrames(n){offset+=n;return {left:n,right:n};}
+      render(buffer,n,start){assert.equal(start,offset);offset+=n;}
     },{copyToChannel(n,ch,start){assert.equal(start+n,offset);}},()=>true);
     assert.equal(offset,3*44100);
     assert.deepEqual(actual,expected);

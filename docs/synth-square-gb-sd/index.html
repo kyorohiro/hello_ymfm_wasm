@@ -30,7 +30,8 @@
 </div>
 </details>
 <h1>Tetorica GB Sound Driver Synth <span>— Square Edition</span> <small>(Experimental)</small></h1></div><div class="row"><button id="toggleFiles" aria-controls="projectTree" aria-expanded="true">Files</button>
-<div class="modeSwitch" role="group" aria-label="Workspace"><button id="toAnalyzer" aria-pressed="true">GBS Analyzer</button><button id="toProject" aria-pressed="false">Project</button></div></div></header>
+<div class="modeSwitch" role="group" aria-label="Workspace"><button id="toAnalyzer" aria-pressed="true">GBS Analyzer</button><button id="toProject" aria-pressed="false">Project</button></div>
+<label class="volumeControl">Master <input id="masterVolume" type="range" min="0" max="380" value="70" aria-label="Master volume"><output for="masterVolume">70%</output></label></div></header>
 <div class="row" id="projects">
 <label for="projectSelect">Project</label>
 <select id="projectSelect"></select>
@@ -87,6 +88,7 @@
 <div class="row transport" id="transport">
 <strong id="draftLabel" hidden>Copy · Tetorica driver</strong>
 <label id="driverChoice" hidden>Playback <select id="driverSource"><option value="gbs">GBS driver</option><option value="model">Tetorica driver</option></select></label>
+<div class="playStack">
 <div id="transportButtons" class="transportButtons">
 <button class="primary" id="gbsPlay">Play</button>
 <button id="gbsPause" disabled>Pause</button>
@@ -95,10 +97,13 @@
 </div>
 <span id="gbsStatus" class="transportStatus"></span>
 </div>
+</div>
 <nav id="views" aria-label="Analyzer views">
 <button aria-controls="sequenceView">Sequence</button>
 <button aria-controls="gbsListing">Trace</button>
 <button aria-controls="gbsChip">Sound Chip</button>
+<button aria-controls="gbsMixer" aria-pressed="false">Mixer</button>
+<button aria-controls="gbsSetting" aria-pressed="false">Setting</button>
 <button aria-controls="gbsReference" aria-pressed="false">Reference</button>
 <button aria-controls="gbsKeyboard" aria-pressed="false">Keyboard</button>
 <button aria-controls="channels">Channels</button>
@@ -122,7 +127,6 @@
 <div class="row"><strong>Audition</strong><select id="sdOccurrence" aria-label="Note occurrence"></select>
 <span id="sdKeyStatus" role="status"></span><button id="sdClose" aria-label="Close audition">×</button></div>
 <code id="sdSettings"></code>
-<div id="keys" aria-label="Single note audition"></div>
 </div>
 <div class="row"><button data-kind="volume">Volume</button><button data-kind="vibrato">Vibrato</button><button data-kind="wave">Wave</button></div>
 <div class="row"><select id="sdAddress" aria-label="Table address"></select><span id="sdOrigin"></span></div>
@@ -145,6 +149,8 @@
 </div>
 <div id="gbsKeyboard" class="performance analysisPane" hidden></div>
 <div id="gbsReference" class="opcodes analysisPane" hidden></div>
+<div id="gbsMixer" class="gbMixer analysisPane" hidden></div>
+<div id="gbsSetting" class="gbSetting analysisPane" hidden></div>
 <div id="gbsChip" class="chipPane analysisPane" hidden></div>
 <div id="channels" class="analysisPane" hidden>
 <div class="scroll"><table><thead><tr><th>Channel</th><th>Triggers</th><th>Later writes</th><th>Duty Δ</th><th>Level writes</th><th>Pitch Δ</th><th>Min delay</th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -167,34 +173,39 @@
 <section id="project" hidden>
 <div id="projectWork">
 <div id="projectTransport" class="row transport">
+<div class="playStack">
 <div class="transportButtons">
 <button class="primary" id="projectPlay">Play</button>
 <button disabled id="projectPause">Pause</button>
 <button disabled id="projectStop">Stop</button>
 <button id="projectStep" title="Inspect one driver call without sound. Start with INIT, then advance one PLAY call at a time.">Step +1 tick</button>
 </div>
+<span id="projectStatus" class="transportStatus"></span>
+</div>
 <label>Window <select id="projectSeconds" aria-label="Project preview window"><option value="5">5 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">120 s</option><option value="unlimited">Unlimited</option></select></label>
 <span id="projectSong"></span>
-<span id="projectStatus" class="transportStatus"></span>
 </div>
 <nav class="projectViews" aria-label="Project views">
 <button aria-controls="projectSourceView" aria-pressed="true">Sequence</button>
 <button aria-controls="projectChip" aria-pressed="false">Sound Chip</button>
+<button aria-controls="projectMixer" aria-pressed="false">Mixer</button>
+<button aria-controls="projectSetting" aria-pressed="false">Setting</button>
 <button aria-controls="projectReference" aria-pressed="false">Reference</button>
 <button aria-controls="projectKeyboard" aria-pressed="false">Keyboard</button>
 </nav>
 <div id="projectKeyboard" class="performance analysisPane" hidden></div>
 <div id="projectReference" class="opcodes analysisPane" hidden></div>
+<div id="projectMixer" class="gbMixer analysisPane" hidden></div>
+<div id="projectSetting" class="gbSetting analysisPane" hidden></div>
 <div id="projectChip" class="chipPane analysisPane" hidden></div>
 <div id="projectSourceView">
 <div class="row"><div id="projectChannels"><button>CH1</button><button>CH2</button><button>CH3</button><button hidden>CH4</button></div><button id="backToSequence" hidden>← Back to Sequence</button><code id="projectPath"></code></div>
 <div id="projectEditor" hidden></div>
-<div id="projectAudition" hidden>
+<div id="projectAudition" tabindex="-1" hidden>
 <div class="row"><strong>Audition Instrument</strong><select id="projectOccurrence" aria-label="Project note occurrence"></select>
 <span id="projectKeyStatus" role="status"></span><button id="projectClose" aria-label="Close instrument audition">×</button></div>
 <div id="projectSettings" class="row"></div>
 <span id="projectLimit" role="status"></span>
-<div id="projectKeys" aria-label="Play the selected instrument"></div>
 </div>
 <div id="projectGraph" class="tableGraph" hidden>
 <canvas width="960" height="180" tabindex="0" aria-label="Left and right select a step. Up and down change its value. Shift with up and down changes duration."></canvas>

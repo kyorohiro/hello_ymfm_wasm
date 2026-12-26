@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createChannelOverview} from '../synth-dmg/channel_overview.js';
 import {bindOutput} from './chip_output.js';
-import {bindKeyboard} from './keyboard.js';
 import {streamPlayer} from './stream_player.js';
 import {frame} from './flow_player.js';
 
@@ -36,7 +35,7 @@ export function auditionWrites(v,ch,midi){
   return words;
 }
 
-export function bindChip(root,audio){
+export function bindChip(root,audio,shortcuts){
   root.innerHTML=`
     <div class="row chipTabs"></div>
     <div class="chipOverview"></div>
@@ -46,7 +45,6 @@ export function bindChip(root,audio){
       <canvas width="640" height="96" aria-label="Draw 32 Wave RAM samples"></canvas>
       <div class="row"><button class="recall">Last trigger</button><button class="restore">Reset all edits</button>
       <span>APU audition only · edits reset on playback</span></div>
-      <div class="chipKeys"></div>
     </fieldset>`;
   const output=bindOutput(root);
   const find=s=>root.querySelector(s);
@@ -95,6 +93,27 @@ export function bindChip(root,audio){
         });
       }else{
         const minus=button(group,'−',()=>set(read()-1)),num=document.createElement('b');
+        num.title='Drag left or right to adjust '+label;
+        let drag;
+        num.onpointerdown=e=>{
+          if(box.disabled||e.button!==0||!e.isPrimary)return;
+          e.preventDefault();
+          num.setPointerCapture(e.pointerId);
+          drag={id:e.pointerId,x:e.clientX,value:read()};
+          num.classList.add('dragging');
+        };
+        num.onpointermove=e=>{
+          if(!drag||drag.id!==e.pointerId||box.disabled)return;
+          // Match FM2612's 160 px travel across the whole parameter range.
+          const delta=Math.round((e.clientX-drag.x)*mask/160);
+          const next=Math.max(0,Math.min(mask,drag.value+delta));
+          if(next!==read())set(next);
+        };
+        num.onlostpointercapture=num.onpointercancel=num.onpointerup=e=>{
+          if(drag?.id!==e.pointerId)return;
+          drag=null;
+          num.classList.remove('dragging');
+        };
         group.append(num);
         const plus=button(group,'+',()=>set(read()+1));
         minus.setAttribute('aria-label','Decrease '+label);
@@ -131,7 +150,7 @@ export function bindChip(root,audio){
       busy?'Pause to edit and play':!(v[21]&(17<<ch))?'Output muted · select Left or Right':
       ch===2&&!(v[12]&96)?'Wave muted · select a level':
       ch!==2&&!dac?'DAC off · raise Initial volume':
-      ch===2&&!dac?'Keyboard enables Wave DAC':ch===3?'All keys trigger the same noise':'A – K · C4 – C5';
+      ch===2&&!dac?'Keyboard enables Wave DAC':ch===3?'All keys trigger the same noise':'PC keys · layout in Keyboard';
     if(!find('.chipOverview').hidden){
       const registers=v.slice();
       if(note!==undefined)for(const w of auditionWrites(v,ch,note)){
@@ -190,7 +209,9 @@ export function bindChip(root,audio){
       player.resume();
     }catch(error){if(id===session)fail(error);}
   }
-  const reset=bindKeyboard(find('.chipKeys'),canPlay,play,release);
+  const reset=shortcuts.bind(canPlay,midi=>{
+    if(ch===3||midi>=(ch===2?24:36))play(midi);
+  },release);
   build();paint();
   return {release,play,channel:()=>ch,select:i=>tabs[i].click(),registers:()=>v.slice(),show(){paint();output();},output,
     clear(){triggers.clear();last=[];original=initialRegisters();v=original.slice();edited=false;release();},

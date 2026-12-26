@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {bindKeyboard} from '../keyboard.js';
+import {chipOutput} from '../chip_output.js';
 import {frame} from '../flow_player.js';
 import {auditionNote} from '../driver/apu.js';
 import {hex} from './tables.js';
 
 export function renderNote(context,apu,ticks){
-  const buffer=context.createBuffer(2,frame(ticks.length),44100);
+  const buffer=context.createBuffer(apu.outputs,frame(ticks.length),44100);
   for(let i=0;i<ticks.length;i++){
     for(const word of ticks[i])apu.writeGameboyApu(word>>8,word&255);
-    const pcm=apu.processFrames(frame(i+1)-frame(i));
-    buffer.copyToChannel(pcm.left,0,frame(i));
-    buffer.copyToChannel(pcm.right,1,frame(i));
+    apu.render(buffer,frame(i+1)-frame(i),frame(i));
   }
   return buffer;
 }
 
-export function bindAudition(audio,project){
+export function bindAudition(audio,shortcuts,project){
   const $=id=>document.getElementById(id);
   const field=name=>$((project?'project':'sd')+name);
   const box=field('Audition'),choice=field('Occurrence'),status=field('KeyStatus');
-  const keys=$(project?'projectKeys':'keys'),transport=$(project?'projectTransport':'transport');
+  const transport=$(project?'projectTransport':'transport');
   let session,notes=[],data,parts;
   function release(){
     const old=session;
@@ -50,7 +48,7 @@ export function bindAudition(audio,project){
   }
   choice.onchange=()=>{
     describe();
-    if(project)keys.firstElementChild.focus({preventScroll:true});
+    choice.blur();
   };
   field('Close').onclick=close;
   function select(occurrences,call,input,copy){
@@ -60,16 +58,16 @@ export function bindAudition(audio,project){
     choice.replaceChildren(...notes.map(n=>new Option('PLAY '+n.call)));
     if(!notes.length){
       field('Settings').textContent='No attack at this line in the selected window.';
-      choice.hidden=keys.hidden=true;
+      choice.hidden=true;
       return;
     }
-    choice.hidden=keys.hidden=false;
+    choice.hidden=false;
     choice.selectedIndex=Math.max(0,notes.findLastIndex(n=>n.call<=call));
     describe();
   }
   const visible=()=>!box.closest('[hidden]')&&notes.length&&(project?!$('project').hidden:
     !$('trace').hidden&&!$('sdTables').hidden&&!$('sequenceView').hidden);
-  const reset=bindKeyboard(keys,visible,async midi=>{
+  const reset=shortcuts.bind(visible,async midi=>{
     const current=session={};
     try{
       if(['Playing','Loading'].includes(transport.dataset.state))throw Error('Pause or stop playback first.');
@@ -85,7 +83,7 @@ export function bindAudition(audio,project){
       const buffer=renderNote(context,apu,ticks);
       const node=current.node=context.createBufferSource();
       node.buffer=buffer;
-      node.connect(context.destination);
+      node.connect(chipOutput(context));
       node.onended=()=>{if(session===current)release();};
       node.start();
       status.textContent='MIDI '+midi;

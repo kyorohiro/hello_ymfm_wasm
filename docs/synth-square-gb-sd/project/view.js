@@ -13,7 +13,7 @@ import {bindTransport,positionLabel} from '../transport.js';
 import {streamApu} from '../driver/apu.js';
 import {streamPlayer,streamLabel} from '../stream_player.js';
 import {flowPlayer} from '../flow_player.js';
-import {bindPerformance} from '../keyboard_view.js';
+import {bindPerformance,createPerformanceKeys} from '../keyboard_view.js';
 import {bindReference} from '../sequencer/reference_view.js';
 import {bindChip} from '../chip.js';
 import {gbsCursor,registerSnapshot,renderWindow} from '../analyzer/gbs_playback.js';
@@ -22,9 +22,10 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const $=id=>document.getElementById(id);
   const panel=$('project'),text=$('projectText'),host=$('projectEditor');
   const play=$('projectPlay'),pause=$('projectPause'),halt=$('projectStop');
-  const chip=bindChip($('projectChip'),current=>audio(current,2));
+  const shortcuts=createPerformanceKeys();
+  const chip=bindChip($('projectChip'),current=>audio(current,2),shortcuts);
   const reference=bindReference($('projectReference'));
-  const keyboard=bindPerformance($('projectKeyboard'),{chip,audio,driver(direct){
+  const keyboard=bindPerformance($('projectKeyboard'),{chip,audio,shortcuts,driver(direct){
     if(direct)return {profile:current.profile};
     const result=runProject(fs,song,seconds.value==='unlimited'?120:Number(seconds.value));
     return {profile:current.profile,channel,call:task?.call,notes:result.notes,selected:audition.selected(),
@@ -33,6 +34,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const transport=bindTransport($('projectTransport'),'project',chip,keyboard);
   const views=panel.querySelectorAll('.projectViews button');
   function showView(id){
+    const fromNote=!$('projectSourceView').hidden&&audition.selected();
     const fromChip=!$('projectChip').hidden;
     keyboard.release();audition.release();chip.release();
     for(const b of views){
@@ -42,7 +44,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     }
     if(id==='projectChip')chip.show();
     if(id==='projectReference')reference(current.profile,channel);
-    if(id==='projectKeyboard')keyboard.show(fromChip?true:undefined);
+    if(id==='projectKeyboard')keyboard.show(fromChip?true:fromNote?false:undefined);
   }
   for(const b of views)b.onclick=()=>showView(b.getAttribute('aria-controls'));
   const seconds=$('projectSeconds');
@@ -84,7 +86,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   });
   menu.onclick=e=>{if(e.target.closest('button'))menu.open=false;};
   $('menuNew').onclick=()=>$('newProject').click();
-  const audition=bindAudition(audio,{
+  const audition=bindAudition(audio,shortcuts,{
     preview:(note,midi)=>auditionProjectNote(linked(),current.profile,note,midi),
     describe(root,n){
       root.replaceChildren('CH'+n.ch+' · '+hex(n.address));
@@ -134,7 +136,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       stop();
       const notes=projectNotes(runProject(fs,song,seconds.value==='unlimited'?120:Number(seconds.value)),channel,line);
       audition.select(notes,call);
-      const focus=notes.length?$('projectKeys').firstElementChild:$('projectClose');
+      const focus=notes.length?$('projectAudition'):$('projectClose');
       focus.focus();
     }catch(error){audition.close();report(error);}
   }
@@ -243,7 +245,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     item.scrollIntoView({block:'nearest'});
     const token=Array.from(text.value.matchAll(/\S+/g))[hit.offset+1];
     if(token){
-      if(!$('projectAudition').hidden)$('projectKeys').firstElementChild.focus({preventScroll:true});
+      if(!$('projectAudition').hidden)$('projectAudition').focus({preventScroll:true});
       else text.focus({preventScroll:true});
       text.setSelectionRange(token.index,token.index+2);
     }
@@ -482,7 +484,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
         return;
       }
       const {trace,programs,events}=runProject(fs,song,Number(seconds.value));
-      const frames=trace.frames,buffer=context.createBuffer(2,frames.at(-1),44100);
+      const frames=trace.frames,buffer=context.createBuffer(apu.outputs,frames.at(-1),44100);
       if(!await renderWindow(trace,apu,buffer,isCurrent,fraction=>{
         transport('Loading','Rendering audio… '+Math.floor(fraction*100)+'%');
       })||!isCurrent())return;
