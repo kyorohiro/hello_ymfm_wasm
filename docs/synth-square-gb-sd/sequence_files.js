@@ -27,8 +27,7 @@ export function parseSequence(text){
   return sequence(data.name,data);
 }
 
-export function sequenceFiles(storage){
-  const fs=createVirtualFileSystem();
+export function sequenceFiles(storage,fs=createVirtualFileSystem()){
   return savedFiles(storage,{
     format,parse:parseSequence,
     put:set=>fs.writeText(path(set.name),JSON.stringify(set)),
@@ -37,12 +36,12 @@ export function sequenceFiles(storage){
   });
 }
 
-export function bindSequenceFiles(editors){
+export function bindSequenceFiles(editors,fs){
   const $=id=>document.getElementById(id);
   const profile=$('profile'),base=$('base'),enabled=[$('pair'),null,$('waveOn')];
   bindFiles({
     id:'sequence',group:'Sequence',target:'all three track drafts and the GBS profile',
-    openFiles:sequenceFiles,suffix:'.sequence.json',limit:2*1024*1024,parse:parseSequence,
+    openFiles:storage=>sequenceFiles(storage,fs),suffix:'.sequence.json',limit:2*1024*1024,parse:parseSequence,
     capture:name=>sequence(name,{
       profile:profile.value,base:base.value,
       tracks:enabled.map((box,i)=>({enabled:box?.checked??true,...editors[i+1].snapshot()}))

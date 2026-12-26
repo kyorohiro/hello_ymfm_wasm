@@ -68,3 +68,24 @@ test('reject malformed sequences before replacing a saved draft',()=>{
     assert.throws(()=>songs.save({...draft,...patch}));
   assert.deepEqual(sequenceFiles(storage).load(draft.name),draft);
 });
+
+import {createVirtualFileSystem} from '../js/tetorica_virtual_files/filesystem.js';
+test('Code reads songs and table banks independently in one project',async()=>{
+  const store=memory();
+  for(const reload of [false,true]){
+    const fs=createVirtualFileSystem(),read=fs.createFileReader();
+    const songs=sequenceFiles(store,fs),tables=tableFiles(store,fs);
+    fs.writeText('/index.js','log(1)');
+    if(!reload){
+      songs.save(draft);
+      tables.save(tableSet(draft.name,banks));
+    }
+    assert.equal(await read('/index.js'),'log(1)');
+    assert.deepEqual(await read('/songs/波形 1.sequence.json',{type:'json'}),draft);
+    if(reload){
+      songs.remove(draft.name);
+      await assert.rejects(read('/songs/波形 1.sequence.json'),/not found/);
+    }
+    assert.equal(await read('/tables/volume/波形 1.hex'),banks.volume);
+  }
+});

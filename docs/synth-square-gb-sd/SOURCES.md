@@ -148,3 +148,9 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 U
 
 [実験 T と U の手順・入力識別](SURVEY.md)・[試験列の配置](probe.mjs)・[SM83 の ROM 読み取り通知](../vgm_analyzer/gbs/driver.js)・[発生順の照合](survey_e4.mjs)・[回帰試験](survey.test.mjs)。表の長さと符号付き変位の比較基準は [実験 R・S](PROBES.md) と [既存の表読み取り処理](timing.js)。番地は手元の2版の GBS に自作入力を与えて観測した。外部コード・楽曲・波形の追加なし。
+
+### Code の再利用箇所
+
+- [TETORICA 共通 Runtime](../js/playground_code_runtime.js) の useSoundChip、liveLoop、beat、停止時のノート管理。Square GB SD 独自の [接続部](code_host.js) から [既存 APU](../js/gameboyapuaudioengine.js) を使用。
+- [Virtual Files](../js/tetorica_virtual_files/filesystem.js) と [読み取り API](../js/tetorica_virtual_files/reader.js) を利用。DMG Synth のプロジェクトとは保存先を分離。
+- [表更新](timing.js) の根拠は [実験記録](PROBES.md)。[演奏 API のテスト](code_driver.test.mjs) と [ファイルのテスト](table_files.test.mjs) は自作データを使う。JavaScript API は TETORICA の設計。

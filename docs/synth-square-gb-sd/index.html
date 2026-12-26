@@ -65,9 +65,10 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 .rollBlock:focus,.rollBlock:hover{outline:2px solid white;outline-offset:-2px}
 .rollCursor{position:absolute;top:0;bottom:0;width:2px;transform:translateX(-1px);background:#ff7161;z-index:1;pointer-events:none}
 .rollInfo{overflow:auto;white-space:nowrap}
+#codeText{height:clamp(230px,45vh,540px);max-height:none;margin-top:10px;tab-size:2}
 </style>
 <header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>DRIVER LAB · 01</small></header>
-<nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">Instrument tables</button></nav>
+<nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">Instrument tables</button><button aria-pressed="false" data-panel="code">Code</button></nav>
 <section id="trace">
 <h2>Register activity</h2>
 <div class="row"><input type="file" id="file" accept=".gbs,.zip" aria-label="GBS or ZIP"><label>Window <select id="seconds"><option>5</option><option selected>30</option><option>60</option><option>120</option></select> s</label></div>
@@ -260,6 +261,40 @@ Offset <button aria-label="Decrease Offset">−</button><button aria-label="Incr
 <output id="pitchSummary"></output>
 <output id="previewStatus"></output>
 <div class="scroll"><table><thead><tr><th>PLAY</th><th>Elapsed</th><th>Event</th><th>Writes in order</th></tr></thead><tbody id="updates"></tbody></table></div></div>
+</section>
+<section id="code" hidden>
+<div class="row">
+<strong>/index.js</strong>
+<button class="primary" id="runCode">Run</button><button id="stopCode" disabled>Stop</button>
+<button id="saveCode">Save</button><span id="codeSaved"></span>
+</div>
+<p>Choose a table set for <code>sd.instrument(CH2)</code>. Run uses the current selection. Only run JavaScript you trust.</p>
+<div class="row"><label>Tables <select id="codeTables"></select></label>
+<code id="codeCall"></code></div>
+<textarea id="codeText" aria-label="JavaScript source" rows="12" spellcheck="false" maxlength="65536">const sd = await useSoundChip("square-gb");
+const instrument = sd.instrument(CH2);
+
+setBpm(120);
+liveLoop("pulse", async () => {
+  instrument.noteOn(60);
+  await beat(1);
+  instrument.noteOff();
+  await beat(0.5);
+});</textarea>
+<output id="codeState">Ready</output>
+<pre id="codeLog" hidden></pre>
+<details><summary>JavaScript API · TETORICA extension</summary>
+<p>CH1 and CH2 use Pulse tables. CH3 uses Wave. All three use the vibrato table. MIDI keys 36–120.</p>
+<pre>const sd = await useSoundChip("square-gb");
+const pulse = sd.instrument(CH1, { duty: 2 });
+const wave = sd.instrument(CH3, { wave: 0, level: 64 });
+pulse.noteOn(60);
+wave.noteOn(60);
+await sleep(1);
+pulse.noteOff();
+wave.noteOff();</pre>
+<p>Duty 0–3. Wave index starts at 0. Level 0 / 32 / 64 / 96 selects mute / full / half / quarter. Set <code>{ set: "My tables" }</code> to always load a saved set by name.</p>
+</details>
 </section>
 <footer><a href="PROBES.md">Experiments</a><a href="README.md">Design</a><a href="SPEC.md">Measurements</a><a href="SOURCES.md">Sources</a><a href="TODO.md">TODO</a></footer>
 <script type="module" src="./app.js"></script>

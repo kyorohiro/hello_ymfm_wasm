@@ -96,4 +96,5 @@ export function bindFiles({id,group,target,openFiles,capture,restore,suffix,limi
       apply(parse(await file.text()));
     }catch(error){report(error.message);}
   };
+  return files;
 }

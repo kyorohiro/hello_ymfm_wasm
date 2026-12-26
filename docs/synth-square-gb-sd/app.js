@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {createVirtualFileSystem} from '../js/tetorica_virtual_files/filesystem.js';
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {counterBoundary,traceFlow,stereoWrites} from './flow.js';
 import {prepareSequence,renderSequence,sequenceVgm} from './sequence_vgm.js';
@@ -25,6 +26,7 @@ for(const button of document.querySelectorAll('nav button'))button.onclick=()=>{
     $(item.dataset.panel).hidden=item!==button;
   }
   stop();
+  if(button.dataset.panel==='code')refreshCodeTables();
 };
 let tracks,worker,timer,version=0;
 function clear(){
@@ -106,7 +108,7 @@ function decode(){
   }catch(error){$('listing').textContent=error.message;}
 }
 $('hex').oninput=$('channel').onchange=$('profile').onchange=decode;decode();
-let context,engine,source,generation=0;
+let context,engine,source,codeSession,generation=0;
 const clearComparison=bindComparison(compileEditor);
 const roll=bindRoll($('pianoRoll'));
 let held=null,transport=null;
@@ -118,6 +120,12 @@ function clearMarks(){
 const resetKeys=bindKeyboard($('keys'),()=>!$('tables').hidden,playKey,stop);
 function stop(){
   generation++;
+  if(codeSession){
+    codeSession.stop();
+    codeSession=null;
+  }
+  if(!$('stopCode').disabled)$('codeState').textContent='Stopped';
+  $('stopCode').disabled=true;
   transport?.stop();
   transport=null;
   roll.position(null);
@@ -510,5 +518,74 @@ function startFlow(singleStep){
 
 bindTableEditor($('levels'),0x5100,readHex,preview);
 bindTableEditor($('offsets'),0x5200,readHex,preview);
-bindTableFiles();
-bindSequenceFiles(editors);
+const codeFs=createVirtualFileSystem();
+const savedTables=bindTableFiles(codeFs);
+bindSequenceFiles(editors,codeFs);
+
+const codeKey='tetorica-square-gb-sd-code-v1/index.js';
+const editor=$('codeText'),tableChoice=$('codeTables');
+try{editor.value=localStorage.getItem(codeKey)??editor.value;}
+catch{$('codeSaved').textContent='Browser storage unavailable';}
+codeFs.writeText('/index.js',editor.value);
+function refreshCodeTables(){
+  const name=tableChoice.value;
+  tableChoice.replaceChildren(new Option('Current editors',''),
+    ...(savedTables?.names()??[]).map(n=>new Option(n,n)));
+  if(name&&savedTables?.names().includes(name))tableChoice.value=name;
+  updateCodeCall();
+}
+function loadCodeTables(name){
+  if(name===undefined)return {volume:$('levels').value,vibrato:$('offsets').value,wave:$('waveBank').value};
+  if(!savedTables?.names().includes(name))throw Error('Unknown table set: '+name);
+  return savedTables.load(name);
+}
+editor.oninput=()=>{
+  $('codeSaved').textContent='Unsaved';
+};
+tableChoice.onchange=updateCodeCall;
+function updateCodeCall(){
+  const arg=tableChoice.value?', { set: '+JSON.stringify(tableChoice.value)+' }':'';
+  $('codeCall').textContent='sd.instrument(CH2'+arg+')';
+};
+$('saveCode').onclick=()=>{
+  try{
+    codeFs.writeText('/index.js',editor.value);
+    localStorage.setItem(codeKey,editor.value);
+    $('codeSaved').textContent='Saved in this browser';
+  }catch{$('codeSaved').textContent='Could not save in this browser';}
+};
+editor.onkeydown=e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){
+    e.preventDefault();
+    $('saveCode').click();
+  }
+};
+$('stopCode').onclick=stop;
+$('runCode').onclick=async()=>{
+  stop();
+  const ticket=generation,sourceText=editor.value,selected=tableChoice.value||undefined;
+  const status=$('codeState'),log=$('codeLog');
+  log.hidden=true;log.textContent='';
+  $('stopCode').disabled=false;
+  status.textContent='Loading Code and APU…';
+  function fail(error){
+    if(ticket!==generation)return;
+    stop();
+    status.textContent=error.message;
+  }
+  try{
+    const [apu,{codeHost}]=await Promise.all([prepareApu(ticket),import('./code_host.js')]);
+    if(ticket!==generation)return;
+    codeFs.writeText('/index.js',sourceText);
+    codeSession=codeHost({apu,context,fs:codeFs,load:(name=selected)=>loadCodeTables(name),
+      onError:fail,
+      onState:state=>{if(ticket===generation)status.textContent=state.status;},
+      onLog:line=>{
+        if(ticket!==generation)return;
+        log.hidden=false;
+        log.textContent=(log.textContent+line+'\n').slice(-8192);
+      }
+    });
+    await codeSession.run(sourceText);
+  }catch(error){fail(error);}
+};

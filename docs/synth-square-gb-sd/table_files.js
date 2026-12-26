@@ -27,8 +27,7 @@ export function parseSet(text){
   return tableSet(set.name,set);
 }
 
-export function tableFiles(storage){
-  const fs=createVirtualFileSystem();
+export function tableFiles(storage,fs=createVirtualFileSystem()){
   function put(set){
     fs.writeFiles(kinds.map(kind=>({path:path(set.name,kind),data:set[kind]})));
   }
@@ -43,12 +42,12 @@ export function tableFiles(storage){
   });
 }
 
-export function bindTableFiles(){
+export function bindTableFiles(fs){
   const $=id=>document.getElementById(id);
   const fields={wave:$('waveBank'),volume:$('levels'),vibrato:$('offsets')};
-  bindFiles({
+  return bindFiles({
     id:'table',group:'Tables',target:'the Wave, Volume and Vibrato editor contents',
-    openFiles:tableFiles,suffix:'.tables.json',limit:16384,parse:parseSet,
+    openFiles:storage=>tableFiles(storage,fs),suffix:'.tables.json',limit:16384,parse:parseSet,
     capture:name=>tableSet(name,Object.fromEntries(kinds.map(k=>[k,fields[k].value]))),
     restore(set){
       for(const kind of kinds)fields[kind].value=set[kind];

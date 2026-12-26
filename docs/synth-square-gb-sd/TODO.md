@@ -18,7 +18,8 @@
 - [x] [実験 R](PROBES.md) で E4 の周期・深さ・開始時刻と音長を比較。CH2 tables に表示
 - [x] [実験 S](PROBES.md) で発音中の E7 変更と継続 E を組み合わせ、ビブラート更新の位相を確認
 - [ ] 音量・波形・変調テーブルと SFX 競合を調査。互換 instrument と拡張 API の名前空間を分離
-- [ ] 共有 Virtual Files と JS Runtime
+- [x] 共通 Virtual Files と JS Runtime を Code に接続。CH1〜3 の試奏、保存済みの表と曲の読み取り、手動保存と停止を確認
+- [ ] Code の補完と型定義、保存した Sequence の実行 API
 - [x] ユーザー提供 VGM ・ VGZ と試奏のレジスター書き込み比較（合成データで検証）
 - [ ] パッケージのライセンスと非同梱検査。Sa・Ga1/3 は別調査
 - [x] [実験 K](PROBES.md) で CH1 と CH2 の同時発音、E5、更新位相、NR10 書き込みを比較

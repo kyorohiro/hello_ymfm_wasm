@@ -10,8 +10,8 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 - 互換層は作品・地域・版ごとに識別する。プロファイルはユーザーが明示し、GBS タイトルから ROM 版を推定しない。英語版の資料に基づく静的解析と、実行した GBS の観測を別ビューにする。
 - 入力は読み取り専用、セッション限定。GBS は [ファイル展開](../synth-dmg/gbs.js) と [SM83 簡易実行器](../vgm_analyzer/gbs/driver.js) を再利用。レジスターの書き込みをサンプル時刻付きで観測する。DMG の音色、Voice 割当、Cassette、設定を読み書きしない。
-- 音源は [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) と既存 WASM。DMG の audio.js と code_host.js はプリセット依存のため直接採用しない。自作音色の試奏は TETORICA 独自機能。後続の Code は [共通 JS Runtime](../js/playground_code_runtime.js)、編集は [共通 UI](../synth/)、VGM は [既存パーサー](../js/ym2612vgm.js) に接続予定。
-- 将来の [Virtual Files](../js/tetorica_virtual_files/filesystem.js) の独立ルート案。/project.json に profile と版、/songs/<id>.json に各トラックの先頭参照、/tracks/<id>.seq に命令列、/tables/{wave,volume,vibrato}/ に共有データ。参照は (profile, bank, CPU address, kind) をキーにし、同じ表の共有と別バンクの同番地を区別する。ROM のオフセットと CPU 番地は別フィールド。未解析領域は生バイトのまま保持し編集不可。/extensions/ に試奏設定を隔離。これらのパスは設計案であり、原作 ROM 内のファイル名ではない。
+- 音源は [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) と既存 WASM。DMG の audio.js と code_host.js はプリセット依存のため直接採用しない。自作音色の試奏は TETORICA 独自機能。Code は [共通 JS Runtime](../js/playground_code_runtime.js) を使用する。
+- [Virtual Files](../js/tetorica_virtual_files/filesystem.js) の現在のパスは下記 Code 節を参照。将来の拡張案。/project.json に profile と版、/songs/<id>.json に各トラックの先頭参照、/tracks/<id>.seq に命令列、/tables/{wave,volume,vibrato}/ に共有データ。参照は (profile, bank, CPU address, kind) をキーにし、同じ表の共有と別バンクの同番地を区別する。ROM のオフセットと CPU 番地は別フィールド。未解析領域は生バイトのまま保持し編集不可。/extensions/ に試奏設定を隔離。これらのパスは設計案であり、原作 ROM 内のファイル名ではない。
 - 互換ランタイムは将来、トラック別 PC、待ち、音長、表カーソル、ループ状態から時刻付き書き込みを出す。比較は同じ APU に入力する前のアドレス・値・順序・時刻で行う。原作側の仕様を特定できるまで、試奏用の MIDI 番号や独自の時間単位を原作命令として扱わない。
 
 ## 試す
@@ -180,3 +180,20 @@ Sequence の Piano Roll の下にある **Compare with VGM / VGZ** を開き、�
 - 両方とも先頭を時刻ゼロとし、書き込み順に照合する。初期化や無音区間の違いは自動補正しない。1件の追加や欠落で後続もずれるため、最初の差から確認する。
 
 [実験 T　手元の VGM / VGZ と GBS の一括照合手順と49件の結果](SURVEY.md)
+
+## Code で音色を試す
+
+**Code → Run** で初期コードが CH2 を繰り返し鳴らす。**Stop** またはタブ移動で停止する。**Tables** の **Current editors** は Instrument tables の未保存の値も使う。保存した表を選ぶと、名前を固定するための呼び出し例が横に表示される。選択自体は再読み込みでリセットされる。
+
+```js
+const sd = await useSoundChip("square-gb");
+const instrument = sd.instrument(CH2, { duty: 2 });
+instrument.noteOn(60);
+await beat(1);
+instrument.noteOff();
+```
+
+- CH1 / CH2 は Pulse。duty は 0〜3。CH3 は Wave。wave は 0 始まりの波形番号、level は NR32 の値 0、32、64、96。全チャンネルで MIDI 36〜120 と Vibrato 表を使う。
+- 例として「Test」を保存した場合、`sd.instrument(CH3, { set: "Test", wave: 0 })` はその表を使う。存在しない名前はエラーになる。
+- `await file("/tables/volume/Test.hex")` で保存した表を、`await file("/songs/Test.sequence.json", {type:"json"})` で同名の保存済み Sequence 草稿を読める。表の種類は wave、volume、vibrato。草稿の読み込みだけでは演奏しない。
+- **Save** または Ctrl / Cmd + S で /index.js をこのブラウザーに保存。再読み込みでは復元のみ行う。Run は未保存の内容でも実行する。信頼できる JavaScript だけを実行すること。
