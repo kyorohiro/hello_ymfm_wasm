@@ -23,7 +23,7 @@ export function captureWindow(next,seconds){
   return {...report,trace:{frames:Uint32Array.from(frames),offsets:Uint32Array.from(offsets),words:Uint16Array.from(words)}};
 }
 
-export async function renderWindow({frames,offsets,words},apu,buffer,current){
+export async function renderWindow({frames,offsets,words},apu,buffer,current,progress){
   let deadline=performance.now()+12;
   for(let i=0;i<frames.length-1;i++){
     for(let j=offsets[i];j<offsets[i+1];j++)apu.writeGameboyApu(words[j]>>8,words[j]&255);
@@ -36,6 +36,7 @@ export async function renderWindow({frames,offsets,words},apu,buffer,current){
     if(performance.now()>deadline){
       await new Promise(resolve=>setTimeout(resolve,0));
       if(!current())return false;
+      progress?.(frames[i+1]/frames.at(-1));
       deadline=performance.now()+12;
     }
   }

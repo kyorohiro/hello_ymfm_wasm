@@ -11,6 +11,7 @@ self.onmessage=async({data})=>{
     const report=captureWindow(driver.next,data.seconds);
     report.sequence=driver.sequence();
     if(report.sequence){
+      report.digest=digest;
       try{
         const {matched,error}=compareFetches(data.bytes,data.track,report.sequence,report.trace.frames.length-2);
         report.fetchCheck=error?'First mismatch after '+matched+' commands · '+error:

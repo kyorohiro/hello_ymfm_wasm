@@ -31,14 +31,25 @@ async function prepareApu(ticket){
 }
 const gbsMonitor=createMonitor('gbsMonitor');
 let tracks,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
+function transport(state,message=state){
+  const bar=$('transport');
+  if(bar.dataset.state!==state){
+    bar.dataset.state=state;
+    const loading=state==='Loading',playing=state==='Playing',paused=state==='Paused';
+    $('gbsPlay').disabled=loading||playing||paused;
+    $('gbsPause').disabled=!playing&&!paused;
+    $('gbsPause').textContent=paused?'Resume':'Pause';
+    $('gbsPause').classList.toggle('primary',paused);
+    $('gbsStop').disabled=!loading&&!playing&&!paused;
+    $('gbsStep').disabled=loading||playing;
+  }
+  $('gbsStatus').textContent=message;
+}
 function resetGbs(){
   gbsPlayer?.stop();
   gbsPlayer=null;
   gbsMonitor.clear();listing.position(null);sequenceView.position(null);
-  $('gbsStatus').textContent='';
-  $('gbsPause').textContent='Pause';
-  $('gbsPause').disabled=$('gbsStop').disabled=true;
-  $('gbsPlay').disabled=$('gbsStep').disabled=false;
+  transport('Stopped');
 }
 const sequenceView=bindSequenceView(stop,(sequence,bytes,frames)=>{
   const hidden=$('gbsListing').hidden;
@@ -61,33 +72,38 @@ async function startGbs(step,from=0){
   stop();
   const ticket=generation;
   if(!gbsTrace)return;
-  $('gbsPlay').disabled=$('gbsStep').disabled=true;
-  $('gbsStop').disabled=false;
-  $('gbsStatus').textContent='Preparing audio…';
+  transport('Loading','Loading audio…');
   try{
-    const trace=sequenceView.preview()??($('driverSource').value==='model'?modelTrace:gbsTrace);
+    // Unlock audio within the user gesture, then give the status a paint
+    // before compiling a copy or rendering the selected window.
     const apu=await prepareApu(ticket);
     if(ticket!==generation)return;
-    const {frames}=trace;
+    await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+    if(ticket!==generation)return;
+    const trace=sequenceView.preview()??($('driverSource').value==='model'?modelTrace:gbsTrace);
+    const {frames,offsets}=trace;
     const buffer=context.createBuffer(2,frames.at(-1),44100);
-    if(!await renderWindow(trace,apu,buffer,()=>ticket===generation)||ticket!==generation)return;
+    if(!await renderWindow(trace,apu,buffer,()=>ticket===generation,fraction=>{
+      transport('Loading','Rendering audio… '+Math.floor(fraction*100)+'%');
+    })||ticket!==generation)return;
     const cursor=gbsCursor(trace);
     gbsPlayer=flowPlayer(context,buffer,frames.length,(state,call)=>{
-      const i=call-1,end=state==='End';
-      $('gbsPlay').disabled=!end;
-      $('gbsPause').disabled=end;
-      $('gbsPause').textContent=state==='Paused'?'Resume':'Pause';
-      $('gbsStep').disabled=end||state==='Playing';
-      $('gbsStatus').textContent=state+' · '+(frames[i]/44100).toFixed(3)+' s';
+      const i=call-1;
+      const tick=i===0?'INIT':i===frames.length-1?'Window end':'PLAY '+i;
+      const time=(frames[i]/44100).toFixed(3)+' s';
+      const writes=state==='Paused'?offsets[i+1]-offsets[i]:0;
+      const detail=state==='Paused'?' · '+writes+' APU write'+(writes===1?'':'s'):'';
+      transport(state,state+' · '+time+' · '+tick+detail);
       listing.position(i);sequenceView.position(i);
-      gbsMonitor.paint(cursor(i),i,i===0?'INIT':i===frames.length-1?'Window end':'PLAY '+i);
+      gbsMonitor.paint(cursor(i),i,tick);
+      if(state==='End')gbsPlayer=null;
     },i=>frames[i]);
     if(step)gbsPlayer.step();
     else gbsPlayer.resume(from);
   }catch(error){
     if(ticket!==generation)return;
     resetGbs();
-    $('gbsStatus').textContent=error.message;
+    transport('Error',error.message);
   }
 }
 $('driverSource').onchange=stop;
@@ -145,11 +161,12 @@ function measure(){
     if(data.error)return finish(data.error);
     finish(data.seconds+' s · '+data.waveBytes+' Wave RAM byte writes');
     gbsTrace=data.trace;
+    transport('Ready');
     modelTrace=data.model;
     $('driverChoice').hidden=!modelTrace;
     if(!modelTrace)$('driverSource').value='gbs';
     $('fetchCheck').textContent=data.fetchCheck??'';
-    if(data.sequence)sequenceView.load({sequence:data.sequence,hasModel:!!modelTrace,frames:gbsTrace.frames,seconds:data.seconds,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
+    if(data.sequence)sequenceView.load({sequence:data.sequence,digest:data.digest,hasModel:!!modelTrace,frames:gbsTrace.frames,seconds:data.seconds,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
     listing.load(data.sequence,t.bytes,gbsTrace.frames);
     $('gbsControls').hidden=false;
     for(const button of views){

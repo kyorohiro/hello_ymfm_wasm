@@ -110,7 +110,15 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;hei
 #registerView #gbsMonitor:not([hidden]) + #monitorHint{display:none}
 #gbsStatus,#gbsPosition{font-variant-numeric:tabular-nums}
 #gbsPause{min-width:6em}
-#gbsStatus{margin-left:auto}
+#transportButtons{display:flex;gap:5px;flex-wrap:wrap}
+#transportButtons button:disabled{background:#eceae3;color:#726f67;border-color:#d4d2ca;cursor:not-allowed;box-shadow:none}
+#transportButtons button:enabled:active{transform:translateY(1px)}
+#gbsStatus{margin-left:auto;font-size:13px;overflow-wrap:anywhere}
+#transport[data-state="Loading"] #gbsStatus{font-weight:600;color:#095f54}
+#transport[data-state="Loading"] #gbsStatus::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border:2px solid #afccc3;border-top-color:#095f54;border-radius:50%;animation:gbspin .8s linear infinite}
+@keyframes gbspin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#transport[data-state="Loading"] #gbsStatus::before{animation:none}}
+@media(max-width:800px){#gbsStatus{width:100%;min-height:1.5em}}
 #gbsListing .row{font-size:13px}
 #gbsTitle{margin-right:auto}
 #gbsPosition{min-width:12ch;text-align:right}

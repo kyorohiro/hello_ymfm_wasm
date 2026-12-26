@@ -25,13 +25,15 @@
 <select id="track" hidden aria-label="Subtune"></select></div>
 <output id="report">Follow CH1–3 opcodes in supported Final Fantasy Adventure and Final Fantasy Legend II files. Other GBS files show APU writes only.</output>
 <div id="gbsControls" hidden>
-<div class="row">
+<div class="row" id="transport">
 <strong id="draftLabel" hidden>Copy · Tetorica driver</strong>
 <label id="driverChoice" hidden>Playback <select id="driverSource"><option value="gbs">GBS driver</option><option value="model">Tetorica driver</option></select></label>
+<div id="transportButtons">
 <button class="primary" id="gbsPlay">Play</button>
 <button id="gbsPause" disabled>Pause</button>
 <button id="gbsStop" disabled>Stop</button>
-<button id="gbsStep" title="Advance one driver call">Step</button>
+<button id="gbsStep" title="Inspect one driver call without sound. Start with INIT, then advance one PLAY call at a time.">Step +1 tick</button>
+</div>
 <span id="gbsStatus"></span>
 </div>
 <nav id="views" aria-label="Analyzer views">
@@ -45,6 +47,8 @@
 <div class="row"><button>CH1</button><button>CH2</button><button>CH3</button>
 <label><input type="checkbox" id="sourceFollow" checked> Follow</label>
 <button id="editCopy">Edit copy</button>
+<button id="openSeq">Open .seq</button><input id="seqFile" type="file" accept=".seq" hidden>
+<button id="saveSeq" hidden>Save .seq</button>
 <span id="sourceInfo"></span></div>
 <div id="draftHost" hidden></div>
 <div id="sourceLines" tabindex="0" role="region" aria-label="Sequence source, read only"></div>

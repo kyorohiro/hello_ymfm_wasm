@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {copySong,compilePart} from './draft.js';
+import {compileSong,decodeSequence,encodeSequence,maxBytes} from './file.js';
+import {copySong} from './draft.js';
 import {modelWindow} from '../driver/apu.js';
 import {extractChannel} from './extract.js';
 
@@ -7,16 +8,35 @@ const hex=n=>'$'+n.toString(16).toUpperCase().padStart(4,'0');
 export function bindSequenceView(stop,updateTrace){
   const $=id=>document.getElementById(id);
   const root=$('sequenceView'),source=$('sourceLines'),info=$('sourceInfo');
-  const buttons=Array.from(root.querySelectorAll('button:not(#editCopy)'));
+  const buttons=Array.from(root.querySelectorAll('.row > button:nth-child(-n+3)'));
   const follow=$('sourceFollow');
   let input,channel,events,call=null,active;
   const lines=new Map(),copies=new WeakMap();
   const edit=$('editCopy'),host=$('draftHost');
+  const open=$('openSeq'),save=$('saveSeq'),file=$('seqFile');
   let editor,loading,parts,result;
+  save.onclick=()=>{
+    try{
+      const bytes=encodeSequence(input,parts);
+      const link=document.createElement('a');
+      link.download=input.sequence.profile+'-track-'+input.track+'.seq';
+      link.href=URL.createObjectURL(new Blob([bytes],{type:'text/plain;charset=utf-8'}));
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      for(const ch of [1,2,3])parts[ch].dirty=false;
+      info.textContent='Download · '+link.download;
+    }catch(error){info.textContent=error.message;}
+  };
+  open.onclick=()=>file.click();
+  file.onchange=()=>{
+    const chosen=file.files[0];
+    file.value='';
+    if(chosen)openCopy(chosen);
+  };
   function mode(copy){
     parts=copy;result=null;
     edit.textContent=parts?'Original':'Edit copy';
-    host.hidden=$('draftLabel').hidden=!parts;
+    save.hidden=host.hidden=$('draftLabel').hidden=!parts;
     source.hidden=!!parts;
     if(input){
       $('driverChoice').hidden=!!parts||!input.hasModel;
@@ -24,43 +44,50 @@ export function bindSequenceView(stop,updateTrace){
       updateTrace(parts?{...input.sequence,title:'Copy · Press Play or Step',events:[]}:input.sequence,input.bytes,input.frames);
     }
   }
-  edit.onclick=async()=>{
-    const data=input;
-    stop();
-    if(parts)mode(null);
-    else{
-      edit.disabled=true;
-      info.textContent='Loading editor…';
-      try{
-        if(!copies.has(data.bytes))copies.set(data.bytes,new Map());
-        const songs=copies.get(data.bytes);
-        if(!songs.has(data.track))songs.set(data.track,copySong(data));
-        loading??=import('./editor.js').then(m=>m.createEditor(host,()=>{
-          if(!parts)return;
-          stop();
-          if(result)mode(parts);
-          events=[];active=null;editor.highlight(null);
-        }));
-        editor=await loading;
-        if(input!==data)return;
-        stop();
-        mode(songs.get(data.track));
-      }catch(error){
-        loading=null;
-        if(input===data)info.textContent=error.message;
-        return;
-      }finally{edit.disabled=false;}
-    }
-    select(channel);
+  edit.onclick=()=>{
+    if(!parts)return openCopy();
+    stop();mode(null);select(channel);
   };
+  async function openCopy(chosen){
+    const data=input;
+    edit.disabled=open.disabled=true;
+    try{
+      if(!copies.has(data.bytes))copies.set(data.bytes,new Map());
+      const songs=copies.get(data.bytes);
+      let copy=songs.get(data.track);
+      if(chosen){
+        if(chosen.size>maxBytes)throw Error('Sequence exceeds 1 MiB');
+        const bytes=new Uint8Array(await chosen.arrayBuffer());
+        if(input!==data)return;
+        const imported=decodeSequence(data,bytes);
+        if(copy&&[1,2,3].some(ch=>copy[ch].dirty)&&!confirm('Replace unsaved changes in all three channels?'))return;
+        copy=imported;
+      }else copy??=copySong(data);
+      info.textContent='Loading editor…';
+      loading??=import('./editor.js').then(m=>m.createEditor(host,part=>{
+        if(!parts)return;
+        part.dirty=true;
+        info.textContent="Edited · Save .seq to keep changes";
+        stop();
+        if(result)mode(parts);
+        events=[];active=null;editor.highlight(null);
+      }));
+      editor=await loading;
+      if(input!==data)return;
+      stop();
+      if(chosen)editor.clear();
+      songs.set(data.track,copy);
+      mode(copy);
+      select(channel);
+    }catch(error){
+      if(!editor)loading=null;
+      if(input===data)info.textContent=error.message;
+    }finally{edit.disabled=open.disabled=false;}
+  }
   function preview(){
     if(!parts)return null;
     if(result)return result.trace;
-    const programs={};
-    for(const ch of [1,2,3]){
-      try{programs[ch]=compilePart(parts[ch],ch);}
-      catch(error){throw Error('CH'+ch+' · '+error.message);}
-    }
+    const programs=compileSong(parts);
     const {bytes,track,sequence,seconds}=input;
     const {trace,events:steps}=modelWindow(bytes,track,sequence.profile,seconds,programs);
     result={trace,programs,steps};
@@ -103,7 +130,7 @@ export function bindSequenceView(stop,updateTrace){
     lines.clear();
     if(parts){
       events=result?.steps.filter(e=>e.channel===ch)??[];
-      info.textContent='Session only · Play or Step runs all three channels';
+      info.textContent='Play or Step runs all three channels';
       editor.select(parts[ch],ch);
       position(call,true);
       return;

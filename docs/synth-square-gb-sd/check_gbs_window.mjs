@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {modelWindow,compareWrites} from './driver/apu.js';
-import {copySong,compilePart} from './sequencer/draft.js';
+import {encodeSequence,decodeSequence,compileSong} from './sequencer/file.js';
+import {copySong} from './sequencer/draft.js';
 import {extractChannel} from './sequencer/extract.js';
 import {compareFetches} from './driver/sequence.js';
 // Local comparison only. Never export the sequence, writes or audio.
@@ -76,8 +77,11 @@ for(const path of process.argv.slice(2)){
       edges+=source.boundaries.length;
       decoded.set(ch,new Set(source.blocks.flatMap(block=>[...block.lines.keys()])));
     }
-    const parts=copySong({bytes,track,sequence:seq});
-    const programs=[null,...[1,2,3].map(ch=>compilePart(parts[ch],ch))];
+    const input={bytes,track,sequence:seq,digest};
+    const parts=copySong(input);
+    const restored=decodeSequence(input,encodeSequence(input,parts));
+    assert.deepEqual(restored,parts);
+    const programs=compileSong(restored);
     const copy=modelWindow(bytes,track,seq.profile,30,programs);
     assert.equal(compareWrites(window.trace,copy.trace,copy),null);
     assert.deepEqual(copy.events.map(({call,channel,address})=>({call,channel,address})),model.events);

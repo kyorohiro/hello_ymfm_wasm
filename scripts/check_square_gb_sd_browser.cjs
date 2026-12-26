@@ -47,22 +47,42 @@ async function check(engine){
     assert.equal(await page.locator('#rows tr').count(),4);
     assert(!await page.isVisible('#gbsListing'));
     assert.equal(await page.locator('#changes tr').count(),128);
+    async function transport(state,enabled){
+      await page.waitForSelector('#transport[data-state="'+state+'"]');
+      assert.deepEqual(await page.locator('#transportButtons button:enabled').allTextContents(),enabled);
+      assert(await page.locator('#transportButtons button:disabled').evaluateAll(bs=>bs.every(b=>getComputedStyle(b).cursor==='not-allowed')));
+    }
     await page.click('[aria-controls=registerView]');
+    await transport('Ready',['Play','Step +1 tick']);
+    assert(await page.evaluate(()=>{
+      document.querySelector('#gbsPlay').click();
+      const loading=document.querySelector('#transport').dataset.state==='Loading'&&
+        document.querySelector('#gbsStop:enabled')&&document.querySelectorAll('#transportButtons button:enabled').length===1;
+      document.querySelector('#gbsStop').click();
+      return loading;
+    }));
+    await transport('Stopped',['Play','Step +1 tick']);
     await page.click('#gbsStep');
     await page.waitForSelector('#gbsMonitor');
     assert.equal(await page.locator('#gbsMonitor tbody tr').count(),4);
     assert.equal(await page.textContent('#gbsMonitor .monitorPlay'),'INIT');
+    await transport('Paused',['Resume','Stop','Step +1 tick']);
+    assert.match(await page.textContent('#gbsStatus'),/INIT · \d+ APU writes/);
     assert.equal(await page.evaluate(()=>window.starts),undefined);
     await page.click('#gbsStep');
     assert.equal(await page.textContent('#gbsMonitor .monitorPlay'),'PLAY 1');
+    assert.match(await page.textContent('#gbsStatus'),/PLAY 1 · 1 APU write$/);
     assert.match(await page.textContent('#gbsMonitor .registers'),/NR13 01/);
     await page.click('#gbsPause');
     await page.waitForFunction(()=>window.good);
+    await transport('Playing',['Pause','Stop']);
     await page.click('#gbsPause');
+    await transport('Paused',['Resume','Stop','Step +1 tick']);
     const frozen=await page.textContent('#gbsMonitor .monitorPlay');
     await page.waitForTimeout(100);
     assert.equal(await page.textContent('#gbsMonitor .monitorPlay'),frozen);
     await page.click('#gbsStop');
+    await transport('Stopped',['Play','Step +1 tick']);
     assert(!await page.isVisible('#gbsMonitor'));
     await page.click('#gbsPlay');
     await page.waitForFunction(()=>window.starts===2);
@@ -534,6 +554,7 @@ async function check(engine){
         model.setValue('INVALID');
       });
       await page.click('#gbsPlay');
+      await transport('Error',['Play','Step +1 tick']);
       assert.match(await page.textContent('#gbsStatus'),/Line 1/);
       assert.equal(await page.evaluate(()=>window.starts),1);
       await page.evaluate(()=>window.monaco.editor.getModels()[0].setValue('STEREO 3\n'+window.originalText));
@@ -554,12 +575,29 @@ async function check(engine){
       await page.click('#editCopy');
       await page.waitForSelector('#draftHost .monaco-editor');
       assert(await page.evaluate(()=>window.monaco.editor.getModels()[0].getValue().startsWith('STEREO 3')));
+      const [saved]=await Promise.all([page.waitForEvent('download'),page.click('#saveSeq')]);
+      assert.match(saved.suggestedFilename(),/track-\d+\.seq$/);
       await page.click('#gbsStep');
       await page.waitForFunction(()=>!document.querySelector('#gbsStop').disabled&&document.querySelector('#gbsStatus').textContent.includes('Paused'));
       await page.evaluate(()=>window.monaco.editor.getModels()[0].setValue(window.originalText));
       assert(await page.isDisabled('#gbsStop'));
       assert.equal(await page.locator('#draftHost .draftPlaying').count(),0);
       assert.match(await page.textContent('#gbsTitle'),/0 executed commands/);
+      await page.setInputFiles('#seqFile',{name:'invalid.seq',mimeType:'text/plain',buffer:Buffer.from('INVALID')});
+      await page.waitForFunction(()=>document.querySelector('#sourceInfo').textContent.includes('Expected'));
+      assert(await page.evaluate(()=>window.monaco.editor.getModels()[0].getValue()===window.originalText));
+      await page.reload();
+      await page.waitForFunction(()=>typeof document.querySelector('#gbsPlay')?.onclick==='function');
+      await page.setInputFiles('#file',file);
+      await page.waitForSelector('#sourceLines [data-pc]');
+      await page.setInputFiles('#seqFile',await saved.path());
+      await page.waitForSelector('#draftHost .monaco-editor');
+      await page.locator('#sequenceView button').nth(1).click();
+      assert(await page.evaluate(()=>window.monaco.editor.getEditors()[0].getValue().startsWith('STEREO 3')));
+      await page.click('#gbsPlay');
+      await page.waitForFunction(()=>window.good===true);
+      await page.click('#gbsStop');
+      await saved.delete();
     }
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'PASS');

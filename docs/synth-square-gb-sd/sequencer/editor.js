@@ -40,7 +40,7 @@ export async function createEditor(host,onChange){
         }
         model.onDidChangeContent(()=>{
           part.text=model.getValue();
-          validate();onChange();
+          validate();onChange(part);
         });
         validate();
       }

@@ -117,3 +117,36 @@ test('bounded repeat exit stops at the copy boundary without reading the GBS',()
   const part=compilePart({base:0x5100,text:'COUNTER 1\nREPEAT $5100',bounded:true},1);
   assert.throws(()=>runSequence(bytes,1,'ffa',1,null,{1:part}),/Outside edited channel/);
 });
+
+import {encodeSequence,decodeSequence,maxBytes} from './sequencer/file.js';
+function fileFixture(){
+  const input={bytes:fixture()(0xe7,128,0xff),track:1,sequence:{profile:'ffa'},digest:'a'.repeat(64)};
+  const parts=copySong(input);
+  parts[1].text='; コメント\nloop: REST 12\nJUMP loop\n';
+  parts[2].text='TEMPO 128\nEND';
+  parts[3].text='END\n\n';
+  return {input,parts,file:encodeSequence(input,parts)};
+}
+test('sequence file preserves three sources, labels, comments and final blank lines',()=>{
+  const {input,parts,file}=fileFixture();
+  assert.deepEqual(decodeSequence(input,file),parts);
+  const windows=new TextDecoder().decode(file).replaceAll('\n','\r\n');
+  assert.deepEqual(decodeSequence(input,new TextEncoder().encode(windows)),parts);
+});
+test('sequence file checks driver, original GBS and track before resolving pointers',()=>{
+  const {input,file}=fileFixture();
+  assert.throws(()=>decodeSequence({...input,digest:'b'.repeat(64)},file),/matching GBS/);
+  assert.throws(()=>decodeSequence({...input,sequence:{profile:'ffl2'}},file),/matching GBS/);
+  assert.throws(()=>decodeSequence({...input,track:2},file),/Select Track 1/);
+});
+test('sequence file validates every section and rejects malformed or oversized input',()=>{
+  const {input,file,parts}=fileFixture();
+  const change=(a,b)=>decodeSequence(input,new TextEncoder().encode(new TextDecoder().decode(file).replace(a,b)));
+  assert.throws(()=>change('[CH3]','[CH2]'),/in order/);
+  assert.throws(()=>change('[CH3]',''),/Missing channel/);
+  assert.throws(()=>change('TEMPO 128','INVALID'),/CH2 · Line 1/);
+  assert.throws(()=>decodeSequence(input,new Uint8Array(maxBytes+1)),/1 MiB/);
+  assert.throws(()=>decodeSequence(input,Uint8Array.of(255)),TypeError);
+  parts[3].text='DUTY 64\nEND';
+  assert.throws(()=>encodeSequence(input,parts),/CH3 · Line 1/);
+});
