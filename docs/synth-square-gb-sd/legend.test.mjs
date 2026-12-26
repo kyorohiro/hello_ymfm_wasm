@@ -166,6 +166,7 @@ for(const [profile,count,total] of [['ffl1',17,250079],['ffl3',20,308236]]){
     const digest=createHash('sha256').update(bytes).digest('hex');
     const fs=await importProject(projectZip(importTracks(bytes,profile,digest)));
     let writes=0,edited=false,previews=0,limited=0;
+    const cursorLimits=[];
     const tables=linkTables(fs);
     for(const {path,data} of fs.list()){
       if(!/\/(volume|vibrato)_/.test(path))continue;
@@ -185,7 +186,15 @@ for(const [profile,count,total] of [['ffl1',17,250079],['ffl3',20,308236]]){
         assert(ticks.length>0);
         assert.equal(ticks.length<180,!!limit);
         previews++;
-        if(limit)limited++;
+        if(limit){
+          limited++;
+          // Compare to the pre-M6.3 restart to explain every new cutoff.
+          if(profile==='ffl1'&&!auditionProjectNote(tables,profile,
+            {...n,panCursor:undefined,attackTempo:undefined},60).limit){
+            assert.match(limit,/Missing driver byte at \$69AC/);
+            cursorLimits.push([t,n.ch,n.call,ticks.length]);
+          }
+        }
       }
       for(const model of [modelWindow(bytes,t,profile,120),standalone])
         assert.equal(compareWrites(ref,model.trace,model),null);
@@ -201,7 +210,10 @@ for(const [profile,count,total] of [['ffl1',17,250079],['ffl3',20,308236]]){
       edited=!!compareWrites(ref,changed);
     }
     assert.equal(writes,total);
-    assert.deepEqual([previews,limited],profile==='ffl1'?[789,92]:[603,0]);
+    assert.deepEqual(cursorLimits,profile==='ffl1'?[
+      [7,2,1182,93],[7,2,1212,62],[7,2,1243,31],[7,2,1799,92],[7,2,1860,31]
+    ]:[]);
+    assert.deepEqual([previews,limited-cursorLimits.length],profile==='ffl1'?[789,92]:[603,0]);
     assert(edited);
   });
 }

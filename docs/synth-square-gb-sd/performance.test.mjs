@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {linkTables,newProject,runProject} from './project/files.js';
+import {linkTables,newProject,runProject,readSequence,sequenceText,tableText} from './project/files.js';
 import {createDriverInstrument} from './driver/apu.js';
 
 for(const profile of ['ffa','ffl2','ffl1','ffl3']){
@@ -46,4 +46,99 @@ test('III · NOISE retains its selected key, REST resets the noise registers',()
   const instrument=createDriverInstrument(null,'ffl3',()=>linkTables(fs),note);
   assert.deepEqual(instrument.noteOn(60),instrument.noteOn(67));
   assert.deepEqual(instrument.noteOff(),[0x1100,0x1200,0x1380]);
+});
+
+
+function ensemble(profile){
+  const fs=newProject(profile),path='/sequences/main.seq';
+  const parts=readSequence(fs.get(path).data,profile);
+  if(profile==='ffl1'){
+    parts[2].text='LEVEL 12\nMACRO $00\nMACRO $40\nMACRO $80\nOCTAVE 2\nNOTE 0, 0\nEND';
+    parts[3].text=parts[3].text.replace('REST 2\nNOTE 0, 2','NOTE 0, 0');
+  }else if(profile==='ffl3'){
+    parts[2].text='TEMPO 128\n'+parts[1].text;
+    parts[3].text=parts[3].text.replace('WAVE $00, $52\nWAVE_LEVEL $40','WAVE_LEVEL $40\nWAVE $00, $52').replace('REST 3\nNOTE 0, 3','NOTE 0, 0');
+    parts[4].text=parts[4].text.replace('REST 1\nNOISE 3, 8','NOISE 3, 0');
+  }else{
+    parts[1].text=parts[1].text.replace('C, 24','C, 96');
+    parts[2].text='TEMPO 128\nDUTY $80\nVOLUME lead\nVIBRATO steady\nOCTAVE 2\nNOTE C, 96\nEND';
+    parts[3].text='WAVE triangle\nVOLUME $20\nVIBRATO steady\nOCTAVE 2\nNOTE C, 96\nEND';
+    fs.writeText('/tables/vibrato/steady.vib',tableText(profile==='ffa'?0x4192:0x418c,
+      [2,0,2,3,0,profile==='ffa'?0x92:0x8c,0x41]));
+  }
+  fs.writeText(path,sequenceText(parts));
+  return fs;
+}
+
+function at(trace,call){
+  return Array.from(trace.words.subarray(trace.offsets[call],trace.offsets[call+1]));
+}
+
+function from(words,anchor){
+  const start=words.indexOf(anchor);
+  assert.notEqual(start,-1,'Missing attack $'+anchor.toString(16));
+  return words.slice(start);
+}
+
+for(const profile of ['ffa','ffl2','ffl1','ffl3']){
+  for(const ch of profile==='ffl3'?[2,3,4]:[2,3]){
+    test(profile+' · CH'+ch+' attack, channel writes and 44 PLAYs',()=>{
+      const fs=ensemble(profile);
+      const {notes,trace}=runProject(fs,'/sequences/main.seq',5);
+      const note=notes.find(n=>n.ch===ch);
+      const instrument=createDriverInstrument(null,profile,()=>linkTables(fs),note);
+      const anchor=ch===3?0xa00:ch===4?0x11b2:profile==='ffl3'?0x7b2:0x792;
+      const select=words=>words.filter(w=>Math.floor((w>>8)/5)===ch-1||ch===3&&w>>8>=32);
+      let updates=0;
+      for(let i=0;i<45;i++){
+        const score=select(at(trace,(note.attackCall??note.call)+i));
+        const played=select(i?instrument.tick():instrument.noteOn(60));
+        if(!i&&ch===3)assert.equal(played.filter(w=>w>>8>=32).length,16);
+        if(i&&played.length)updates++;
+        assert.deepEqual(i?played:from(played,anchor),i?score:from(score,anchor),'offset '+i);
+      }
+      assert(updates>0);
+    });
+  }
+}
+
+test('III · CH3 pitch precedes CH4 envelope on a shared PLAY',()=>{
+  const {trace}=runProject(ensemble('ffl3'),'/sequences/main.seq',5);
+  assert.deepEqual(at(trace,2).map(w=>w>>8),[13,14,17,19]);
+});
+
+for(const profile of ['ffa','ffl2'])test(profile+' · CH1 END also writes CH2 frequency',()=>{
+  const fs=ensemble(profile),path='/sequences/main.seq';
+  fs.writeText(path,fs.get(path).data.replace('C, 96','C, 24'));
+  const {trace,origins}=runProject(fs,path,5);
+  const writes=at(trace,25).filter((w,i)=>origins[25][i]?.ch===1);
+  assert.deepEqual(writes,[0x8ff,0x907]);
+});
+
+function laterAttack(){
+  const fs=newProject('ffl1'),path='/sequences/main.seq';
+  const parts=readSequence(fs.get(path).data,'ffl1');
+  parts[1].text=parts[1].text.replace('NOTE 0, 2','NOTE 0, 12\nNOTE 0, 0');
+  parts[2].text='REST 12\nTEMPO 90\nEND';
+  parts[3].text='END';
+  fs.writeText(path,sequenceText(parts));
+  fs.writeText('/tables/driver/pan_center.dat',tableText(0x5300,[0x88,0x44,0,0]));
+  return fs;
+}
+
+test('I · second attack inherits pitch shadow, pan countdown and tempo at attack',()=>{
+  const fs=laterAttack(),{notes,trace}=runProject(fs,'/sequences/main.seq',5);
+  const n=notes[1];
+  assert.deepEqual([n.call,n.attackCall,n.tempo,n.attackTempo],[2,3,60,90]);
+  assert.deepEqual(n.panCursor,{base:0,pos:1,wait:4});
+  const instrument=createDriverInstrument(null,'ffl1',()=>linkTables(fs),n);
+  const select=words=>words.filter(w=>w>>8===21||w>>8>=1&&w>>8<=4)
+    .map(w=>w>>8===21?w&0xff11:w);
+  const attack=select(instrument.noteOn(60));
+  assert.equal(attack[attack.indexOf(0x292)-1],0x1510);
+  for(let i=0;i<45;i++){
+    assert.deepEqual(i?select(instrument.tick()):from(attack,0x292),
+      select(at(trace,n.attackCall+i)),'offset '+i);
+  }
+  assert.deepEqual(select(instrument.noteOn(60)),attack);
 });

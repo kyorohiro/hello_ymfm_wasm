@@ -30,7 +30,7 @@ export function createLegendClock(bytes,track,profile,listener,programs){
   const events=[];
   let tempo=first?255:60,phase=first?0:255;
   function tick(call){
-    listener.beforeTick?.(call,phase);
+    listener.beforeTick?.(call,phase,tempo);
     for(const t of parts){
       if(t.done)continue;
       t.wait--;

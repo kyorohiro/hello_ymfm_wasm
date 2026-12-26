@@ -59,7 +59,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
     }
     throw Error('Macro cycle');
   }
-  function beforeTick(call,remaining){
+  function beforeTick(call,remaining,tempo){
     origin=null;
     write(call,0,0);
     for(const t of parts.slice(1,4)){
@@ -70,7 +70,13 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
       if(attack){
         // A pending I note attacks on the next internal tick. More ticks
         // may follow inside that same PLAY, notably at startup.
-        if(t.attack)t.attack.remaining=remaining;
+        if(t.attack){
+          // NOTE decoding precedes the attack. A later track may have
+          // changed the shared tempo in between. Pan alone keeps its cursor.
+          Object.assign(t.attack,{attackCall:call,attackTempo:tempo,remaining,
+            panCursor:{...m[3]},hi:t.hi,lo:t.lo});
+          t.attack=null;
+        }
         t.base=word(0x4412+t.offset+key*2);
         for(const x of m.slice(0,3)){x.pos=0;x.wait=1;}
       }else if(key===12)t.base=65535;
@@ -195,6 +201,14 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
       throw Error('Pitch outside the driver table');
     t.offset=Math.floor(pitch/12)*24;
     t.level=n.level;
+    if(first&&n.panCursor){
+      // Seed the isolated APU before the attack. A repeated pitch can
+      // suppress either frequency byte, and the trigger uses the old high.
+      t.hi=n.hi;t.lo=n.lo;
+      if(t.lo)write(1,t.r+1,t.lo);
+      if(t.hi)write(1,t.r+2,t.hi);
+      stereo(1,ch,n.pan);
+    }
     if(ch===3){
       if(n.wave===undefined)throw Error('No wave loaded before the note');
       wave(1,n.wave);
@@ -202,6 +216,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
     if(first){
       for(const other of parts.slice(1))other.done=other!==t;
       t.macros=n.macros.map(id=>cursor(id));
+      if(n.panCursor)t.macros[3]={...n.panCursor};
       t.pending=(pitch%12)<<4;
     }else{
       t.mod=n.mod;t.env=n.env;t.ready=1;
@@ -220,7 +235,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
         if(!first)update(n.call+elapsed,1);
         else{
           if(!elapsed){beforeTick(1);phase=n.remaining??0;}
-          else phase=(phase+n.tempo)&255;
+          else phase=(phase+(n.attackTempo??n.tempo))&255;
           while(phase>=60){phase-=60;beforeTick(1);}
         }
         elapsed++;
