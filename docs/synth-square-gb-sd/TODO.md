@@ -1,5 +1,11 @@
 # Square GB SD Synth
 
+## M7 · 効果音ドライバー
+
+- [x] [M7.1](PROBES.md#sfx) 4版の要求欄と CH1 / CH4 表、再要求、BGM との競合を計測
+- [ ] M7.2 単独 CH の割り込みと復帰、I の NR12 / NR14 の条件、ループの版差を自作入力で照合
+- [ ] M7.3 確認済みの命令から独自実装し、同一入力で書き込み列を比較
+
 ## M6 · Sound Driver を楽器として使う
 
 [追試と実装の境界](PROBES.md#held-note) · [調査資料](SOURCES.md)

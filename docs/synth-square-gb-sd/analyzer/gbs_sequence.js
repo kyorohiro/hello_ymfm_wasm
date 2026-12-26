@@ -16,6 +16,7 @@ const revisions=new Map([
     {profile:'ffl2',title:'Final Fantasy Legend II',table:0x49f5,fetch:0x47c3,sites:[0x44e2,0x4297,0x4662]}]
 ]);
 
+export const sequenceProfile=digest=>revisions.get(digest)?.profile;
 export function observeSequence(bytes,track,digest){
   const revision=revisions.get(digest);
   if(!revision)return {next:createGbsDriver(bytes,track),sequence:()=>null};

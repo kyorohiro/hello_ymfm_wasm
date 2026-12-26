@@ -168,3 +168,7 @@ M1 の実装根拠は [提供 GBS での初期変調と書き込み比較](PROBE
 ### Sound Chip
 
 [DMG Synth の4CH表示](../synth-dmg/channel_overview.js)と[レジスターの変換](../synth-dmg/code_live.js)、[変化の強調](../synth/synth_live_highlight.js)を共有。試奏の [APU 書き込み](chip.js) と [出力計測](chip_output.js) は本アプリ側で行う。[トリガーの追跡](analyzer/gbs_playback.js) は CPU の書き込みのみを記録する。
+
+### M7.1 効果音の追試
+
+一次資料は利用者が用意した [4版の識別情報](analyzer/gbs_sequence.js) に一致する GBS のローカル観測。[GBS 実行・状態復元](../vgm_analyzer/gbs/driver.js) と [CPU](../vgm_analyzer/gbs/cpu.js) を使った [実験](sfx_probe.mjs) と [観測限界](PROBES.md#sfx) を参照。関連する既存の解析資料は [Mystic Editor の sounds.py](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/sounds.py)。今回の数値は手元の観測から取得し、外部コードやゲームデータは同梱していない。
