@@ -1,5 +1,9 @@
 
 *{box-sizing:border-box}body{margin:auto;padding:clamp(12px,3vw,44px);max-width:1100px;background:#edece4;color:#243137;font:15px/1.5 system-ui}
+.modeSwitch{display:inline-flex;white-space:nowrap}
+.modeSwitch button:first-child{border-radius:6px 0 0 6px}
+.modeSwitch button:last-child{border-radius:0 6px 6px 0;border-left:0}
+.modeSwitch button:focus-visible{z-index:1}
 header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:3px solid #293941}
 h1{font-size:clamp(21px,4vw,34px);letter-spacing:-.04em;margin:0 0 8px}h1 span,a{color:#096259}h2{font-size:17px;margin:0 0 10px}
 small{font-weight:bold;letter-spacing:.12em;color:#86432f}nav{margin:18px 0;gap:4px}
