@@ -61,16 +61,16 @@
 <select id="track" hidden aria-label="Subtune"></select></div>
 <output id="report">Follow CH1–3 opcodes in supported Final Fantasy Adventure and Final Fantasy Legend II files. Other GBS files show APU writes only.</output>
 <div id="gbsControls" hidden>
-<div class="row" id="transport">
+<div class="row transport" id="transport">
 <strong id="draftLabel" hidden>Copy · Tetorica driver</strong>
 <label id="driverChoice" hidden>Playback <select id="driverSource"><option value="gbs">GBS driver</option><option value="model">Tetorica driver</option></select></label>
-<div id="transportButtons">
+<div id="transportButtons" class="transportButtons">
 <button class="primary" id="gbsPlay">Play</button>
 <button id="gbsPause" disabled>Pause</button>
 <button id="gbsStop" disabled>Stop</button>
 <button id="gbsStep" title="Inspect one driver call without sound. Start with INIT, then advance one PLAY call at a time.">Step +1 tick</button>
 </div>
-<span id="gbsStatus"></span>
+<span id="gbsStatus" class="transportStatus"></span>
 </div>
 <nav id="views" aria-label="Analyzer views">
 <button aria-controls="sequenceView">Sequence</button>
@@ -137,14 +137,22 @@
 </section>
 <section id="project" hidden>
 <div id="projectWork">
-<div class="row"><button class="primary" id="projectPlay">Play</button><button disabled id="projectPause">Pause</button><button disabled id="projectStop">Stop</button>
-<select id="projectSeconds" aria-label="Project preview window"><option value="5">5 s</option><option value="30" selected>30 s</option><option value="120">120 s</option></select><span id="projectSong"></span></div>
+<div id="projectTransport" class="row transport">
+<div class="transportButtons">
+<button class="primary" id="projectPlay">Play</button>
+<button disabled id="projectPause">Pause</button>
+<button disabled id="projectStop">Stop</button>
+<button id="projectStep" title="Inspect one driver call without sound. Start with INIT, then advance one PLAY call at a time.">Step +1 tick</button>
+</div>
+<label>Window <select id="projectSeconds" aria-label="Project preview window"><option value="5">5 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">120 s</option></select></label>
+<span id="projectSong"></span>
+<span id="projectStatus" class="transportStatus"></span>
+</div>
 <div class="row"><div id="projectChannels"><button>CH1</button><button>CH2</button><button>CH3</button></div><code id="projectPath"></code></div>
 <div id="projectEditor" hidden></div>
 <textarea hidden id="projectText" spellcheck="false" aria-label="Project file contents"></textarea>
 <p id="projectHint"></p>
 </div>
-<output id="projectStatus"></output>
 </section>
 </main>
 <footer><a href="./lab.html">Experimental tools</a><a href="PROBES.md">Experiments</a><a href="README.md">Design</a><a href="SPEC.md">Measurements</a><a href="SOURCES.md">Sources</a><a href="TODO.md">TODO</a></footer>

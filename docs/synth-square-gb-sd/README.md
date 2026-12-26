@@ -14,7 +14,8 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 - **☰ → Import → GBS / ZIP…** で[確認済みの GBS](PROBES.md) を開くと、解析に成功した時点で全曲と共有表を取り込んだ新しい Project に切り替わる。名前は GBS ファイル名。同名の場合は連番で区別する。ZIP に複数の GBS があるときは最初の1本を処理し、GBS Analyzer で別の GBS の曲を選ぶとそのファイルも処理する。同じ取り込み内で曲や解析時間を変えても Project は重複しない。
 - **GBS Analyzer** で原本を解析する。未対応の版は解析可能な範囲で APU を表示し、Project は維持する。Analyzer の Edit copy は別の一時編集で、Project の保存対象外。
 - 左の **Files** は右側と独立してスクロールできる。ファイルを選ぶと右側で編集できる。狭い画面では一覧が上に移動する。ヘッダーの **Files** で表示を切り替える。
-- Files で曲と CH を選び、Monaco で編集する。**Play** は表示中の曲名の3CHを同時に試奏する。表を開いた状態でも直前の曲を試せる。編集後はもう一度 Play を押す。プレビューは5、30、120秒。
+- Files で曲と CH を選び、Monaco で編集する。**Play** は表示中の曲名の3CHを同時に試奏する。表を開いた状態でも直前の曲を試せる。編集後はもう一度 Play を押す。Window で5、30、60、120秒を選べる。読み込み中も Stop で中断できる。
+- **Pause** で一時停止し、**Resume** で続きから再生する。**Step +1 tick** は停止中なら INIT を実行し、以降は PLAY を1回ずつ進める。一時停止中は経過秒数とその回の APU 書き込み件数を表示する。
 - フォルダーの **+** で曲や表を追加する。例えば volume に lead を作ると CH1 / CH2 で `VOLUME lead` と書ける。初期例には lead がある。表は先頭行の番地と16進バイトを直接編集する。[形式と制限](SPEC.md#m4-project)
 - **☰ → Export → Project ZIP** で選択中の Project の Files 全体を書き出す。ZIP の直下に `project.json`、`sequences/`、`tables/` がある。旧形式の **Project JSON** も選べる。
 - **☰ → Import → Project ZIP / JSON…** で一覧に追加する。同名の Project は上書きしない。原本 GBS は含めずに再生できる。取り込んだ演奏データと音色を含むため取り扱いに注意する。原本の解析には再度 GBS が必要。

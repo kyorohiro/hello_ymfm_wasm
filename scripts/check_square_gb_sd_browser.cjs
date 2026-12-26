@@ -46,11 +46,34 @@ async function check(engine){
     await page.click('[data-path="/sequences/main.seq"]');
     await page.waitForSelector('#projectEditor .monaco-editor');
     await page.selectOption('#projectSeconds','5');
-    await page.click('#projectPlay');
-    await page.waitForFunction(()=>window.good&&document.querySelector('#projectStatus').textContent.includes('Playing'));
+    async function projectTransport(state,enabled){
+      await page.waitForSelector('#projectTransport[data-state="'+state+'"]');
+      assert.deepEqual(await page.locator('#projectTransport button:enabled').allTextContents(),enabled);
+      assert(await page.locator('#projectTransport button:disabled').evaluateAll(bs=>bs.every(b=>getComputedStyle(b).cursor==='not-allowed')));
+    }
+    await projectTransport('Ready',['Play','Step +1 tick']);
+    assert(await page.evaluate(()=>{
+      document.querySelector('#projectPlay').click();
+      const bar=document.querySelector('#projectTransport');
+      const loading=bar.dataset.state==='Loading'&&bar.querySelector('button:enabled')?.id==='projectStop'&&bar.querySelectorAll('button:enabled').length===1;
+      document.querySelector('#projectStop').click();
+      return loading;
+    }));
+    await projectTransport('Stopped',['Play','Step +1 tick']);
+    await page.click('#projectStep');
+    await projectTransport('Paused',['Resume','Stop','Step +1 tick']);
+    assert.match(await page.textContent('#projectStatus'),/0.000 s · INIT · [0-9]+ APU write/);
+    await page.click('#projectStep');
+    assert.match(await page.textContent('#projectStatus'),/PLAY 1 · [0-9]+ APU write/);
+    await page.waitForSelector('#projectEditor .draftPlaying');
     await page.click('#projectPause');
-    await page.waitForFunction(()=>document.querySelector('#projectPause').textContent==='Resume');
+    await page.waitForFunction(()=>window.good);
+    await projectTransport('Playing',['Pause','Stop']);
+    await page.click('#projectPause');
+    await projectTransport('Paused',['Resume','Stop','Step +1 tick']);
     await page.click('#projectStop');
+    await projectTransport('Stopped',['Play','Step +1 tick']);
+    await page.waitForSelector('#projectEditor .draftPlaying',{state:'detached'});
     await page.click('[data-path="/tables/volume/lead.vol"]');
     assert(await page.isVisible('#projectText'));
     await page.fill('#projectText','@$4200\n20 82 00 00 42');

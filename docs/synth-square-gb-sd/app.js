@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {localProjects} from './project/storage.js';
+import {bindTransport,positionLabel,tickLabel} from './transport.js';
 import {bindProject} from './project/view.js';
 import {bindSequenceView} from './sequencer/view.js';
 import {bindGbsListing} from './analyzer/gbs_listing.js';
@@ -38,20 +39,7 @@ const project=bindProject(stop,async current=>{
 },restoreAnalyzer,await localProjects());
 const gbsMonitor=createMonitor('gbsMonitor');
 let session,measuredKey,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
-function transport(state,message=state){
-  const bar=$('transport');
-  if(bar.dataset.state!==state){
-    bar.dataset.state=state;
-    const loading=state==='Loading',playing=state==='Playing',paused=state==='Paused';
-    $('gbsPlay').disabled=loading||playing||paused;
-    $('gbsPause').disabled=!playing&&!paused;
-    $('gbsPause').textContent=paused?'Resume':'Pause';
-    $('gbsPause').classList.toggle('primary',paused);
-    $('gbsStop').disabled=!loading&&!playing&&!paused;
-    $('gbsStep').disabled=loading||playing;
-  }
-  $('gbsStatus').textContent=message;
-}
+const transport=bindTransport($('transport'),'gbs');
 function resetGbs(){
   gbsPlayer?.stop();
   gbsPlayer=null;
@@ -92,7 +80,7 @@ async function startGbs(step,from=0){
     await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
     if(ticket!==generation)return;
     const trace=sequenceView.preview()??($('driverSource').value==='model'?modelTrace:gbsTrace);
-    const {frames,offsets}=trace;
+    const {frames}=trace;
     const buffer=context.createBuffer(2,frames.at(-1),44100);
     if(!await renderWindow(trace,apu,buffer,()=>ticket===generation,fraction=>{
       transport('Loading','Rendering audio… '+Math.floor(fraction*100)+'%');
@@ -100,11 +88,8 @@ async function startGbs(step,from=0){
     const cursor=gbsCursor(trace);
     gbsPlayer=flowPlayer(context,buffer,frames.length,(state,call)=>{
       const i=call-1;
-      const tick=i===0?'INIT':i===frames.length-1?'Window end':'PLAY '+i;
-      const time=(frames[i]/44100).toFixed(3)+' s';
-      const writes=state==='Paused'?offsets[i+1]-offsets[i]:0;
-      const detail=state==='Paused'?' · '+writes+' APU write'+(writes===1?'':'s'):'';
-      transport(state,state+' · '+time+' · '+tick+detail);
+      const tick=tickLabel(frames,i);
+      transport(state,positionLabel(trace,state,i));
       listing.position(i);sequenceView.position(i);
       gbsMonitor.paint(cursor(i),i,tick);
       if(state==='End')gbsPlayer=null;

@@ -3,13 +3,16 @@ import {newProject,openProject,saveProject,runProject,linkTables,sequenceText,re
   sequencePath,tablePath,tableText,extensions} from './files.js';
 import {projectZip,importProject} from './archive.js';
 import {snapshot} from './storage.js';
+import {bindTransport,positionLabel} from '../transport.js';
 import {flowPlayer} from '../flow_player.js';
 import {renderWindow} from '../analyzer/gbs_playback.js';
 
 export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const $=id=>document.getElementById(id);
-  const panel=$('project'),text=$('projectText'),host=$('projectEditor'),status=$('projectStatus');
+  const panel=$('project'),text=$('projectText'),host=$('projectEditor');
   const play=$('projectPlay'),pause=$('projectPause'),halt=$('projectStop');
+  const transport=bindTransport($('projectTransport'),'project');
+  const seconds=$('projectSeconds');
   const tabs=[...$('projectChannels').children];
   let fs,song,path,parts,channel=1,editor,loading,task,player,current;
   const saveState=$('saveState'),menu=$('projectMenu');
@@ -50,13 +53,12 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   $('menuNew').onclick=()=>$('newProject').click();
   function stop(){
     task=null;player?.stop();player=null;
-    halt.disabled=pause.disabled=true;play.disabled=false;
-    pause.textContent='Pause';editor?.highlight(null);
-    status.textContent='Stopped';
+    editor?.highlight(null);
+    transport('Stopped');
   }
   function changed(){
     if(task)stop();
-    current.dirty=true;label();persist();status.textContent='Edited';
+    current.dirty=true;label();persist();transport('Edited');
   }
   $('toggleFiles').onclick=()=>{
     const tree=$('projectTree');
@@ -70,11 +72,12 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     $('toProject').setAttribute('aria-pressed',String(active));
     $('toAnalyzer').setAttribute('aria-pressed',String(!active));
   }
-  function report(error){status.textContent=error.message;}
+  function report(error){stop();transport('Error',error.message);}
   function selectChannel(ch){
     channel=ch;persist();
     tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i+1===ch)));
     if(parts)editor?.select(parts[ch],ch);
+    task?.highlight?.();
   }
   tabs.forEach((tab,i)=>tab.onclick=()=>selectChannel(i+1));
   async function select(next){
@@ -86,6 +89,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     $('projectChannels').hidden=!isSong;
     host.hidden=!isSong;text.hidden=isSong;
     const hint=$('projectHint');
+    transport('Ready');
     if(!isSong){
       text.value=file.data;text.readOnly=path==='/project.json';
       hint.textContent=text.readOnly?'Project metadata':path.endsWith('.wave')?
@@ -94,7 +98,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       return;
     }
     song=path;
-    $('projectSong').textContent=song.split('/').pop();
+    $('projectSong').title=$('projectSong').textContent=song.split('/').pop();
     parts=readSequence(file.data);
     let tables;
     for(const part of Object.values(parts))part.resolveTable=(kind,name)=>
@@ -107,7 +111,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       editor=await loading;
       if(current!==owner||path!==next)return;
       editor.clear();selectChannel(channel);
-      status.textContent='Ready';
+
     }catch(error){loading=null;report(error);}
   }
   text.oninput=()=>{if(!text.readOnly){fs.writeText(path,text.value);changed();}};
@@ -171,7 +175,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     label();
     notice.textContent='';
     $('filesOrigin').textContent=entry.profile.toUpperCase()+(entry.count?' · '+entry.count+' tracks':'');
-    $('projectSong').textContent=song.split('/').pop();
+    $('projectSong').title=$('projectSong').textContent=song.split('/').pop();
     tree(entry.path??song);
     if(entry.folders)entry.folders.forEach((open,i)=>{if(open!==undefined)$('projectList').children[i].open=open;});
     $('projectTree').scrollTop=entry.scroll??0;
@@ -240,35 +244,45 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   };
   pause.onclick=()=>player?.toggle();
   halt.onclick=stop;
-  play.onclick=async()=>{
-    stop();play.disabled=true;halt.disabled=false;status.textContent='Rendering…';
-    const token=task={},current=()=>task===token;
+  seconds.onchange=()=>{if(task)stop();};
+  play.onclick=()=>start(false);
+  $('projectStep').onclick=()=>player?player.step():start(true);
+  async function start(step){
+    stop();transport('Loading','Loading audio…');
+    const token=task={},isCurrent=()=>task===token;
     try{
-      const prepared=await audio(current);
-      if(!current())return;
+      const prepared=await audio(isCurrent);
+      if(!isCurrent())return;
       const {apu,context}=prepared;
-      const {trace,programs,events}=runProject(fs,song,Number($('projectSeconds').value));
+      await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+      if(!isCurrent())return;
+      const {trace,programs,events}=runProject(fs,song,Number(seconds.value));
       const frames=trace.frames,buffer=context.createBuffer(2,frames.at(-1),44100);
-      if(!await renderWindow(trace,apu,buffer,current)||!current())return;
-      pause.disabled=false;
+      if(!await renderWindow(trace,apu,buffer,isCurrent,fraction=>{
+        transport('Loading','Rendering audio… '+Math.floor(fraction*100)+'%');
+      })||!isCurrent())return;
       let cursor=0,lastLine,lastChannel;
       const lines=[];
+      token.highlight=()=>{
+        if(song!==path)return;
+        lastChannel=channel;lastLine=lines[channel];
+        editor?.highlight(lastLine,true);
+      };
       player=flowPlayer(context,buffer,frames.length,(state,n)=>{
-        if(state==='End'){stop();status.textContent='Window end';return;}
-        while(cursor<events.length&&events[cursor].call<n){
-          const e=events[cursor++];
-          lines[e.channel]=programs[e.channel].lines.get(e.address);
+        if(state==='End')stop();
+        else{
+          while(cursor<events.length&&events[cursor].call<n){
+            const e=events[cursor++];
+            lines[e.channel]=programs[e.channel].lines.get(e.address);
+          }
+          if(channel!==lastChannel||lines[channel]!==lastLine)token.highlight();
         }
-        if(song===path&&(channel!==lastChannel||lines[channel]!==lastLine)){
-          lastChannel=channel;lastLine=lines[channel];
-          editor?.highlight(lastLine,true);
-        }
-        pause.textContent=state==='Paused'?'Resume':'Pause';
-        status.textContent=state+' · PLAY '+(n-1);
+        transport(state,positionLabel(trace,state,n-1));
       },i=>frames[i]);
-      player.resume();
-    }catch(error){if(current()){stop();report(error);}}
-  };
+      if(step)player.step();
+      else player.resume();
+    }catch(error){if(isCurrent())report(error);}
+  }
   return {stop,resume(){if(local.data)select(current.path??song);},analyze:()=>show(false),activate,
     importGbs:(data,name,source)=>addProject(openProject(data),name,source)};
 }

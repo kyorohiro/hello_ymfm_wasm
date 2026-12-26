@@ -108,17 +108,17 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1560px;height:100vh;hei
 #views button[aria-pressed=true]{background:#095f54;color:white}
 .analysisPane{flex:1;overflow:auto;min-height:0}
 #registerView #gbsMonitor:not([hidden]) + #monitorHint{display:none}
-#gbsStatus,#gbsPosition{font-variant-numeric:tabular-nums}
-#gbsPause{min-width:6em}
-#transportButtons{display:flex;gap:5px;flex-wrap:wrap}
-#transportButtons button:disabled{background:#eceae3;color:#726f67;border-color:#d4d2ca;cursor:not-allowed;box-shadow:none}
-#transportButtons button:enabled:active{transform:translateY(1px)}
-#gbsStatus{margin-left:auto;font-size:13px;overflow-wrap:anywhere}
-#transport[data-state="Loading"] #gbsStatus{font-weight:600;color:#095f54}
-#transport[data-state="Loading"] #gbsStatus::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border:2px solid #afccc3;border-top-color:#095f54;border-radius:50%;animation:gbspin .8s linear infinite}
+.transportStatus,#gbsPosition{font-variant-numeric:tabular-nums}
+#gbsPause,#projectPause{min-width:6em}
+.transportButtons{display:flex;gap:5px;flex-wrap:wrap}
+.transportButtons button:disabled{background:#eceae3;color:#726f67;border-color:#d4d2ca;cursor:not-allowed;box-shadow:none}
+.transportButtons button:enabled:active{transform:translateY(1px)}
+.transportStatus{margin-left:auto;font-size:13px;overflow-wrap:anywhere}
+.transport[data-state="Loading"] .transportStatus{font-weight:600;color:#095f54}
+.transport[data-state="Loading"] .transportStatus::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border:2px solid #afccc3;border-top-color:#095f54;border-radius:50%;animation:gbspin .8s linear infinite}
 @keyframes gbspin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){#transport[data-state="Loading"] #gbsStatus::before{animation:none}}
-@media(max-width:800px){#gbsStatus{width:100%;min-height:1.5em}}
+@media(prefers-reduced-motion:reduce){.transport[data-state="Loading"] .transportStatus::before{animation:none}}
+@media(max-width:800px){.transportStatus{width:100%;min-height:1.5em}}
 #gbsListing .row{font-size:13px}
 #gbsTitle{margin-right:auto}
 #gbsPosition{min-width:12ch;text-align:right}
@@ -200,9 +200,18 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1560px;height:100vh;hei
 #projectEditor,#projectText{flex:1;position:relative;min-height:180px;max-height:none;resize:none}
 #projectEditor{overflow:hidden}
 #projectEditor .draftPlaying{background:#317a6466}
-#projectHint,#projectStatus{margin:0;font-size:13px;overflow-wrap:anywhere}
+#projectHint{margin:0;font-size:13px;overflow-wrap:anywhere}
 #projectPath{overflow-wrap:anywhere}
-#projectStatus{max-height:5em;overflow:auto}
+#projectWork{container-type:inline-size}
+#projectTransport label{white-space:nowrap}
+#projectSong{min-width:0;max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#projectStatus{max-height:5em;overflow:auto;color:#085b52;flex:1 1 34ch;text-align:right}
+@container (max-width:900px){
+ #projectStatus{flex-basis:100%;min-height:1.5em;text-align:left}
+}
+@container (max-width:590px){
+ #projectTransport .transportButtons{width:100%}
+}
 @media(max-width:670px){
  .analyzer header{gap:4px}
  .analyzer header button{padding:3px 8px}
