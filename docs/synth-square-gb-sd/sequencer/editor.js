@@ -136,7 +136,18 @@ export async function createEditor(host,onChange,onLine,tables){
       const model=editor.getModel(),pos=editor.getPosition();
       return model&&pos&&tableAt(model,pos.lineNumber,pos.column);
     }
-    const update=()=>context.set(target()?.kind??'');
+    const note=editor.createContextKey('squareGBNote',false);
+    const update=()=>{
+      context.set(target()?.kind??'');
+      const pos=editor.getPosition();
+      const line=pos?editor.getModel()?.getLineContent(pos.lineNumber):'';
+      note.set(/^\s*(?:[a-z_]\w*:\s*)?note\s/i.test(line??''));
+    };
+    editor.addAction({
+      id:'square-gb.audition',label:'Audition Instrument',
+      precondition:'squareGBNote',contextMenuGroupId:'navigation',contextMenuOrder:1.5,
+      run(){tables.audition(editor.getPosition().lineNumber);}
+    });
     editor.onDidChangeCursorPosition(update);
     editor.onDidChangeModelContent(update);
     editor.onDidChangeModel(update);

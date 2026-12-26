@@ -46,6 +46,27 @@ async function check(engine){
     await page.click('[data-path="/sequences/main.seq"]');
     await page.waitForSelector('#projectEditor .monaco-editor');
     await page.selectOption('#projectSeconds','5');
+    await page.locator('#projectEditor .view-line').getByText('NOTE',{exact:true}).first().click({button:'right'});
+    const auditionItem=page.locator('.monaco-menu:visible').getByText('Audition Instrument');
+    await auditionItem.hover();
+    await page.waitForTimeout(300);
+    await auditionItem.click();
+    await page.waitForSelector('#projectKeys button');
+    assert.match(await page.textContent('#projectSettings'),/CH1.*Duty 50%.*Volume \$4200.*Vibrato \$4192/);
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.good&&document.querySelector('#projectKeyStatus').textContent==='MIDI 60');
+    await page.keyboard.up('a');
+    assert.equal(await page.textContent('#projectKeyStatus'),'');
+    await page.click('#projectSettings button');
+    await page.locator('#projectGraph').getByLabel('Decrease value').click();
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.changed&&document.querySelector('#projectKeyStatus').textContent==='MIDI 60');
+    await page.keyboard.up('a');
+    await page.locator('#projectGraph').getByText('Undo').click();
+    await page.click('#backToSequence');
+    await page.click('#projectClose');
+    assert(await page.isHidden('#projectAudition'));
+    await page.evaluate(()=>window.good=false);
     async function projectTransport(state,enabled){
       await page.waitForSelector('#projectTransport[data-state="'+state+'"]');
       assert.deepEqual(await page.locator('#projectTransport button:enabled').allTextContents(),enabled);

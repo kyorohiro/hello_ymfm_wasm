@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createVirtualFileSystem} from '../../js/tetorica_virtual_files/filesystem.js';
 import {compileSong} from '../sequencer/file.js';
-import {modelWindow} from '../driver/apu.js';
+import {modelWindow,auditionDriverNote} from '../driver/apu.js';
 import {hex,reference} from '../sequencer/tables.js';
 
 const format='tetorica-square-gb-project-1';
@@ -48,6 +48,7 @@ export function readTable(data,path){
   if(base+tokens.length>32768)throw Error('Table outside bank at '+path);
   return {base,bytes:Uint8Array.from(tokens,t=>parseInt(t,16))};
 }
+class MissingTableByte extends Error {}
 export function linkTables(fs){
   const bank=new Uint8Array(32768),owners=[],names=new Map(),files=[];
   for(const {path,data} of fs.list()){
@@ -73,7 +74,7 @@ export function linkTables(fs){
   }
   function access(kind,address,length){
     for(let i=address;i<address+length;i++)
-      if(owners[i]!==kind)throw Error('Missing '+kind+' byte at '+hex(i)+' · check table range');
+      if(owners[i]!==kind)throw new MissingTableByte('Missing '+kind+' byte at '+hex(i)+' · check table range');
   }
   function tableAt(line,ch,column){
     const code=line.split(';')[0].trimEnd();
@@ -81,10 +82,11 @@ export function linkTables(fs){
     if(!token||column<token.index||column>code.length)return;
     const ref=reference(code,ch,resolveTable);
     if(ref?.address===undefined)return;
-    const file=files.find(f=>f.kind===ref.kind&&ref.address>=f.base&&ref.address<f.end);
+    const file=find(ref.kind,ref.address);
     if(file)return {...ref,path:file.path,offset:ref.address-file.base,from:token.index,end:code.length};
   }
-  return {bank,access,resolveTable,tableAt};
+  const find=(kind,address)=>files.find(f=>f.kind===kind&&address>=f.base&&address<f.end);
+  return {bank,access,resolveTable,tableAt,find};
 }
 export function runProject(fs,path,seconds){
   const {profile,format:id}=JSON.parse(fs.get('/project.json').data);
@@ -95,6 +97,26 @@ export function runProject(fs,path,seconds){
   const programs={...compileSong(parts),bank,access};
   const track=Number(/track-(\d+)\.seq$/.exec(path)?.[1]??1);
   return {...modelWindow(null,track,profile,seconds,programs),programs};
+}
+
+export function projectNotes(result,ch,line){
+  const program=result.programs[ch];
+  return result.notes.filter(n=>n.ch===ch&&program.lines.get(n.address)===line);
+}
+
+// Read the current linked bank on every attack, including edits made after selection.
+export function auditionProjectNote(tables,profile,note,midi){
+  const step=auditionDriverNote(null,profile,tables,note,midi);
+  const ticks=[];
+  for(let i=0;i<180;i++){
+    try{ticks.push(step());}
+    catch(error){
+      // A short attack may not have needed any more bytes in the imported song.
+      if(!(error instanceof MissingTableByte)||!ticks.length)throw error;
+      return {ticks,limit:error.message};
+    }
+  }
+  return {ticks};
 }
 
 export function newProject(profile='ffa'){

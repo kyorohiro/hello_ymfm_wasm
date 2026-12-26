@@ -151,6 +151,13 @@
 </div>
 <div class="row"><div id="projectChannels"><button>CH1</button><button>CH2</button><button>CH3</button></div><button id="backToSequence" hidden>← Back to Sequence</button><code id="projectPath"></code></div>
 <div id="projectEditor" hidden></div>
+<div id="projectAudition" hidden>
+<div class="row"><strong>Audition Instrument</strong><select id="projectOccurrence" aria-label="Project note occurrence"></select>
+<span id="projectKeyStatus" role="status"></span><button id="projectClose" aria-label="Close instrument audition">×</button></div>
+<div id="projectSettings" class="row"></div>
+<span id="projectLimit" role="status"></span>
+<div id="projectKeys" aria-label="Play the selected instrument"></div>
+</div>
 <div id="projectGraph" class="tableGraph" hidden>
 <canvas width="960" height="180" tabindex="0" aria-label="Left and right select a step. Up and down change its value. Shift with up and down changes duration."></canvas>
 <code></code>

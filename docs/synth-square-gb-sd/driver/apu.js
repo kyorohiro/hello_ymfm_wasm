@@ -157,9 +157,13 @@ export function compareWrites(expected,actual,model){
 // Tetorica audition. Freeze the attack settings, not the later score.
 // Start a fresh APU and align table updates to the chosen occurrence.
 export function auditionNote(bytes,profile,patches,note,midi){
+  return auditionDriverNote(bytes,profile,{patches},note,midi);
+}
+
+export function auditionDriverNote(bytes,profile,programs,note,midi){
   if(!Number.isInteger(midi)||midi<36||midi>120)throw Error('Choose MIDI 36–120');
   const {ch,call,address,volume,vibrato,wave,duty,pan}=note;
-  const {command,update,calls}=createDriver(bytes,profile,{patches});
+  const {command,update,calls}=createDriver(bytes,profile,programs);
   const send=(op,value)=>command(1,ch,address,op,value,0);
   send(0xe6,pan);
   if(ch===3){

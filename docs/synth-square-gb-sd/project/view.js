@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {newProject,openProject,saveProject,runProject,linkTables,sequenceText,readSequence,
+import {newProject,openProject,saveProject,runProject,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
   sequencePath,tablePath,tableText,readTable,extensions} from './files.js';
+import {bindAudition} from '../sequencer/audition.js';
+import {hex} from '../sequencer/tables.js';
 import {tableGraph} from '../table_editor.js';
 import {waveGraph} from '../wave_editor.js';
 import {projectZip,importProject} from './archive.js';
@@ -53,12 +55,56 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   });
   menu.onclick=e=>{if(e.target.closest('button'))menu.open=false;};
   $('menuNew').onclick=()=>$('newProject').click();
+  const audition=bindAudition(audio,{
+    preview:(note,midi)=>auditionProjectNote(linked(),current.profile,note,midi),
+    describe(root,n){
+      root.replaceChildren('CH'+n.ch+' · '+hex(n.address));
+      function table(kind,address){
+        const label=kind[0].toUpperCase()+kind.slice(1);
+        if(address===undefined){root.append(label+' —');return;}
+        const button=document.createElement('button');
+        button.textContent=label+' '+hex(address);
+        button.onclick=()=>{
+          try{
+            const file=linked().find(kind,address);
+            if(!file)throw Error('Missing '+kind+' table at '+hex(address));
+            openTable({path:file.path,offset:address-file.base});
+          }catch(error){report(error);}
+        };
+        root.append(button);
+      }
+      if(n.ch===3){
+        root.append('NR32 '+hex(n.volume,2));
+        table('wave',n.wave);
+      }else{
+        root.append('Duty '+['12.5','25','50','75'][n.duty>>6]+'%');
+        table('volume',n.volume);
+      }
+      table('vibrato',n.vibrato);
+      root.append('Output '+['Off','R','L','L + R'][n.pan]);
+    }
+  });
+  function pickNote(line){
+    if(path!==song)return;
+    try{
+      const call=task?.call??0;
+      stop();
+      const notes=projectNotes(runProject(fs,song,Number(seconds.value)),channel,line);
+      audition.select(notes,call);
+      const focus=notes.length?$('projectKeys').firstElementChild:$('projectClose');
+      focus.focus();
+    }catch(error){audition.close();report(error);}
+  }
   function stop(){
+    audition.release();
     task=null;player?.stop();player=null;
     editor?.highlight(null);
     transport('Stopped');
   }
   function changed(){
+    tables=null;
+    if(path===song)audition.close();
+    else{audition.release();$('projectLimit').textContent='';}
     if(task)stop();
     current.dirty=true;label();persist();transport('Edited');
   }
@@ -76,7 +122,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   }
   function report(error){stop();transport('Error',error.message);}
   function selectChannel(ch){
-    channel=ch;persist();
+    audition.close();channel=ch;persist();
     tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i+1===ch)));
     if(parts)editor?.select(parts[ch],ch);
     task?.highlight?.();
@@ -127,24 +173,27 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     try{return linked().tableAt(line,channel,column);}catch{return;}
   }
   function openTable(hit){
-    if(path!==song)return;
-    const view=editor.saveView(),folderScroll=$('projectTree').scrollTop;
-    select(hit.path,null,hit.offset);
+    if(path!==song&&back.hidden)return;
+    const previous=back.onclick;
+    const view=previous?null:editor.saveView(),folderScroll=$('projectTree').scrollTop;
+    select(hit.path,null,hit.offset,true);
     back.hidden=false;
-    back.onclick=()=>{
+    back.onclick=previous??(()=>{
       select(song,view);
       $('projectTree').scrollTop=folderScroll;
-    };
+    });
     const item=$('projectList').querySelector('[aria-current]');
     item.closest('details').open=true;
     item.scrollIntoView({block:'nearest'});
     const token=Array.from(text.value.matchAll(/\S+/g))[hit.offset+1];
     if(token){
-      text.focus({preventScroll:true});
+      if(!$('projectAudition').hidden)$('projectKeys').firstElementChild.focus({preventScroll:true});
+      else text.focus({preventScroll:true});
       text.setSelectionRange(token.index,token.index+2);
     }
   }
-  async function select(next,view,offset=0){
+  async function select(next,view,offset=0,keepAudition=false){
+    if(!keepAudition&&!view)audition.close();
     back.hidden=true;back.onclick=null;
     tables=null;
     show(true);stop();path=next;persist();
@@ -168,7 +217,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     if(!view)parts=readSequence(file.data);
     for(const part of Object.values(parts))part.resolveTable=(kind,name)=>
       linked().resolveTable(kind,name);
-    hint.textContent='Right-click a table name or $address to open it. CH3 VOLUME takes a byte.';
+    hint.textContent='Right-click NOTE to audition its instrument, or a table name / $address to edit it.';
     if(view){
       editor.restoreView(view);
       return;
@@ -176,7 +225,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     try{
       loading??=import('../sequencer/editor.js').then(m=>m.createEditor(host,()=>{
         fs.writeText(song,sequenceText(parts));changed();
-      },null,{lookup,open:openTable,read:p=>fs.get(p).data}));
+      },null,{lookup,open:openTable,read:p=>fs.get(p).data,audition:pickNote}));
       editor=await loading;
       if(current!==owner||path!==next)return;
       editor.clear();selectChannel(channel);
@@ -313,11 +362,11 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   };
   pause.onclick=()=>player?.toggle();
   halt.onclick=stop;
-  seconds.onchange=()=>{if(task)stop();};
+  seconds.onchange=()=>{audition.close();if(task)stop();};
   play.onclick=()=>start(false);
   $('projectStep').onclick=()=>player?player.step():start(true);
   async function start(step){
-    stop();transport('Loading','Loading audio…');
+    audition.close();stop();transport('Loading','Loading audio…');
     const token=task={},isCurrent=()=>task===token;
     try{
       const prepared=await audio(isCurrent);
@@ -338,6 +387,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
         editor?.highlight(lastLine,true);
       };
       player=flowPlayer(context,buffer,frames.length,(state,n)=>{
+        token.call=n-1;
         if(state==='End')stop();
         else{
           while(cursor<events.length&&events[cursor].call<n){

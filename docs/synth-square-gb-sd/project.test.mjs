@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {newProject,openProject,saveProject,runProject,tableText,linkTables,sequencePath} from './project/files.js';
+import {newProject,openProject,saveProject,runProject,projectNotes,auditionProjectNote,tableText,linkTables,sequencePath} from './project/files.js';
 import {importTracks} from './project/import.js';
 
 for(const profile of ['ffa','ffl2'])test(profile+' named tables survive a standalone roundtrip',()=>{
@@ -80,4 +80,27 @@ test('table navigation resolves only valid operands in the active channel',()=>{
   const linked=linkTables(fs);
   assert.equal(linked.tableAt('VOLUME $4202',2,9).offset,2);
   assert.equal(linked.tableAt('VOLUME 16898',2,11).offset,2);
+});
+
+for(const profile of ['ffa','ffl2'])test(profile+' instrument audition uses the selected attack and current project files',()=>{
+  const fs=newProject(profile),path='/sequences/main.seq';
+  fs.writeText(path,fs.get(path).data.replace('NOTE C, 24\nEND','again: NOTE C, 24\nDUTY $40\nJUMP again')
+    .replace('[CH3 $7000]\nEND','[CH3 $7000]\nWAVE triangle\nVOLUME $20\nOCTAVE 3\nNOTE C, 24\nEND'));
+  const result=runProject(fs,path,5);
+  assert.deepEqual(projectNotes(result,1,1),[]);
+  const [first,second]=projectNotes(result,1,5);
+  assert.equal(first.address,second.address);
+  const play=n=>auditionProjectNote(linkTables(fs),profile,n,60);
+  assert(play(first).ticks[0].includes(0x180));
+  assert(play(second).ticks[0].includes(0x140));
+  const wave=play(projectNotes(result,3,4)[0]);
+  assert(wave.ticks[0].includes(0x2001)&&wave.ticks[0].includes(0xc20));
+  assert.equal(wave.ticks.length,180);
+  fs.writeText('/tables/volume/lead.vol',tableText(0x4200,[2,0x72]));
+  const short=play(first);
+  assert(short.ticks[0].includes(0x272));
+  assert(short.ticks.length>=6&&short.ticks.length<180);
+  assert.match(short.limit,/Missing volume byte at \$4202/);
+  fs.writeText('/tables/volume/lead.vol',tableText(0x4200,[2,0x72,0,0,0x42]));
+  assert.equal(play(first).ticks.length,180);
 });

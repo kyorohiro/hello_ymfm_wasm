@@ -31,7 +31,7 @@ export function bindSequenceView(stop,updateTrace,audio){
   };
   function pick(occurrences){
     tables.open();
-    audition.select(input,parts,occurrences,call);
+    audition.select(occurrences,call,input,parts);
   }
   $('showTables').addEventListener('click',()=>audition.release());
   function changed(part){

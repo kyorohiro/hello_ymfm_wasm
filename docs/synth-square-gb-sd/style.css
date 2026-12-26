@@ -14,11 +14,11 @@ p{color:#475960;margin:10px 0}output{display:block;margin:12px 0;color:#085b52}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px;border-bottom:1px solid #ced3cc;white-space:nowrap}th:first-child,td:first-child{text-align:left}
 pre:not(.monaco-editor *),textarea:not([hidden],.monaco-editor *){display:block;width:100%;padding:14px;border:none;background:#172e31;color:#d5f7ce;border-radius:6px;overflow:auto;max-height:34vh;font:14px/1.55 monospace}
 input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{margin-right:12px}
-#keys{display:grid;grid-template-columns:repeat(16,1fr);grid-template-rows:44px 32px;gap:2px;max-width:590px;touch-action:none;user-select:none}
-#keys button{grid-row:1/3;padding:0 0 6px;align-content:end;min-width:0}
-#keys button.sharp{grid-row:1;z-index:1;width:72%;justify-self:center;background:#253137;color:white}
-#keys button[aria-pressed=true]{background:#096259;color:white}
-#keys{margin-top:10px}
+:is(#keys,#projectKeys){display:grid;grid-template-columns:repeat(16,1fr);grid-template-rows:44px 32px;gap:2px;max-width:590px;touch-action:none;user-select:none}
+:is(#keys,#projectKeys) button{grid-row:1/3;padding:0 0 6px;align-content:end;min-width:0}
+:is(#keys,#projectKeys) button.sharp{grid-row:1;z-index:1;width:72%;justify-self:center;background:#253137;color:white}
+:is(#keys,#projectKeys) button[aria-pressed=true]{background:#096259;color:white}
+:is(#keys,#projectKeys){margin-top:10px}
 #firstUpdate{display:block;min-height:1.5em;white-space:nowrap;overflow-x:auto;margin-bottom:16px}
 #keyStatus{min-height:1.5em;margin:6px 0}
 #waveDraw{width:100%;height:130px;display:block;touch-action:none;cursor:crosshair;border-radius:6px;margin:8px 0}
@@ -175,9 +175,11 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1560px;height:100vh;hei
 #sourceLines [data-note]{cursor:pointer;color:#bbecfb}
 #sourceLines [data-note][aria-current]{color:#172e31}
 #sourceLines [data-note]:hover{box-shadow:inset 3px 0 #91d5bb;text-decoration:underline}
-#sdAudition{border-bottom:1px solid #c2c6bd;margin-bottom:8px;padding-bottom:8px}
-#sdClose{margin-left:auto}
-#sdAudition #keys button{padding:0 0 4px}
+#sdAudition,#projectAudition{border-bottom:1px solid #c2c6bd;margin-bottom:8px;padding-bottom:8px}
+#sdClose,#projectClose{margin-left:auto}
+#projectAudition{font-size:13px}
+#projectSettings{margin-top:4px}
+#projectAudition #projectKeys button,#sdAudition #keys button{padding:0 0 4px}
 
 #project,#projectWork{display:flex;flex-direction:column;min-height:0;flex:1;gap:8px}
 #project{padding:10px}
