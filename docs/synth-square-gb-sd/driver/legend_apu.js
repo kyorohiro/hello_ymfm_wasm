@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {runLegendSequence} from './legend_sequence.js';
 
+export const macroPointers=[0x6870,0x68d3,0x69ae,0x692f];
 const cursor=(base=0)=>({base,pos:0,wait:1});
 const signed=n=>n<128?n:n-256;
 export function runLegendApu(bytes,track,profile,plays,programs){
   const first=profile==='ffl1',load=programs?.bank?0:bytes[6]|bytes[7]<<8;
-  const calls=[],origins=[],reads=[];
+  const calls=[],origins=[],reads=[],notes=[];
   let origin=null,pan=first?0:255;
   function write(call,r,value){
     (calls[call]??=[]).push(r<<8|(value&255));
     (origins[call]??=[]).push(origin);
   }
-  function read(a){
+  function read(a,role){
     if(!Number.isInteger(a)||a<0||a>=0x8000)throw Error('Invalid driver table address');
-    programs?.access?.('driver',a,1);
+    programs?.access?.('driver',a,1,role);
     if(programs?.bank)return programs.bank[a];
     if(a<load||112+a-load>=bytes.length)throw Error('Missing table $'+a.toString(16));
     return bytes[112+a-load];
@@ -34,8 +35,9 @@ export function runLegendApu(bytes,track,profile,plays,programs){
     write(call,21,pan);
   }
   function wave(call,a){
+    parts[3].wave=a;
     write(call,10,0);
-    for(let i=0;i<16;i++)write(call,32+i,read(a+i));
+    for(let i=0;i<16;i++)write(call,32+i,read(a+i,'wave'));
     write(call,10,128);
     if(!first)write(call,12,0);
     write(call,14,128|(first?parts[3].hi:7));
@@ -44,13 +46,15 @@ export function runLegendApu(bytes,track,profile,plays,programs){
   function advance(m,i){
     m.wait=(m.wait-1)&255;
     if(m.wait)return;
-    const base=word([0x6870,0x68d3,0x69ae,0x692f][i]+2*m.base);
+    const base=word(macroPointers[i]+2*m.base);
+    programs?.mark?.(base);
+    const role=['volume','vibrato','duty','pan'][i];
     for(let n=0;n<256;n++){
-      const a=base+m.pos,d=read(a);
-      if(!d){m.pos=read(a+1);continue;}
+      const a=base+m.pos,d=read(a,role);
+      if(!d){m.pos=read(a+1,role);continue;}
       m.pos=(m.pos+(i<2?2:1))&255;
       m.wait=i<2?d:d&63;
-      return i<2?read(a+1):d;
+      return i<2?read(a+1,role):d;
     }
     throw Error('Macro cycle');
   }
@@ -89,9 +93,14 @@ export function runLegendApu(bytes,track,profile,plays,programs){
       if(b!==undefined)stereo(call,ch,(b&128?16:0)|(b>>6&1));
     }
   }
-  function command(call,ch,address,op,args){
+  function command(call,ch,address,op,args,tempo){
     const t=parts[ch],{r}=t,[v,h]=args;
     origin=t.origin={ch,address};
+    if(op<192&&programs?.bank&&!programs.preview){
+      notes.push({ch,address,call,tempo,key:op>>4,wave:parts[3].wave,level:t.level,
+        duty:t.duty,pan:(pan>>(ch-1))&17,env:t.env,mod:t.mod,
+        macros:first?t.macros.map(m=>m.base):undefined});
+    }
     if(first){
       if(op<224)t.pending=op;
       else if(op>224&&op<240)t.level=op&15;
@@ -116,10 +125,12 @@ export function runLegendApu(bytes,track,profile,plays,programs){
       if(key===12)return;
       if(!noise&&t.mod===undefined)throw Error('CH'+ch+' · Set MODULATION before a note');
       if(!wav&&t.env===undefined)throw Error('CH'+ch+' · Set ENVELOPE before a note');
+      if(!noise)programs?.mark?.(t.mod);
+      if(!wav)programs?.mark?.(t.env);
       t.active=true;
       t.pitch=cursor(t.mod);
       t.volume=cursor(t.env);
-      write(call,r,wav?t.level:read(t.env+1));
+      write(call,r,wav?t.level:read(t.env+1,'volume'));
       t.base=noise?read(0x4619+key)|32768:word(0x4114+t.offset+key*2);
       write(call,r+1,t.base);
       write(call,r+2,wav?t.base>>8&7:t.base>>8);
@@ -130,34 +141,34 @@ export function runLegendApu(bytes,track,profile,plays,programs){
       switch(op&15){
         case 0:if(wav)write(call,r,t.level=v);else t.env=v|h<<8;break;
         case 4:t.mod=v|h<<8;break;
-        case 5:write(call,r-1,v);break;
+        case 5:write(call,r-1,t.duty=v);break;
         case 6:route(v);break;
         case 8:wave(call,v|h<<8);break;
         case 14:{
           const [a,b,c,d,e,f]=args.slice(ch===2?1:0);
           t.mod=a|b<<8;
           if(wav){write(call,r,t.level=c);wave(call,d|e<<8);}
-          else {t.env=c|d<<8;write(call,r-1,e);}
+          else {t.env=c|d<<8;write(call,r-1,t.duty=e);}
           route(f);
         }
       }
     }
   }
   // III uses absolute redirects in its duration/value streams.
-  function pair(m){
+  function pair(m,role){
     if(--m.wait)return;
-    if(!read(m.base))m.base=word(m.base+1);
-    m.wait=read(m.base);
+    if(!read(m.base,role))m.base=read(m.base+1,role)|read(m.base+2,role)<<8;
+    m.wait=read(m.base,role);
     m.base+=2;
-    return read(m.base-1);
+    return read(m.base-1,role);
   }
-  function update(call){
-    for(const ch of [[2],[1],[3,4]][call%3]){
+  function update(phase,call=phase){
+    for(const ch of [[2],[1],[3,4]][phase%3]){
       const t=parts[ch],{r}=t;
       if(!t.active||!t.ready)continue;
       origin=t.origin;
       if(ch!==4){
-        const p=pair(t.pitch);
+        const p=pair(t.pitch,'vibrato');
         if(p!==undefined){
           const pitch=t.base+signed(p);
           write(call,r+1,pitch);
@@ -165,11 +176,54 @@ export function runLegendApu(bytes,track,profile,plays,programs){
         }
       }
       if(ch!==3&&t.volume.wait!==255){
-        const v=pair(t.volume);
+        const v=pair(t.volume,'volume');
         if(v!==undefined){write(call,r,v);write(call,r+2,t.base>>8);}
       }
     }
   }
+  // Tetorica audition starts a fresh APU with just the selected part.
+  // Preserve table IDs, not cached bytes, so edits are heard on the next key.
+  if(programs?.preview){
+    const {note:n,midi}=programs.preview,{ch}=n,t=parts[ch];
+    const pitch=midi-36+(ch===3?12:0);
+    if(ch!==4&&(!Number.isInteger(pitch)||pitch<0||pitch>=(first?60:85)))
+      throw Error('Pitch outside the driver table');
+    t.offset=Math.floor(pitch/12)*24;
+    t.level=n.level;
+    if(ch===3){
+      if(n.wave===undefined)throw Error('No wave loaded before the note');
+      wave(1,n.wave);
+    }
+    let limit;
+    function step(i,run){
+      try{run();}
+      catch(error){
+        if(i===1||!programs.isMissing?.(error))throw error;
+        limit=error.message;
+        plays=i-1;
+      }
+    }
+    if(first){
+      for(const other of parts.slice(1))other.done=other!==t;
+      t.macros=n.macros.map(id=>cursor(id));
+      t.pending=(pitch%12)<<4;
+      let phase=0;
+      for(let i=1;i<=plays;i++)step(i,()=>{
+        if(i===1)beforeTick(i);
+        else{
+          phase=(phase+n.tempo)&255;
+          while(phase>=60){phase-=60;beforeTick(i);}
+        }
+      });
+    }else{
+      t.mod=n.mod;t.env=n.env;t.ready=1;
+      stereo(1,ch,n.pan);
+      if(ch<=2)write(1,t.r-1,n.duty??0);
+      command(1,ch,n.address,(ch===4?n.key:pitch%12)<<4,[]);
+      for(let i=1;i<=plays;i++)step(i,()=>update(n.call+i-1,i));
+    }
+    return {limit,ticks:Array.from({length:plays},(_,i)=>i?calls[i+1]??[]:[...calls[0],...calls[1]])};
+  }
   const {events}=runLegendSequence(bytes,track,profile,plays,first?{command,beforeTick}:{command,update,wait(ch,n){parts[ch].ready=n;}},programs?.bank?programs:null);
-  return {calls,origins,events,reads,notes:[]};
+  return {calls,origins,events,reads,notes};
 }

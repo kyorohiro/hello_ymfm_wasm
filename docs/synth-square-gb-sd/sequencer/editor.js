@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {legendInstructions} from '../project/legend.js';
 import {instructions,suggestions,hover,signature,branchAt,labelUses} from './language.js';
 import {bindReferences} from './references.js';
 import {compilePart} from './draft.js';
@@ -11,7 +12,7 @@ export async function createEditor(host,onChange,onLine,tables){
   m.languages.register({id:language});
   m.languages.setMonarchTokensProvider(language,{ignoreCase:true,tokenizer:{root:[
     [/;.*/,'comment'],[/[a-z_]\w*:/,'type'],[/\$[0-9a-f]+|[+-]?\d+/,'number'],
-    [/\b(note|rest|hold|octave|shift|tempo|stereo|volume|duty|wave|vibrato|counter2?|repeat2?|jumpif|jump|end)\b/,'keyword']
+    [/\b(note|noise|level|macro|wave_level|envelope|modulation|setup|skip|entry|limit|jeq|jz|control_f5|e_\w+|rest|hold|octave|shift|tempo|stereo|volume|duty|wave|vibrato|counter2?|repeat2?|jumpif|jump|end)\b/,'keyword']
   ]}});
   const dialects=new WeakMap();
   const range=(n,start,end)=>new m.Range(n,start+1,n,end+1);
@@ -141,7 +142,7 @@ export async function createEditor(host,onChange,onLine,tables){
       context.set(target()?.kind??'');
       const pos=editor.getPosition();
       const line=pos?editor.getModel()?.getLineContent(pos.lineNumber):'';
-      note.set(dialects.has(editor.getModel())&&/^\s*(?:[a-z_]\w*:\s*)?note\s/i.test(line??''));
+      note.set(dialects.has(editor.getModel())&&/^\s*(?:[a-z_]\w*:\s*)?(?:note|noise)\s/i.test(line??''));
     };
     editor.addAction({
       id:'square-gb.audition',label:'Audition Instrument',
@@ -186,8 +187,8 @@ export async function createEditor(host,onChange,onLine,tables){
       const prev=editor.getModel();
       if(prev)states.set(prev,editor.saveViewState());
       if(!models.has(part)){
-        const model=m.editor.createModel(part.text,part.compile?'plaintext':language);
-        if(!part.compile)dialects.set(model,instructions(ch));
+        const model=m.editor.createModel(part.text,language);
+        dialects.set(model,part.profile?legendInstructions(part.profile,ch):instructions(ch));
         models.set(part,model);
         function validate(){
           const errors=[];

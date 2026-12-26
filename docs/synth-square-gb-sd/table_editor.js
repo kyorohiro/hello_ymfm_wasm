@@ -3,7 +3,7 @@ const hex=n=>n.toString(16).toUpperCase().padStart(2,'0');
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 
 // Walk storage order, not execution order. Each jump ends one editable section.
-export function sections(bytes,base){
+export function sections(bytes,base,profile){
   const result=[];
   const starts=new Set();
   for(let i=0;i<bytes.length;){
@@ -16,13 +16,14 @@ export function sections(bytes,base){
     }
     if(!part.entries.length)throw Error('Expected a duration before the jump');
     if(i<bytes.length){
-      if(i+2>=bytes.length)throw Error('Incomplete jump');
-      part.jump=bytes[i+1]+256*bytes[i+2];
-      i+=3;
+      const relative=profile==='ffl1';
+      if(i+(relative?1:2)>=bytes.length)throw Error('Incomplete jump');
+      part.jump=relative?base+bytes[i+1]:bytes[i+1]+256*bytes[i+2];
+      i+=relative?2:3;
     }
     result.push(part);
   }
-  for(const part of result)if(part.jump!==null&&!starts.has(part.jump))
+  for(const part of result)if(!profile&&part.jump!==null&&!starts.has(part.jump))
     throw Error('Jump does not point to a duration in this bank');
   return result;
 }
@@ -48,7 +49,7 @@ export function bindTableEditor(field,base,read,preview){
 }
 
 export function tableGraph(root,write){
-  let base,volume;
+  let base,volume,profile;
   const canvas=root.querySelector('canvas'),ctx=canvas.getContext('2d');
   const info=root.querySelector('code');
   const [prev,next,shorter,longer,lower,higher,undo]=root.querySelectorAll('button');
@@ -87,7 +88,7 @@ export function tableGraph(root,write){
     }
     const v=value(i);
     info.textContent='$'+hex(base+i)+' · '+(volume?'Level ':'Offset ')+v+
-      ' · '+bytes[i]+' × 3 PLAY · '+hex(bytes[i])+' '+hex(bytes[i+1])+
+      ' · '+bytes[i]+(profile==='ffl1'?' ticks · ':profile==='ffl3'&&volume&&bytes[i]===255?' hold · ':' × 3 PLAY · ')+hex(bytes[i])+' '+hex(bytes[i+1])+
       (part.jump===null?' · No jump':' · Jump $'+hex(part.jump))+
       (volume?'':' · Scale '+min+'…+'+max);
     prev.disabled=!section&&!index;
@@ -98,13 +99,14 @@ export function tableGraph(root,write){
     higher.disabled=v===(volume?15:127);
     undo.disabled=!backup;
   }
-  function refresh(read,address,isVolume,start=0){
+  function refresh(read,address,isVolume,start=0,driver){
+    profile=driver;
     base=address;volume=isVolume;
     drag=backup=parts=null;
     section=index=0;
     try{
       bytes=read();
-      parts=sections(bytes,base);
+      parts=sections(bytes,base,profile);
       const target=parts.findIndex(part=>part.entries.includes(start));
       if(target>=0){
         section=target;

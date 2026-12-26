@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {legendInstruction,legendReaders} from '../analyzer/legend.js';
+import {lengths} from '../driver/legend_sequence.js';
 import {hex} from '../sequencer/tables.js';
 
 // The low nibble is a duration index, not a tick count. Keep both
@@ -97,4 +98,48 @@ export function compileLegend(part,ch,profile){
   for(const [a,row] of rows)if(row.target!==null)row.args.push(resolve(row.target,lines.get(a)));
   if(!rows.size)fail(1,'Empty channel');
   return {rows,lines,base:entry?resolve(entry,1):part.base};
+}
+
+// Use the assembler's accepted opcode list for each driver and channel.
+export function legendInstructions(profile,ch){
+  const first=profile==='ffl1',entries=new Map();
+  const controls={
+    NOTE:['key, lengthCode','Trigger a semitone (0–11) in the current octave.'],
+    NOISE:['noiseIndex, lengthCode','Select NR43 from the noise table (0–11) and trigger CH4.'],
+    REST:['lengthCode','Silence the channel.'],
+    HOLD:['lengthCode','Continue the current sound without a new attack.'],
+    LEVEL:['gain','Scale the volume macro by 1–15.'],
+    TEMPO:['byte','Shared clock increment per PLAY, not BPM. '+(first?'60 units per tick.':'Two ticks per carry.')],
+    OCTAVE:['octave','Set the pitch table octave for following notes.'],
+    SHIFT:['shiftCode','Codes 0–3 raise by 1–4 octaves, 4–7 lower by 1–4.'],
+    MACRO:['selector','Low six bits select an index. Add $00 for level, $40 pitch, $80 duty or $C0 pan.'],
+    CONTROL_F5:['byte','Observed operand. Audio effect unknown.'],
+    WAVE:first?['waveIndex','Copy 16 bytes from the indexed waveform to CH3.']:['waveLo, waveHi','Load Wave RAM from a little-endian address.'],
+    WAVE_LEVEL:['level','Set CH3 NR32 output level.'],
+    ENVELOPE:['envLo, envHi','Select duration / envelope register pairs by little-endian address.'],
+    MODULATION:['pitchLo, pitchHi','Select duration / signed period offset pairs by little-endian address.'],
+    DUTY:['duty','Upper two bits set pulse duty.'],
+    STEREO:['routing','0 off, 1 right, 2 left, 3 both.'],
+    SETUP:[(ch===2?'tempo, ':'')+'pitchLo, pitchHi, '+(ch===3?'level, waveLo, waveHi':'envLo, envHi, duty')+', routing','Configure this channel in one command. Table pointers use low byte first.'],
+    COUNTER:[first?'passes':'byte','Set the first repeat counter.'],
+    COUNTER2:['byte','Set the second repeat counter.'],
+    JUMP:['target','Jump to a label in this channel.'],
+    JEQ:['byte, target','Jump when the first counter equals the byte.'],
+    JZ:['target','Jump if no repeats remain.'],
+    REPEAT:['target',first?'Jump and subtract one if any additional passes remain.':'Decrement the first counter and jump if nonzero.'],
+    REPEAT2:['target','Decrement the second counter and jump if nonzero.'],
+    SKIP:['byte','Consume one byte. Further effects unconfirmed.'],
+    END:['','End this channel.'],
+    LIMIT:['','Stop at the edge of the observed sequence. Project directive.'],
+    ENTRY:['target','Start at this label. Place before all instructions. Project directive.']
+  };
+  const {names}=dialect(profile,ch);
+  for(const name of [...names.keys(),'ENTRY','LIMIT']){
+    const [syntax,detail]=controls[name.replace(/^E_/,'')];
+    const rows=names.get(name),args=syntax?syntax.split(', '):[];
+    const opcode=rows?hex(rows[0].op,2)+(rows.length>1?'–'+hex(rows.at(-1).op,2):''):'Project';
+    const description=detail+(args.includes('lengthCode')?' Length code → ticks · '+lengths[profile].map((v,i)=>i+'→'+v).join(', '):'');
+    entries.set(name,{profile,ch,name,opcode,args,description,syntax:(name+' '+syntax).trim()});
+  }
+  return entries;
 }

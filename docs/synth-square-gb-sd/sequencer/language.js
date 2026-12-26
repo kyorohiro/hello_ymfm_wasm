@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {lengths as legendLengths} from '../driver/legend_sequence.js';
 import {assemble,commands,lengths,names} from '../sequence_text.js';
 
 const code=n=>'$'+n.toString(16).toUpperCase().padStart(2,'0');
@@ -51,7 +52,7 @@ export function hover(line,offset,entries){
   const entry=entries.get(name);
   if(!entry||offset<start||offset>=start+name.length)return;
   // Length, pitch and octave are encoded in the opcode itself.
-  if(['NOTE','HOLD','REST','OCTAVE','SHIFT'].includes(name)){
+  if(!entry.profile&&['NOTE','HOLD','REST','OCTAVE','SHIFT'].includes(name)){
     try{
       const [op]=assemble(line,entry.ch,0);
       return {start,entry:{...entry,opcode:code(op)}};
@@ -172,10 +173,18 @@ export function suggestions(line,offset,entries,allLines){
       const targets=[...destinations(allLines()).values()].filter(Boolean).reverse();
       return values(targets.map(t=>t.name),targets.map(describe));
     }
+    case 'lengthCode':{
+      const ticks=legendLengths[entry.profile];
+      return values([...ticks.keys()],ticks.map(t=>t+' ticks'));
+    }
+    case 'key':case 'noiseIndex':return values([...Array(12).keys()]);
+    case 'gain':return values(Array.from({length:15},(_,i)=>i+1));
+    case 'passes':return values([1,2,3]);
+    case 'shiftCode':return values([0,1,2,3,4,5,6,7],['+1','+2','+3','+4','−1','−2','−3','−4']);
     case 'pitch':return values(names);
     case 'length':return values(lengths);
     case 'shift':return values([-4,-3,-2,-1,'+1','+2','+3','+4']);
-    case 'octave':return values([0,1,2,3,4,5,6,7]);
+    case 'octave':return values(entry.profile==='ffl1'?[0,1,2,3,4]:[0,1,2,3,4,5,6,7]);
     case 'routing':return values([0,1,2,3],routing);
     case 'level':return values([0,32,64,96].map(code),levels);
     case 'duty':return values([0,64,128,192].map(code),duty);

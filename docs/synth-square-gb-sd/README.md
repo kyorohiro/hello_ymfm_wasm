@@ -25,7 +25,10 @@ GBS を開くと別 Project に全曲の冒頭120秒で実行された命令と�
 
 - `NOTE 2, 6` の先頭は半音番号 0–11、末尾は長さコード（I は 0–14、III は 0–15）。III の CH4 は `NOISE 2, 6` の先頭でノイズ表を引く。数値は10進、$付きは16進。複数バイトの表アドレスは下位、上位の順。分岐はラベル名。
 - `LIMIT` は観測範囲の境界。テンポ変更などでここに達すると、未取得の命令を再生せずエラーで停止する。共有表は tables/driver/ の番地と16進バイトを編集できる。[音長とレジスター制御](SPEC.md#legend-apu)
-- I と III は Project のテキスト編集・構文検査・行追従に対応。以降の Edit copy、専用補完、グラフ編集、右クリック単音試奏は II と Adventure 用。
+- **☰ → New Project… → Template** から原本なしでも始められる。I と III の例は合成したテスト音。音程表は平均律から算出し、波形や変調も独自に作成している。
+- Monaco で命令にマウスを重ねると、CH・版に対応した引数と命令の説明が出る。Ctrl+Space で補完。音長コードの候補には tick 数も表示する。Analyzer の Edit copy は II と Adventure 専用。
+- **NOTE / NOISE → 右クリック → Audition Instrument** で単音試奏。Volume、Vibrato、Wave を開き、グラフを編集して鍵を押し直す。CH4 はどの鍵でも選んだ Noise が鳴る。表の一部しかない音は取得範囲で止まり、試奏欄に理由が出る。
+- I の MACRO（音量・音程）や WAVE、III の ENVELOPE、MODULATION、WAVE、SETUP 内のポインターを Cmd/Ctrl＋クリックすると該当する表へ移動する。新規取込では tables/driver/ 内の volume_、vibrato_、wave_ で始まるファイルがグラフ編集に対応。旧版の番地のみのファイルは16進編集のまま。
 
 ## M5 までにできること
 
@@ -46,7 +49,7 @@ GBS がなくても初期 Project の `main.seq` で始められる。CH1 の NO
 
 **＋** または **☰ → New Project…** で作成方法を選ぶ。
 
-- **Template** で名前を付け、聖剣伝説（FFA、初期値）か Sa・Ga2（FFL2）を選ぶ。どちらも GBS なしで自作用の単音の例から始められる。
+- **Template** で名前を付け、聖剣伝説（FFA、初期値）または Sa・Ga1〜3 を選ぶ。いずれも GBS なしで自作用の単音の例から始められる。
 - **GBS / ZIP…** でファイルを選ぶ。作品は自動判定する。GBS Analyzer の **Open GBS / ZIP…** や **☰ → Import → GBS / ZIP…** からも同じ操作ができる。4作品の[確認済みの GBS](SPEC.md) を開くと、解析に成功した時点で全曲と共有表を取り込んだ新しい Project に切り替わる。名前は GBS ファイル名。同名の場合は連番で区別する。ZIP に複数の GBS があるときは最初の1本を処理し、GBS Analyzer で別の GBS の曲を選ぶとそのファイルも処理する。同じ取り込み内で曲や解析時間を変えても Project は重複しない。
 - **GBS Analyzer** で原本を解析する。未対応の版は解析可能な範囲で APU を表示し、Project は維持する。Analyzer の Edit copy は別の一時編集で、Project の保存対象外。
 - 左の **Files** は右側と独立してスクロールできる。ファイルを選ぶと右側で編集できる。狭い画面では一覧が上に移動する。ヘッダーの **Files** で表示を切り替える。

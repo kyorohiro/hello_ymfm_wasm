@@ -8,12 +8,13 @@ import {projectFiles,sequencePath,sequenceText,tablePath,tableText} from './file
 // The caller has already matched the wrapper digest. Only map bytes touched
 // by table reads, including the jump bytes consumed by the table interpreter.
 export function importTracks(bytes,profile,digest,seconds=120){
-  const entries=[],owners=[],starts=new Set(),load=bytes[6]|bytes[7]<<8;
-  function access(kind,address,length){
+  const entries=[],owners=[],roles=[],starts=new Set(),load=bytes[6]|bytes[7]<<8;
+  function access(kind,address,length,role){
     for(let i=address;i<address+length;i++){
       if(i<load||i>=0x8000||112+i-load>=bytes.length)throw Error('Invalid table range');
       if(owners[i]&&owners[i]!==kind)throw Error('Incompatible shared table types at '+hex(i));
       owners[i]=kind;
+      if(role)roles[i]=role;
     }
   }
   // Include adjacent keys, even if no original note needed them.
@@ -26,7 +27,7 @@ export function importTracks(bytes,profile,digest,seconds=120){
   }
   for(let track=1;track<=bytes[4];track++){
     if(profile==='ffl1'||profile==='ffl3'){
-      const {events}=modelWindow(bytes,track,profile,seconds,{access});
+      const {events}=modelWindow(bytes,track,profile,seconds,{access,mark:a=>starts.add(a)});
       entries.push({path:sequencePath(track),data:sequenceText(legendParts(bytes,profile,events))});
       continue;
     }
@@ -44,8 +45,8 @@ export function importTracks(bytes,profile,digest,seconds=120){
     const kind=owners[i];
     if(!kind){i++;continue;}
     const base=i++;
-    while(owners[i]===kind&&!starts.has(i))i++;
-    entries.push({path:tablePath(kind,hex(base).slice(1)),
+    while(owners[i]===kind&&roles[i]===roles[base]&&!starts.has(i))i++;
+    entries.push({path:tablePath(kind,(roles[base]?roles[base]+'_':'')+hex(base).slice(1)),
       data:tableText(base,bytes.subarray(112+base-load,112+i-load))});
   }
   return projectFiles(profile,entries,{digest,seconds,tracks:bytes[4]});

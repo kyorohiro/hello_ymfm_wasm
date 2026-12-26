@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {macroAddress,legendTableAt} from './legend_tables.js';
 import {compileLegend} from './legend.js';
 import {newProject,openProject,saveProject,runProject,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
   sequencePath,tablePath,tableText,readTable,extensions} from './files.js';
@@ -67,12 +68,26 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
         button.textContent=label+' '+hex(address);
         button.onclick=()=>{
           try{
-            const file=linked().find(kind,address);
+            const file=linked().find(legend()?'driver':kind,address);
             if(!file)throw Error('Missing '+kind+' table at '+hex(address));
             openTable({path:file.path,offset:address-file.base});
           }catch(error){report(error);}
         };
         root.append(button);
+      }
+      if(legend()){
+        if(n.macros){
+          root.append('Level '+n.level);
+          table('volume',macroAddress(linked(),n.macros[0]));
+          table('vibrato',macroAddress(linked(),64+n.macros[1]));
+        }else{
+          if(n.ch===3)root.append('NR32 '+hex(n.level,2));
+          else table('volume',n.env);
+          if(n.ch===4)root.append('Noise '+n.key+' · All keys retrigger this sound');
+          else table('vibrato',n.mod);
+        }
+        if(n.ch===3)table('wave',n.wave);
+        return;
       }
       if(n.ch===3){
         root.append('NR32 '+hex(n.volume,2));
@@ -149,7 +164,8 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   function refreshGraph(offset=0){
     graph.hidden=waves.hidden=true;
     if(!path.startsWith('/tables/'))return;
-    const kind=path.split('/')[2];
+    let kind=path.split('/')[2];
+    if(kind==='driver')kind=/^\/tables\/driver\/(wave|volume|vibrato)_/.exec(path)?.[1]??kind;
     const hint=$('projectHint');
     try{
       const {base,bytes}=readTable(text.value,path);
@@ -163,7 +179,12 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
         graph.hidden=false;
         const volume=kind==='volume';
         $('projectValue').textContent=volume?'Level':'Pitch offset';
-        loadGraph(()=>bytes,base,volume,offset);
+        loadGraph(()=>bytes,base,volume,offset,legend()?current.profile:undefined);
+        if(legend()){
+          hint.textContent=(volume?'Level 0–15 · Low nibble preserved':'Signed pitch offset')+
+            ' · Drag vertically to edit. '+(current.profile==='ffl1'?'00 + byte offset jumps within this macro.':'00 + low, high bytes jumps to an address.');
+          return;
+        }
         hint.textContent=(volume?'CH1 / CH2 · Level 0–15':'CH1–3 · Signed period offset')+
           ' · Drag vertically to edit. Hex pairs are duration / value. 00 lo hi jumps to an address.';
       }
@@ -173,7 +194,11 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   let tables;
   const linked=()=>tables??=linkTables(fs);
   function lookup(line,column){
-    if(path!==song||!/^\s*(?:[a-z_]\w*:\s*)?(?:volume|wave|vibrato)\s/i.test(line))return;
+    if(path!==song)return;
+    if(legend()){
+      try{return legendTableAt(linked(),current.profile,channel,line,column);}catch{return;}
+    }
+    if(!/^\s*(?:[a-z_]\w*:\s*)?(?:volume|wave|vibrato)\s/i.test(line))return;
     try{return linked().tableAt(line,channel,column);}catch{return;}
   }
   function openTable(hit){
@@ -223,9 +248,12 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       linked().resolveTable(kind,name);
     hint.textContent='Right-click NOTE to audition its instrument, or a table name / $address to edit it.';
     if(legend()){
-      hint.textContent=(current.profile==='ffl1'?'I · NOTE 0–11, length code 0–14':'III · NOTE / CH4 NOISE 0–11, length code 0–15')+' · $hex operands · JUMP label';
+      hint.textContent=(current.profile==='ffl1'?'I · NOTE 0–11, length code 0–14':'III · NOTE / CH4 NOISE 0–11, length code 0–15')+' · Right-click NOTE or NOISE to audition. Ctrl/Cmd-click table operands.';
       const profile=current.profile;
-      for(const part of Object.values(parts))part.compile=ch=>compileLegend(part,ch,profile);
+      for(const part of Object.values(parts)){
+        part.profile=profile;
+        part.compile=ch=>compileLegend(part,ch,profile);
+      }
     }
     if(view){
       editor.restoreView(view);

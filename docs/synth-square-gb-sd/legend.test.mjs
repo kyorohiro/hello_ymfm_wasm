@@ -147,11 +147,29 @@ for(const [profile,count,total] of [['ffl1',17,250079],['ffl3',20,308236]]){
     const bytes=new Uint8Array(readFileSync(path));
     const digest=createHash('sha256').update(bytes).digest('hex');
     const fs=await importProject(projectZip(importTracks(bytes,profile,digest)));
-    let writes=0,edited=false;
+    let writes=0,edited=false,previews=0,limited=0;
+    const tables=linkTables(fs);
+    for(const {path,data} of fs.list()){
+      if(!/\/(volume|vibrato)_/.test(path))continue;
+      const {bytes,base}=readTable(data,path);
+      assert(sections(bytes,base,profile).length);
+    }
     for(let t=1;t<=count;t++){
       const ref=captureWindow(createGbsDriver(bytes,t),120).trace;
       const file=sequencePath(t);
-      for(const model of [modelWindow(bytes,t,profile,120),runProject(fs,file,120)])
+      const standalone=runProject(fs,file,120);
+      const seen=new Set();
+      for(const n of standalone.notes){
+        const id=[n.ch,n.env,n.mod,n.macros,n.wave,n.duty,n.pan,n.level,n.tempo,n.ch===4?n.key:0,n.call%3].join(',');
+        if(seen.has(id))continue;
+        seen.add(id);
+        const {ticks,limit}=auditionProjectNote(tables,profile,n,60);
+        assert(ticks.length>0);
+        assert.equal(ticks.length<180,!!limit);
+        previews++;
+        if(limit)limited++;
+      }
+      for(const model of [modelWindow(bytes,t,profile,120),standalone])
         assert.equal(compareWrites(ref,model.trace,model),null);
       writes+=ref.words.length;
       if(edited)continue;
@@ -165,6 +183,7 @@ for(const [profile,count,total] of [['ffl1',17,250079],['ffl3',20,308236]]){
       edited=!!compareWrites(ref,changed);
     }
     assert.equal(writes,total);
+    assert.deepEqual([previews,limited],profile==='ffl1'?[789,92]:[603,0]);
     assert(edited);
   });
 }
@@ -199,5 +218,49 @@ for(const profile of ['ffl1','ffl3']){
     const ref=captureWindow(createGbsDriver(bytes,1),5).trace;
     const model=modelWindow(bytes,1,profile,5);
     assert.equal(compareWrites(ref,model.trace,model),null);
+  });
+}
+
+import {newProject,linkTables,auditionProjectNote,readTable} from './project/files.js';
+import {legendInstructions} from './project/legend.js';
+import {legendTableAt} from './project/legend_tables.js';
+import {hover,suggestions} from './sequencer/language.js';
+import {sections} from './table_editor.js';
+
+for(const profile of ['ffl1','ffl3']){
+  const first=profile==='ffl1';
+  test(profile+' · driver-specific completions, hover and pointer navigation',()=>{
+    const entries=legendInstructions(profile,1);
+    assert.equal(suggestions('NOTE 0, ',8,entries).length,first?15:16);
+    assert.equal(suggestions('OCTAVE ',7,entries).length,first?5:8);
+    assert.match(hover('NOTE 0, 2',2,entries).entry.description,/Length code/);
+    assert.equal(entries.has('MACRO'),first);
+    assert(!entries.has('NOISE'));
+    if(!first)assert(legendInstructions(profile,4).has('NOISE'));
+    const tables=linkTables(newProject(profile));
+    const hit=legendTableAt(tables,profile,1,first?'MACRO $00':'ENVELOPE $00, $50',first?7:15);
+    assert.equal(hit.path,'/tables/driver/volume_lead.dat');
+    const data=newProject(profile).get(hit.path);
+    const {base,bytes}=readTable(data.data,data.path);
+    assert.equal(sections(bytes,base,profile)[0].jump,base);
+  });
+  test(profile+' · original template, isolated attacks and table edits',async()=>{
+    const fs=await importProject(projectZip(newProject(profile)));
+    const render=()=>runProject(fs,'/sequences/main.seq',5);
+    const {notes,trace}=render();
+    assert.deepEqual(notes.map(n=>n.ch),first?[1,3]:[1,3,4]);
+    const play=(n,midi=60)=>auditionProjectNote(linkTables(fs),profile,n,midi).ticks.flat();
+    const pulse=play(notes[0]);
+    assert.notDeepEqual(pulse,play(notes[0],61));
+    assert(play(notes[1]).some(w=>w>>8===32));
+    if(!first)assert.deepEqual(play(notes[2]),play(notes[2],72));
+    for(const [name,from,to,n] of [['volume_lead','B2','82',0],['vibrato_lead','03 FD','03 FB',0],['wave_triangle','01','AB',1]]){
+      const path='/tables/driver/'+name+'.dat',before=play(notes[n]);
+      const old=fs.get(path).data;
+      fs.writeText(path,old.replace(from,to));
+      assert.notDeepEqual(play(notes[n]),before);
+      assert.notDeepEqual(render().trace,trace);
+      fs.writeText(path,old);
+    }
   });
 }

@@ -2,7 +2,7 @@
 import {legendInstruction,legendReaders} from '../analyzer/legend.js';
 
 // BGM sequence clock only. No CPU, trace, APU emulation or SFX arbitration.
-const lengths={
+export const lengths={
   ffl1:[96,72,48,36,32,24,18,16,12,9,8,6,4,3,2],
   ffl3:[144,96,72,48,36,32,24,18,16,12,9,8,6,4,3,2]
 };
@@ -47,7 +47,7 @@ export function runLegendSequence(bytes,track,profile,plays,listener={},programs
         }
         const [value,target]=row.args;
         events.push({call,channel,address});
-        listener.command?.(call,channel,address,op,row.args);
+        listener.command?.(call,channel,address,op,row.args,tempo);
         t.pc+=size;
         if(op<0xe0){
           t.wait=lengths[profile][op&15];

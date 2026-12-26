@@ -230,6 +230,43 @@ async function check(engine){
     await page.waitForFunction(()=>window.starts===2);
     await page.evaluate(()=>{delete window.starts;delete window.good;delete window.previous;});
     assert.equal(await page.locator('[data-panel]').count(),0);
+    for(const profile of ['ffl1','ffl3']){
+      await page.click('#newProject');
+      await page.click('#fromTemplate');
+      await page.selectOption('#projectProfile',profile);
+      await page.click('#newDialog .primary');
+      const channels=page.locator('#projectChannels button:visible');
+      assert.equal(await channels.count(),profile==='ffl3'?4:3);
+      for(const ch of profile==='ffl3'?[1,3,4]:[1,3]){
+        await channels.nth(ch-1).click();
+        const command=ch===4?'NOISE':'NOTE';
+        await page.locator('#projectEditor .view-line').getByText(command,{exact:true}).first().click({button:'right'});
+        await auditionItem.hover();
+        await page.waitForTimeout(300);
+        await auditionItem.click();
+        await page.waitForSelector('#projectKeys button');
+        await page.evaluate(()=>window.good=false);
+        await page.keyboard.down('a');
+        await page.waitForFunction(()=>window.good);
+        await page.keyboard.up('a');
+        const fields=page.locator('#projectSettings button');
+        if(ch===3){
+          await fields.getByText(/Wave/).click();
+          await page.waitForSelector('#projectWave canvas');
+        }else{
+          await fields.getByText(/Volume/).click();
+          await page.waitForSelector('#projectGraph canvas');
+          await page.locator('#projectGraph').getByLabel('Decrease value').click();
+          await page.evaluate(()=>window.changed=false);
+          await page.keyboard.down('a');
+          await page.waitForFunction(()=>window.changed);
+          await page.keyboard.up('a');
+        }
+        await page.click('#backToSequence');
+        await page.click('#projectClose');
+      }
+      await page.click('#toAnalyzer');
+    }
     const analyzer=page.url();
     for(const [file,channels] of [[process.env.FFL3_GBS,4],[process.env.FFL1_GBS,3]]){
       if(!file)continue;
