@@ -41,6 +41,29 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 #flowRows.waiting tr[aria-current]{background:#e1ede8;box-shadow:none}
 #flowSound{min-width:min(14em,100%);min-height:1.5em;margin:0;font-variant-numeric:tabular-nums}
 #flowPause{min-width:6em}
+#pianoRoll{margin:6px 0 10px}
+#pianoRoll summary{cursor:pointer;font-weight:650;color:#095f54}
+.rollPanel{display:grid;grid-template-columns:52px minmax(0,1fr);background:#172e31;color:#fafaf6;border-radius:7px;overflow:hidden;margin-top:5px}
+.rollView{overflow-x:auto}
+.rollGrid,.rollLane,.rollScale{position:relative}
+.rollScale,.rollLabel,.rollInfo{display:block;font:12px/20px monospace}
+.rollScale{height:20px;color:#bbd6ce;overflow:hidden}
+.rollScale span{position:absolute;padding-left:3px}
+.rollLabels{text-align:center;background:#233f42}
+.rollLabel,.rollLane{border-top:1px solid #58716d}
+.rollLabel small{display:block;color:#bbd6ce;letter-spacing:0;font-size:10px;line-height:13px}
+.rollOctave{position:absolute;width:100%;border-top:1px solid #365356}
+.rollBlock{container-type:inline-size}
+@container (width < 30px){.rollBlock span{display:none}}
+.rollLane{background-image:linear-gradient(to right,#385253 1px,transparent 1px);--ink:#99ddc6}
+.rollLane[data-channel="2"]{--ink:#ffc581}
+.rollLane[data-channel="3"]{--ink:#a7ceff}
+.rollBlock{position:absolute;display:block;overflow:hidden;height:15px;padding:0;white-space:nowrap;background:var(--ink);color:#172e31;border:1px solid #172e31;border-radius:3px;font:bold 11px/13px monospace}
+.rollBlock.hold{background:transparent;border:1px dashed var(--ink);color:var(--ink)}
+.rollBlock.rest{background:#425859;color:white}
+.rollBlock:focus,.rollBlock:hover{outline:2px solid white;outline-offset:-2px}
+.rollCursor{position:absolute;top:0;bottom:0;width:2px;transform:translateX(-1px);background:#ff7161;z-index:1;pointer-events:none}
+.rollInfo{overflow:auto;white-space:nowrap}
 </style>
 <header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>DRIVER LAB · 01</small></header>
 <nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">Instrument tables</button></nav>
@@ -122,6 +145,12 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 </div>
 <code id="flowPC" aria-label="Last instruction per channel, line or byte offset"></code>
 <code id="flowWrites" aria-label="APU writes this PLAY"></code>
+<details id="pianoRoll" open hidden>
+<summary>Piano Roll<span class="rollLimit"></span></summary>
+<div class="rollPanel"><div class="rollLabels"></div>
+<div class="rollView"><div class="rollGrid"><div class="rollCursor" hidden></div></div></div></div>
+<code class="rollInfo" aria-live="polite"></code>
+</details>
 <output id="flowStatus"></output>
 <div class="scroll" style="max-height:320px"><table>
 <thead><tr><th>PLAY</th><th>CH</th><th>PC</th><th>Instruction</th><th>Period code</th><th>Counter 1</th><th>Counter 2</th><th>Next PC</th></tr></thead>

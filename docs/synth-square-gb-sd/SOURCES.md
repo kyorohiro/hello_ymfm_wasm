@@ -127,3 +127,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## Loop trace の再生位置とステップ表示
 
 [既存の命令・書き込みタイミング](flow.js) と [観測記録](PROBES.md) に基づく [再生制御](flow_player.js)、[行番号の記録](sequence_text.js)、[画面との連動](app.js)。[全600区間の境界と再開位置の試験](flow_player.test.mjs)、[Chromium / WebKit の操作試験](../../scripts/check_square_gb_sd_browser.cjs)。Pause と Step PLAY は TETORICA の試奏機能。追加の GBS 観測は行っていない。
+
+## Piano Roll
+
+[実験 C・G・H・I・L](PROBES.md) と [実行順と音長境界](flow.js) に基づく [表示モデルと画面](piano_roll.js)。[反復・奇数音長・休符後の継続・CH3の表示試験](piano_roll.test.mjs) と [Chromium / WebKit の操作試験](../../scripts/check_square_gb_sd_browser.cjs)。描画は TETORICA 独自の機能。新しい GBS 観測は行っていない。

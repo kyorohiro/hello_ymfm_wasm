@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
+import {bindRoll} from './piano_roll.js';
 import {flowPlayer,frame} from './flow_player.js';
 import {assemble,toSource} from './sequence_text.js';
 import {disassemble} from './sequence.js';
@@ -104,6 +105,7 @@ function decode(){
 }
 $('hex').oninput=$('channel').onchange=$('profile').onchange=decode;decode();
 let context,engine,source,generation=0;
+const roll=bindRoll($('pianoRoll'));
 let held=null,transport=null;
 let marked=[];
 function clearMarks(){
@@ -115,6 +117,7 @@ function stop(){
   generation++;
   transport?.stop();
   transport=null;
+  roll.position(null);
   clearMarks();
   $('flowPause').disabled=true;
   $('flowPause').textContent='Pause';
@@ -359,6 +362,7 @@ let currentFlow,flowTimeline;
 function showFlow(){
   stop();
   currentFlow=null;
+  roll.render([]);
   $('flowStep').disabled=$('flowPlay').disabled=true;
   const body=$('flowRows');
   body.replaceChildren();
@@ -391,6 +395,7 @@ function showFlow(){
       for(const value of [call,channel,'$'+hex(pc,4),command,period===null?'—':'$'+hex(period,3),before+' → '+counter,(step.priorSecond??'—')+' → '+(step.second??'—'),next===null?'—':'$'+hex(next,4)])
         row.insertCell().textContent=value;
     }
+    roll.render(tracks);
     currentFlow=tracks;
     flowTimeline=timeline;
     $('flowStep').disabled=$('flowPlay').disabled=false;
@@ -420,6 +425,7 @@ function monitor(calls){
   const viewport=$('flowRows').closest('.scroll');
   let latest=0;
   return (state,call)=>{
+    roll.position(call);
     const end=state==='End';
     $('flowPause').disabled=end;
     $('flowPause').textContent=state==='Paused'?'Resume':'Pause';
