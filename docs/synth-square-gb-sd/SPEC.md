@@ -333,7 +333,7 @@ CH2、CH1、CH3 の順の16ビットリトルエンディアン3本と、各 CH 
 
 | Files | 内容 |
 | --- | --- |
-| /project.json | 形式、ドライバー。取り込み時は原本の SHA-256、調査秒数、曲数も記録 |
+| /project.json | 形式、ドライバー、表示名（旧ファイルでは省略可）。取り込み時は原本の SHA-256、調査秒数、曲数も記録 |
 | /sequences/track-01.seq | 選曲番号順。CH1、CH2、CH3 の各開始番地と命令ソースを1曲にまとめる |
 | /tables/volume/*.vol | CH1 / CH2 の VOLUME 参照先。CH3 は直接値 |
 | /tables/vibrato/*.vib | VIBRATO の参照先。暗黙の初期番地も必要 |

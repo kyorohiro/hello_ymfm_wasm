@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {importTracks} from '../project/import.js';
+import {saveProject} from '../project/files.js';
 import {modelWindow,compareWrites} from '../driver/apu.js';
 import {compareFetches} from '../driver/sequence.js';
 import {observeSequence} from './gbs_sequence.js';
@@ -30,6 +32,10 @@ self.onmessage=async({data})=>{
       }catch(error){
         report.fetchCheck='Comparison stopped · '+error.message;
       }
+    }
+    if(data.createProject&&report.model){
+      try{report.project=saveProject(importTracks(data.bytes,report.sequence.profile,digest));}
+      catch(error){report.importError=error.message;}
     }
     self.postMessage(report,[...Object.values(report.trace),...Object.values(report.model??{})].map(array=>array.buffer));
   }catch(error){self.postMessage({error:error.message});}

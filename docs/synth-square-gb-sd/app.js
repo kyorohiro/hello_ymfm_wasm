@@ -34,9 +34,9 @@ async function prepareApu(ticket,current=()=>true){
 const project=bindProject(stop,async current=>{
   const apu=await prepareApu(generation,current);
   if(apu)return {apu,context};
-});
+},restoreAnalyzer);
 const gbsMonitor=createMonitor('gbsMonitor');
-let tracks,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
+let session,measuredKey,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
 function transport(state,message=state){
   const bar=$('transport');
   if(bar.dataset.state!==state){
@@ -122,7 +122,6 @@ $('gbsStep').onclick=()=>gbsPlayer?gbsPlayer.step():startGbs(true);
 $('gbsPause').onclick=()=>{sequenceView.release();gbsPlayer?.toggle();};
 $('gbsStop').onclick=()=>stop();
 function clear(){
-  project.source(null);
   if(gbsTrace)stop();
   listing.clear();sequenceView.load(null);
   modelTrace=gbsTrace=null;$('gbsControls').hidden=true;
@@ -157,10 +156,14 @@ function inspect(intervals){
 }
 function measure(){
   clear();
-  const t=tracks?.get($('track').value);
+  const key=$('track').value;
+  const t=session?.tracks.get(key);
   if(!t)return;
   const w=worker=new Worker(new URL('./analyzer/worker.js',import.meta.url),{type:'module'});
-  $('report').textContent='Measuring…';
+  const entry=session.projects.get(t.bytes);
+  const createProject=!entry;
+  const name=key.slice(5).replace(/ #\d+$/,'').split('/').pop();
+  $('report').textContent=createProject?'Checking driver and importing tracks…':'Measuring…';
   function finish(message){
     if(worker!==w)return;
     clear();$('report').textContent=message;
@@ -171,8 +174,7 @@ function measure(){
     if(worker!==w)return;
     if(data.error)return finish(data.error);
     finish(data.seconds+' s · '+data.waveBytes+' Wave RAM byte writes');
-    gbsTrace=data.trace;
-    if(data.model)project.source({bytes:t.bytes,profile:data.sequence.profile,digest:data.digest,track:t.track});
+    gbsTrace=data.trace;measuredKey=key;
     transport('Ready');
     modelTrace=data.model;
     $('driverChoice').hidden=!modelTrace;
@@ -192,18 +194,51 @@ function measure(){
         c.firstPitch==null?'—':(c.firstPitch/44.1).toFixed(2)+' ms'])row.insertCell().textContent=value;
     });
     $('log').textContent=data.recent.map(e=>(e.frame/44100).toFixed(5)+' s   $'+hex(e.address,4)+'   $'+hex(e.value)).join('\n');
+    if(data.project){
+      const source={session,key,track:t.track};
+      session.projects.set(t.bytes,project.importGbs(data.project,name,source));
+    }else if(!data.model){
+      $('report').textContent+=' · Analyzer only. Project unchanged.';
+    }else if(data.importError){
+      $('report').textContent+=' · Import failed: '+data.importError;
+    }else if(entry){
+      entry.source.key=key;
+    }
   };
-  w.postMessage({...t,seconds:Number($('seconds').value)});
+  w.postMessage({...t,createProject,seconds:Number($('seconds').value)});
 }
-$('track').onchange=$('seconds').onchange=measure;
+function loadTracks(next,key){
+  session=next;
+  $('track').replaceChildren(...Array.from(session.tracks.keys(),p=>new Option(p.slice(5),p)));
+  $('track').value=key;$('track').hidden=false;measure();
+}
+function restoreAnalyzer(source){
+  version++;
+  if(source&&source.session===session&&source.key===measuredKey&&gbsTrace)return;
+  clear();session=null;$('track').hidden=true;
+  $('track').replaceChildren();
+  $('report').textContent='Import a GBS or ZIP to inspect the original driver.';
+  if(source)loadTracks(source.session,source.key);
+}
+$('track').onchange=()=>{
+  const key=$('track').value;
+  const entry=session.projects.get(session.tracks.get(key).bytes);
+  if(entry&&entry.id!==$('projectSelect').selectedIndex){
+    entry.source.key=key;
+    project.activate(entry);
+  }else measure();
+};
+$('seconds').onchange=measure;
+$('importGBS').onclick=()=>$('file').click();
 $('file').onchange=async()=>{
-  const ticket=++version,file=$('file').files[0];if(!file)return;
-  clear();tracks=null;$('track').hidden=true;$('report').textContent='Reading…';
+  const file=$('file').files[0];if(!file)return;
+  $('file').value='';
+  const ticket=++version;
+  project.analyze();clear();session=null;$('track').hidden=true;$('report').textContent='Reading…';
   try{
-    const session=await gbsTracks(file);if(ticket!==version)return;
-    tracks=session.tracks;
-    $('track').replaceChildren(...Array.from(tracks.keys(),p=>new Option(p.slice(5),p)));
-    $('track').value=session.first;$('track').hidden=false;measure();
+    const next=await gbsTracks(file);if(ticket!==version)return;
+    next.projects=new Map();
+    loadTracks(next,next.first);
   }catch(error){if(ticket===version)$('report').textContent=error.message;}
 };
 window.addEventListener('pagehide',()=>{
@@ -216,5 +251,5 @@ window.addEventListener('pagehide',()=>{
   context=null;
 });
 window.addEventListener('pageshow',event=>{
-  if(event.persisted&&tracks)measure();
+  if(event.persisted&&session)measure();
 });

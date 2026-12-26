@@ -4,12 +4,12 @@ import {newProject,openProject,saveProject,runProject,linkTables,sequenceText,re
 import {flowPlayer} from '../flow_player.js';
 import {renderWindow} from '../analyzer/gbs_playback.js';
 
-export function bindProject(stopAnalyzer,audio){
+export function bindProject(stopAnalyzer,audio,restoreAnalyzer){
   const $=id=>document.getElementById(id);
   const panel=$('project'),text=$('projectText'),host=$('projectEditor'),status=$('projectStatus');
   const play=$('projectPlay'),pause=$('projectPause'),halt=$('projectStop');
   const tabs=[...$('projectChannels').children];
-  let fs,song,path,parts,channel=1,editor,loading,dirty=false,task,player,source,worker;
+  let fs,song,path,parts,channel=1,editor,loading,task,player,current;
   function stop(){
     task=null;player?.stop();player=null;
     halt.disabled=pause.disabled=true;play.disabled=false;
@@ -18,7 +18,7 @@ export function bindProject(stopAnalyzer,audio){
   }
   function changed(){
     if(task)stop();
-    dirty=true;status.textContent='Edited · Save project to keep changes';
+    current.dirty=true;label();status.textContent='Edited · Save project to keep changes';
   }
   $('toggleFiles').onclick=()=>{
     const tree=$('projectTree');
@@ -41,6 +41,7 @@ export function bindProject(stopAnalyzer,audio){
   tabs.forEach((tab,i)=>tab.onclick=()=>selectChannel(i+1));
   async function select(next){
     show(true);stop();path=next;
+    const owner=current;
     const file=fs.get(path),isSong=path.endsWith('.seq');
     for(const b of $('projectList').querySelectorAll('[data-path]'))b.toggleAttribute('aria-current',b.dataset.path===path);
     $('projectPath').textContent=path;
@@ -66,7 +67,7 @@ export function bindProject(stopAnalyzer,audio){
         fs.writeText(song,sequenceText(parts));changed();
       }));
       editor=await loading;
-      if(path!==next)return;
+      if(current!==owner||path!==next)return;
       editor.clear();selectChannel(channel);
       status.textContent='Ready';
     }catch(error){loading=null;report(error);}
@@ -91,7 +92,7 @@ export function bindProject(stopAnalyzer,audio){
       }
       fs.writeText(next,data);
       try{linkTables(fs);}catch(error){fs.delete(next);throw error;}
-      dirty=true;tree(next);select(next);
+      changed();tree(next);select(next);
     }catch(error){report(error);}
   }
   function tree(next){
@@ -114,32 +115,70 @@ export function bindProject(stopAnalyzer,audio){
     }
     item(list,'/project.json');
   }
-  function install(next,initial){
-    if(dirty&&!confirm('Replace the unsaved project?'))return;
-    fs=next;dirty=false;channel=1;show(true);
-    const meta=JSON.parse(fs.get('/project.json').data);
-    $('projectProfile').value=meta.profile;
-    $('projectTitle').textContent=meta.profile.toUpperCase()+(meta.source?' · '+meta.source.tracks+' tracks':'');
-    $('filesOrigin').textContent=$('projectTitle').textContent;
-    const first=initial??fs.list().find(f=>f.path.endsWith('.seq')).path;
-    tree(first);select(first);
+  const projects=[],picker=$('projectSelect'),dialog=$('newDialog');
+  const notice=$('projectNotice');
+  function label(){
+    picker.options[current.id].textContent=current.name+' · '+current.profile.toUpperCase()+(current.dirty?' *':'');
   }
-  $('newProject').onclick=()=>install(newProject($('projectProfile').value));
-  // List the starter files immediately, but load Monaco only on first use.
-  fs=newProject();
-  song='/sequences/main.seq';
-  $('projectSong').textContent='main.seq';
-  $('projectTitle').textContent='FFA';
-  tree();
+  function activate(entry,initial=false){
+    if(current){
+      Object.assign(current,{path,song,channel,scroll:$('projectTree').scrollTop,
+        folders:Array.from($('projectList').children,g=>g.open)});
+      stop();
+      editor?.clear();parts=null;
+    }
+    current=entry;
+    ({fs,song,channel}=entry);
+    path=null;
+    picker.value=String(entry.id);
+    label();
+    notice.textContent='';
+    $('filesOrigin').textContent=entry.profile.toUpperCase()+(entry.count?' · '+entry.count+' tracks':'');
+    $('projectSong').textContent=song.split('/').pop();
+    tree(entry.path??song);
+    if(entry.folders)entry.folders.forEach((open,i)=>{if(open!==undefined)$('projectList').children[i].open=open;});
+    $('projectTree').scrollTop=entry.scroll??0;
+    if(initial)return;
+    select(entry.path??song);
+    restoreAnalyzer(entry.source);
+  }
+  function addProject(files,fallback,source){
+    const meta=JSON.parse(files.get('/project.json').data);
+    const base=typeof meta.name==='string'&&meta.name.trim()?meta.name.trim():fallback;
+    let name=base;
+    for(let i=2;projects.some(p=>p.name===name);i++)name=base+' ('+i+')';
+    files.writeText('/project.json',JSON.stringify({...meta,name},null,2));
+    const entry={id:projects.length,fs:files,name,profile:meta.profile,count:meta.source?.tracks,
+      source,channel:1,song:source?sequencePath(source.track):files.list().find(f=>f.path.endsWith('.seq')).path};
+    projects.push(entry);
+    picker.add(new Option(name,entry.id));
+    activate(entry,entry.id===0);
+    return entry;
+  }
+  picker.onchange=()=>activate(projects[picker.selectedIndex]);
+  $('newProject').onclick=()=>{
+    $('projectName').value='Untitled';
+    $('projectProfile').value='ffa';
+    dialog.showModal();$('projectName').select();
+  };
+  $('cancelProject').onclick=()=>dialog.close();
+  $('createProject').onsubmit=e=>{
+    e.preventDefault();
+    const name=$('projectName').value.trim();
+    if(!name)return;
+    dialog.close();
+    addProject(newProject($('projectProfile').value),name);
+  };
+  addProject(newProject(),'Tetorica');
   $('toProject').onclick=()=>path?show(true):select(song);
   $('toAnalyzer').onclick=()=>show(false);
   $('saveProject').onclick=()=>{
     const link=document.createElement('a');
-    link.download='square-gb.project.json';
+    link.download=current.name.replace(/[^\p{L}\p{N}._ -]/gu,'_')+'.project.json';
     try{link.href=URL.createObjectURL(new Blob([saveProject(fs)],{type:'application/json'}));}
-    catch(error){report(error);return;}
+    catch(error){notice.textContent=error.message;return;}
     link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-    dirty=false;status.textContent='Downloaded '+link.download;
+    current.dirty=false;label();notice.textContent='Downloaded '+link.download;
   };
   $('openProject').onclick=()=>$('projectFile').click();
   $('projectFile').onchange=async e=>{
@@ -147,24 +186,8 @@ export function bindProject(stopAnalyzer,audio){
     if(!file)return;
     try{
       if(file.size>2097152)throw Error('Project exceeds 2 MiB');
-      install(openProject(await file.text()));
-    }catch(error){report(error);}
-  };
-  $('importProject').onclick=()=>{
-    const b=$('importProject'),input=source;
-    stopAnalyzer();b.disabled=true;b.textContent='Importing…';
-    const pending=worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
-    function finish(){
-      worker.terminate();worker=null;b.disabled=false;b.textContent='Import all tracks';
-    }
-    worker.onerror=()=>{if(worker!==pending)return;finish();$('report').textContent='Project import failed';};
-    worker.onmessage=({data})=>{
-      if(worker!==pending)return;
-      finish();
-      if(data.error){$('report').textContent=data.error;return;}
-      install(openProject(data.project),sequencePath(input.track));
-    };
-    worker.postMessage(input);
+      addProject(openProject(await file.text()),file.name.replace(/(?:\.project)?\.json$/i,'')||'Untitled');
+    }catch(error){notice.textContent=error.message;}
   };
   pause.onclick=()=>player?.toggle();
   halt.onclick=stop;
@@ -197,8 +220,6 @@ export function bindProject(stopAnalyzer,audio){
       player.resume();
     }catch(error){if(current()){stop();report(error);}}
   };
-  return {stop,source(input){
-    worker?.terminate();worker=null;source=input;
-    const b=$('importProject');b.hidden=!input;b.disabled=false;b.textContent='Import all tracks';
-  }};
+  return {stop,analyze:()=>show(false),activate,
+    importGbs:(data,name,source)=>addProject(openProject(data),name,source)};
 }

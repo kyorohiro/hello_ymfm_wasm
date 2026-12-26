@@ -53,6 +53,20 @@ async function check(engine){
     await page.click('#projectStop');
     await page.click('[data-path="/tables/volume/lead.vol"]');
     assert(await page.isVisible('#projectText'));
+    await page.fill('#projectText','@$4200\n20 82 00 00 42');
+    await page.click('#newProject');
+    assert.equal(await page.inputValue('#projectProfile'),'ffa');
+    await page.fill('#projectName','My Music');
+    await page.selectOption('#projectProfile','ffl2');
+    await page.click('#newDialog .primary');
+    assert.equal(await page.textContent('#projectSelect option:checked'),'My Music · FFL2');
+    await page.click('[data-path="/tables/volume/lead.vol"]');
+    assert.match(await page.inputValue('#projectText'),/20 92/);
+    await page.selectOption('#projectSelect','0');
+    assert.match(await page.inputValue('#projectText'),/20 82/);
+    assert.equal(await page.textContent('#projectSelect option:checked'),'Tetorica · FFA *');
+    await page.selectOption('#projectSelect','1');
+    assert.match(await page.inputValue('#projectText'),/20 92/);
     await page.reload();
     await page.waitForFunction(()=>typeof document.querySelector("#gbsPlay")?.onclick==="function");
     const buffer=Buffer.alloc(144);
@@ -62,6 +76,8 @@ async function check(engine){
     await page.setInputFiles('#file',{name:'counter.gbs',mimeType:'application/octet-stream',buffer});
     await page.waitForSelector('#rows tr');
     assert.equal(await page.locator('#rows tr').count(),4);
+    assert.equal(await page.locator('#projectSelect option').count(),1);
+    assert.match(await page.textContent('#report'),/Analyzer only/);
     assert(!await page.isVisible('#gbsListing'));
     assert.equal(await page.locator('#changes tr').count(),128);
     async function transport(state,enabled){
@@ -507,8 +523,13 @@ async function check(engine){
     assert.equal(await page.inputValue('#base'),'5060');
     for(const file of process.argv.slice(2)){
       await page.goto(analyzer);
+      await page.evaluate(()=>window.draft=()=>window.monaco.editor.getEditors().find(e=>e.getDomNode().closest('#draftHost')));
       await page.waitForFunction(()=>typeof document.querySelector('#gbsPlay')?.onclick==='function');
       await page.setInputFiles('#file',file);
+      await page.waitForSelector('#projectEditor .monaco-editor');
+      assert.equal(await page.locator('#projectSelect option').count(),2);
+      assert((await page.textContent('#projectSelect option:checked')).startsWith(path.basename(file)));
+      await page.click('#toAnalyzer');
       await page.waitForSelector('#sourceLines [data-pc]');
       for(const ch of [1,3,2]){
         await page.locator('#sequenceView button').nth(ch-1).click();
@@ -573,12 +594,12 @@ async function check(engine){
       await page.click('#editCopy');
       await page.waitForSelector('#draftHost .monaco-editor');
       await page.evaluate(()=>{
-        const model=window.monaco.editor.getModels()[0];
+        const model=window.draft().getModel();
         window.originalText=model.getValue();
         model.setValue('INVALID');
       });
       await page.evaluate(()=>{
-        const editor=window.monaco.editor.getEditors()[0];
+        const editor=window.draft();
         editor.setValue('TEM');
         editor.setPosition({lineNumber:1,column:4});
         editor.focus();
@@ -586,11 +607,11 @@ async function check(engine){
       });
       await page.waitForSelector('#draftHost .suggest-widget.visible');
       await page.keyboard.press('Enter');
-      await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getValue()==='TEMPO');
+      await page.waitForFunction(()=>window.draft().getValue()==='TEMPO');
       await page.locator('#draftHost .view-line').first().getByText('TEMPO',{exact:true}).hover();
       await page.getByText(/shared tempo increment/).first().waitFor({state:'visible'});
       await page.evaluate(()=>{
-        const editor=window.monaco.editor.getEditors()[0];
+        const editor=window.draft();
         editor.setValue('JUMPIF');
         editor.setPosition({lineNumber:1,column:7});
         editor.focus();
@@ -602,7 +623,7 @@ async function check(engine){
       await hints.getByText(/Use a label/).waitFor();
       await page.keyboard.press('Escape');
       await page.evaluate(()=>{
-        const editor=window.monaco.editor.getEditors()[0];
+        const editor=window.draft();
         editor.setValue('JUMP finish\nREPEAT finish\nfinish: END');
         editor.setPosition({lineNumber:1,column:8});
         editor.focus();
@@ -610,14 +631,14 @@ async function check(engine){
       await page.locator('#draftHost .view-line').first().getByText('finish').hover();
       await page.getByText(/Line 3 · END/).first().waitFor();
       await page.keyboard.press('F12');
-      await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getPosition().lineNumber===3);
-      await page.evaluate(()=>window.monaco.editor.getEditors()[0].focus());
+      await page.waitForFunction(()=>window.draft().getPosition().lineNumber===3);
+      await page.evaluate(()=>window.draft().focus());
       const branches=page.locator('#draftHost .branchList');
       for(let repeat=0;repeat<3;repeat++){
         await page.keyboard.press('Shift+F12');
         await page.keyboard.press('Escape');
         await branches.waitFor({state:'hidden'});
-        assert.equal(await page.evaluate(()=>window.monaco.editor.getEditors()[0].getPosition().lineNumber),3);
+        assert.equal(await page.evaluate(()=>window.draft().getPosition().lineNumber),3);
       }
       await page.keyboard.press('Shift+F12');
       await branches.waitFor();
@@ -625,12 +646,12 @@ async function check(engine){
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
       await branches.waitFor({state:'hidden'});
-      await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getPosition().lineNumber===2);
+      await page.waitForFunction(()=>window.draft().getPosition().lineNumber===2);
       await page.keyboard.press('Shift+F12');
       await branches.locator('button').first().click();
-      await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getPosition().lineNumber===1);
+      await page.waitForFunction(()=>window.draft().getPosition().lineNumber===1);
       await page.evaluate(()=>{
-        const editor=window.monaco.editor.getEditors()[0];
+        const editor=window.draft();
         editor.setPosition({lineNumber:1,column:8});
         editor.focus();
       });
@@ -638,13 +659,13 @@ async function check(engine){
       await page.waitForSelector('#draftHost .rename-box input:focus');
       await page.keyboard.type('done');
       await page.keyboard.press('Enter');
-      await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getValue()==='JUMP done\nREPEAT done\ndone: END');
-      await page.evaluate(()=>window.monaco.editor.getEditors()[0].setValue('INVALID'));
+      await page.waitForFunction(()=>window.draft().getValue()==='JUMP done\nREPEAT done\ndone: END');
+      await page.evaluate(()=>window.draft().setValue('INVALID'));
       await page.click('#gbsPlay');
       await transport('Error',['Play','Step +1 tick']);
       assert.match(await page.textContent('#gbsStatus'),/Line 1/);
       assert.equal(await page.evaluate(()=>window.starts),1);
-      await page.evaluate(()=>window.monaco.editor.getModels()[0].setValue('STEREO 3\n'+window.originalText));
+      await page.evaluate(()=>window.draft().getModel().setValue('STEREO 3\n'+window.originalText));
       await page.click('#gbsPlay');
       await page.waitForFunction(()=>window.starts===2&&window.good);
       await page.waitForSelector('#draftHost .draftPlaying');
@@ -661,7 +682,7 @@ async function check(engine){
       assert(!/Edited copy/.test(await page.textContent('#gbsTitle')));
       await page.click('#editCopy');
       await page.waitForSelector('#draftHost .monaco-editor');
-      assert(await page.evaluate(()=>window.monaco.editor.getModels()[0].getValue().startsWith('STEREO 3')));
+      assert(await page.evaluate(()=>window.draft().getModel().getValue().startsWith('STEREO 3')));
       await page.locator('#sequenceView button').nth(2).click();
       await page.click('[data-kind=wave]');
       assert.equal(await page.getAttribute('#sequenceView > .row > button:nth-child(3)','aria-pressed'),'true');
@@ -674,30 +695,35 @@ async function check(engine){
       assert.match(saved.suggestedFilename(),/track-\d+\.seq$/);
       await page.click('#gbsStep');
       await page.waitForFunction(()=>!document.querySelector('#gbsStop').disabled&&document.querySelector('#gbsStatus').textContent.includes('Paused'));
-      await page.evaluate(()=>window.monaco.editor.getModels()[0].setValue(window.originalText));
+      await page.evaluate(()=>window.draft().getModel().setValue(window.originalText));
       assert(await page.isDisabled('#gbsStop'));
       assert.equal(await page.locator('#draftHost .draftPlaying').count(),0);
       assert.match(await page.textContent('#gbsTitle'),/0 executed commands/);
       await page.setInputFiles('#seqFile',{name:'invalid.seq',mimeType:'text/plain',buffer:Buffer.from('INVALID')});
       await page.waitForFunction(()=>document.querySelector('#sourceInfo').textContent.includes('Expected'));
-      assert(await page.evaluate(()=>window.monaco.editor.getModels()[0].getValue()===window.originalText));
+      assert(await page.evaluate(()=>window.draft().getModel().getValue()===window.originalText));
       await page.reload();
       await page.waitForFunction(()=>typeof document.querySelector('#gbsPlay')?.onclick==='function');
       await page.setInputFiles('#file',file);
+      await page.waitForSelector('#projectEditor .monaco-editor');
+      assert.equal(await page.locator('#projectSelect option').count(),2);
+      assert((await page.textContent('#projectSelect option:checked')).startsWith(path.basename(file)));
+      await page.click('#toAnalyzer');
       await page.waitForSelector('#sourceLines [data-pc]');
+      await page.evaluate(()=>window.draft=()=>window.monaco.editor.getEditors().find(e=>e.getDomNode().closest('#draftHost')));
       await page.setInputFiles('#seqFile',await saved.path());
       await page.waitForSelector('#draftHost .monaco-editor');
       await page.locator('#sequenceView button').nth(2).click();
       await page.click('[data-kind=wave]');
       assert.equal(await page.inputValue('#sdValue'),editedSample);
       await page.locator('#sequenceView button').nth(1).click();
-      assert(await page.evaluate(()=>window.monaco.editor.getEditors()[0].getValue().startsWith('STEREO 3')));
+      assert(await page.evaluate(()=>window.draft().getValue().startsWith('STEREO 3')));
       await page.click('#gbsPlay');
       await page.waitForFunction(()=>window.good===true);
       await page.click('#gbsStop');
       // Audition a NOTE in the restored copy while the transport stays paused.
       await page.evaluate(()=>{
-        const editor=window.monaco.editor.getEditors()[0];
+        const editor=window.draft();
         const lineNumber=editor.getModel().getLinesContent().findIndex(s=>s.startsWith('NOTE '))+1;
         editor.setPosition({lineNumber,column:1});
       });
@@ -723,7 +749,7 @@ async function check(engine){
       await page.click('#sdClose');
       assert(!await page.isVisible('#keys'));
       await saved.delete();
-      await page.click('#importProject');
+      await page.click('#toProject');
       await page.waitForSelector('#projectEditor .monaco-editor');
       const count=await page.locator('#projectList [data-path$=".seq"]').count();
       assert([19,30].includes(count));
@@ -744,10 +770,30 @@ async function check(engine){
       await page.click('#toProject');
       await page.setInputFiles('#projectFile',await bundle.path());
       await page.waitForFunction(n=>document.querySelectorAll('#projectList [data-path$=".seq"]').length===n,count);
+      assert((await page.textContent('#projectSelect option:checked')).startsWith(path.basename(file)));
       await page.click('#projectPlay');
       await page.waitForFunction(()=>window.good&&document.querySelector('#projectStatus').textContent.includes('Playing'));
       await page.click('#projectStop');
       await bundle.delete();
+    }
+    if(process.argv.length>=4){
+      await page.goto(analyzer);
+      await page.waitForFunction(()=>typeof document.querySelector('#toProject').onclick==='function');
+      for(const [i,file] of process.argv.slice(2,4).entries()){
+        await page.setInputFiles('#file',file);
+        await page.waitForFunction(id=>document.querySelector('#projectSelect').selectedIndex===id,i+1);
+        await page.click('[data-path="/sequences/track-02.seq"]');
+        await page.locator('#projectChannels button').nth(i+1).click();
+      }
+      for(const id of [1,2,1]){
+        await page.selectOption('#projectSelect',String(id));
+        assert.equal(await page.textContent('#projectSong'),'track-02.seq');
+        assert.equal(await page.textContent('#projectChannels [aria-pressed=true]'),'CH'+(id+1));
+        await page.click('#toAnalyzer');
+        await page.waitForSelector('#sourceLines [data-pc]');
+        assert((await page.inputValue('#track')).includes(path.basename(process.argv[id+1])));
+        assert.equal(await page.locator('#projectSelect option').count(),3);
+      }
     }
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'PASS');

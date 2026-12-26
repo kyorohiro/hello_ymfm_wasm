@@ -213,3 +213,18 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1560px;height:100vh;hei
  #projectWork,#gbsControls{flex:none}
  #projectEditor,#projectText{flex:none;height:55dvh}
 }
+
+#projects{gap:6px;margin-top:6px}
+#projects :is(button,select){padding:3px 8px}
+#projectSelect{min-width:0;width:min(28vw,300px);text-overflow:ellipsis}
+#projectNotice{font-size:13px;flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+#projectNotice:empty{display:none}
+#newDialog{width:min(380px,94vw);border:1px solid #b4b8b0;border-radius:12px;background:#fafaf6;color:inherit}
+#newDialog::backdrop{background:#172e3166}
+#newDialog label{display:grid;gap:3px;margin:10px 0}
+#projectName{padding:7px;border:1px solid #b4b8b0;border-radius:6px;min-width:0}
+#newDialog .row{justify-content:flex-end;margin-top:16px}
+@media(max-width:670px){
+ #projectSelect{width:calc(100% - 106px)}
+ #projectNotice{flex-basis:100%}
+}
