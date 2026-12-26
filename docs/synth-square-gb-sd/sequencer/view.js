@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {compileSong,decodeSequence,encodeSequence,maxBytes} from './file.js';
+import {bindTables} from './table_panel.js';
+import {reference} from './tables.js';
 import {copySong} from './draft.js';
 import {modelWindow} from '../driver/apu.js';
 import {extractChannel} from './extract.js';
@@ -8,13 +10,26 @@ const hex=n=>'$'+n.toString(16).toUpperCase().padStart(4,'0');
 export function bindSequenceView(stop,updateTrace){
   const $=id=>document.getElementById(id);
   const root=$('sequenceView'),source=$('sourceLines'),info=$('sourceInfo');
-  const buttons=Array.from(root.querySelectorAll('.row > button:nth-child(-n+3)'));
+  const buttons=Array.from(root.querySelectorAll(':scope > .row > button:nth-child(-n+3)'));
   const follow=$('sourceFollow');
   let input,channel,events,call=null,active;
   const lines=new Map(),copies=new WeakMap();
   const edit=$('editCopy'),host=$('draftHost');
   const open=$('openSeq'),save=$('saveSeq'),file=$('seqFile');
   let editor,loading,parts,result;
+  let refresh;
+  const tables=bindTables(changed);
+  function changed(part){
+    if(!parts)return;
+    part.dirty=true;
+    info.textContent="Edited · Save .seq to keep changes";
+    stop();
+    if(result)mode(parts);
+    events=[];active=null;editor.highlight(null);
+  }
+  function loadTables(text){
+    tables.load(input,parts,channel,text,result?.reads??input.reads);
+  }
   save.onclick=()=>{
     try{
       const bytes=encodeSequence(input,parts);
@@ -65,13 +80,12 @@ export function bindSequenceView(stop,updateTrace){
       }else copy??=copySong(data);
       info.textContent='Loading editor…';
       loading??=import('./editor.js').then(m=>m.createEditor(host,part=>{
-        if(!parts)return;
-        part.dirty=true;
-        info.textContent="Edited · Save .seq to keep changes";
-        stop();
-        if(result)mode(parts);
-        events=[];active=null;editor.highlight(null);
-      }));
+        changed(part);
+        if(parts){
+          clearTimeout(refresh);
+          refresh=setTimeout(()=>{refresh=null;if(parts?.[channel]===part)loadTables(part.text);},180);
+        }
+      },line=>tables.focus(line,false)));
       editor=await loading;
       if(input!==data)return;
       stop();
@@ -89,8 +103,10 @@ export function bindSequenceView(stop,updateTrace){
     if(result)return result.trace;
     const programs=compileSong(parts);
     const {bytes,track,sequence,seconds}=input;
-    const {trace,events:steps}=modelWindow(bytes,track,sequence.profile,seconds,programs);
-    result={trace,programs,steps};
+    const {trace,events:steps,reads}=modelWindow(bytes,track,sequence.profile,seconds,programs);
+    result={trace,programs,steps,reads};
+    if(refresh){clearTimeout(refresh);refresh=null;loadTables(parts[channel].text);}
+    else tables.refresh(reads);
     events=steps.filter(e=>e.channel===channel);
     updateTrace({...sequence,title:'Edited copy',events:steps},bytes,trace.frames);
     return trace;
@@ -98,6 +114,7 @@ export function bindSequenceView(stop,updateTrace){
   function position(next,force=false){
     call=next;
     if(root.hidden||!input)return;
+    tables.position(call,force);
     let lo=0,hi=events.length;
     while(lo<hi){
       const mid=(lo+hi)>>1;
@@ -122,6 +139,7 @@ export function bindSequenceView(stop,updateTrace){
     }
   }
   function select(ch){
+    clearTimeout(refresh);refresh=null;
     channel=ch;
     buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i+1===ch)));
     source.replaceChildren();
@@ -132,6 +150,7 @@ export function bindSequenceView(stop,updateTrace){
       events=result?.steps.filter(e=>e.channel===ch)??[];
       info.textContent='Play or Step runs all three channels';
       editor.select(parts[ch],ch);
+      loadTables(parts[ch].text);
       position(call,true);
       return;
     }
@@ -140,6 +159,7 @@ export function bindSequenceView(stop,updateTrace){
       const {blocks,boundaries,count,size,entry}=extractChannel(input.bytes,input.track,input.sequence.profile,ch);
       info.textContent=hex(entry)+' · '+count+' commands · '+size+' bytes verified';
       if(boundaries.length)info.textContent+=' · Repeat exit outside this copy at '+boundaries.map(hex).join(', ');
+      loadTables(blocks.map(block=>block.text).join('\n'));
       const fragment=document.createDocumentFragment();
       for(const block of blocks){
         const addresses=new Map(Array.from(block.lines,([pc,n])=>[n,pc]));
@@ -149,6 +169,11 @@ export function bindSequenceView(stop,updateTrace){
             lines.set(pc,line);
             line.dataset.pc=hex(pc);
           }else line.className='sourceLabel';
+          if(reference(text,ch)){
+            line.dataset.table='';
+            line.onclick=()=>tables.focus(text,true);
+            line.title='Show driver data';
+          }
           line.textContent=text;
           fragment.append(line);
         });

@@ -22,6 +22,7 @@ self.onmessage=async({data})=>{
           if(mismatch)report.fetchCheck+=' · '+mismatch;
           else{
             report.model=model.trace;
+            report.reads=model.reads;
             report.fetchCheck+=' · '+model.trace.words.length+' APU writes matched including order and sample timing';
           }
         }

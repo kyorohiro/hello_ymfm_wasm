@@ -154,3 +154,20 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;hei
 #trace .branchList button{display:block;width:100%;text-align:left;white-space:pre;overflow:hidden;text-overflow:ellipsis;border:none;border-radius:0;background:transparent;color:inherit;font:14px/22px monospace}
 #trace .branchList button:hover{background:#285152}
 #trace .branchList button:focus{background:#ffe0ac;color:#172e31;outline:none}
+
+#sdSplit{display:flex;gap:10px;flex:1;min-height:0}
+#sdSplit>*{min-width:0}
+#sdTables{width:42%;margin-top:6px;background:#eef1e9;border:1px solid #c2c6bd;border-radius:6px;padding:10px;overflow:auto;font-size:13px}
+#sdTables .row{margin-bottom:8px;gap:5px}
+#sdTables input{width:5.6em;padding:3px}
+#sdGraph{display:block;background:#172e31;width:100%;height:clamp(90px,17vh,160px);border-radius:5px;cursor:crosshair;margin-bottom:8px}
+#sdRead{display:block;color:#085b52;font-variant-numeric:tabular-nums}
+#sdHint{margin:5px 0}
+#sourceLines [data-table]{cursor:pointer;text-decoration:underline dotted #91d5bb;text-underline-offset:4px}
+#sourceLines [data-table]:hover{box-shadow:inset 3px 0 #ffbd73}
+@media(max-width:800px),(max-height:540px){
+  #sdSplit{flex-direction:column;flex:none}
+  #sdTables{width:100%}
+  #sdSplit #draftHost,#sdSplit #sourceLines{flex:none;height:45dvh}
+  body.analyzer:has(#sequenceView:not([hidden])){height:auto;min-height:100dvh}
+}

@@ -49,9 +49,25 @@
 <button id="editCopy">Edit copy</button>
 <button id="openSeq">Open .seq</button><input id="seqFile" type="file" accept=".seq" hidden>
 <button id="saveSeq" hidden>Save .seq</button>
+<button id="showTables" aria-expanded="true" aria-controls="sdTables">Tables</button>
 <span id="sourceInfo"></span></div>
+<div id="sdSplit">
 <div id="draftHost" hidden></div>
 <div id="sourceLines" tabindex="0" role="region" aria-label="Sequence source, read only"></div>
+<aside id="sdTables" aria-label="Sound driver tables">
+<div class="row"><button data-kind="volume">Volume</button><button data-kind="vibrato">Vibrato</button><button data-kind="wave">Wave</button></div>
+<div class="row"><select id="sdAddress" aria-label="Table address"></select><span id="sdOrigin"></span></div>
+<canvas id="sdGraph" width="800" height="236" aria-label="Selected table graph"></canvas>
+<div class="row" id="sdFields">
+<label>Step <select id="sdEntry"></select></label>
+<label><span id="sdValueName"></span> <input type="number" id="sdValue" step="1"></label>
+<label id="sdDurationLabel">Duration <input type="number" id="sdDuration" min="1" max="255" step="1"></label>
+<button id="sdReset">Reset step</button>
+</div>
+<code id="sdRead"></code>
+<p id="sdHint"></p>
+</aside>
+</div>
 </div>
 <div id="gbsListing" hidden>
 <div class="row"><strong id="gbsTitle"></strong><label>Channel <select id="gbsChannel"><option value="0">All</option><option value="1">CH1</option><option value="2">CH2</option><option value="3">CH3</option></select></label>

@@ -166,7 +166,7 @@ function measure(){
     $('driverChoice').hidden=!modelTrace;
     if(!modelTrace)$('driverSource').value='gbs';
     $('fetchCheck').textContent=data.fetchCheck??'';
-    if(data.sequence)sequenceView.load({sequence:data.sequence,digest:data.digest,hasModel:!!modelTrace,frames:gbsTrace.frames,seconds:data.seconds,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
+    if(data.sequence)sequenceView.load({sequence:data.sequence,reads:data.reads,digest:data.digest,hasModel:!!modelTrace,frames:gbsTrace.frames,seconds:data.seconds,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
     listing.load(data.sequence,t.bytes,gbsTrace.frames);
     $('gbsControls').hidden=false;
     for(const button of views){

@@ -131,7 +131,7 @@ test('an initially zero counter exits on repeat 256 and respects an explicit END
   assert.throws(()=>play('',exit),/CH1 \$5101 · Line 2 · Repeat exited the copy/);
 });
 
-import {encodeSequence,decodeSequence,maxBytes} from './sequencer/file.js';
+import {compileSong,encodeSequence,decodeSequence,maxBytes} from './sequencer/file.js';
 function fileFixture(){
   const input={bytes:fixture()(0xe7,128,0xff),track:1,sequence:{profile:'ffa'},digest:'a'.repeat(64)};
   const parts=copySong(input);
@@ -162,4 +162,47 @@ test('sequence file validates every section and rejects malformed or oversized i
   assert.throws(()=>decodeSequence(input,Uint8Array.of(255)),TypeError);
   parts[3].text='DUTY 64\nEND';
   assert.throws(()=>encodeSequence(input,parts),/CH3 · Line 1/);
+});
+
+import {reference,tableView} from './sequencer/tables.js';
+test('table references follow assembler syntax and distinguish CH3 direct volume',()=>{
+  assert.deepEqual(reference('start: volume $4100 ; ignore',2),{kind:'volume',address:0x4100});
+  assert.deepEqual(reference('Volume 32',3),{kind:'level',value:32});
+  assert.deepEqual(reference('wave $4000',3),{kind:'wave',address:0x4000});
+  assert.equal(reference('wave $4000',1),undefined);
+  assert.equal(reference('; VIBRATO 0',1),undefined);
+});
+test('table patches affect only the preview APU, including attack, later writes and wave nibbles',()=>{
+  const bytes=fixture()(0xe7,128,0xe0,0,0x4c,0xe4,0,0x4d,0xd3,0x80,255);
+  bytes.set([1,0xb2,1,0x90,0,0,0x4c],112+0xc00);
+  bytes.set([1,1,1,255,0,0,0x4d],112+0xd00);
+  bytes[112+0xa12+6+4]=16;
+  bytes.set([0xe8,0,0x4e,0xe0,0x20,0x8f,255],112+0x1110);
+  const original=bytes.slice();
+  const patches=new Map([[0x4c00,2],[0x4c01,0x32],[0x4d01,0xfd],[0x4e00,0xa5]]);
+  const {reads,calls}=runApu(bytes,1,'ffa',9,{patches});
+  assert(calls[1].includes(0x732)&&calls[1].includes(0x20a5));
+  assert(calls[3].includes(0x732)&&!calls[6].includes(0x790)&&calls[9].includes(0x790));
+  const referenceCalls=runApu(bytes,1,'ffa',9).calls;
+  assert.equal((calls[3][0]-referenceCalls[3][0])&255,252);
+  assert.deepEqual(bytes,original);
+  const view=(kind,address)=>tableView(bytes,patches,kind==='wave'?3:2,{kind,address},reads);
+  const volume=view('volume',0x4c00);
+  assert.deepEqual(volume.entries.map(e=>e.value),[3,9]);
+  assert.deepEqual(volume.visits.map(e=>e.index),[0,0,1]);
+  assert.deepEqual(view('vibrato',0x4d00).entries.map(e=>e.value),[-3,-1]);
+  assert.deepEqual(view('wave',0x4e00).entries.slice(0,2).map(e=>e.value),[10,5]);
+  assert.throws(()=>view('wave',0x51ff),/outside/);
+});
+test('seq v2 round trips sparse shared table bytes and rejects ambiguous addresses',()=>{
+  const {input,parts}=fileFixture();
+  parts.patches=new Map([[0x4c01,0],[0x4100,255]]);
+  const file=encodeSequence(input,parts);
+  const restored=decodeSequence(input,file);
+  assert.deepEqual(compileSong(restored).patches,parts.patches);
+  const change=token=>decodeSequence(input,new TextEncoder().encode(new TextDecoder().decode(file).replace('4100=ff',token)));
+  assert.throws(()=>change('4c01=01'),/Duplicate/);
+  assert.throws(()=>change('3fff=01'),/Invalid/);
+  assert.throws(()=>change('5200=00'),/Invalid/);
+  assert.throws(()=>change('4100=100'),/Malformed/);
 });

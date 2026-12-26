@@ -7,6 +7,10 @@ import {loadWave,wavePitch} from '../wave.js';
 const silence=[[0,0],[3,255],[8,255],[11,255],[13,255],[4,7],[9,7],[14,7],[17,0],[19,128]];
 export function runApu(bytes,track,profile,plays,programs){
   const load=bytes[6]|bytes[7]<<8,rom=bytes.subarray(112,112+0x8000-load);
+  // Only the table readers see patches. Neither sequence fetches nor the
+  // reference CPU may execute bytes from an edited table.
+  const bank=programs?.patches?.size?rom.slice():rom;
+  for(const [pc,v] of programs?.patches??[])bank[pc-load]=v;
   const calls=[],reads=[],origins=[];
   let origin=null;
   function write(call,r,v){
@@ -18,7 +22,7 @@ export function runApu(bytes,track,profile,plays,programs){
   if(profile==='ffl2')batch(1,silence);
   let pan=255;
   const tracks=[null,...[1,2,3].map(channel=>({
-    channel,base:channel*5-3,vibrato:profile==='ffa'?0x4192:0x418c,level:readTable(rom,load,'volume'),pitch:readTable(rom,load,'vibrato')
+    channel,base:channel*5-3,vibrato:profile==='ffa'?0x4192:0x418c,level:readTable(bank,load,'volume'),pitch:readTable(bank,load,'vibrato')
   }))];
   function command(call,ch,address,op,value,ready){
     const t=tracks[ch],r=t.base;
@@ -33,11 +37,11 @@ export function runApu(bytes,track,profile,plays,programs){
     else if(op===0xe8&&ch===3){
       if(value<load||value+16>load+rom.length)fail('Invalid wave pointer');
       reads.push({call,ch,kind:'wave',address:value});
-      batch(call,loadWave(rom.subarray(value-load,value-load+16)));
+      batch(call,loadWave(bank.subarray(value-load,value-load+16)));
     }else if(op===0xe0){
       t.volume=value;
       if(ch===3)write(call,r,value);
-      if(ch===2)t.level.seek(value);
+      if(ch===2){t.levelBase=value;t.level.seek(value);}
     }else if(op===0xe4){
       t.vibrato=value;
       t.pitch.seek(value);
@@ -61,9 +65,10 @@ export function runApu(bytes,track,profile,plays,programs){
           write(call,r,t.volume);
           batch(call,wavePitch(t.period));
         }else{
+          t.levelBase=t.volume;
           t.level.seek(t.volume,true);
           reads.push({call,ch,kind:'attack',address:t.volume});
-          write(call,r,rom[t.volume-load+1]);
+          write(call,r,bank[t.volume-load+1]);
           write(call,r+1,t.period&255);
           write(call,r+2,128|(t.period>>8));
         }
@@ -79,7 +84,7 @@ export function runApu(bytes,track,profile,plays,programs){
     if(t.vibrato!==undefined){
       const delta=t.pitch();
       if(delta!==null){
-        reads.push({call,ch,kind:'vibrato',address:t.pitch.entry});
+        reads.push({call,ch,kind:'vibrato',base:t.vibrato,address:t.pitch.entry});
         const p=(t.period+delta)&2047;
         write(call,r+1,p&255);write(call,r+2,p>>8);
       }
@@ -87,7 +92,7 @@ export function runApu(bytes,track,profile,plays,programs){
     if(ch!==3){
       const v=t.level();
       if(v!==null){
-        reads.push({call,ch,kind:'volume',address:t.level.entry});
+        reads.push({call,ch,kind:'volume',base:t.levelBase,address:t.level.entry});
         write(call,r,v);write(call,r+2,128|(t.period>>8));
       }
     }

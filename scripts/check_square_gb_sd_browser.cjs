@@ -497,6 +497,13 @@ async function check(engine){
         await page.locator('#sequenceView button').nth(ch-1).click();
         assert.match(await page.textContent('#sourceInfo'),/bytes verified/);
       }
+      await page.locator('#sourceLines [data-table]').filter({hasText:'VIBRATO'}).first().click();
+      assert.equal(await page.getAttribute('[data-kind=vibrato]','aria-pressed'),'true');
+      await page.click('#showTables');
+      assert(!await page.isVisible('#sdTables'));
+      await page.locator('#sourceLines [data-table]').filter({hasText:'VOLUME'}).first().click();
+      assert(await page.isVisible('#sdGraph'));
+      assert(await page.isDisabled('#sdValue'));
       await page.click('[aria-controls=gbsListing]');
       await page.waitForSelector('#gbsRows tr');
       assert.match(await page.textContent('#gbsTitle'),/Table #/);
@@ -638,6 +645,14 @@ async function check(engine){
       await page.click('#editCopy');
       await page.waitForSelector('#draftHost .monaco-editor');
       assert(await page.evaluate(()=>window.monaco.editor.getModels()[0].getValue().startsWith('STEREO 3')));
+      await page.locator('#sequenceView button').nth(2).click();
+      await page.click('[data-kind=wave]');
+      assert.equal(await page.getAttribute('#sequenceView > .row > button:nth-child(3)','aria-pressed'),'true');
+      assert.equal(await page.locator('#sdEntry option').count(),32);
+      const editedSample=String((Number(await page.inputValue('#sdValue'))+1)%16);
+      await page.fill('#sdValue',editedSample);
+      await page.locator('#sdValue').press('Enter');
+      await page.locator('#sequenceView button').nth(1).click();
       const [saved]=await Promise.all([page.waitForEvent('download'),page.click('#saveSeq')]);
       assert.match(saved.suggestedFilename(),/track-\d+\.seq$/);
       await page.click('#gbsStep');
@@ -655,6 +670,9 @@ async function check(engine){
       await page.waitForSelector('#sourceLines [data-pc]');
       await page.setInputFiles('#seqFile',await saved.path());
       await page.waitForSelector('#draftHost .monaco-editor');
+      await page.locator('#sequenceView button').nth(2).click();
+      await page.click('[data-kind=wave]');
+      assert.equal(await page.inputValue('#sdValue'),editedSample);
       await page.locator('#sequenceView button').nth(1).click();
       assert(await page.evaluate(()=>window.monaco.editor.getEditors()[0].getValue().startsWith('STEREO 3')));
       await page.click('#gbsPlay');

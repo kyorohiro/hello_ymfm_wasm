@@ -3,7 +3,7 @@ import {instructions,suggestions,hover,signature,branchAt,labelUses} from './lan
 import {bindReferences} from './references.js';
 import {compilePart} from './draft.js';
 
-export async function createEditor(host,onChange){
+export async function createEditor(host,onChange,onLine){
   const {loadMonacoRuntime}=await import('../../playground/playground_monaco.js');
   const url=new URL('../../synth-dmg/vendor/monaco/vs/loader.js',import.meta.url);
   const m=await loadMonacoRuntime(url.href);
@@ -102,6 +102,10 @@ export async function createEditor(host,onChange){
     wordBasedSuggestions:'off',suggest:{showWords:false},
     minimap:{enabled:false},scrollBeyondLastLine:false,fontSize:14,lineHeight:23,
     ariaLabel:'Edited GB sequence',glyphMargin:false,lineNumbersMinChars:3});
+  editor.onDidChangeCursorPosition(({position})=>{
+    const model=editor.getModel();
+    if(model)onLine?.(model.getLineContent(position.lineNumber));
+  });
   bindReferences(m,editor,host,uses);
   const marker=editor.createDecorationsCollection();
   const models=new Map(),states=new Map();
