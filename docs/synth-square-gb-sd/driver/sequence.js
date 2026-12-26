@@ -19,7 +19,9 @@ export function readTrackStarts(bytes,track,profile){
 // Data-only execution. No CPU, register trace or observed track positions.
 export function runSequence(bytes,track,profile,plays,listener,programs){
   if(!Number.isInteger(plays)||plays<1||plays>10000)throw RangeError('Invalid PLAY count');
-  const starts=readTrackStarts(bytes,track,profile);
+  const starts=programs?.bank
+    ?{slot:track,ch1:programs[1].base,ch2:programs[2].base,ch3:programs[3].base}
+    :readTrackStarts(bytes,track,profile);
   const tracks=[2,1,3].map(channel=>({channel,pc:starts['ch'+channel],
     units:0,counter:0,second:profile==='ffl2'?10:0,done:false}));
   const events=[];

@@ -6,7 +6,9 @@ import {loadWave,wavePitch} from '../wave.js';
 // Observed mixer and silence setup common to every subtune in these two GBS files.
 const silence=[[0,0],[3,255],[8,255],[11,255],[13,255],[4,7],[9,7],[14,7],[17,0],[19,128]];
 function createDriver(bytes,profile,programs){
-  const load=bytes[6]|bytes[7]<<8,rom=bytes.subarray(112,112+0x8000-load);
+  const access=programs?.access;
+  const load=programs?.bank?0:bytes[6]|bytes[7]<<8;
+  const rom=programs?.bank??bytes.subarray(112,112+0x8000-load);
   // Only the table readers see patches. Neither sequence fetches nor the
   // reference CPU may execute bytes from an edited table.
   const bank=programs?.patches?.size?rom.slice():rom;
@@ -22,7 +24,7 @@ function createDriver(bytes,profile,programs){
   if(profile==='ffl2')batch(1,silence);
   let pan=255;
   const tracks=[null,...[1,2,3].map(channel=>({
-    channel,base:channel*5-3,vibrato:profile==='ffa'?0x4192:0x418c,level:readTable(bank,load,'volume'),pitch:readTable(bank,load,'vibrato')
+    channel,base:channel*5-3,vibrato:profile==='ffa'?0x4192:0x418c,level:readTable(bank,load,'volume',access),pitch:readTable(bank,load,'vibrato',access)
   }))];
   function command(call,ch,address,op,value,ready){
     const t=tracks[ch],r=t.base;
@@ -37,6 +39,7 @@ function createDriver(bytes,profile,programs){
     }else if(op===0xe5&&ch!==3){t.duty=value;write(call,r-1,value);}
     else if(op===0xe8&&ch===3){
       if(value<load||value+16>load+rom.length)fail('Invalid wave pointer');
+      access?.('wave',value,16);
       t.wave=value;
       reads.push({call,ch,kind:'wave',address:value});
       batch(call,loadWave(bank.subarray(value-load,value-load+16)));
@@ -70,6 +73,7 @@ function createDriver(bytes,profile,programs){
           write(call,r,t.volume);
           batch(call,wavePitch(t.period));
         }else{
+          access?.('volume',t.volume,2);
           t.levelBase=t.volume;
           t.level.seek(t.volume,true);
           reads.push({call,ch,kind:'attack',address:t.volume});

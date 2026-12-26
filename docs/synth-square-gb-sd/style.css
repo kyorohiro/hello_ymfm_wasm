@@ -177,3 +177,26 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;hei
 #sdAudition{border-bottom:1px solid #c2c6bd;margin-bottom:8px;padding-bottom:8px}
 #sdClose{margin-left:auto}
 #sdAudition #keys button{padding:0 0 4px}
+
+#project,#projectWork{display:flex;flex-direction:column;min-height:0;flex:1;gap:8px}
+#project{margin-top:8px;padding:10px}
+#project button,#project select{padding:3px 9px}
+#project .row{gap:6px}
+#workbench{display:grid;grid-template-columns:210px minmax(0,1fr);gap:12px;flex:1;min-height:0}
+#projectTree{background:#eef1e9;overflow:auto;padding:8px;border-radius:7px}
+#projectTree summary{cursor:pointer;color:#095f54;font-weight:600}
+#projectTree button{background:transparent;display:block;text-align:left;border:none;width:100%;overflow-wrap:anywhere}
+#projectTree button[aria-current]{background:#095f54;color:white}
+#projectTree .addFile{float:right;width:auto;line-height:1}
+#projectEditor,#projectText{flex:1;position:relative;min-height:180px;max-height:none;resize:none}
+#projectEditor{overflow:hidden}
+#projectEditor .draftPlaying{background:#317a6466}
+#projectHint,#projectStatus{margin:0;font-size:13px;overflow-wrap:anywhere}
+#projectPath{overflow-wrap:anywhere}
+#projectStatus{max-height:5em;overflow:auto}
+@media(max-width:670px),(max-height:540px){
+ body.analyzer:has(#project:not([hidden])){height:auto}
+ #workbench{display:flex;flex-direction:column}
+ #projectTree{max-height:25dvh}
+ #projectEditor,#projectText{flex:none;height:55dvh}
+}

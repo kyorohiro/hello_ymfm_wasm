@@ -19,9 +19,10 @@
 <div>Last pair · address, value × duration, @PLAY. Green = read now. Attack uses the initial volume byte. CH3 sets level directly.</div>
 </details>
 </template>
-<header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>GBS ANALYZER</small></header>
+<header><h1>TETORICA <span>Square GB SD</span> Synth</h1><div class="row"><button id="toAnalyzer" aria-pressed="true">GBS Analyzer</button><button id="toProject" aria-pressed="false">Project</button></div></header>
 <section id="trace">
 <div class="row" id="inputs"><strong>GBS / ZIP</strong><input type="file" id="file" accept=".gbs,.zip" aria-label="GBS or ZIP"><label>Window <select id="seconds"><option>5</option><option selected>30</option><option>60</option><option>120</option></select> s</label>
+<button hidden id="importProject" title="Create a project from the original GBS. Analyzer edits are excluded.">Import all tracks</button>
 <select id="track" hidden aria-label="Subtune"></select></div>
 <output id="report">Follow CH1–3 opcodes in supported Final Fantasy Adventure and Final Fantasy Legend II files. Other GBS files show APU writes only.</output>
 <div id="gbsControls" hidden>
@@ -98,6 +99,25 @@
 </div>
 <div id="verification" class="analysisPane" hidden><h2>Independent sequence check</h2><p id="fetchCheck"></p><p>Tetorica playback is available when command positions and APU writes match for this window.</p></div>
 </div>
+</section>
+<section id="project" hidden>
+<div class="row">
+<select id="projectProfile" aria-label="New project driver"><option value="ffa">FFA</option><option value="ffl2">FFL2</option></select>
+<button id="newProject">New Project</button><button id="openProject">Open…</button>
+<input id="projectFile" type="file" hidden accept=".json">
+<button id="saveProject">Save project</button><strong id="projectTitle"></strong>
+</div>
+<div id="workbench">
+<aside id="projectTree"><strong>Files</strong><div id="projectList"></div></aside>
+<div id="projectWork">
+<div class="row"><button class="primary" id="projectPlay">Play</button><button disabled id="projectPause">Pause</button><button disabled id="projectStop">Stop</button>
+<select id="projectSeconds" aria-label="Project preview window"><option value="5">5 s</option><option value="30" selected>30 s</option><option value="120">120 s</option></select><span id="projectSong"></span></div>
+<div class="row"><div id="projectChannels"><button>CH1</button><button>CH2</button><button>CH3</button></div><code id="projectPath"></code></div>
+<div id="projectEditor" hidden></div>
+<textarea hidden id="projectText" spellcheck="false" aria-label="Project file contents"></textarea>
+<p id="projectHint"></p>
+</div></div>
+<output id="projectStatus"></output>
 </section>
 <footer><a href="./lab.html">Experimental tools</a><a href="PROBES.md">Experiments</a><a href="README.md">Design</a><a href="SPEC.md">Measurements</a><a href="SOURCES.md">Sources</a><a href="TODO.md">TODO</a></footer>
 <script type="module" src="./app.js"></script>

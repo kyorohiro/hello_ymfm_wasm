@@ -383,3 +383,14 @@ FFA 選曲7番（曲表3番）では反復直後の CH1 $4D83 と CH2 $4D0D が�
 [合成テスト](driver_sequence.test.mjs)で同一 PC の反復ごとの音量・Duty の切替、E4 の初期番地、左右出力、最初の更新時点とレジスター値、CH3 の E8 再転送と E0 直接指定を検査。[全曲比較](check_gbs_window.mjs)は各曲冒頭30秒で複製の設定履歴と原本のモデルを比較した。FFA 7,725 発音、FFL2 6,821 発音。CH、更新位相、待ち、波形、音量、変調、左右出力、Duty の重複を除き、各版307通りと455通りで MIDI 60 の180 PLAY 分の書き込み生成を確認した。全設定の可聴性や原曲との波形一致を保証する検査ではない。
 
 [Chromium / WebKit](../../scripts/check_square_gb_sd_browser.cjs)で両版の保存済み複製を読み戻し、Step で Pause にして CH2 の試奏音声が無音でないこと、離鍵後の状態と Pause 維持、原本 CH3 の NOTE 選択と試奏を確認した。
+
+## M4 Project
+
+このディレクトリで `node --test project.test.mjs` と `node check_gbs_window.mjs /path/to/DMG-FFJ.gbs /path/to/DMG-S2J.gbs` を実行する。対象版は上記と同じ。[比較処理](check_gbs_window.mjs) は各原本を一度取り込み、保存文字列から復元し、GBS を引数に渡さずに全曲を再実行する。
+
+| 版 | 曲数 | Files 件数 | 冒頭30秒の照合済み APU 書き込み |
+| --- | ---: | ---: | ---: |
+| FFA | 30 | 58 | 76,379 |
+| FFL2 | 19 | 55 | 57,959 |
+
+原本の CPU 実行と APU 書き込みを比較。命令位置（PLAY、CH、PC）と表読み取りは原本を直接参照する独自モデルとも一致。120秒は表の収集範囲で、比較は各曲30秒。途中参照は[合成例](project.test.mjs)で後半の変更が両 CH に届くことを確認した。[ブラウザーテスト](../../scripts/check_square_gb_sd_browser.cjs) に同じ2ファイルを渡すと新規作成、取り込み、ダウンロード、ページ再読み込み、復元、試奏を確認できる。

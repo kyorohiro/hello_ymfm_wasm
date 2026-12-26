@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {createVirtualFileSystem} from '../../js/tetorica_virtual_files/filesystem.js';
+import {compileSong} from '../sequencer/file.js';
+import {modelWindow} from '../driver/apu.js';
+import {hex} from '../sequencer/tables.js';
+
+const format='tetorica-square-gb-project-1';
+export const extensions={volume:'vol',vibrato:'vib',wave:'wave'};
+export const sequencePath=n=>'/sequences/track-'+String(n).padStart(2,'0')+'.seq';
+export const tablePath=(kind,name)=>'/tables/'+kind+'/'+name+'.'+extensions[kind];
+const channels=[1,2,3];
+
+export function projectFiles(profile,entries,source){
+  if(!['ffa','ffl2'].includes(profile))throw Error('Unsupported profile');
+  return createVirtualFileSystem([{path:'/project.json',data:JSON.stringify({format,profile,source},null,2)},...entries]);
+}
+export function sequenceText(parts){
+  return channels.map(ch=>{
+    const {base,bounded,text}=parts[ch];
+    return '[CH'+ch+' '+hex(base)+(bounded?' bounded':'')+']\n'+text+'\n';
+  }).join('');
+}
+export function readSequence(text){
+  const parts={};
+  let ch=0;
+  for(const line of text.replace(/\r\n?/g,'\n').replace(/\n$/,'').split('\n')){
+    const match=/^\[CH([123]) \$([0-7][\da-f]{3})( bounded)?\]$/i.exec(line);
+    if(match){
+      if(Number(match[1])!==++ch)throw Error('Expected CH1, CH2, CH3 in order');
+      parts[ch]={base:parseInt(match[2],16),bounded:!!match[3],lines:[]};
+    }else if(!ch)throw Error('Expected a project sequence header');
+    else parts[ch].lines.push(line);
+  }
+  if(ch!==3)throw Error('Expected three channels');
+  for(const part of Object.values(parts)){
+    part.text=part.lines.join('\n');
+    delete part.lines;
+  }
+  return parts;
+}
+export function tableText(base,bytes){
+  return '@'+hex(base)+'\n'+Array.from(bytes,b=>hex(b,2).slice(1)).join(' ')+'\n';
+}
+export function linkTables(fs){
+  const bank=new Uint8Array(32768),owners=[],names=new Map();
+  for(const {path,data} of fs.list()){
+    if(!path.startsWith('/tables/'))continue;
+    const [, ,kind,file]=path.split('/');
+    const name=file.split('.')[0];
+    if(!Object.hasOwn(extensions,kind)||path!==tablePath(kind,name)||!/^\w+$/.test(name))throw Error('Invalid path '+path);
+    const [head,...tokens]=data.trim().split(/\s+/);
+    if(!/^@\$[0-7][\da-f]{3}$/i.test(head)||!tokens.length||tokens.some(t=>!/^[0-9a-f]{2}$/i.test(t)))throw Error('Expected @$address and hex bytes in '+path);
+    const base=parseInt(head.slice(2),16);
+    if(base+tokens.length>bank.length)throw Error('Table outside bank at '+path);
+    const key=kind+'/'+name.toUpperCase();
+    if(names.has(key))throw Error('Duplicate table '+key);
+    names.set(key,base);
+    tokens.forEach((token,i)=>{
+      if(owners[base+i])throw Error('Overlapping tables at '+hex(base+i));
+      owners[base+i]=kind;
+      bank[base+i]=parseInt(token,16);
+    });
+  }
+  function resolveTable(kind,name){
+    const key=kind+'/'+name;
+    if(!names.has(key))throw Error('Unknown table '+key);
+    return names.get(key);
+  }
+  function access(kind,address,length){
+    for(let i=address;i<address+length;i++)
+      if(owners[i]!==kind)throw Error('Missing '+kind+' byte at '+hex(i)+' · check table range');
+  }
+  return {bank,access,resolveTable};
+}
+export function runProject(fs,path,seconds){
+  const {profile,format:id}=JSON.parse(fs.get('/project.json').data);
+  if(format!==id||!['ffa','ffl2'].includes(profile))throw Error('Unsupported project');
+  const {bank,access,resolveTable}=linkTables(fs);
+  const parts=readSequence(fs.get(path).data);
+  for(const part of Object.values(parts))part.resolveTable=resolveTable;
+  const programs={...compileSong(parts),bank,access};
+  const track=Number(/track-(\d+)\.seq$/.exec(path)?.[1]??1);
+  return {...modelWindow(null,track,profile,seconds,programs),programs};
+}
+
+export function newProject(profile='ffa'){
+  const initial=profile==='ffa'?0x4192:0x418c;
+  return projectFiles(profile,[
+    {path:'/sequences/main.seq',data:sequenceText({
+      1:{base:0x5000,text:'DUTY $80\nVOLUME lead\nVIBRATO steady\nOCTAVE 3\nNOTE C, 24\nEND'},
+      2:{base:0x6000,text:'TEMPO 128\nEND'},
+      3:{base:0x7000,text:'END'}
+    })},
+    {path:tablePath('volume','lead'),data:tableText(0x4200,[32,0x92,0,0,0x42])},
+    {path:tablePath('vibrato','steady'),data:tableText(initial,[16,0,0,initial&255,initial>>8])},
+    {path:tablePath('wave','triangle'),data:tableText(0x4300,[1,35,69,103,137,171,205,239,254,220,186,152,118,84,50,16])}
+  ]);
+}
+export function saveProject(fs){
+  const text=JSON.stringify(fs.list().map(({path,data})=>({path,data})));
+  // Never offer a download the same app cannot reopen.
+  openProject(text);
+  return text;
+}
+export function openProject(text){
+  if(new TextEncoder().encode(text).length>2097152)throw Error('Project too large');
+  const entries=JSON.parse(text);
+  if(!Array.isArray(entries)||entries.length>512)throw Error('Invalid project');
+  const paths=new Set();
+  for(const item of entries){
+    if(typeof item?.data!=='string'||typeof item.path!=='string'||
+      !/^\/(project\.json|sequences\/[\w-]+\.seq|tables\/(volume|vibrato|wave)\/\w+\.(vol|vib|wave))$/.test(item.path))
+      throw Error('Invalid project file');
+    if(paths.has(item.path))throw Error('Duplicate path '+item.path);
+    paths.add(item.path);
+    if(item.path.startsWith('/tables/')){
+      const [, ,kind,file]=item.path.split('/');
+      if(!file.endsWith('.'+extensions[kind]))throw Error('Invalid table extension');
+    }
+  }
+  const fs=createVirtualFileSystem(entries);
+  const meta=JSON.parse(fs.get('/project.json')?.data??'{}');
+  if(meta.format!==format||!['ffa','ffl2'].includes(meta.profile)||!entries.some(e=>e.path.endsWith('.seq')))throw Error('Unsupported project');
+  for(const item of entries)if(item.path.endsWith('.seq'))readSequence(item.data);
+  return fs;
+}

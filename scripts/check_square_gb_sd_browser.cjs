@@ -38,6 +38,18 @@ async function check(engine){
       if(home==='index.html')await card.click();
     }
     await page.waitForFunction(()=>typeof document.querySelector("#gbsPlay")?.onclick==="function");
+    await page.click('#toProject');
+    await page.waitForSelector('#projectEditor .monaco-editor');
+    await page.selectOption('#projectSeconds','5');
+    await page.click('#projectPlay');
+    await page.waitForFunction(()=>window.good&&document.querySelector('#projectStatus').textContent.includes('Playing'));
+    await page.click('#projectPause');
+    await page.waitForFunction(()=>document.querySelector('#projectPause').textContent==='Resume');
+    await page.click('#projectStop');
+    await page.click('[data-path="/tables/volume/lead.vol"]');
+    assert(await page.isVisible('#projectText'));
+    await page.reload();
+    await page.waitForFunction(()=>typeof document.querySelector("#gbsPlay")?.onclick==="function");
     const buffer=Buffer.alloc(144);
     buffer.set([71,66,83,1,1,1,0,4,0,4,16,4,254,255]);
     buffer.set([62,128,224,18,62,128,224,20,201],112);
@@ -706,6 +718,20 @@ async function check(engine){
       await page.click('#sdClose');
       assert(!await page.isVisible('#keys'));
       await saved.delete();
+      await page.click('#importProject');
+      await page.waitForSelector('#projectEditor .monaco-editor');
+      const count=await page.locator('#projectList [data-path$=".seq"]').count();
+      assert([19,30].includes(count));
+      const [bundle]=await Promise.all([page.waitForEvent('download'),page.click('#saveProject')]);
+      await page.reload();
+      await page.waitForFunction(()=>typeof document.querySelector('#toProject').onclick==='function');
+      await page.click('#toProject');
+      await page.setInputFiles('#projectFile',await bundle.path());
+      await page.waitForFunction(n=>document.querySelectorAll('#projectList [data-path$=".seq"]').length===n,count);
+      await page.click('#projectPlay');
+      await page.waitForFunction(()=>window.good&&document.querySelector('#projectStatus').textContent.includes('Playing'));
+      await page.click('#projectStop');
+      await bundle.delete();
     }
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'PASS');

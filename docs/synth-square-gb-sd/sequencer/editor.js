@@ -7,7 +7,7 @@ export async function createEditor(host,onChange,onLine){
   const {loadMonacoRuntime}=await import('../../playground/playground_monaco.js');
   const url=new URL('../../synth-dmg/vendor/monaco/vs/loader.js',import.meta.url);
   const m=await loadMonacoRuntime(url.href);
-  const language='square-gb-sequence';
+  const language='square-gb-sequence-'+host.id;
   m.languages.register({id:language});
   m.languages.setMonarchTokensProvider(language,{ignoreCase:true,tokenizer:{root:[
     [/;.*/,'comment'],[/[a-z_]\w*:/,'type'],[/\$[0-9a-f]+|[+-]?\d+/,'number'],

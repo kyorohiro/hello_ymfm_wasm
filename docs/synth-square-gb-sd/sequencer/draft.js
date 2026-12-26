@@ -12,9 +12,9 @@ export function copySong({bytes,track,sequence}){
   return parts;
 }
 
-export function compilePart({text,base,bounded},channel){
+export function compilePart({text,base,bounded,resolveTable},channel){
   const lines=new Map();
-  const bytes=assemble(text,channel,base,lines,{driver:true});
+  const bytes=assemble(text,channel,base,lines,{driver:true,resolveTable});
   if(base+bytes.length>0x8000)throw Error('Track exceeds address limit');
   let op,line;
   for(const [pc,n] of lines){

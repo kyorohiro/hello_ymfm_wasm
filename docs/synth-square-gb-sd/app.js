@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {bindProject} from './project/view.js';
 import {bindSequenceView} from './sequencer/view.js';
 import {bindGbsListing} from './analyzer/gbs_listing.js';
 import {gbsCursor,renderWindow} from './analyzer/gbs_playback.js';
@@ -30,6 +31,10 @@ async function prepareApu(ticket,current=()=>true){
     apu.reset();
     return apu;
 }
+const project=bindProject(stop,async current=>{
+  const apu=await prepareApu(generation,current);
+  if(apu)return {apu,context};
+});
 const gbsMonitor=createMonitor('gbsMonitor');
 let tracks,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
 function transport(state,message=state){
@@ -117,6 +122,7 @@ $('gbsStep').onclick=()=>gbsPlayer?gbsPlayer.step():startGbs(true);
 $('gbsPause').onclick=()=>{sequenceView.release();gbsPlayer?.toggle();};
 $('gbsStop').onclick=()=>stop();
 function clear(){
+  project.source(null);
   if(gbsTrace)stop();
   listing.clear();sequenceView.load(null);
   modelTrace=gbsTrace=null;$('gbsControls').hidden=true;
@@ -166,6 +172,7 @@ function measure(){
     if(data.error)return finish(data.error);
     finish(data.seconds+' s · '+data.waveBytes+' Wave RAM byte writes');
     gbsTrace=data.trace;
+    if(data.model)project.source({bytes:t.bytes,profile:data.sequence.profile,digest:data.digest,track:t.track});
     transport('Ready');
     modelTrace=data.model;
     $('driverChoice').hidden=!modelTrace;
@@ -201,6 +208,7 @@ $('file').onchange=async()=>{
 };
 window.addEventListener('pagehide',()=>{
   version++;
+  project.stop();
   clear();
   engine?.then(apu=>apu.dispose(),()=>{});
   engine=null;

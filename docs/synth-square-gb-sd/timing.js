@@ -19,15 +19,18 @@ export function markerCalls(tempo,codes){
 
 // Each table uses its own countdown. A zero length denotes a LE16 jump.
 // Refuse untested formats (chained jumps, out of range pointers).
-export function readTable(bytes,address,kind){
+export function readTable(bytes,address,kind,access){
   if(!['volume','vibrato'].includes(kind)||!(bytes instanceof Uint8Array)||
      !Number.isInteger(address)||address<0||address+bytes.length>65536)throw Error('Invalid table');
   let cursor=0,remaining=0;
   function step(){
     if(remaining){remaining--;return null;}
+    access?.(kind,address+cursor,2);
     if(bytes[cursor]===0){
+      access?.(kind,address+cursor+2,1);
       if(cursor+2>=bytes.length)throw Error('Truncated table jump');
       cursor=(bytes[cursor+1]|bytes[cursor+2]<<8)-address;
+      access?.(kind,address+cursor,2);
     }
     if(!bytes[cursor]||cursor+1>=bytes.length)throw Error('Invalid or unsupported table entry');
     step.entry=address+cursor;

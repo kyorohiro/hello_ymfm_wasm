@@ -6,6 +6,14 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。単独 ZIP 配布は未対応。
 
+## Project で作曲・保存する
+
+- **GBS Analyzer** で[確認済みの GBS](PROBES.md) を開き、解析後に **Import all tracks** を押す。原本から全曲と共有表を取り込む。Analyzer の Edit copy の変更は含まない。
+- GBS がなくても **Project** で単音の例を開ける。別のドライバーで始める場合は FFA / FFL2 を選んで **New Project** を押す。
+- Files で曲と CH を選び、Monaco で編集する。**Play** は表示中の曲名の3CHを同時に試奏する。表を開いた状態でも直前の曲を試せる。編集後はもう一度 Play を押す。プレビューは5、30、120秒。
+- フォルダーの **+** で曲や表を追加する。例えば volume に lead を作ると CH1 / CH2 で `VOLUME lead` と書ける。初期例には lead がある。表は先頭行の番地と16進バイトを直接編集する。[形式と制限](SPEC.md#m4-project)
+- **Save project** で全ファイルを1個の `square-gb.project.json` に保存する。**Open…** で原本なしに再開できる。タブを閉じる前に保存すること。原本 GBS 自体は含めないが、取り込んだ演奏データと音色を含むため取り扱いに注意する。
+
 ## GBS から始める
 
 [Analyzer](index.html) で手元の GBS / ZIP を開き、曲を選ぶ。[確認済みの2版](PROBES.md) では Sequence が開く。CH1〜3 を選ぶと命令を番地順に表示し、再生中はその CH が最後に読んだ命令を強調する。ループでは同じ行に戻る。
@@ -55,7 +63,7 @@ Playback で GBS driver（初期値）と Tetorica driver（独自実装）を�
 - 互換層は作品・地域・版ごとに識別する。プロファイルはユーザーが明示し、GBS タイトルから ROM 版を推定しない。英語版の資料に基づく静的解析と、実行した GBS の観測を別ビューにする。
 - 入力は読み取り専用、セッション限定。GBS は [ファイル展開](../synth-dmg/gbs.js) と [SM83 簡易実行器](../vgm_analyzer/gbs/driver.js) を再利用。レジスターの書き込みをサンプル時刻付きで観測する。DMG の音色、Voice 割当、Cassette、設定を読み書きしない。
 - 音源は [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) と既存 WASM。DMG の audio.js と code_host.js はプリセット依存のため直接採用しない。自作音色の試奏は TETORICA 独自機能。Code タブは休止中。保存済みの JS は実行しない。
-- [Virtual Files](../js/tetorica_virtual_files/filesystem.js) の将来の拡張案。/project.json に profile と版、/songs/<id>.json に各トラックの先頭参照、/tracks/<id>.seq に命令列、/tables/{wave,volume,vibrato}/ に共有データ。参照は (profile, bank, CPU address, kind) をキーにし、同じ表の共有と別バンクの同番地を区別する。ROM のオフセットと CPU 番地は別フィールド。未解析領域は生バイトのまま保持し編集不可。/extensions/ に試奏設定を隔離。これらのパスは設計案であり、原作 ROM 内のファイル名ではない。
+- [Virtual Files](../js/tetorica_virtual_files/filesystem.js) の構成は [M4 Project](SPEC.md#m4-project) を参照。
 - 互換ランタイムは将来、トラック別 PC、待ち、音長、表カーソル、ループ状態から時刻付き書き込みを出す。比較は同じ APU に入力する前のアドレス・値・順序・時刻で行う。原作側の仕様を特定できるまで、試奏用の MIDI 番号や独自の時間単位を原作命令として扱わない。
 
 Next PC は同じ CH が次に読んだ命令番地。JUMP / REPEAT / REPEAT 2 / JUMPIF の指定先と一致した行に ↪ を付ける。窓の最後など、次の読み取りがないときは — を表示する。Step は命令単位ではなくドライバー呼び出し単位で進む。

@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {newProject,openProject,saveProject,runProject,linkTables,sequenceText,readSequence,
+  sequencePath,tablePath,tableText,extensions} from './files.js';
+import {flowPlayer} from '../flow_player.js';
+import {renderWindow} from '../analyzer/gbs_playback.js';
+
+export function bindProject(stopAnalyzer,audio){
+  const $=id=>document.getElementById(id);
+  const panel=$('project'),text=$('projectText'),host=$('projectEditor'),status=$('projectStatus');
+  const play=$('projectPlay'),pause=$('projectPause'),halt=$('projectStop');
+  const tabs=[...$('projectChannels').children];
+  let fs,song,path,parts,channel=1,editor,loading,dirty=false,task,player,source,worker;
+  function stop(){
+    task=null;player?.stop();player=null;
+    halt.disabled=pause.disabled=true;play.disabled=false;
+    pause.textContent='Pause';editor?.highlight(null);
+    status.textContent='Stopped';
+  }
+  function changed(){
+    if(task)stop();
+    dirty=true;status.textContent='Edited · Save project to keep changes';
+  }
+  function show(active){
+    if(active)stopAnalyzer();else stop();
+    panel.hidden=!active;$('trace').hidden=active;
+    $('toProject').setAttribute('aria-pressed',String(active));
+    $('toAnalyzer').setAttribute('aria-pressed',String(!active));
+  }
+  function report(error){status.textContent=error.message;}
+  function selectChannel(ch){
+    channel=ch;
+    tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i+1===ch)));
+    if(parts)editor?.select(parts[ch],ch);
+  }
+  tabs.forEach((tab,i)=>tab.onclick=()=>selectChannel(i+1));
+  async function select(next){
+    stop();path=next;
+    const file=fs.get(path),isSong=path.endsWith('.seq');
+    for(const b of $('projectList').querySelectorAll('[data-path]'))b.toggleAttribute('aria-current',b.dataset.path===path);
+    $('projectPath').textContent=path;
+    $('projectChannels').hidden=!isSong;
+    host.hidden=!isSong;text.hidden=isSong;
+    const hint=$('projectHint');
+    if(!isSong){
+      text.value=file.data;text.readOnly=path==='/project.json';
+      hint.textContent=text.readOnly?'Project metadata':path.endsWith('.wave')?
+        'Wave · @$address followed by 16 hex bytes, two samples per byte.':
+        'Hex · @$address, then duration / value pairs. 00 lo hi jumps to an address.';
+      return;
+    }
+    song=path;
+    $('projectSong').textContent=song.split('/').pop();
+    parts=readSequence(file.data);
+    let tables;
+    for(const part of Object.values(parts))part.resolveTable=(kind,name)=>
+      (tables??=linkTables(fs)).resolveTable(kind,name);
+    hint.textContent='VOLUME, VIBRATO and WAVE accept a table name or $address. CH3 VOLUME takes a byte.';
+    try{
+      loading??=import('../sequencer/editor.js').then(m=>m.createEditor(host,()=>{
+        fs.writeText(song,sequenceText(parts));changed();
+      }));
+      editor=await loading;
+      if(path!==next)return;
+      editor.clear();selectChannel(channel);
+      status.textContent='Ready';
+    }catch(error){loading=null;report(error);}
+  }
+  text.oninput=()=>{if(!text.readOnly){fs.writeText(path,text.value);changed();}};
+  function add(kind){
+    const name=prompt('File name without extension');
+    if(!name)return;
+    try{
+      if(!/^[A-Za-z_]\w{0,39}$/.test(name))throw Error('Use letters, digits and underscores');
+      const next=kind==='sequences'?'/sequences/'+name+'.seq':tablePath(kind,name);
+      if(fs.list().some(f=>f.path.toLowerCase()===next.toLowerCase()))throw Error('Name already in use');
+      let data;
+      if(kind==='sequences'){
+        data=sequenceText({1:{base:0x5000,text:'END'},2:{base:0x6000,text:'TEMPO 128\nEND'},3:{base:0x7000,text:'END'}});
+      }else{
+        const addr=prompt('Start address in hex, e.g. 4400');
+        if(addr===null)return;
+        if(!/^[0-7][0-9a-f]{3}$/i.test(addr))throw Error('Expected 0000–7FFF');
+        const base=parseInt(addr,16);
+        data=tableText(base,kind==='wave'?new Uint8Array(16):[8,kind==='volume'?0x80:0,0,base&255,base>>8]);
+      }
+      fs.writeText(next,data);
+      try{linkTables(fs);}catch(error){fs.delete(next);throw error;}
+      dirty=true;tree(next);select(next);
+    }catch(error){report(error);}
+  }
+  function tree(next){
+    const list=$('projectList');list.replaceChildren();
+    const paths=fs.list().map(f=>f.path).sort();
+    function item(parent,p){
+      const b=document.createElement('button');
+      b.dataset.path=p;b.textContent=p.split('/').pop();b.onclick=()=>select(p);
+      parent.append(b);
+    }
+    for(const kind of ['sequences',...Object.keys(extensions)]){
+      const prefix=kind==='sequences'?'/sequences/':'/tables/'+kind+'/';
+      const group=document.createElement('details'),label=document.createElement('summary'),plus=document.createElement('button');
+      plus.textContent='+';plus.title='Add '+kind;plus.className='addFile';
+      plus.onclick=e=>{e.preventDefault();add(kind);};
+      label.textContent=prefix.slice(1);label.append(plus);group.append(label);
+      group.open=next.startsWith(prefix)||paths.length<12;
+      for(const p of paths)if(p.startsWith(prefix))item(group,p);
+      list.append(group);
+    }
+    item(list,'/project.json');
+  }
+  function install(next,initial){
+    if(dirty&&!confirm('Replace the unsaved project?'))return;
+    fs=next;dirty=false;channel=1;show(true);
+    const meta=JSON.parse(fs.get('/project.json').data);
+    $('projectProfile').value=meta.profile;
+    $('projectTitle').textContent=meta.profile.toUpperCase()+(meta.source?' · '+meta.source.tracks+' tracks':'');
+    const first=initial??fs.list().find(f=>f.path.endsWith('.seq')).path;
+    tree(first);select(first);
+  }
+  $('newProject').onclick=()=>install(newProject($('projectProfile').value));
+  $('toProject').onclick=()=>fs?show(true):$('newProject').click();
+  $('toAnalyzer').onclick=()=>show(false);
+  $('saveProject').onclick=()=>{
+    const link=document.createElement('a');
+    link.download='square-gb.project.json';
+    try{link.href=URL.createObjectURL(new Blob([saveProject(fs)],{type:'application/json'}));}
+    catch(error){report(error);return;}
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    dirty=false;status.textContent='Downloaded '+link.download;
+  };
+  $('openProject').onclick=()=>$('projectFile').click();
+  $('projectFile').onchange=async e=>{
+    const file=e.target.files[0];e.target.value='';
+    if(!file)return;
+    try{
+      if(file.size>2097152)throw Error('Project exceeds 2 MiB');
+      install(openProject(await file.text()));
+    }catch(error){report(error);}
+  };
+  $('importProject').onclick=()=>{
+    const b=$('importProject'),input=source;
+    stopAnalyzer();b.disabled=true;b.textContent='Importing…';
+    const pending=worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
+    function finish(){
+      worker.terminate();worker=null;b.disabled=false;b.textContent='Import all tracks';
+    }
+    worker.onerror=()=>{if(worker!==pending)return;finish();$('report').textContent='Project import failed';};
+    worker.onmessage=({data})=>{
+      if(worker!==pending)return;
+      finish();
+      if(data.error){$('report').textContent=data.error;return;}
+      install(openProject(data.project),sequencePath(input.track));
+    };
+    worker.postMessage(input);
+  };
+  pause.onclick=()=>player?.toggle();
+  halt.onclick=stop;
+  play.onclick=async()=>{
+    stop();play.disabled=true;halt.disabled=false;status.textContent='Rendering…';
+    const token=task={},current=()=>task===token;
+    try{
+      const prepared=await audio(current);
+      if(!current())return;
+      const {apu,context}=prepared;
+      const {trace,programs,events}=runProject(fs,song,Number($('projectSeconds').value));
+      const frames=trace.frames,buffer=context.createBuffer(2,frames.at(-1),44100);
+      if(!await renderWindow(trace,apu,buffer,current)||!current())return;
+      pause.disabled=false;
+      let cursor=0,lastLine,lastChannel;
+      const lines=[];
+      player=flowPlayer(context,buffer,frames.length,(state,n)=>{
+        if(state==='End'){stop();status.textContent='Window end';return;}
+        while(cursor<events.length&&events[cursor].call<n){
+          const e=events[cursor++];
+          lines[e.channel]=programs[e.channel].lines.get(e.address);
+        }
+        if(song===path&&(channel!==lastChannel||lines[channel]!==lastLine)){
+          lastChannel=channel;lastLine=lines[channel];
+          editor?.highlight(lastLine,true);
+        }
+        pause.textContent=state==='Paused'?'Resume':'Pause';
+        status.textContent=state+' · PLAY '+(n-1);
+      },i=>frames[i]);
+      player.resume();
+    }catch(error){if(current()){stop();report(error);}}
+  };
+  return {stop,source(input){
+    worker?.terminate();worker=null;source=input;
+    const b=$('importProject');b.hidden=!input;b.disabled=false;b.textContent='Import all tracks';
+  }};
+}

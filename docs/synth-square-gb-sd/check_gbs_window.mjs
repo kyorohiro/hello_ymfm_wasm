@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {auditionNote,modelWindow,compareWrites} from './driver/apu.js';
 import {encodeSequence,decodeSequence,compileSong} from './sequencer/file.js';
+import {importTracks} from './project/import.js';
+import {saveProject,openProject,runProject,sequencePath} from './project/files.js';
 import {copySong} from './sequencer/draft.js';
 import {extractChannel} from './sequencer/extract.js';
 import {compareFetches} from './driver/sequence.js';
@@ -92,6 +94,7 @@ for(const path of process.argv.slice(2)){
   const digest=createHash('sha256').update(bytes).digest('hex');
   const slots=new Set(),auditions=new Set();
   let attacks=0;
+  let project;
   let size=0,lines=0,edges=0;
   let lookups=0,apu=0,total=0,commands=0;
   for(let track=1;track<=count;track++){
@@ -117,6 +120,11 @@ for(const path of process.argv.slice(2)){
     const check=compareFetches(bytes,track,seq,window.trace.frames.length-2);
     assert.equal(check.error,null,'Track '+track+' after '+check.matched+' commands · '+check.error);
     const model=modelWindow(bytes,track,seq.profile,30);
+    project??=openProject(saveProject(importTracks(bytes,seq.profile,digest)));
+    const standalone=runProject(project,sequencePath(track),30);
+    assert.equal(compareWrites(window.trace,standalone.trace,standalone),null);
+    assert.deepEqual(standalone.reads,model.reads);
+    assert.deepEqual(standalone.events.map(({call,channel,address})=>({call,channel,address})),model.events);
     const mismatch=compareWrites(window.trace,model.trace,model);
     assert.equal(mismatch,null,'Track '+track+' · '+mismatch);
     lookups+=checkReads(bytes,track,model);
@@ -161,6 +169,7 @@ for(const path of process.argv.slice(2)){
     assert.equal(channels.size,3);
   }
   assert.equal(slots.size,count);
+  console.log(project.list().length,"project files replayed without GBS");
   console.log(attacks,"attacks",auditions.size,"distinct audition settings");
   console.log(size,"source bytes",lines,"static instructions",edges,"bounded exits");
   console.log(digest,lookups,"lookups",commands,'command positions matched',count,'tracks',total,'5s VGM writes',apu,'30s independent writes');
