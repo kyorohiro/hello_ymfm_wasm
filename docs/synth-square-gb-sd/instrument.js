@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {createPulseUpdates,pulsePeriod} from './timing.js';
+import {createPulseUpdates,pulsePeriod,pulsePhase} from './timing.js';
 // TETORICA audition helper. This does not execute a Square sequence.
 export function pulse(write,{duty=2,volume=8,decay=3}={}){
   for(const [value,max] of [[duty,3],[volume,15],[decay,7]])
@@ -15,9 +15,11 @@ export function pulse(write,{duty=2,volume=8,decay=3}={}){
   };
 }
 
-// TETORICA performance controls around the measured CH2 table reader.
+// TETORICA performance controls around the measured pulse table readers.
 // One step per host PLAY, starting with PLAY 1 immediately after noteOn.
-export function tablePulse(write,{volume,vibrato,duty=2}){
+export function tablePulse(writeRegister,{volume,vibrato,duty=2,channel=2}){
+  pulsePhase(channel);
+  const write=(reg,value)=>writeRegister(channel===1?reg-5:reg,value);
   if(!Number.isInteger(duty)||duty<0||duty>3)throw RangeError('Invalid duty');
   let update=null;
   return {
@@ -26,7 +28,7 @@ export function tablePulse(write,{volume,vibrato,duty=2}){
       if(!volume.bytes[0]||volume.bytes.length<2)throw Error('Expected an initial volume pair');
       const index=key-36;
       const period=pulsePeriod(Math.floor(index/12),index%12);
-      update=createPulseUpdates({volume,vibrato,period});
+      update=createPulseUpdates({volume,vibrato,period},channel);
       write(6,duty<<6);
       write(7,volume.bytes[1]);
       write(8,period&255);

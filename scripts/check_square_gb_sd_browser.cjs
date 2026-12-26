@@ -142,6 +142,16 @@ async function check(engine){
     await page.keyboard.down('a');
     await page.waitForFunction(()=>window.starts>=5&&window.good);
     assert.match(await page.textContent('#keyStatus'),/MIDI 60/);
+    assert.match(await page.textContent('#firstUpdate'),/CH2 · PLAY 3 · NR23=0A → NR24=06 → NR22=F2 → NR24=86/);
+    await page.click('[data-pulse="1"]');
+    assert.equal(await page.textContent('#keyStatus'),'Ready');
+    assert.match(await page.textContent('#phaseHint'),/PLAY 1, 4, 7/);
+    await page.keyboard.up('a');
+    await page.evaluate(()=>{window.good=false;});
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.good);
+    assert.match(await page.textContent('#firstUpdate'),/CH1 · PLAY 1 · NR13=0A → NR14=06 → NR12=F2 → NR14=86/);
+    assert.deepEqual(await page.evaluate(()=>window.activeSides),[true,true]);
     await page.keyboard.down('w');
     await page.keyboard.up('a');
     await page.waitForFunction(()=>document.querySelector('#keyStatus').textContent.includes('MIDI 61'));

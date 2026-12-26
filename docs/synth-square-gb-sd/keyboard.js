@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// A single CH2. Releasing an older key must not cut the newer note.
+// A single pulse channel. Releasing an older key must not cut the newer note.
 export function bindKeyboard(root,visible,press,release){
   const keys='awsedftgyhujk';
   const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B','C'];

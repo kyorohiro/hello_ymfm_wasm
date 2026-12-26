@@ -97,3 +97,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## CH2 鍵盤試奏
 
 [実験 I・J・R・S](PROBES.md) の発音と変調の観測から [表の処理](timing.js) を再利用。[鍵盤入力](keyboard.js) と [Web Audio の予約](app.js) は独自の試奏機能。[APU](../js/gameboyapuaudioengine.js)、[85音の書き込み比較と PCM 試験](instrument.test.mjs)、[Chromium / WebKit の操作試験](../../scripts/check_square_gb_sd_browser.cjs) を参照。今回は GBS の比較条件を追加していない。
+
+## CH1 / CH2 の試奏比較
+
+[実験 K・R](PROBES.md) の位相と [既存のシーケンス処理](timing.js) に基づき、[tablePulse](instrument.js) の書き込みを [各85音と WASM APU で比較](instrument.test.mjs)。[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) は同じ鍵盤での切り替えと初回の書き込みを確認する。GBS の追加観測は行っていない。

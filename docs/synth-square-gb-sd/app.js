@@ -2,7 +2,7 @@
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
 import {disassemble} from './sequence.js';
-import {pulsePreview,previewCommands} from './timing.js';
+import {pulsePreview,previewCommands,pulsePhase} from './timing.js';
 import {pulse,tablePulse} from './instrument.js';
 import {bindKeyboard} from './keyboard.js';
 import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
@@ -128,7 +128,25 @@ async function prepareApu(ticket){
 // Schedule short, contiguous buffers. Derive every boundary from the total
 // PLAY count so rounding to 44.1 kHz cannot accumulate over a long hold.
 const frame=intervals=>Math.round(intervals*70224*44100/4194304);
+let auditionChannel=2;
+const channels=document.querySelectorAll('[data-pulse]');
+function selectPulse(channel){
+  if(channel!==auditionChannel){
+    stop();
+    auditionChannel=channel;
+    $('firstUpdate').textContent='';
+  }
+  for(const button of channels)button.setAttribute('aria-pressed',String(Number(button.dataset.pulse)===channel));
+  const first=pulsePhase(channel)||3;
+  $('phaseHint').textContent='Table steps · PLAY '+[first,first+3,first+6].join(', ')+'…';
+}
+for(const button of channels){
+  button.onclick=()=>selectPulse(Number(button.dataset.pulse));
+}
+selectPulse(auditionChannel);
+
 async function playKey(key){
+  const channel=auditionChannel;
   const ticket=generation;
   const status=$('keyStatus');
   const session=held={nodes:new Set()};
@@ -142,11 +160,18 @@ async function playKey(key){
     const settings=tableSettings();
     const apu=await prepareApu(ticket);
     if(!apu||ticket!==generation)return;
-    const write=(r,v)=>apu.writeGameboyApu(r,v);
-    write(22,128);write(20,119);write(21,34);
-    const instrument=session.instrument=tablePulse(write,settings);
+    const first=pulsePhase(channel)||3;
+    const changes=[];
+    let call=-1,when=context.currentTime;
+    apu.writeGameboyApu(22,128);
+    apu.writeGameboyApu(20,119);
+    apu.writeGameboyApu(21,channel===1?0x11:0x22);
+    const instrument=session.instrument=tablePulse((reg,value)=>{
+      apu.writeGameboyApu(reg,value);
+      if(call+1===first)changes.push('NR'+(reg+(channel===1?10:15))+'='+hex(value));
+    },{...settings,channel});
     instrument.noteOn(key);
-    let call=0,when=context.currentTime;
+    call=0;
     function fill(){
       if(ticket!==generation)return;
       try{
@@ -157,6 +182,7 @@ async function playKey(key){
           const buffer=context.createBuffer(2,frame(call+3)-base,44100);
           for(let i=0;i<3;i++,call++){
             instrument.step();
+            if(call+1===first)$('firstUpdate').textContent='CH'+channel+' · PLAY '+first+' · '+changes.join(' → ');
             const pcm=apu.processFrames(frame(call+1)-frame(call));
             buffer.copyToChannel(pcm.left,0,frame(call)-base);
             buffer.copyToChannel(pcm.right,1,frame(call)-base);
@@ -172,7 +198,7 @@ async function playKey(key){
         session.timer=setTimeout(fill,20);
       }catch(error){fail(error);}
     }
-    status.textContent='Playing · MIDI '+key+' · CH2 · 50% duty';
+    status.textContent='Playing · MIDI '+key+' · CH'+channel+' · 50% duty';
     fill();
   }catch(error){fail(error);}
 }

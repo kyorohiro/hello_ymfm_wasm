@@ -75,10 +75,16 @@ function tableStep({period,volume,vibrato},pitch=vibratoReader(vibrato),level=re
   };
 }
 
-export function createPulseUpdates(settings){
+export function pulsePhase(channel){
+  if(channel!==1&&channel!==2)throw RangeError('Expected pulse channel 1 or 2');
+  return channel===1?1:0;
+}
+
+export function createPulseUpdates(settings,channel=2){
+  const phase=pulsePhase(channel);
   const step=tableStep(settings);
   let call=0;
-  return ()=>++call%3===0?step():[];
+  return ()=>++call%3===phase?step():[];
 }
 
 // Experiment I: observed CH2 register values, not an assertion about CPU arithmetic.
@@ -91,8 +97,7 @@ export function pulsePeriod(octave,key){
 
 // Attack at PLAY 1 excludes host startup writes.
 export function pulseFragment(tempo,bytes,settings,octaves,channel=2,targets=[]){
-  if(channel!==1&&channel!==2)throw RangeError('Expected pulse channel 1 or 2');
-  const phase=channel===1?1:0;
+  const phase=pulsePhase(channel);
   const notes=Array.from(bytes);
   if(!notes.length||(notes[0]&15)>=14||notes.some(op=>!Number.isInteger(op)||
     op<0||op>=0xd0))throw Error('Unsupported pulse fragment');
