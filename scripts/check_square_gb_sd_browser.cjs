@@ -678,6 +678,33 @@ async function check(engine){
       await page.click('#gbsPlay');
       await page.waitForFunction(()=>window.good===true);
       await page.click('#gbsStop');
+      // Audition a NOTE in the restored copy while the transport stays paused.
+      await page.evaluate(()=>{
+        const editor=window.monaco.editor.getEditors()[0];
+        const lineNumber=editor.getModel().getLinesContent().findIndex(s=>s.startsWith('NOTE '))+1;
+        editor.setPosition({lineNumber,column:1});
+      });
+      await page.click('#gbsStep');
+      await page.waitForFunction(()=>document.querySelector('#transport').dataset.state==='Paused');
+      await page.click('#sdPick');
+      await page.waitForSelector('#keys button');
+      assert.match(await page.textContent('#sdSettings'),/CH2 .*Volume .*Vibrato/);
+      await page.evaluate(()=>{window.good=false;});
+      await page.keyboard.down('a');
+      await page.waitForFunction(()=>window.good&&document.querySelector('#sdKeyStatus').textContent==='MIDI 60');
+      await page.keyboard.up('a');
+      assert.equal(await page.textContent('#sdKeyStatus'),'');
+      assert.equal(await page.getAttribute('#transport','data-state'),'Paused');
+      await page.click('#gbsStop');
+      await page.click('#editCopy');
+      await page.locator('#sequenceView button').nth(2).click();
+      await page.locator('#sourceLines [data-note]').first().click();
+      assert.match(await page.textContent('#sdSettings'),/CH3 .*Wave .*NR32/);
+      await page.keyboard.down('s');
+      await page.waitForFunction(()=>document.querySelector('#sdKeyStatus').textContent==='MIDI 62');
+      await page.keyboard.up('s');
+      await page.click('#sdClose');
+      assert(!await page.isVisible('#keys'));
       await saved.delete();
     }
     assert.deepEqual(errors,[]);

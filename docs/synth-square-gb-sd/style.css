@@ -171,3 +171,9 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;hei
   #sdSplit #draftHost,#sdSplit #sourceLines{flex:none;height:45dvh}
   body.analyzer:has(#sequenceView:not([hidden])){height:auto;min-height:100dvh}
 }
+#sourceLines [data-note]{cursor:pointer;color:#bbecfb}
+#sourceLines [data-note][aria-current]{color:#172e31}
+#sourceLines [data-note]:hover{box-shadow:inset 3px 0 #91d5bb;text-decoration:underline}
+#sdAudition{border-bottom:1px solid #c2c6bd;margin-bottom:8px;padding-bottom:8px}
+#sdClose{margin-left:auto}
+#sdAudition #keys button{padding:0 0 4px}

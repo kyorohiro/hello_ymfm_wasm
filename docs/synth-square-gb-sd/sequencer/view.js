@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {compileSong,decodeSequence,encodeSequence,maxBytes} from './file.js';
+import {bindAudition} from './audition.js';
 import {bindTables} from './table_panel.js';
 import {reference} from './tables.js';
 import {copySong} from './draft.js';
@@ -7,7 +8,7 @@ import {modelWindow} from '../driver/apu.js';
 import {extractChannel} from './extract.js';
 
 const hex=n=>'$'+n.toString(16).toUpperCase().padStart(4,'0');
-export function bindSequenceView(stop,updateTrace){
+export function bindSequenceView(stop,updateTrace,audio){
   const $=id=>document.getElementById(id);
   const root=$('sequenceView'),source=$('sourceLines'),info=$('sourceInfo');
   const buttons=Array.from(root.querySelectorAll(':scope > .row > button:nth-child(-n+3)'));
@@ -19,6 +20,20 @@ export function bindSequenceView(stop,updateTrace){
   let editor,loading,parts,result;
   let refresh;
   const tables=bindTables(changed);
+  const audition=bindAudition(audio);
+  $('sdPick').onclick=()=>{
+    try{
+      preview();
+      const line=editor.lineNumber();
+      const program=result.programs[channel];
+      pick(result.notes.filter(n=>n.ch===channel&&program.lines.get(n.address)===line));
+    }catch(error){audition.close();info.textContent=error.message;}
+  };
+  function pick(occurrences){
+    tables.open();
+    audition.select(input,parts,occurrences,call);
+  }
+  $('showTables').addEventListener('click',()=>audition.release());
   function changed(part){
     if(!parts)return;
     part.dirty=true;
@@ -50,6 +65,7 @@ export function bindSequenceView(stop,updateTrace){
   };
   function mode(copy){
     parts=copy;result=null;
+    $('sdPick').hidden=!parts;
     edit.textContent=parts?'Original':'Edit copy';
     save.hidden=host.hidden=$('draftLabel').hidden=!parts;
     source.hidden=!!parts;
@@ -80,6 +96,7 @@ export function bindSequenceView(stop,updateTrace){
       }else copy??=copySong(data);
       info.textContent='Loading editor…';
       loading??=import('./editor.js').then(m=>m.createEditor(host,part=>{
+        audition.close();
         changed(part);
         if(parts){
           clearTimeout(refresh);
@@ -103,8 +120,8 @@ export function bindSequenceView(stop,updateTrace){
     if(result)return result.trace;
     const programs=compileSong(parts);
     const {bytes,track,sequence,seconds}=input;
-    const {trace,events:steps,reads}=modelWindow(bytes,track,sequence.profile,seconds,programs);
-    result={trace,programs,steps,reads};
+    const {trace,events:steps,reads,notes}=modelWindow(bytes,track,sequence.profile,seconds,programs);
+    result={trace,programs,steps,reads,notes};
     if(refresh){clearTimeout(refresh);refresh=null;loadTables(parts[channel].text);}
     else tables.refresh(reads);
     events=steps.filter(e=>e.channel===channel);
@@ -139,6 +156,7 @@ export function bindSequenceView(stop,updateTrace){
     }
   }
   function select(ch){
+    audition.close();
     clearTimeout(refresh);refresh=null;
     channel=ch;
     buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i+1===ch)));
@@ -169,7 +187,11 @@ export function bindSequenceView(stop,updateTrace){
             lines.set(pc,line);
             line.dataset.pc=hex(pc);
           }else line.className='sourceLabel';
-          if(reference(text,ch)){
+          if(text.startsWith('NOTE ')&&input.notes){
+            line.dataset.note='';
+            line.title='Audition this note on the keyboard';
+            line.onclick=()=>pick(input.notes.filter(n=>n.ch===ch&&n.address===pc));
+          }else if(reference(text,ch)){
             line.dataset.table='';
             line.onclick=()=>tables.focus(text,true);
             line.title='Show driver data';
@@ -185,8 +207,8 @@ export function bindSequenceView(stop,updateTrace){
   buttons.forEach((button,i)=>button.onclick=()=>select(i+1));
   follow.onchange=()=>position(call,true);
   return {
-    preview,
-    load(data){editor?.clear();input=null;mode(null);input=data;channel=null;call=null;active=null;source.replaceChildren();lines.clear();events=[];},
+    preview,release:audition.release,
+    load(data){audition.close();editor?.clear();input=null;mode(null);input=data;channel=null;call=null;active=null;source.replaceChildren();lines.clear();events=[];},
     show(){if(channel===null)select(1);else position(call,true);},
     position
   };

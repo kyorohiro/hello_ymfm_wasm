@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {modelWindow,compareWrites} from './driver/apu.js';
+import {auditionNote,modelWindow,compareWrites} from './driver/apu.js';
 import {encodeSequence,decodeSequence,compileSong} from './sequencer/file.js';
 import {copySong} from './sequencer/draft.js';
 import {extractChannel} from './sequencer/extract.js';
@@ -90,7 +90,8 @@ for(const path of process.argv.slice(2)){
   const bytes=new Uint8Array(await readFile(path));
   const {count}=readGbsHeader(bytes);
   const digest=createHash('sha256').update(bytes).digest('hex');
-  const slots=new Set();
+  const slots=new Set(),auditions=new Set();
+  let attacks=0;
   let size=0,lines=0,edges=0;
   let lookups=0,apu=0,total=0,commands=0;
   for(let track=1;track<=count;track++){
@@ -136,6 +137,17 @@ for(const path of process.argv.slice(2)){
     const copy=modelWindow(bytes,track,seq.profile,30,programs);
     assert.equal(compareWrites(window.trace,copy.trace,copy),null);
     assert.deepEqual(copy.events.map(({call,channel,address})=>({call,channel,address})),model.events);
+    assert.deepEqual(copy.notes,model.notes);
+    for(const note of model.notes){
+      attacks++;
+      const {ch,call,delay,wave,volume,vibrato,pan,duty}=note;
+      const key=[ch,call%3,delay,wave,volume,vibrato,pan,duty].join();
+      if(auditions.has(key))continue;
+      auditions.add(key);
+      const step=auditionNote(bytes,seq.profile,null,note,60);
+      for(let i=0;i<180;i++)for(const word of step())
+        assert(Number.isInteger(word)&&word>=0&&word<=0x2fff);
+    }
     slots.add(seq.slot);
     const channels=new Set();
     for(const e of seq.events){
@@ -149,6 +161,7 @@ for(const path of process.argv.slice(2)){
     assert.equal(channels.size,3);
   }
   assert.equal(slots.size,count);
+  console.log(attacks,"attacks",auditions.size,"distinct audition settings");
   console.log(size,"source bytes",lines,"static instructions",edges,"bounded exits");
   console.log(digest,lookups,"lookups",commands,'command positions matched',count,'tracks',total,'5s VGM writes',apu,'30s independent writes');
 }

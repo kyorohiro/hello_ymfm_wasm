@@ -23,6 +23,7 @@ self.onmessage=async({data})=>{
           else{
             report.model=model.trace;
             report.reads=model.reads;
+            report.notes=model.notes;
             report.fetchCheck+=' · '+model.trace.words.length+' APU writes matched including order and sample timing';
           }
         }

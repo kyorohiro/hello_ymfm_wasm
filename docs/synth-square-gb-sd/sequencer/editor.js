@@ -110,6 +110,7 @@ export async function createEditor(host,onChange,onLine){
   const marker=editor.createDecorationsCollection();
   const models=new Map(),states=new Map();
   return {
+    lineNumber:()=>editor.getPosition()?.lineNumber,
     clear(){
       editor.setModel(null);
       for(const model of models.values())model.dispose();

@@ -206,3 +206,42 @@ test('seq v2 round trips sparse shared table bytes and rejects ambiguous address
   assert.throws(()=>change('5200=00'),/Invalid/);
   assert.throws(()=>change('4100=100'),/Malformed/);
 });
+
+import {auditionNote} from './driver/apu.js';
+
+test('audition follows executed settings at repeated PCs, including patched volume and phase',()=>{
+  const bytes=fixture()(0xe7,128,0xe0,0,0x4c,0xe5,0x40,0xe6,2,0xd2,
+    0x80,0xe0,0x10,0x4c,0xe5,0x80,0xe1,10,0x50);
+  bytes.set([1,0xb2,1,0x90,0,0,0x4c],112+0xc00);
+  bytes.set([1,0x72,0,0x10,0x4c],112+0xc10);
+  bytes.set([1,0xfe,0,0x92,0x41],112+0x192);
+  const {notes,calls}=runApu(bytes,1,'ffa',16);
+  const [a,b]=notes;
+  assert.equal(a.address,b.address);
+  assert.equal(a.vibrato,0x4192);
+  assert.equal(a.delay,2);
+  assert.deepEqual([a.volume,a.duty,b.volume,b.duty],[0x4c00,64,0x4c10,128]);
+  const step=auditionNote(bytes,'ffa',null,a,60);
+  const init=step();
+  assert(init.includes(0x640)&&init.includes(0x7b2)&&init.includes(0x15fd));
+  assert.deepEqual(step(),[]);
+  assert.deepEqual(step(),calls[3]);
+  const edited=auditionNote(bytes,'ffa',new Map([[0x4c11,0xa2]]),b,60)();
+  assert(edited.includes(0x680)&&edited.includes(0x7a2));
+  assert.equal(bytes[112+0xc11],0x72);
+});
+
+test('wave audition reloads the selected wave and direct level before the attack',()=>{
+  const bytes=fixture('ffl2')(0xe7,128,255);
+  bytes.set([0xe8,0,0x4e,0xe0,0x20,0xd2,0x80,255],112+0x1100);
+  bytes.set([1,2,0,0x8c,0x41],112+0x18c);
+  // CH1 and CH3 start at the same fixture address by default.
+  bytes[112+0x9f5+6+2]=16;
+  bytes[112+0x1110]=255;
+  const {notes,calls}=runApu(bytes,1,'ffl2',4);
+  const step=auditionNote(bytes,'ffl2',new Map([[0x4e00,0x36]]),notes[0],60);
+  const init=step();
+  assert(init.includes(0x2036)&&init.includes(0xc20));
+  assert.deepEqual(step(),calls[2]);
+  assert.throws(()=>auditionNote(bytes,'ffl2',null,{...notes[0],wave:undefined},60),/No WAVE/);
+});

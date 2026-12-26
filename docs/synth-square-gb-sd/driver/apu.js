@@ -5,13 +5,13 @@ import {loadWave,wavePitch} from '../wave.js';
 
 // Observed mixer and silence setup common to every subtune in these two GBS files.
 const silence=[[0,0],[3,255],[8,255],[11,255],[13,255],[4,7],[9,7],[14,7],[17,0],[19,128]];
-export function runApu(bytes,track,profile,plays,programs){
+function createDriver(bytes,profile,programs){
   const load=bytes[6]|bytes[7]<<8,rom=bytes.subarray(112,112+0x8000-load);
   // Only the table readers see patches. Neither sequence fetches nor the
   // reference CPU may execute bytes from an edited table.
   const bank=programs?.patches?.size?rom.slice():rom;
   for(const [pc,v] of programs?.patches??[])bank[pc-load]=v;
-  const calls=[],reads=[],origins=[];
+  const calls=[],reads=[],origins=[],notes=[];
   let origin=null;
   function write(call,r,v){
     (calls[call]??=[]).push(r<<8|v);
@@ -30,12 +30,14 @@ export function runApu(bytes,track,profile,plays,programs){
     const fail=msg=>{throw Error('PLAY '+call+' CH'+ch+' $'+address.toString(16)+' · '+msg);};
     if(op===0xe6){
       if(value>3)fail('Unknown pan');
+      t.pan=value;
       const bit=1<<(ch-1);
       pan=(pan&~(17*bit))|([0,1,16,17][value]*bit);
       write(call,21,pan);
-    }else if(op===0xe5&&ch!==3)write(call,r-1,value);
+    }else if(op===0xe5&&ch!==3){t.duty=value;write(call,r-1,value);}
     else if(op===0xe8&&ch===3){
       if(value<load||value+16>load+rom.length)fail('Invalid wave pointer');
+      t.wave=value;
       reads.push({call,ch,kind:'wave',address:value});
       batch(call,loadWave(bank.subarray(value-load,value-load+16)));
     }else if(op===0xe0){
@@ -58,6 +60,9 @@ export function runApu(bytes,track,profile,plays,programs){
         else {write(call,r+1,255);write(call,r+2,7);}
       }else if(key<14){
         if(t.volume===undefined||t.octave===undefined)fail('Missing volume or octave');
+        t.note={call,ch,address,volume:t.volume,vibrato:t.vibrato,wave:t.wave,
+          duty:t.duty??0,pan:t.pan??3};
+        notes.push(t.note);
         t.active=true;
         t.period=pulsePeriod(t.octave,key);
         if(t.vibrato!==undefined)t.pitch.seek(t.vibrato,true);
@@ -80,6 +85,7 @@ export function runApu(bytes,track,profile,plays,programs){
   function update(call,phase){
     const ch=[2,1,3][call%3],t=tracks[ch],r=t.base;
     if(!t.active||phase<t.ready)return;
+    t.note.delay??=call-t.note.call;
     origin=t.origin;
     if(t.vibrato!==undefined){
       const delta=t.pitch();
@@ -97,8 +103,13 @@ export function runApu(bytes,track,profile,plays,programs){
       }
     }
   }
+  return {command,update,calls,reads,origins,notes};
+}
+
+export function runApu(bytes,track,profile,plays,programs){
+  const {command,update,calls,reads,origins,notes}=createDriver(bytes,profile,programs);
   const {events}=runSequence(bytes,track,profile,plays,{command,update},programs);
-  return {calls,reads,origins,events};
+  return {calls,reads,origins,events,notes};
 }
 
 // The two calibrated wrappers call PLAY once per VBlank, after the first wait.
@@ -110,14 +121,14 @@ export function modelWindow(bytes,track,profile,seconds,programs){
     if(frame>=end)break;
     frames.push(frame);
   }
-  const {calls,reads,origins,events}=runApu(bytes,track,profile,frames.length-1,programs);
+  const {calls,reads,origins,events,notes}=runApu(bytes,track,profile,frames.length-1,programs);
   for(let i=0;i<frames.length;i++){
     offsets.push(words.length);
     if(calls[i])words.push(...calls[i]);
   }
   frames.push(end);
   offsets.push(words.length);
-  return {reads,origins,events,track,trace:{frames:Uint32Array.from(frames),offsets:Uint32Array.from(offsets),words:Uint16Array.from(words)}};
+  return {reads,origins,events,notes,track,trace:{frames:Uint32Array.from(frames),offsets:Uint32Array.from(offsets),words:Uint16Array.from(words)}};
 }
 
 export function compareWrites(expected,actual,model){
@@ -137,4 +148,33 @@ export function compareWrites(expected,actual,model){
     }
   }
   return null;
+}
+
+// Tetorica audition. Freeze the attack settings, not the later score.
+// Start a fresh APU and align table updates to the chosen occurrence.
+export function auditionNote(bytes,profile,patches,note,midi){
+  if(!Number.isInteger(midi)||midi<36||midi>120)throw Error('Choose MIDI 36–120');
+  const {ch,call,address,volume,vibrato,wave,duty,pan}=note;
+  const {command,update,calls}=createDriver(bytes,profile,{patches});
+  const send=(op,value)=>command(1,ch,address,op,value,0);
+  send(0xe6,pan);
+  if(ch===3){
+    if(wave===undefined)throw Error('No WAVE loaded before this note');
+    send(0xe8,wave);
+  }else send(0xe5,duty);
+  send(0xe0,volume);
+  send(0xe4,vibrato);
+  send(0xd0+Math.floor((midi-36)/12));
+  send((midi-36)%12);
+  const init=[...calls[0],...calls[1]];
+  // Keep the artificial attack separate from the original PLAY numbers.
+  calls.length=0;
+  let elapsed=0;
+  return ()=>{
+    const writes=elapsed===0?init:[];
+    const tick=call+elapsed;
+    if(elapsed>=(note.delay??0))update(tick,0);
+    elapsed++;
+    return writes.concat(calls[tick]??[]);
+  };
 }

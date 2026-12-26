@@ -138,7 +138,7 @@ export function bindTables(change){
     refs=[...unique.values()];
     render(unique.get(previous)??refs.find(r=>r.kind===(ch===3?'wave':'volume'))??refs[0]);
   }
-  return {load,position,
+  return {load,position,open:()=>visible(true),
     refresh(next){reads=next;render(ref,true);},
     focus(line,open){
       const r=reference(line,ch);

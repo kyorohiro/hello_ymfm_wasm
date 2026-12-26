@@ -50,11 +50,18 @@
 <button id="openSeq">Open .seq</button><input id="seqFile" type="file" accept=".seq" hidden>
 <button id="saveSeq" hidden>Save .seq</button>
 <button id="showTables" aria-expanded="true" aria-controls="sdTables">Tables</button>
+<button id="sdPick" hidden>Audition NOTE</button>
 <span id="sourceInfo"></span></div>
 <div id="sdSplit">
 <div id="draftHost" hidden></div>
 <div id="sourceLines" tabindex="0" role="region" aria-label="Sequence source, read only"></div>
 <aside id="sdTables" aria-label="Sound driver tables">
+<div id="sdAudition" hidden>
+<div class="row"><strong>Audition</strong><select id="sdOccurrence" aria-label="Note occurrence"></select>
+<span id="sdKeyStatus" role="status"></span><button id="sdClose" aria-label="Close audition">×</button></div>
+<code id="sdSettings"></code>
+<div id="keys" aria-label="Single note audition"></div>
+</div>
 <div class="row"><button data-kind="volume">Volume</button><button data-kind="vibrato">Vibrato</button><button data-kind="wave">Wave</button></div>
 <div class="row"><select id="sdAddress" aria-label="Table address"></select><span id="sdOrigin"></span></div>
 <canvas id="sdGraph" width="800" height="236" aria-label="Selected table graph"></canvas>

@@ -18,14 +18,15 @@ const hex=(v,n=2)=>v.toString(16).toUpperCase().padStart(n,'0');
 
 let context,engine,generation=0;
 function stop(){
+  sequenceView.release();
   generation++;
   resetGbs();
 }
-async function prepareApu(ticket){
+async function prepareApu(ticket,current=()=>true){
     context??=new AudioContext();
     engine??=GameboyApuAudioEngine.create({moduleFactory,masterVolume:.22});
     const [apu]=await Promise.all([engine,context.resume()]);
-    if(generation!==ticket)return;
+    if(generation!==ticket||!current())return;
     apu.reset();
     return apu;
 }
@@ -55,10 +56,14 @@ const sequenceView=bindSequenceView(stop,(sequence,bytes,frames)=>{
   const hidden=$('gbsListing').hidden;
   listing.load(sequence,bytes,frames);
   $('gbsListing').hidden=hidden;
+},async current=>{
+  const apu=await prepareApu(generation,current);
+  if(apu)return {apu,context};
 });
 const listing=bindGbsListing(call=>startGbs(false,call));
 const views=Array.from($('views').querySelectorAll('button'));
 function showView(id){
+  sequenceView.release();
   for(const button of views){
     const panel=button.getAttribute('aria-controls');
     button.setAttribute('aria-pressed',String(panel===id));
@@ -109,7 +114,7 @@ async function startGbs(step,from=0){
 $('driverSource').onchange=stop;
 $('gbsPlay').onclick=()=>startGbs(false);
 $('gbsStep').onclick=()=>gbsPlayer?gbsPlayer.step():startGbs(true);
-$('gbsPause').onclick=()=>gbsPlayer?.toggle();
+$('gbsPause').onclick=()=>{sequenceView.release();gbsPlayer?.toggle();};
 $('gbsStop').onclick=()=>stop();
 function clear(){
   if(gbsTrace)stop();
@@ -166,7 +171,7 @@ function measure(){
     $('driverChoice').hidden=!modelTrace;
     if(!modelTrace)$('driverSource').value='gbs';
     $('fetchCheck').textContent=data.fetchCheck??'';
-    if(data.sequence)sequenceView.load({sequence:data.sequence,reads:data.reads,digest:data.digest,hasModel:!!modelTrace,frames:gbsTrace.frames,seconds:data.seconds,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
+    if(data.sequence)sequenceView.load({sequence:data.sequence,notes:data.notes,reads:data.reads,digest:data.digest,hasModel:!!modelTrace,frames:gbsTrace.frames,seconds:data.seconds,track:t.track,bytes:t.bytes,end:gbsTrace.frames.length-1});
     listing.load(data.sequence,t.bytes,gbsTrace.frames);
     $('gbsControls').hidden=false;
     for(const button of views){
