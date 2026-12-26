@@ -93,10 +93,10 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 #gbsRows [aria-current] td:first-child{box-shadow:inset 4px 0 #a04412}
 
 /* Keep transport and view controls in place while each view scrolls. */
-body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;height:100dvh;display:flex;flex-direction:column;font-size:14px}
+body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1560px;height:100vh;height:100dvh;display:flex;flex-direction:column;font-size:14px}
 .analyzer h1{font-size:clamp(18px,3vw,26px);margin:0 0 4px}
 .analyzer footer{margin:6px 0 0;font-size:12px}
-.analyzer #trace{display:flex;flex-direction:column;min-height:0;flex:1;margin-top:8px;padding:10px}
+.analyzer #trace{display:flex;flex-direction:column;min-height:0;flex:1;padding:10px}
 #trace .row{gap:6px 10px}
 #trace button,#trace select,#trace ::file-selector-button{padding:3px 9px}
 #inputs input{width:226px}
@@ -129,7 +129,6 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;hei
 #gbsScroll #gbsRows button{padding:0 5px;line-height:19px;min-width:8em;border-radius:4px}
 #gbsScroll tbody[aria-hidden] td{padding:0;border:0}
 @media(max-height:540px),(max-width:670px){
-  body.analyzer{height:auto;min-height:100dvh}
   #gbsScroll,.analysisPane{flex:none;height:60dvh}
   #trace{position:relative}
   #gbsControls>.row{position:sticky;top:0;z-index:2;background:#fafaf6;padding:4px 0}
@@ -169,7 +168,6 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;hei
   #sdSplit{flex-direction:column;flex:none}
   #sdTables{width:100%}
   #sdSplit #draftHost,#sdSplit #sourceLines{flex:none;height:45dvh}
-  body.analyzer:has(#sequenceView:not([hidden])){height:auto;min-height:100dvh}
 }
 #sourceLines [data-note]{cursor:pointer;color:#bbecfb}
 #sourceLines [data-note][aria-current]{color:#172e31}
@@ -179,11 +177,22 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;hei
 #sdAudition #keys button{padding:0 0 4px}
 
 #project,#projectWork{display:flex;flex-direction:column;min-height:0;flex:1;gap:8px}
-#project{margin-top:8px;padding:10px}
+#project{padding:10px}
 #project button,#project select{padding:3px 9px}
 #project .row{gap:6px}
-#workbench{display:grid;grid-template-columns:210px minmax(0,1fr);gap:12px;flex:1;min-height:0}
-#projectTree{background:#eef1e9;overflow:auto;padding:8px;border-radius:7px}
+#workbench{display:grid;grid-template-columns:clamp(190px,18vw,244px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:10px;margin-top:8px;flex:1;min-height:0}
+#workbench:has(#projectTree[hidden]){grid-template-columns:minmax(0,1fr)}
+#workbench>section,#projectTree{min-width:0;overflow:auto;overscroll-behavior:contain}
+#workbench>section>*{flex-shrink:0}
+#toggleFiles[aria-expanded=true]{border-color:#095f54;color:#095f54;background:#e1ede8}
+.filesHead{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:2px 0 7px;border-bottom:1px solid #c2c6bd;margin-bottom:6px}
+#filesOrigin{font-size:12px;color:#475960}
+#projectTree details{margin-bottom:4px}
+#projectTree summary{padding:3px 0}
+#projectTree button:not(.addFile){padding:3px 6px 3px 16px}
+#projectTree button:not([aria-current]):hover{background:#dce8de}
+#projectTree .addFile{padding:3px 7px}
+#projectTree{background:#fafaf6;border:1px solid #c2c6bd;padding:10px;border-radius:12px}
 #projectTree summary{cursor:pointer;color:#095f54;font-weight:600}
 #projectTree button{background:transparent;display:block;text-align:left;border:none;width:100%;overflow-wrap:anywhere}
 #projectTree button[aria-current]{background:#095f54;color:white}
@@ -194,9 +203,13 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1280px;height:100vh;hei
 #projectHint,#projectStatus{margin:0;font-size:13px;overflow-wrap:anywhere}
 #projectPath{overflow-wrap:anywhere}
 #projectStatus{max-height:5em;overflow:auto}
+@media(max-width:670px){
+ .analyzer header{gap:4px}
+ .analyzer header button{padding:3px 8px}
+ #workbench{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,22dvh) minmax(0,1fr);gap:6px}
+ #workbench:has(#projectTree[hidden]){grid-template-rows:minmax(0,1fr)}
+}
 @media(max-width:670px),(max-height:540px){
- body.analyzer:has(#project:not([hidden])){height:auto}
- #workbench{display:flex;flex-direction:column}
- #projectTree{max-height:25dvh}
+ #projectWork,#gbsControls{flex:none}
  #projectEditor,#projectText{flex:none;height:55dvh}
 }

@@ -8,6 +8,8 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 ## Project で作曲・保存する
 
+左の **Files** は作業中の Project を表示する。右の GBS Analyzer と独立してスクロールできる。起動時は新規作曲用のファイルが並び、GBS を開いた段階では変わらない。ファイルを選ぶと右側で編集できる。**GBS Analyzer** で解析に戻れる。狭い画面では一覧が上に移動する。ヘッダーの **Files** で表示を切り替える。
+
 - **GBS Analyzer** で[確認済みの GBS](PROBES.md) を開き、解析後に **Import all tracks** を押す。原本から全曲と共有表を取り込む。Analyzer の Edit copy の変更は含まない。
 - GBS がなくても **Project** で単音の例を開ける。別のドライバーで始める場合は FFA / FFL2 を選んで **New Project** を押す。
 - Files で曲と CH を選び、Monaco で編集する。**Play** は表示中の曲名の3CHを同時に試奏する。表を開いた状態でも直前の曲を試せる。編集後はもう一度 Play を押す。プレビューは5、30、120秒。

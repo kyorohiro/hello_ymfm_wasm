@@ -20,7 +20,13 @@ export function bindProject(stopAnalyzer,audio){
     if(task)stop();
     dirty=true;status.textContent='Edited · Save project to keep changes';
   }
+  $('toggleFiles').onclick=()=>{
+    const tree=$('projectTree');
+    tree.hidden=!tree.hidden;
+    $('toggleFiles').setAttribute('aria-expanded',String(!tree.hidden));
+  };
   function show(active){
+    if(active===!panel.hidden)return;
     if(active)stopAnalyzer();else stop();
     panel.hidden=!active;$('trace').hidden=active;
     $('toProject').setAttribute('aria-pressed',String(active));
@@ -34,7 +40,7 @@ export function bindProject(stopAnalyzer,audio){
   }
   tabs.forEach((tab,i)=>tab.onclick=()=>selectChannel(i+1));
   async function select(next){
-    stop();path=next;
+    show(true);stop();path=next;
     const file=fs.get(path),isSong=path.endsWith('.seq');
     for(const b of $('projectList').querySelectorAll('[data-path]'))b.toggleAttribute('aria-current',b.dataset.path===path);
     $('projectPath').textContent=path;
@@ -102,7 +108,7 @@ export function bindProject(stopAnalyzer,audio){
       plus.textContent='+';plus.title='Add '+kind;plus.className='addFile';
       plus.onclick=e=>{e.preventDefault();add(kind);};
       label.textContent=prefix.slice(1);label.append(plus);group.append(label);
-      group.open=next.startsWith(prefix)||paths.length<12;
+      group.open=next?.startsWith(prefix)||paths.length<12;
       for(const p of paths)if(p.startsWith(prefix))item(group,p);
       list.append(group);
     }
@@ -114,11 +120,18 @@ export function bindProject(stopAnalyzer,audio){
     const meta=JSON.parse(fs.get('/project.json').data);
     $('projectProfile').value=meta.profile;
     $('projectTitle').textContent=meta.profile.toUpperCase()+(meta.source?' · '+meta.source.tracks+' tracks':'');
+    $('filesOrigin').textContent=$('projectTitle').textContent;
     const first=initial??fs.list().find(f=>f.path.endsWith('.seq')).path;
     tree(first);select(first);
   }
   $('newProject').onclick=()=>install(newProject($('projectProfile').value));
-  $('toProject').onclick=()=>fs?show(true):$('newProject').click();
+  // List the starter files immediately, but load Monaco only on first use.
+  fs=newProject();
+  song='/sequences/main.seq';
+  $('projectSong').textContent='main.seq';
+  $('projectTitle').textContent='FFA';
+  tree();
+  $('toProject').onclick=()=>path?show(true):select(song);
   $('toAnalyzer').onclick=()=>show(false);
   $('saveProject').onclick=()=>{
     const link=document.createElement('a');

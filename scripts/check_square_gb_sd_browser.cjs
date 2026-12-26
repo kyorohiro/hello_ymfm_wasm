@@ -38,7 +38,12 @@ async function check(engine){
       if(home==='index.html')await card.click();
     }
     await page.waitForFunction(()=>typeof document.querySelector("#gbsPlay")?.onclick==="function");
-    await page.click('#toProject');
+    assert(await page.isVisible('#projectTree'));
+    assert(await page.isVisible('#trace'));
+    await page.click('#toggleFiles');
+    assert(!await page.isVisible('#projectTree'));
+    await page.click('#toggleFiles');
+    await page.click('[data-path="/sequences/main.seq"]');
     await page.waitForSelector('#projectEditor .monaco-editor');
     await page.selectOption('#projectSeconds','5');
     await page.click('#projectPlay');
@@ -722,6 +727,17 @@ async function check(engine){
       await page.waitForSelector('#projectEditor .monaco-editor');
       const count=await page.locator('#projectList [data-path$=".seq"]').count();
       assert([19,30].includes(count));
+      await page.click('#toAnalyzer');
+      assert(await page.isVisible('#projectTree'));
+      assert(await page.isVisible('#trace'));
+      assert(await page.evaluate(()=>{
+        const tree=document.querySelector('#projectTree'),right=document.querySelector('#trace');
+        const before=right.scrollTop;
+        tree.scrollTop=50;
+        return tree.scrollTop>0&&right.scrollTop===before&&tree.getBoundingClientRect().right<=right.getBoundingClientRect().left;
+      }));
+      await page.click('[data-path="/sequences/track-02.seq"]');
+      assert.equal(await page.textContent('#projectSong'),'track-02.seq');
       const [bundle]=await Promise.all([page.waitForEvent('download'),page.click('#saveProject')]);
       await page.reload();
       await page.waitForFunction(()=>typeof document.querySelector('#toProject').onclick==='function');
