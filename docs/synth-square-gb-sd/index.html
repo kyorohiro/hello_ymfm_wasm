@@ -35,6 +35,12 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 .tableGraph code{display:block;margin:4px 0}
 .tableGraph{margin-bottom:14px}
 #tables textarea{padding:7px;margin:5px 0}
+#flowRows tr[aria-current]{background:#ffe0ac;color:#392b18}
+#flowRows tr[aria-current] td:first-child{box-shadow:inset 4px 0 #b6571f}
+#flowPC,#flowWrites{display:block;overflow:auto;white-space:pre;height:2.6em;margin-top:2px}
+#flowRows.waiting tr[aria-current]{background:#e1ede8;box-shadow:none}
+#flowSound{min-width:min(14em,100%);min-height:1.5em;margin:0;font-variant-numeric:tabular-nums}
+#flowPause{min-width:6em}
 </style>
 <header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>DRIVER LAB · 01</small></header>
 <nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">Instrument tables</button></nav>
@@ -107,7 +113,15 @@ Pitches C C# D D# E F F# G G# A A# B C+ C#+ · lengths 96 72 48 32 36 24 16 18 1
 FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <p>E8 loads and triggers a waveform. E0 sets level (00 mute, 20 full, 40 half, 60 quarter). CH3 uses the vibrato from Instrument tables.</p>
 </div>
-<button id="flowPlay">Play</button> <button id="flowStop">Stop</button> <output id="flowSound"></output>
+<div class="row">
+<button id="flowPlay" class="primary">Play</button>
+<button id="flowPause" disabled>Pause</button>
+<button id="flowStop">Stop</button>
+<button id="flowStep" title="Advance one PLAY without sound">Step PLAY</button>
+<span id="flowSound"></span>
+</div>
+<code id="flowPC" aria-label="Last instruction per channel, line or byte offset"></code>
+<code id="flowWrites" aria-label="APU writes this PLAY"></code>
 <output id="flowStatus"></output>
 <div class="scroll" style="max-height:320px"><table>
 <thead><tr><th>PLAY</th><th>CH</th><th>PC</th><th>Instruction</th><th>Period code</th><th>Counter 1</th><th>Counter 2</th><th>Next PC</th></tr></thead>

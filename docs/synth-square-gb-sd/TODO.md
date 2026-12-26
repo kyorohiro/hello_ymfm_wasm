@@ -18,7 +18,7 @@
 - [x] [実験 R](PROBES.md) で E4 の周期・深さ・開始時刻と音長を比較。CH2 tables に表示
 - [x] [実験 S](PROBES.md) で発音中の E7 変更と継続 E を組み合わせ、ビブラート更新の位相を確認
 - [ ] 音量・波形・変調テーブルと SFX 競合を調査。互換 instrument と拡張 API の名前空間を分離
-- [ ] 共有 Virtual Files と JS Runtime、VGM 比較・出力、Pause / Step、PC と Hex の連動、表編集、Piano Roll
+- [ ] 共有 Virtual Files と JS Runtime、VGM 比較・出力、Piano Roll
 - [ ] パッケージのライセンスと非同梱検査。Sa・Ga1/3 は別調査
 - [x] [実験 K](PROBES.md) で CH1 と CH2 の同時発音、E5、更新位相、NR10 書き込みを比較
 - [x] [実験 L](PROBES.md) で CH3 の E8 と E0、発音順、3トラック同時試奏を確認
@@ -36,3 +36,4 @@
 - [x] Pulse E0 と全 CH の E4 をグラフ編集。持続時間、値、Undo、複数の表、16進欄と Files の同期を確認
 - [x] 固定テンポの Loop trace に CH 別の命令入力、ラベル、コメント、Hex 相互変換を追加
 - [x] Sequence のソース、開始番地、利用トラック、profile を Files に保存・復元する
+- [x] Loop trace の Pause / Resume / Step PLAY、各 CH の PC とソース行・Hex オフセット表示、命令行と書き込みの追跡

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
+import {flowPlayer,frame} from './flow_player.js';
 import {assemble,toSource} from './sequence_text.js';
 import {disassemble} from './sequence.js';
 import {pulsePreview,previewCommands,pulsePhase} from './timing.js';
@@ -103,10 +104,22 @@ function decode(){
 }
 $('hex').oninput=$('channel').onchange=$('profile').onchange=decode;decode();
 let context,engine,source,generation=0;
-let held=null;
+let held=null,transport=null;
+let marked=[];
+function clearMarks(){
+  for(const row of marked)row.removeAttribute('aria-current');
+  marked=[];
+}
 const resetKeys=bindKeyboard($('keys'),()=>!$('tables').hidden,playKey,stop);
 function stop(){
   generation++;
+  transport?.stop();
+  transport=null;
+  clearMarks();
+  $('flowPause').disabled=true;
+  $('flowPause').textContent='Pause';
+  $('flowStep').disabled=$('flowPlay').disabled;
+  $('flowWrites').textContent=$('flowPC').textContent='';
   source?.stop();source?.disconnect();source=null;
   if(held){
     clearTimeout(held.timer);
@@ -132,7 +145,7 @@ async function prepareApu(ticket){
 
 // Schedule short, contiguous buffers. Derive every boundary from the total
 // PLAY count so rounding to 44.1 kHz cannot accumulate over a long hold.
-const frame=intervals=>Math.round(intervals*70224*44100/4194304);
+
 function readWaveBank(){
   const bytes=readHex('waveBank');
   if(bytes.length%16)throw Error('CH3 · enter 16 bytes per waveform');
@@ -219,7 +232,7 @@ async function playKey(key){
   }catch(error){fail(error);}
 }
 
-async function playBuffer(status,render){
+async function playBuffer(status,render,onReady){
   stop();const ticket=generation;
   try{
     status.textContent='Preparing APU…';
@@ -229,6 +242,7 @@ async function playBuffer(status,render){
     const write=(r,v)=>{apu.writeGameboyApu(r,v);trace?.push('$'+hex(0xff10+r)+'   $'+hex(v));};
     write(22,128);write(20,119);write(21,34);
     const buffer=render(apu,write,trace);
+    if(onReady)return onReady(buffer);
     source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
     source.onended=()=>{if(ticket===generation){source.disconnect();source=null;status.textContent='Ready';}};
     source.start();status.textContent='Playing';
@@ -301,8 +315,8 @@ function trackEditor(prefix,channel,start){
   const text=$(prefix+'Text'),raw=$(prefix+'Bytes'),button=$(prefix+'Mode');
   const format=bytes=>Array.from(bytes,n=>hex(n)).join(' ');
   text.value=toSource(readHex(raw.id),channel,start());
-  function bytes(){
-    return text.hidden?readHex(raw.id):assemble(text.value,channel,start());
+  function bytes(lines){
+    return text.hidden?readHex(raw.id):assemble(text.value,channel,start(),lines);
   }
   function setMode(isHex){
     text.hidden=isHex;
@@ -341,11 +355,11 @@ const editors={
   2:trackEditor('flow',2,()=>/^[a-f0-9]{1,4}$/i.test($('base').value)?parseInt($('base').value,16):NaN),
   3:trackEditor('wave',3,()=>0x5400)
 };
-let currentFlow;
+let currentFlow,flowTimeline;
 function showFlow(){
   stop();
   currentFlow=null;
-  $('flowPlay').disabled=true;
+  $('flowStep').disabled=$('flowPlay').disabled=true;
   const body=$('flowRows');
   body.replaceChildren();
   try{
@@ -354,8 +368,9 @@ function showFlow(){
     const tracks=[];
     function track(channel,base){
       try{
-        const bytes=editors[channel].bytes();
-        tracks.push({channel,bytes,base,...traceFlow(bytes,base,channel,$('profile').value)});
+        const lines=new Map();
+        const bytes=editors[channel].bytes(lines);
+        tracks.push({channel,bytes,base,lines,...traceFlow(bytes,base,channel,$('profile').value)});
       }catch(error){throw Error('CH'+channel+' · '+error.message);}
     }
     track(2,parseInt(address,16));
@@ -377,7 +392,8 @@ function showFlow(){
         row.insertCell().textContent=value;
     }
     currentFlow=tracks;
-    $('flowPlay').disabled=false;
+    flowTimeline=timeline;
+    $('flowStep').disabled=$('flowPlay').disabled=false;
     const boundary=counterBoundary(tracks,$('profile').value);
     const summary=boundary?' · Last END at PLAY '+boundary.end+
       (boundary.resetPlay?' · Counter reset at PLAY '+boundary.resetPlay:' · Counters retained after END')+
@@ -397,7 +413,50 @@ showFlow();
 
 $('flowStop').onclick=stop;
 $('loopLab').ontoggle=()=>{if(!$('loopLab').open)stop();};
-$('flowPlay').onclick=()=>{
+function monitor(calls){
+  const positions=new Map();
+  let cursor=0;
+  const rows=$('flowRows').rows;
+  const viewport=$('flowRows').closest('.scroll');
+  let latest=0;
+  return (state,call)=>{
+    const end=state==='End';
+    $('flowPause').disabled=end;
+    $('flowPause').textContent=state==='Paused'?'Resume':'Pause';
+    $('flowStep').disabled=end||state==='Playing';
+    $('flowSound').textContent=state+' · PLAY '+call+' / '+(calls.length-1);
+    $('flowWrites').textContent=calls[call].map(([r,v])=>'$'+hex(0xff10+r)+'='+hex(v)).join('  ')||'No register writes';
+    const root=$('flowRows');
+    // Account for every instruction even if animation frames were skipped.
+    if(!flowTimeline[cursor]||flowTimeline[cursor].row.call>call){
+      root.classList.toggle('waiting',latest!==call);
+      return;
+    }
+    while(cursor<flowTimeline.length&&flowTimeline[cursor].row.call<=call){
+      const {track,row}=flowTimeline[cursor];
+      if(row.call!==latest){clearMarks();latest=row.call;}
+      const element=rows[cursor++];
+      if(element){element.setAttribute('aria-current','step');marked.push(element);}
+      const line=track.lines.get(row.pc);
+      positions.set(track.channel,'CH'+track.channel+' $'+hex(row.pc,4)+
+        (line?' L'+line:' +'+(row.pc-track.base))+(row.op===255?' END':''));
+    }
+    root.classList.toggle('waiting',latest!==call);
+    $('flowPC').textContent=[1,2,3].map(ch=>positions.get(ch)).filter(Boolean).join(' · ');
+    const first=marked[0];
+    if(first){
+      const y=first.getBoundingClientRect().top-viewport.getBoundingClientRect().top;
+      if(y<0||y+first.offsetHeight*marked.length>viewport.clientHeight)
+        viewport.scrollTop+=y-viewport.clientHeight/4;
+    }
+  };
+}
+$('flowPlay').onclick=()=>startFlow(false);
+$('flowStep').onclick=()=>transport?transport.step():startFlow(true);
+$('flowPause').onclick=()=>{
+  transport?.toggle();
+};
+function startFlow(singleStep){
   if(!currentFlow)return;
   let calls;
   const two=currentFlow[0],one=currentFlow.find(t=>t.channel===1),wave=currentFlow.find(t=>t.channel===3);
@@ -421,8 +480,12 @@ $('flowPlay').onclick=()=>{
       buffer.copyToChannel(pcm.right,1,offset);
     }
     return buffer;
+  },buffer=>{
+    transport=flowPlayer(context,buffer,calls.length-1,monitor(calls));
+    if(singleStep)transport.step();
+    else transport.resume();
   });
-};
+}
 
 bindTableEditor($('levels'),0x5100,readHex,preview);
 bindTableEditor($('offsets'),0x5200,readHex,preview);

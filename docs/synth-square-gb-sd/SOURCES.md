@@ -123,3 +123,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## Sequence の保存・復元
 
 [Virtual Files](../js/tetorica_virtual_files/filesystem.js) を使う [Sequence 保存処理](sequence_files.js) と [表と共通のファイル操作](file_controls.js)。[保存形式の試験](table_files.test.mjs) と [ブラウザーでの復元、試奏、JSON 交換](../../scripts/check_square_gb_sd_browser.cjs)。下書きの保存形式は TETORICA 独自で、ドライバーの観測仕様に変更はない。
+
+## Loop trace の再生位置とステップ表示
+
+[既存の命令・書き込みタイミング](flow.js) と [観測記録](PROBES.md) に基づく [再生制御](flow_player.js)、[行番号の記録](sequence_text.js)、[画面との連動](app.js)。[全600区間の境界と再開位置の試験](flow_player.test.mjs)、[Chromium / WebKit の操作試験](../../scripts/check_square_gb_sd_browser.cjs)。Pause と Step PLAY は TETORICA の試奏機能。追加の GBS 観測は行っていない。

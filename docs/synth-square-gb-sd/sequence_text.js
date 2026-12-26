@@ -26,7 +26,7 @@ function number(token,min,max){
   return value;
 }
 
-export function assemble(text,channel,base){
+export function assemble(text,channel,base,lines){
   const ops=commands(channel);
   const labels=new Map(),fixups=[],out=[];
   if(!Number.isInteger(base)||base<0||base>65535)throw Error('Invalid start address');
@@ -41,6 +41,7 @@ export function assemble(text,channel,base){
         code=code.slice(label[0].length).trim();
       }
       if(!code)continue;
+      lines?.set(base+out.length,line);
       const cmd=code.split(/\s/)[0],rest=code.slice(cmd.length).trim();
       const args=rest?rest.split(',').map(s=>s.trim()):[];
       const expect=n=>{
