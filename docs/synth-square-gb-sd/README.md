@@ -73,3 +73,22 @@ CH2 tables で D3 に `90`、E0 に `FF 82`、E4 に `01 00 01 08 01 F8 00 02 52
 CH2 tables で Tempo を十進 128、E0 を `FF 82`、E4 を `01 01 02 FE 03 03 00 00 52` に設定。CH2 bytes に `90 E7 40 9E E7 80 8E` を入れる。E7 の引数は16進なので、テンポは 128 → 64 → 128 と変わる。表は18 PLAYで一周する。
 
 `90 E7 00 9E` と `C0 E7 00 9E` を比べると、前者だけ変調が続く。後者は次の tick を待つ。プレビューは E7 00 から512 PLAY までを計算し、書き込み一覧は先頭256行まで表示する。[実験 S](PROBES.md) 参照。
+
+### E0 と E4 を鍵盤で試す
+
+CH2 tables の下の鍵盤を長押しする。白鍵は A S D F G H J K（C4〜C5）、黒鍵は W E T Y U。入力欄の編集中はキーを奪わない。CH2 の単音で、最後に押したキーが優先される。表の編集は次の押鍵から反映される。
+
+E0 を `FF F0 00 00 51`、E4 を `02 F8 02 08 00 00 52` にすると、音量の再設定を減らして上下の音程変化を試せる。試奏は 50% Duty で、上の Tempo と CH2 bytes は書き込み予測用。キーを離すと DAC を切る。これは TETORICA の試奏操作。
+
+JavaScript モジュールの利用例。write は APU のレジスターオフセットと値を受け取る。ホストは APU の電源・左右出力を有効にし、発音中は各 PLAY の音声を生成する直前に step() を1回呼ぶ。画面ではこの処理を自動実行する。
+
+```js
+import {tablePulse} from './instrument.js';
+const instrument = tablePulse(write, {
+  volume: {address: 0x5100, bytes: Uint8Array.of(255, 240, 0, 0, 81)},
+  vibrato: {address: 0x5200, bytes: Uint8Array.of(2, 248, 2, 8, 0, 0, 82)}
+});
+instrument.noteOn(60);
+// On each PLAY while held, call instrument.step() before rendering.
+// On release, call instrument.noteOff().
+```

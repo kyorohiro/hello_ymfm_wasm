@@ -29,3 +29,5 @@
 - [x] EA / E9 の第2カウンターと入れ子を3トラックで確認し、Loop trace に表示
 - [x] EA を省略した場合の初期値を両 GBS で比較（実験 P）
 - [x] [実験 Q](PROBES.md) で自然終了と再 INIT のカウンターを比較。Loop trace に反映
+- [x] CH2 tables の E0 / E4 で tablePulse を試奏。PC キー・画面鍵盤、85音の書き込み比較、APU 消音を確認
+- [ ] CH1 の試奏を追加し、CH2 と異なる表更新位相を切り替えて確認する

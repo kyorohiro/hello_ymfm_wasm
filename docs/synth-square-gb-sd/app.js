@@ -3,7 +3,8 @@ import {gbsTracks} from '../synth-dmg/gbs.js';
 import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
 import {disassemble} from './sequence.js';
 import {pulsePreview,previewCommands} from './timing.js';
-import {pulse} from './instrument.js';
+import {pulse,tablePulse} from './instrument.js';
+import {bindKeyboard} from './keyboard.js';
 import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
 import moduleFactory from '../generated/gameboy_apu_wasm.js';
 
@@ -97,19 +98,91 @@ function decode(){
 }
 $('hex').oninput=$('channel').onchange=$('profile').onchange=decode;decode();
 let context,engine,source,generation=0;
-function stop(){generation++;source?.stop();source?.disconnect();source=null;$('sound').textContent=$('flowSound').textContent='';}
+let held=null;
+const resetKeys=bindKeyboard($('keys'),()=>!$('tables').hidden,playKey,stop);
+function stop(){
+  generation++;
+  source?.stop();source?.disconnect();source=null;
+  if(held){
+    clearTimeout(held.timer);
+    for(const node of held.nodes){node.stop();node.disconnect();}
+    held.instrument?.noteOff();
+    held=null;
+    $('keyStatus').textContent='Ready';
+  }
+  resetKeys();
+  $('sound').textContent=$('flowSound').textContent='';
+}
 $('stop').onclick=stop;
 function values(){$('vol').textContent=$('volume').value;$('pace').textContent=$('decay').value;}
 $('volume').oninput=$('decay').oninput=values;values();
-async function playBuffer(status,render){
-  stop();const ticket=generation;
-  try{
-    status.textContent='Preparing APU…';
+async function prepareApu(ticket){
     context??=new AudioContext();
     engine??=GameboyApuAudioEngine.create({moduleFactory,masterVolume:.22});
     const [apu]=await Promise.all([engine,context.resume()]);
     if(generation!==ticket)return;
     apu.reset();
+    return apu;
+}
+
+// Schedule short, contiguous buffers. Derive every boundary from the total
+// PLAY count so rounding to 44.1 kHz cannot accumulate over a long hold.
+const frame=intervals=>Math.round(intervals*70224*44100/4194304);
+async function playKey(key){
+  const ticket=generation;
+  const status=$('keyStatus');
+  const session=held={nodes:new Set()};
+  status.textContent='Preparing APU…';
+  function fail(error){
+    if(ticket!==generation)return;
+    stop();
+    status.textContent=error.message;
+  }
+  try{
+    const settings=tableSettings();
+    const apu=await prepareApu(ticket);
+    if(!apu||ticket!==generation)return;
+    const write=(r,v)=>apu.writeGameboyApu(r,v);
+    write(22,128);write(20,119);write(21,34);
+    const instrument=session.instrument=tablePulse(write,settings);
+    instrument.noteOn(key);
+    let call=0,when=context.currentTime;
+    function fill(){
+      if(ticket!==generation)return;
+      try{
+        const now=context.currentTime;
+        when=Math.max(when,now);
+        while(when<now+.08){
+          const base=frame(call);
+          const buffer=context.createBuffer(2,frame(call+3)-base,44100);
+          for(let i=0;i<3;i++,call++){
+            instrument.step();
+            const pcm=apu.processFrames(frame(call+1)-frame(call));
+            buffer.copyToChannel(pcm.left,0,frame(call)-base);
+            buffer.copyToChannel(pcm.right,1,frame(call)-base);
+          }
+          const node=context.createBufferSource();
+          node.buffer=buffer;
+          node.connect(context.destination);
+          session.nodes.add(node);
+          node.onended=()=>{session.nodes.delete(node);node.disconnect();};
+          node.start(when);
+          when+=buffer.duration;
+        }
+        session.timer=setTimeout(fill,20);
+      }catch(error){fail(error);}
+    }
+    status.textContent='Playing · MIDI '+key+' · CH2 · 50% duty';
+    fill();
+  }catch(error){fail(error);}
+}
+
+async function playBuffer(status,render){
+  stop();const ticket=generation;
+  try{
+    status.textContent='Preparing APU…';
+    const apu=await prepareApu(ticket);
+    if(!apu||ticket!==generation)return;
     const trace=status===$('sound')?[]:null;
     const write=(r,v)=>{apu.writeGameboyApu(r,v);trace?.push('$'+hex(0xff10+r)+'   $'+hex(v));};
     write(22,128);write(20,119);write(21,34);
@@ -252,7 +325,6 @@ $('flowPlay').onclick=()=>{
   }
   catch(error){$('flowSound').textContent=error.message;return;}
   playBuffer($('flowSound'),(apu,write)=>{
-    const frame=intervals=>Math.round(intervals*70224*44100/4194304);
     const buffer=context.createBuffer(2,frame(calls.length-2),44100);
     write(21,0xff);
     if(one)write(1,128);

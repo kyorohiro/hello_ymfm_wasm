@@ -93,3 +93,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 S の E7 と継続
 
 [既存の GBS 実行環境](../vgm_analyzer/gbs/driver.js) の ROM 読み取り監視とレジスター記録を [自作の比較器](vibrato_probe.mjs) で照合。端数と表の待ち時間の扱いは [実験 C・F・R・S](PROBES.md) の観測に基づく。[時間計算とプレビュー](timing.js)、[回帰試験](timing.test.mjs)、[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs)。
+
+## CH2 鍵盤試奏
+
+[実験 I・J・R・S](PROBES.md) の発音と変調の観測から [表の処理](timing.js) を再利用。[鍵盤入力](keyboard.js) と [Web Audio の予約](app.js) は独自の試奏機能。[APU](../js/gameboyapuaudioengine.js)、[85音の書き込み比較と PCM 試験](instrument.test.mjs)、[Chromium / WebKit の操作試験](../../scripts/check_square_gb_sd_browser.cjs) を参照。今回は GBS の比較条件を追加していない。

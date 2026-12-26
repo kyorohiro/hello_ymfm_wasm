@@ -15,6 +15,10 @@ p{color:#475960;margin:10px 0}output{display:block;margin:12px 0;color:#085b52}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px;border-bottom:1px solid #ced3cc;white-space:nowrap}th:first-child,td:first-child{text-align:left}
 pre,textarea{display:block;width:100%;padding:14px;border:none;background:#172e31;color:#d5f7ce;border-radius:6px;overflow:auto;max-height:34vh;font:14px/1.55 monospace}
 input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{margin-right:12px}
+#keys{display:grid;grid-template-columns:repeat(16,1fr);grid-template-rows:44px 32px;gap:2px;max-width:590px;touch-action:none;user-select:none}
+#keys button{grid-row:1/3;padding:0 0 6px;align-content:end;min-width:0}
+#keys button.sharp{grid-row:1;z-index:1;width:72%;justify-self:center;background:#253137;color:white}
+#keys button[aria-pressed=true]{background:#096259;color:white}
 </style>
 <header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>DRIVER LAB · 01</small></header>
 <nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">CH2 tables</button></nav>
@@ -89,6 +93,9 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 01 50 02 40 00 07 51</textarea></label>
 <label>E4 · Vibrato at $5200 · signed pitch offset<textarea rows="2" id="offsets" spellcheck="false" maxlength="500">03 FF 01 01 00 00 52
 01 F8 01 08 00 07 52</textarea></label>
+<h2>CH2 · Hold to audition</h2>
+<div id="keys" role="group" aria-label="CH2 piano C4 to C5"></div>
+<output id="keyStatus">Hold A–K or press a piano key. E0 and E4 are read on each new note.</output>
 <output id="pitchSummary"></output>
 <output id="previewStatus"></output>
 <div class="scroll"><table><thead><tr><th>PLAY</th><th>Elapsed</th><th>Event</th><th>Writes in order</th></tr></thead><tbody id="updates"></tbody></table></div>
