@@ -4,23 +4,28 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 [資料とライセンス](SOURCES.md) · [仕様と観測](SPEC.md) · [CH2 追試手順](PROBES.md) · [作業一覧](TODO.md)
 
-リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。単独 ZIP 配布は未対応。
+リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。アプリ本体の単独 ZIP 配布は未対応。
 
 ## Project で作曲・保存する
 
-上の **Project** 一覧で切り替える。最初は自作用の Tetorica（FFA）。各 Project は独立した Files と作成時に決めた1種類のドライバーを持つ。切り替えると再生が止まり、前回選択したファイル、曲、CH、フォルダーの開閉状態が戻る。未保存の編集には名前の横に `*` が付く。
+上の **Project** 一覧で切り替える。最初は自作用の Tetorica（FFA）。各 Project は独立した Files と作成時に決めた1種類のドライバーを持つ。切り替えると再生が止まり、前回選択したファイル、曲、CH、フォルダーの開閉状態が戻る。左上の **☰** に New、Import、Export がある。
 
 - **＋** で名前を付け、聖剣伝説（FFA、初期値）か Sa・Ga2（FFL2）を選ぶ。どちらも GBS なしで自作用の単音の例から始められる。
-- **Import GBS / ZIP…** で[確認済みの GBS](PROBES.md) を開くと、解析に成功した時点で全曲と共有表を取り込んだ新しい Project に切り替わる。名前は GBS ファイル名。同名の場合は連番で区別する。ZIP に複数の GBS があるときは最初の1本を処理し、GBS Analyzer で別の GBS の曲を選ぶとそのファイルも処理する。同じ取り込み内で曲や解析時間を変えても Project は重複しない。
+- **☰ → Import → GBS / ZIP…** で[確認済みの GBS](PROBES.md) を開くと、解析に成功した時点で全曲と共有表を取り込んだ新しい Project に切り替わる。名前は GBS ファイル名。同名の場合は連番で区別する。ZIP に複数の GBS があるときは最初の1本を処理し、GBS Analyzer で別の GBS の曲を選ぶとそのファイルも処理する。同じ取り込み内で曲や解析時間を変えても Project は重複しない。
 - **GBS Analyzer** で原本を解析する。未対応の版は解析可能な範囲で APU を表示し、Project は維持する。Analyzer の Edit copy は別の一時編集で、Project の保存対象外。
 - 左の **Files** は右側と独立してスクロールできる。ファイルを選ぶと右側で編集できる。狭い画面では一覧が上に移動する。ヘッダーの **Files** で表示を切り替える。
 - Files で曲と CH を選び、Monaco で編集する。**Play** は表示中の曲名の3CHを同時に試奏する。表を開いた状態でも直前の曲を試せる。編集後はもう一度 Play を押す。プレビューは5、30、120秒。
 - フォルダーの **+** で曲や表を追加する。例えば volume に lead を作ると CH1 / CH2 で `VOLUME lead` と書ける。初期例には lead がある。表は先頭行の番地と16進バイトを直接編集する。[形式と制限](SPEC.md#m4-project)
-- **Save project** で選択中の1件を `名前.project.json` に保存し、**Open…** で一覧に追加する。一覧自体はメモリー上にあるので、ページを再読み込みする前に必要な Project をそれぞれ保存する。原本 GBS は含めずに再生できる。取り込んだ演奏データと音色を含むため取り扱いに注意する。原本の解析には再度 GBS が必要。
+- **☰ → Export → Project ZIP** で選択中の Project の Files 全体を書き出す。ZIP の直下に `project.json`、`sequences/`、`tables/` がある。旧形式の **Project JSON** も選べる。
+- **☰ → Import → Project ZIP / JSON…** で一覧に追加する。同名の Project は上書きしない。原本 GBS は含めずに再生できる。取り込んだ演奏データと音色を含むため取り扱いに注意する。原本の解析には再度 GBS が必要。
+
+### ブラウザー内の自動保存
+
+Project 一覧、各 Files、選択中の Project・ファイル・曲・CH を同じブラウザーの同じサイトに保存する。**Saved locally** を確認してから閉じる。名前の `*` は編集後にまだエクスポートしていない印。原本 GBS、解析履歴、Analyzer の一時編集は保存しない。サイトデータの消去やプライベートブラウズ終了で失われる場合がある。別端末への移動やバックアップには Project ZIP を使う。複数タブでの同時編集は避ける。
 
 ## GBS から始める
 
-[アプリ](index.html) の Import GBS / ZIP… で手元のファイルを開き、GBS Analyzer で曲を選ぶ。[確認済みの2版](PROBES.md) では Sequence が開く。CH1〜3 を選ぶと命令を番地順に表示し、再生中はその CH が最後に読んだ命令を強調する。ループでは同じ行に戻る。
+[アプリ](index.html) の ☰ → Import → GBS / ZIP… で手元のファイルを開き、GBS Analyzer で曲を選ぶ。[確認済みの2版](PROBES.md) では Sequence が開く。CH1〜3 を選ぶと命令を番地順に表示し、再生中はその CH が最後に読んだ命令を強調する。ループでは同じ行に戻る。
 
 **Tables** で命令と参照先を並べる。原本の下線付き命令をクリックするか、複製では Monaco のカーソルをその行に移動する。CH3 の VOLUME は NR32 の直接指定。Volume と Vibrato は解析時間内に独自ドライバーが読んだ項目を初出順に表示する。Wave は16バイトを32点で表示する。グラフ下端の水色は選んだ表の直近の読み取り、橙色は編集対象。発音が終わっても最後の読み取りは残る。
 

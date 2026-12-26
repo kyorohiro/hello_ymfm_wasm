@@ -54,7 +54,8 @@ async function check(engine){
     await page.click('[data-path="/tables/volume/lead.vol"]');
     assert(await page.isVisible('#projectText'));
     await page.fill('#projectText','@$4200\n20 82 00 00 42');
-    await page.click('#newProject');
+    await page.click('#projectMenu summary');
+    await page.click('#menuNew');
     assert.equal(await page.inputValue('#projectProfile'),'ffa');
     await page.fill('#projectName','My Music');
     await page.selectOption('#projectProfile','ffl2');
@@ -67,7 +68,12 @@ async function check(engine){
     assert.equal(await page.textContent('#projectSelect option:checked'),'Tetorica · FFA *');
     await page.selectOption('#projectSelect','1');
     assert.match(await page.inputValue('#projectText'),/20 92/);
+    await page.waitForFunction(()=>document.querySelector('#saveState').textContent==='Saved locally');
     await page.reload();
+    await page.waitForSelector('#projectText');
+    assert.equal(await page.inputValue('#projectSelect'),'1');
+    await page.selectOption('#projectSelect','0');
+    assert.match(await page.inputValue('#projectText'),/20 82/);
     await page.waitForFunction(()=>typeof document.querySelector("#gbsPlay")?.onclick==="function");
     const buffer=Buffer.alloc(144);
     buffer.set([71,66,83,1,1,1,0,4,0,4,16,4,254,255]);
@@ -76,7 +82,7 @@ async function check(engine){
     await page.setInputFiles('#file',{name:'counter.gbs',mimeType:'application/octet-stream',buffer});
     await page.waitForSelector('#rows tr');
     assert.equal(await page.locator('#rows tr').count(),4);
-    assert.equal(await page.locator('#projectSelect option').count(),1);
+    assert.equal(await page.locator('#projectSelect option').count(),2);
     assert.match(await page.textContent('#report'),/Analyzer only/);
     assert(!await page.isVisible('#gbsListing'));
     assert.equal(await page.locator('#changes tr').count(),128);
@@ -521,13 +527,17 @@ async function check(engine){
     await page.setInputFiles('#sequenceInput',await file.path());
     await page.waitForFunction(()=>document.querySelector('#sequenceStatus').textContent.includes('Expected'));
     assert.equal(await page.inputValue('#base'),'5060');
+    async function importGbs(file){
+      const count=await page.locator('#projectSelect option').count();
+      await page.setInputFiles('#file',file);
+      await page.waitForFunction(n=>document.querySelector('#projectSelect').selectedIndex===n,count);
+      await page.waitForSelector('#projectEditor .monaco-editor');
+    }
     for(const file of process.argv.slice(2)){
       await page.goto(analyzer);
       await page.evaluate(()=>window.draft=()=>window.monaco.editor.getEditors().find(e=>e.getDomNode().closest('#draftHost')));
       await page.waitForFunction(()=>typeof document.querySelector('#gbsPlay')?.onclick==='function');
-      await page.setInputFiles('#file',file);
-      await page.waitForSelector('#projectEditor .monaco-editor');
-      assert.equal(await page.locator('#projectSelect option').count(),2);
+      await importGbs(file);
       assert((await page.textContent('#projectSelect option:checked')).startsWith(path.basename(file)));
       await page.click('#toAnalyzer');
       await page.waitForSelector('#sourceLines [data-pc]');
@@ -704,9 +714,7 @@ async function check(engine){
       assert(await page.evaluate(()=>window.draft().getModel().getValue()===window.originalText));
       await page.reload();
       await page.waitForFunction(()=>typeof document.querySelector('#gbsPlay')?.onclick==='function');
-      await page.setInputFiles('#file',file);
-      await page.waitForSelector('#projectEditor .monaco-editor');
-      assert.equal(await page.locator('#projectSelect option').count(),2);
+      await importGbs(file);
       assert((await page.textContent('#projectSelect option:checked')).startsWith(path.basename(file)));
       await page.click('#toAnalyzer');
       await page.waitForSelector('#sourceLines [data-pc]');
@@ -764,11 +772,18 @@ async function check(engine){
       }));
       await page.click('[data-path="/sequences/track-02.seq"]');
       assert.equal(await page.textContent('#projectSong'),'track-02.seq');
-      const [bundle]=await Promise.all([page.waitForEvent('download'),page.click('#saveProject')]);
+      await page.click('#projectMenu summary');
+      const [bundle]=await Promise.all([page.waitForEvent('download'),page.click('#exportZip')]);
+      assert.match(bundle.suggestedFilename(),/\.project\.zip$/);
+      await page.waitForFunction(()=>document.querySelector('#saveState').textContent==='Saved locally');
       await page.reload();
       await page.waitForFunction(()=>typeof document.querySelector('#toProject').onclick==='function');
-      await page.click('#toProject');
-      await page.setInputFiles('#projectFile',await bundle.path());
+      assert.equal(await page.textContent('#projectSong'),'track-02.seq');
+      const previous=await page.locator('#projectSelect option').count();
+      await page.click('#projectMenu summary');
+      const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.click('#openProject')]);
+      await chooser.setFiles(await bundle.path());
+      await page.waitForFunction(n=>document.querySelector('#projectSelect').selectedIndex===n,previous);
       await page.waitForFunction(n=>document.querySelectorAll('#projectList [data-path$=".seq"]').length===n,count);
       assert((await page.textContent('#projectSelect option:checked')).startsWith(path.basename(file)));
       await page.click('#projectPlay');
@@ -779,20 +794,21 @@ async function check(engine){
     if(process.argv.length>=4){
       await page.goto(analyzer);
       await page.waitForFunction(()=>typeof document.querySelector('#toProject').onclick==='function');
+      const base=await page.locator('#projectSelect option').count();
       for(const [i,file] of process.argv.slice(2,4).entries()){
         await page.setInputFiles('#file',file);
-        await page.waitForFunction(id=>document.querySelector('#projectSelect').selectedIndex===id,i+1);
+        await page.waitForFunction(id=>document.querySelector('#projectSelect').selectedIndex===id,base+i);
         await page.click('[data-path="/sequences/track-02.seq"]');
         await page.locator('#projectChannels button').nth(i+1).click();
       }
       for(const id of [1,2,1]){
-        await page.selectOption('#projectSelect',String(id));
+        await page.selectOption('#projectSelect',String(base+id-1));
         assert.equal(await page.textContent('#projectSong'),'track-02.seq');
         assert.equal(await page.textContent('#projectChannels [aria-pressed=true]'),'CH'+(id+1));
         await page.click('#toAnalyzer');
         await page.waitForSelector('#sourceLines [data-pc]');
         assert((await page.inputValue('#track')).includes(path.basename(process.argv[id+1])));
-        assert.equal(await page.locator('#projectSelect option').count(),3);
+        assert.equal(await page.locator('#projectSelect option').count(),base+2);
       }
     }
     assert.deepEqual(errors,[]);

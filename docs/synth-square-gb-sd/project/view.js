@@ -1,15 +1,53 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {newProject,openProject,saveProject,runProject,linkTables,sequenceText,readSequence,
   sequencePath,tablePath,tableText,extensions} from './files.js';
+import {projectZip,importProject} from './archive.js';
+import {snapshot} from './storage.js';
 import {flowPlayer} from '../flow_player.js';
 import {renderWindow} from '../analyzer/gbs_playback.js';
 
-export function bindProject(stopAnalyzer,audio,restoreAnalyzer){
+export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const $=id=>document.getElementById(id);
   const panel=$('project'),text=$('projectText'),host=$('projectEditor'),status=$('projectStatus');
   const play=$('projectPlay'),pause=$('projectPause'),halt=$('projectStop');
   const tabs=[...$('projectChannels').children];
   let fs,song,path,parts,channel=1,editor,loading,task,player,current;
+  const saveState=$('saveState'),menu=$('projectMenu');
+  let timer,revision=0;
+  function state(message,error=false){
+    saveState.textContent=message;
+    saveState.classList.toggle('error',error);
+  }
+  function remember(){
+    Object.assign(current,{path,song,channel,scroll:$('projectTree').scrollTop,
+      folders:Array.from($('projectList').children,g=>g.open)});
+  }
+  async function flush(){
+    if(!timer)return;
+    clearTimeout(timer);timer=null;
+    const ticket=revision;
+    try{
+      remember();
+      await local.store.write(snapshot(projects,current.id));
+      if(ticket===revision)state('Saved locally');
+    }catch(error){
+      if(ticket===revision)state('Local save failed · '+error.message+' · Export ZIP',true);
+    }
+  }
+  function persist(){
+    if(!local.store)return;
+    revision++;
+    state('Saving…');
+    clearTimeout(timer);timer=setTimeout(flush,250);
+  }
+  window.addEventListener('pagehide',flush);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();});
+  document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.open=false;});
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus();}
+  });
+  menu.onclick=e=>{if(e.target.closest('button'))menu.open=false;};
+  $('menuNew').onclick=()=>$('newProject').click();
   function stop(){
     task=null;player?.stop();player=null;
     halt.disabled=pause.disabled=true;play.disabled=false;
@@ -18,7 +56,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer){
   }
   function changed(){
     if(task)stop();
-    current.dirty=true;label();status.textContent='Edited · Save project to keep changes';
+    current.dirty=true;label();persist();status.textContent='Edited';
   }
   $('toggleFiles').onclick=()=>{
     const tree=$('projectTree');
@@ -34,13 +72,13 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer){
   }
   function report(error){status.textContent=error.message;}
   function selectChannel(ch){
-    channel=ch;
+    channel=ch;persist();
     tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i+1===ch)));
     if(parts)editor?.select(parts[ch],ch);
   }
   tabs.forEach((tab,i)=>tab.onclick=()=>selectChannel(i+1));
   async function select(next){
-    show(true);stop();path=next;
+    show(true);stop();path=next;persist();
     const owner=current;
     const file=fs.get(path),isSong=path.endsWith('.seq');
     for(const b of $('projectList').querySelectorAll('[data-path]'))b.toggleAttribute('aria-current',b.dataset.path===path);
@@ -122,8 +160,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer){
   }
   function activate(entry,initial=false){
     if(current){
-      Object.assign(current,{path,song,channel,scroll:$('projectTree').scrollTop,
-        folders:Array.from($('projectList').children,g=>g.open)});
+      remember();
       stop();
       editor?.clear();parts=null;
     }
@@ -142,7 +179,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer){
     select(entry.path??song);
     restoreAnalyzer(entry.source);
   }
-  function addProject(files,fallback,source){
+  function addProject(files,fallback,source,saved){
     const meta=JSON.parse(files.get('/project.json').data);
     const base=typeof meta.name==='string'&&meta.name.trim()?meta.name.trim():fallback;
     let name=base;
@@ -150,9 +187,11 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer){
     files.writeText('/project.json',JSON.stringify({...meta,name},null,2));
     const entry={id:projects.length,fs:files,name,profile:meta.profile,count:meta.source?.tracks,
       source,channel:1,song:source?sequencePath(source.track):files.list().find(f=>f.path.endsWith('.seq')).path};
+    if(saved)Object.assign(entry,saved);
     projects.push(entry);
     picker.add(new Option(name,entry.id));
-    activate(entry,entry.id===0);
+    if(saved)picker.options[entry.id].textContent=name+' · '+meta.profile.toUpperCase()+(entry.dirty?' *':'');
+    else activate(entry,entry.id===0);
     return entry;
   }
   picker.onchange=()=>activate(projects[picker.selectedIndex]);
@@ -169,24 +208,34 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer){
     dialog.close();
     addProject(newProject($('projectProfile').value),name);
   };
-  addProject(newProject(),'Tetorica');
+  if(local.data){
+    for(const saved of local.data.items)addProject(saved.fs,'Untitled',null,saved);
+    activate(projects[local.data.active],true);
+    state('Saved locally');
+  }else{
+    addProject(newProject(),'Tetorica');
+    if(local.error)state('Local storage unavailable · Export ZIP',true);
+    else state('Local autosave on');
+  }
   $('toProject').onclick=()=>path?show(true):select(song);
   $('toAnalyzer').onclick=()=>show(false);
-  $('saveProject').onclick=()=>{
+  function download(zip){
     const link=document.createElement('a');
-    link.download=current.name.replace(/[^\p{L}\p{N}._ -]/gu,'_')+'.project.json';
-    try{link.href=URL.createObjectURL(new Blob([saveProject(fs)],{type:'application/json'}));}
+    link.download=current.name.replace(/[^\p{L}\p{N}._ -]/gu,'_')+(zip?'.project.zip':'.project.json');
+    try{link.href=URL.createObjectURL(new Blob([zip?projectZip(fs):saveProject(fs)],{type:zip?'application/zip':'application/json'}));}
     catch(error){notice.textContent=error.message;return;}
     link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-    current.dirty=false;label();notice.textContent='Downloaded '+link.download;
+    current.dirty=false;label();persist();notice.textContent='Downloaded '+link.download;
   };
+  $('exportZip').onclick=()=>download(true);
+  $('saveProject').onclick=()=>download(false);
   $('openProject').onclick=()=>$('projectFile').click();
   $('projectFile').onchange=async e=>{
     const file=e.target.files[0];e.target.value='';
     if(!file)return;
     try{
-      if(file.size>2097152)throw Error('Project exceeds 2 MiB');
-      addProject(openProject(await file.text()),file.name.replace(/(?:\.project)?\.json$/i,'')||'Untitled');
+      if(file.size>4194304)throw Error('Project archive exceeds 4 MiB');
+      addProject(await importProject(new Uint8Array(await file.arrayBuffer())),file.name.replace(/(?:\.project)?\.(zip|json)$/i,'')||'Untitled');
     }catch(error){notice.textContent=error.message;}
   };
   pause.onclick=()=>player?.toggle();
@@ -220,6 +269,6 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer){
       player.resume();
     }catch(error){if(current()){stop();report(error);}}
   };
-  return {stop,analyze:()=>show(false),activate,
+  return {stop,resume(){if(local.data)select(current.path??song);},analyze:()=>show(false),activate,
     importGbs:(data,name,source)=>addProject(openProject(data),name,source)};
 }

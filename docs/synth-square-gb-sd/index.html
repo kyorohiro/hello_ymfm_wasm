@@ -19,14 +19,24 @@
 <div>Last pair · address, value × duration, @PLAY. Green = read now. Attack uses the initial volume byte. CH3 sets level directly.</div>
 </details>
 </template>
-<header><h1>TETORICA <span>Square GB SD</span> Synth</h1><div class="row"><button id="toggleFiles" aria-controls="projectTree" aria-expanded="true">Files</button><button id="toAnalyzer" aria-pressed="true">GBS Analyzer</button><button id="toProject" aria-pressed="false">Project</button></div></header>
+<header><div class="row">
+<details id="projectMenu"><summary aria-label="Project menu" title="Project menu">☰</summary>
+<div>
+<strong>New</strong><button id="menuNew">New Project…</button>
+<strong>Import</strong><button id="openProject">Project ZIP / JSON…</button>
+<button id="importGBS">GBS / ZIP…</button>
+<strong>Export</strong><button id="exportZip">Project ZIP</button>
+<button id="saveProject">Project JSON</button>
+</div>
+</details>
+<h1>TETORICA <span>Square GB SD</span> Synth</h1></div><div class="row"><button id="toggleFiles" aria-controls="projectTree" aria-expanded="true">Files</button><button id="toAnalyzer" aria-pressed="true">GBS Analyzer</button><button id="toProject" aria-pressed="false">Project</button></div></header>
 <div class="row" id="projects">
 <label for="projectSelect">Project</label>
 <select id="projectSelect"></select>
 <button id="newProject" aria-label="New Project" title="New Project">＋</button>
-<button id="openProject">Open…</button><input id="projectFile" type="file" hidden accept=".json">
-<button id="saveProject">Save project</button>
-<button id="importGBS">Import GBS / ZIP…</button><input hidden type="file" id="file" accept=".gbs,.zip">
+<input id="projectFile" type="file" hidden accept=".zip,.json">
+<span id="saveState" role="status">Opening local projects…</span>
+<input hidden type="file" id="file" accept=".gbs,.zip">
 <output id="projectNotice" role="status"></output>
 </div>
 <dialog id="newDialog" aria-labelledby="newTitle">

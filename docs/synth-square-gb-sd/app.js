@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {localProjects} from './project/storage.js';
 import {bindProject} from './project/view.js';
 import {bindSequenceView} from './sequencer/view.js';
 import {bindGbsListing} from './analyzer/gbs_listing.js';
@@ -34,7 +35,7 @@ async function prepareApu(ticket,current=()=>true){
 const project=bindProject(stop,async current=>{
   const apu=await prepareApu(generation,current);
   if(apu)return {apu,context};
-},restoreAnalyzer);
+},restoreAnalyzer,await localProjects());
 const gbsMonitor=createMonitor('gbsMonitor');
 let session,measuredKey,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
 function transport(state,message=state){
@@ -253,3 +254,5 @@ window.addEventListener('pagehide',()=>{
 window.addEventListener('pageshow',event=>{
   if(event.persisted&&session)measure();
 });
+
+project.resume();

@@ -228,3 +228,14 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1560px;height:100vh;hei
  #projectSelect{width:calc(100% - 106px)}
  #projectNotice{flex-basis:100%}
 }
+
+#projectMenu{position:relative}
+#projectMenu summary{cursor:pointer;list-style:none;padding:3px 8px;font-size:18px;line-height:1.35;border:1px solid #b4b8b0;border-radius:7px;background:#fafaf6}
+#projectMenu summary::-webkit-details-marker{display:none}
+#projectMenu[open] summary{background:#095f54;color:white}
+#projectMenu>div{position:absolute;z-index:50;top:calc(100% + 6px);left:0;width:220px;max-height:80dvh;overflow:auto;background:#fffef8;border:1px solid #b4b8b0;border-radius:9px;padding:8px;box-shadow:0 6px 22px #172e3133}
+#projectMenu strong{display:block;color:#095f54;padding:6px 8px 2px;font-size:12px}
+#projectMenu button{display:block;width:100%;text-align:left;border:0;padding:6px 8px}
+#projectMenu button:hover,#projectMenu button:focus-visible{background:#e1ede8}
+#saveState{font-size:12px;color:#475960}
+#saveState.error{color:#963322}
