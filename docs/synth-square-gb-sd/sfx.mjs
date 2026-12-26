@@ -55,7 +55,45 @@ function voice(records,channel,first){
   };
 }
 
-// The caller owns BGM state. An end reports a handoff, not a generic key-off.
+// The host supplies current music-driver state, never the live SFX registers.
+function restore(profile,ch,bgm,nr51,write){
+  const first=profile==='ffl1';
+  if(first)write(21,nr51|=ch===1?0x11:0x88);
+  if(ch===1){
+    write(0,0);
+    if(first)write(21,nr51&=0xee);
+    write(1,bgm.nr11);
+    write(2,profile==='ffl3'?0:bgm.nr12);
+    const fixed=profile==='ffl2'||profile==='ffl3';
+    write(3,fixed?0xff:bgm.nr13);
+    write(4,fixed?0x87:bgm.nr14);
+    if(!first)write(21,nr51=(nr51&0xee)|bgm.pulseRoute);
+  }else if(first){
+    write(21,nr51&=0x77);
+  }else{
+    write(17,profile==='ffl3'?8:0);
+    write(18,0);
+    write(19,128);
+    if(profile==='ffl3')write(21,nr51=(nr51&0x77)|bgm.noiseRoute);
+  }
+  return nr51;
+}
+
+const musicFields={
+  ffa:['nr11','nr12','nr13','nr14','pulseRoute'],
+  ffl1:['nr11','nr12','nr13','nr14'],
+  ffl2:['nr11','nr12','pulseRoute'],
+  ffl3:['nr11','pulseRoute','noiseRoute']
+};
+
+function checkMusic(profile,bgm){
+  for(const key of musicFields[profile]){
+    const value=bgm[key],mask=key==='pulseRoute'?0x11:key==='noiseRoute'?0x88:255;
+    if(!Number.isInteger(value)||(value&mask)!==value)throw RangeError('Invalid BGM '+key);
+  }
+}
+
+// Without a BGM snapshot, retain the standalone handoff-only behaviour.
 export function createSfx(profile,write){
   if(!['ffa','ffl1','ffl2','ffl3'].includes(profile))throw Error('Unknown SFX driver');
   const first=profile==='ffl1';
@@ -66,13 +104,15 @@ export function createSfx(profile,write){
       voices=[pulse,noise].map((stream,i)=>stream==null?null:
         voice(decode(stream,first,channels[i]),channels[i],first));
     },
-    tick(nr51){
+    tick(nr51,bgm){
       if(!Number.isInteger(nr51)||nr51<0||nr51>255)throw RangeError('Expected NR51 byte');
+      if(bgm!=null)checkMusic(profile,bgm);
       const ended=[];
       for(const [i,ch] of channels.entries()){
         if(!voices[i])continue;
         const active=voices[i](write,()=>write(21,nr51|=ch===1?0x11:0x88));
         if(!active){
+          if(bgm)nr51=restore(profile,ch,bgm,nr51,write);
           voices[i]=null;
           ended.push(ch);
         }

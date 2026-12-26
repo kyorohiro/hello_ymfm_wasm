@@ -53,3 +53,49 @@ test('Malformed SFX cannot partially replace a playing pair',()=>{
   assert.deepEqual(driver.tick(0),[]);
   assert.deepEqual(driver.tick(0),[4]);
 });
+
+const bgm={nr11:64,nr12:18,nr13:11,nr14:3,pulseRoute:16,noiseRoute:8};
+const handoffs={
+  ffa:[[0,0],[1,64],[2,18],[3,11],[4,3],[21,254],[17,0],[18,0],[19,128]],
+  ffl1:[[21,255],[0,0],[21,238],[1,64],[2,18],[3,11],[4,3],[21,238],[21,102]],
+  ffl2:[[0,0],[1,64],[2,18],[3,255],[4,135],[21,254],[17,0],[18,0],[19,128]],
+  ffl3:[[0,0],[1,64],[2,0],[3,255],[4,135],[21,254],[17,8],[18,0],[19,128],[21,126]]
+};
+for(const [profile,expected] of Object.entries(handoffs)){
+  test(profile+' simultaneous handoff uses music state at the end of the effect',()=>{
+    const writes=[];
+    const fx=createSfx(profile,(r,v)=>writes.push([r,v]));
+    fx.start({pulse:stream(1,...pulse,0),noise:stream(1,120,47,0)});
+    fx.tick(255);
+    writes.length=0;
+    assert.deepEqual(fx.tick(255,bgm),[1,4]);
+    assert.deepEqual(writes,expected);
+    writes.length=0;
+    assert.deepEqual(fx.tick(255,bgm),[]);
+    assert.deepEqual(writes,[]);
+  });
+}
+
+test('CH1 restoration precedes a coincident second CH4 record',()=>{
+  const writes=[];
+  const fx=createSfx('ffl3',(r,v)=>writes.push([r,v]));
+  fx.start({pulse:stream(1,...pulse,0),noise:stream(1,120,47,2,135,48,0)});
+  fx.tick(0);
+  writes.length=0;
+  assert.deepEqual(fx.tick(255,bgm),[1]);
+  assert.deepEqual(writes,[...handoffs.ffl3.slice(0,6),[17,135],[18,48],[19,128],[21,254]]);
+  writes.length=0;
+  assert.deepEqual(fx.tick(254),[]);
+  assert.deepEqual(fx.tick(254,bgm),[4]);
+  assert.deepEqual(writes,handoffs.ffl3.slice(6));
+});
+
+test('Invalid music snapshots leave pending handoffs intact',()=>{
+  const writes=[];
+  const fx=createSfx('ffl3',(r,v)=>writes.push([r,v]));
+  fx.start({pulse:stream(0),noise:stream(0)});
+  assert.throws(()=>fx.tick(255,{}),/nr11/);
+  assert.throws(()=>fx.tick(255,{...bgm,pulseRoute:255}),/pulseRoute/);
+  assert.deepEqual(writes,[]);
+  assert.deepEqual(fx.tick(255,bgm),[1,4]);
+});

@@ -20,7 +20,7 @@ test('SFX requests, retrigger and channel contention across four revisions',{ski
   const seen=new Set();
   for(const path of paths){
     const bytes=await readFile(path),original=Buffer.from(bytes);
-    const {profile,count,normal,redirected,size,active,timing,conflict,loops,recovery,nullRecovery,durations,comparison}=probe(bytes);
+    const {profile,count,normal,redirected,size,active,timing,conflict,loops,recovery,nullRecovery,durations,comparison,split}=probe(bytes);
     assert(bytes.equals(original));
     seen.add(profile);
     const [tracks,masks,pulse,noise,other,afterPulse,afterNoise]=expected[profile];
@@ -39,7 +39,16 @@ test('SFX requests, retrigger and channel contention across four revisions',{ski
     const first=profile==='ffl1';
     assert.equal(durations,first?223:238);
     const [plays,writes]={ffa:[1331,8360],ffl1:[1193,8338],ffl2:[1220,7700],ffl3:[1226,7760]}[profile];
-    assert.deepEqual(comparison,{plays,writes,ends:count});
+    const [endWrites,changed,nonEnd,one,four]={
+      ffa:[270,{nr11:30,nr12:30,nr13:30,nr14:30,pulseRoute:30},135,390,450],
+      ffl1:[153,{nr11:17,nr12:15,nr13:17,nr14:17},76,238,255],
+      ffl2:[171,{nr11:19,nr12:19,pulseRoute:19},87,247,285],
+      ffl3:[200,{nr11:20,pulseRoute:20,noiseRoute:20},90,280,320]
+    }[profile];
+    assert.deepEqual(comparison,{plays,writes,ends:count,endWrites,changed});
+    assert.deepEqual(split,[one,four].map(total=>({
+      plays:nonEnd,writes:count*(first?11:10),ends:count*2,endWrites:total
+    })));
     assert.deepEqual(ch1.end,first?{'0,1,2,3,4':16,'2,4,0,1,2,3,4':1}:{'0,1,2,3,4':count});
     assert.deepEqual(ch4.end,first?{none:count}:{'17,18,19':count});
     assert.deepEqual([ch1.held,ch1.paired,ch1.matched,ch1.baselinePairs,ch4.held],

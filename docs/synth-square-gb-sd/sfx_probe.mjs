@@ -79,6 +79,7 @@ export function probe(bytes){
   return {profile,count,normal:scan(false),redirected:redirected?scan(true):null,
     size,active,timing:timing(bytes,profile),conflict:conflict(bytes,profile,count),
     durations:durations(bytes,profile),comparison:compareSfx(bytes,profile,count),
+    split:[1,4].map(ch=>compareSfx(bytes,profile,count,ch)),
     loops:loops(bytes,profile),recovery:recovery(bytes,profile,count),
     nullRecovery:profile==='ffl3'?recovery(bytes,profile,count,true):null};
 }
@@ -150,14 +151,6 @@ function timing(original,profile){
     events.push(calls);
   }
   return events;
-}
-
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  for(const file of process.argv.slice(2)){
-    const {tracks}=await gbsTracks(new File([await readFile(file)],file));
-    for(const bytes of new Set([...tracks.values()].map(t=>t.bytes)))
-      console.log(JSON.stringify(probe(bytes)));
-  }
 }
 
 function loops(original,profile){
@@ -232,29 +225,45 @@ function recovery(original,profile,count,nullPointer=false){
   });
 }
 
+const shadowAddresses={
+  ffa:{nr11:0xc124,nr12:0xc128,nr13:0xc1c9,nr14:0xc1ca,pulseRoute:0xc12a},
+  ffl1:{nr11:0xce18,nr12:0xce19,nr13:0xce1a,nr14:0xce1b},
+  ffl2:{nr11:0xcb24,nr12:0xcb28,pulseRoute:0xcb2a},
+  ffl3:{nr11:0xcb30,pulseRoute:0xcb31,noiseRoute:0xcb61}
+};
+
+function musicState(profile,ram){
+  return Object.fromEntries(Object.entries(shadowAddresses[profile]).map(([key,a])=>[key,ram[a]]));
+}
+
 // Align the bus observer at SFX dispatch, after BGM.
-// Both streams finish together. Restoration belongs to the BGM driver.
-function compareSfx(original,profile,count){
+function compareSfx(original,profile,count,early=0){
   const {bytes,p,n,slot}=synthetic(original,profile,false);
   const {load}=readGbsHeader(bytes);
   const first=profile==='ffl1';
-  const stats={plays:0,writes:0,ends:0};
+  const stats={plays:0,writes:0,ends:0,endWrites:0};
   for(let track=1;track<=count;track++){
     const times=track<=16?track-1:3;
     const length=track%4+1;
     function stream(base,data,second){
       const target=base+1;
-      const source=Uint8Array.of((first?0xe0:0xf0)|times,base===p?1:length,...data,base===p?length:1,...second,
+      const short=early===(base===p?1:4);
+      const source=short?Uint8Array.of(length,...data,0):early?Uint8Array.of(length,...data,3,...second,0):
+        Uint8Array.of((first?0xe0:0xf0)|times,base===p?1:length,...data,base===p?length:1,...second,
         first?0xf0:0xef,target&255,target>>8,0);
       bytes.set(source,112+base-load);
       return {base,bytes:source};
     }
     const input={pulse:stream(p,[0x21,0x81,0x98,23,0x83],[0,64,136,24,1]),noise:stream(n,[0x78,47],[0x87,48])};
-    const entry={ffl1:0x6af0,ffa:0x4965,ffl2:0x4949,ffl3:0x478e}[profile];
-    let route,nr51,observing=false,ends=0;
+    const entry={ffl1:0x6adf,ffa:0x4965,ffl2:0x4949,ffl3:0x478e}[profile];
+    let route,nr51,observing=false,ends=0,bgm,ending=false;
     const actual=[],expected=[];
     const next=prepare(bytes,track,profile==='ffl2',a=>{
-      if(a===entry){observing=true;nr51=route;}
+      if(a===entry){
+        observing=true;
+        nr51=route;
+        if(ending)bgm=musicState(profile,next.save().ram);
+      }
       if(a===p+input.pulse.bytes.length-1)ends|=1;
       if(a===n+input.noise.bytes.length-1)ends|=2;
     },(r,v)=>{
@@ -263,22 +272,47 @@ function compareSfx(original,profile,count){
     });
     const driver=createSfx(profile,(r,v)=>actual.push([r,v]));
     driver.start(input);
-    const end=(length+1)*(times||256);
+    const end=early?length+3:(length+1)*(times||256);
+    const pulseEnd=early===1?length:end,noiseEnd=early===4?length:end;
     for(let i=0;i<=end;i++){
       observing=false;
       actual.length=expected.length=0;
       ends=0;
+      const mask=(i===pulseEnd?1:0)|(i===noiseEnd?2:0);
+      ending=mask!==0;
+      bgm=undefined;
+      const checkpoint=!early&&i===end?next.save():null;
       if(i===0)request(next,slot,1);
       else next();
       assert(observing);
-      assert.equal(ends,i===end?3:0);
-      const ended=driver.tick(nr51);
-      if(i===end){
-        assert.deepEqual(ended,[1,4]);
+      assert.equal(ends,mask);
+      assert.deepEqual(driver.tick(nr51,bgm),[1,4].filter((ch,j)=>mask&(1<<j)));
+      assert.deepEqual(actual,expected,`${profile} track ${track} early ${early} PLAY +${i}`);
+      if(ending){
         stats.ends++;
+        stats.endWrites+=actual.length;
+        if(checkpoint){
+          // Replay this PLAY with one changed BGM byte at a time. The music
+          // handler can overwrite it before dispatch, so count surviving changes.
+          const baseline=bgm;
+          stats.changed??={};
+          for(const [key,address] of Object.entries(shadowAddresses[profile])){
+            const prior=checkpoint.ram[address];
+            checkpoint.ram[address]^=key==='pulseRoute'?0x11:key==='noiseRoute'?0x88:1;
+            next.restore(checkpoint);
+            checkpoint.ram[address]=prior;
+            observing=false;
+            route=checkpoint.ram[0xff25];
+            expected.length=actual.length=0;
+            next();
+            assert(observing);
+            driver.start({pulse:{base:p,bytes:Uint8Array.of(0)},noise:{base:n,bytes:Uint8Array.of(0)}});
+            driver.tick(nr51,bgm);
+            assert.deepEqual(actual,expected,`${profile} changed ${key}`);
+            if(bgm[key]!==baseline[key])stats.changed[key]=(stats.changed[key]??0)+1;
+          }
+        }
       }else{
-        assert.deepEqual(ended,[]);
-        assert.deepEqual(actual,expected,`${profile} track ${track} PLAY +${i}`);
         stats.plays++;
         stats.writes+=actual.length;
       }
@@ -309,4 +343,12 @@ function durations(original,profile){
     assert.equal(end,3);
   }
   return max;
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  for(const file of process.argv.slice(2)){
+    const {tracks}=await gbsTracks(new File([await readFile(file)],file));
+    for(const bytes of new Set([...tracks.values()].map(t=>t.bytes)))
+      console.log(JSON.stringify(probe(bytes)));
+  }
 }
