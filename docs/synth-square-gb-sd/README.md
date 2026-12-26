@@ -63,3 +63,7 @@ Sequence → Loop trace の CH2 bytes に `EA 02 E3 03 90 E2 04 50 E9 02 50 FF` 
 ### 終了時のカウンターを比べる
 
 Sequence → Loop trace で CH2 だけに `E3 03 EA 06 9F FF` を入力し、GBS profile を切り替える。どちらも PLAY 9 の END 行は 3 / 6。Final Fantasy Legend II は PLAY 10 に 0 / 10 に戻る。Final Fantasy Adventure は終了値を保持し、再 INIT で 0 / 0 に戻る。[実験 Q](PROBES.md) に追試手順を記載した。
+
+### テンポを変えてビブラートの途中を観察する
+
+CH2 tables で D3 に `90`、E0 に `FF 82`、E4 に `01 00 01 08 01 F8 00 02 52` を入力。Tempo を 64 → 128 → 255 と変える。64 では PLAY 6 に初めて音程が動き、6 PLAY（約100.46 ms）で表が一周する。128 では +8 まで、255 では変位0のまま音符が終わる。[実験 R](PROBES.md) に全チャンネルの比較条件を記載した。

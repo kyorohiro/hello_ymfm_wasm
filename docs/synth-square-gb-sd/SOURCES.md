@@ -85,3 +85,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 Q の再初期化
 
 [GBS の保存・復元](../vgm_analyzer/gbs/driver.js)、[SM83 のレジスター保存](../vgm_analyzer/gbs/cpu.js) を利用。[曲表を置き換える試験環境](probe.mjs) と [再 INIT の比較器](restart_probe.mjs) で RAM の位置と変更時点を独自に観測した。[終了時の表示モデル](flow.js)、[単体試験](flow.test.mjs)、[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs)。
+
+## 実験 R の変調周期
+
+[GBS の PLAY 時間換算](../vgm_analyzer/gbs/driver.js) と [Pan Docs の周波数レジスター](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) を参照。E4 の読み取り間隔と音長の関係は [自作の合成試験](vibrato_probe.mjs) で観測した。[予測処理](timing.js)、[単体試験](timing.test.mjs)、[画面試験](../../scripts/check_square_gb_sd_browser.cjs)。

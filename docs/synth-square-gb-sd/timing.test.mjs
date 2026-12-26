@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tempoMarkers,pulseFragment,markerCalls,lengthUnits,readTable,createPulseUpdates} from './timing.js';
+import {pulsePreview,tempoMarkers,pulseFragment,markerCalls,lengthUnits,readTable,createPulseUpdates} from './timing.js';
 
 test('E7 boundary predictions retain half units',()=>{
   assert.deepEqual(markerCalls(128,[12,12,12,12]),[1,3,7,9,13]);
@@ -69,4 +69,17 @@ test('E7 changes preserve fractional phase and a zero stops new markers',()=>{
   assert.deepEqual(tempoMarkers([0],[9]),[1]);
   assert.throws(()=>tempoMarkers([256],[8]));
   assert.throws(()=>tempoMarkers([100],[]));
+});
+
+test('E4 prediction distinguishes a short note, delay, loop and a fresh attack',()=>{
+  const settings={volume:{address:0x5100,bytes:Uint8Array.of(255,130)},
+    vibrato:{address:0x5200,bytes:Uint8Array.of(1,0,1,8,1,248,0,2,82)}};
+  const read=(tempo,...notes)=>pulsePreview(tempo,notes,settings).summary;
+  assert.deepEqual(read(128,0xc0,0x80),{end:3,onset:null,loop:null,min:null,max:null});
+  assert.deepEqual(read(128,0xb0),{end:5,onset:null,loop:null,min:0,max:0});
+  assert.deepEqual(read(128,0x90,0x9f,0x9e),{end:9,onset:6,loop:null,min:0,max:8});
+  assert.deepEqual(read(128,0x90,0x9e),{end:17,onset:6,loop:6,min:-8,max:8});
+  assert.deepEqual(read(64,0x90),read(128,0x90,0x9e));
+  settings.vibrato.bytes.fill(0,3,4);
+  assert.equal(read(128,0x80).loop,6);
 });

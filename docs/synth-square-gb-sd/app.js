@@ -2,7 +2,7 @@
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
 import {disassemble} from './sequence.js';
-import {pulseFragment} from './timing.js';
+import {pulsePreview} from './timing.js';
 import {pulse} from './instrument.js';
 import {GameboyApuAudioEngine} from '../js/gameboyapuaudioengine.js';
 import moduleFactory from '../generated/gameboy_apu_wasm.js';
@@ -140,16 +140,25 @@ function tableSettings(){return {
 function preview(){
   const rows=$('updates');
   rows.replaceChildren();
+  $('pitchSummary').textContent='';
   try{
     const notes=readHex('fragment');
     if(notes.length>8)throw Error('Enter up to 8 notes or rests.');
-    const events=pulseFragment(Number($('tempo').value),notes,tableSettings());
+    const {events,summary}=pulsePreview(Number($('tempo').value),notes,tableSettings());
+    const {end,onset,loop,min,max}=summary;
+    const elapsed=calls=>(calls*70224*1000/4194304).toFixed(2)+' ms';
+    $('pitchSummary').textContent=[
+      'First note + holds · PLAY 1–'+(end-1),
+      onset===null?'No pitch shift':'First shift at PLAY '+onset+' (+'+elapsed(onset-1)+')',
+      min===null?'No E4 write':'E4 offsets '+min+' to '+max,
+      loop===null?'No table repeat':'Table loop '+loop+' PLAY ('+elapsed(loop)+')'
+    ].join(' · ');
     let total=0;
     function add(call,label,writes){
       if(++total>256)return;
       const row=rows.insertRow();
       row.insertCell().textContent=call;
-      row.insertCell().textContent=((call-1)*70224*1000/4194304).toFixed(2)+' ms';
+      row.insertCell().textContent=elapsed(call-1);
       const dacOff=writes.some(([r,v])=>r===7&&v<8);
       row.insertCell().textContent=dacOff?label+' · DAC off':label;
       row.insertCell().textContent=writes.map(([r,v])=>'NR'+(15+r)+'='+hex(v)).join(' → ')||'—';

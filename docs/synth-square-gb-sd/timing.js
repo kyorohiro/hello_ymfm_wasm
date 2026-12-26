@@ -30,6 +30,7 @@ export function readTable(bytes,address,kind){
       cursor=(bytes[cursor+1]|bytes[cursor+2]<<8)-address;
     }
     if(!bytes[cursor]||cursor+1>=bytes.length)throw Error('Invalid or unsupported table entry');
+    step.entry=address+cursor;
     remaining=bytes[cursor]-1;
     const raw=bytes[cursor+1];
     cursor+=2;
@@ -52,6 +53,7 @@ export function vibratoReader({bytes,address}){
   return {
     select(next){read.seek(next);target=next;},
     restart(){read.seek(target,true);},
+    get entry(){return read.entry;},
     step(){return read();}
   };
 }
@@ -124,6 +126,7 @@ export function pulseFragment(tempo,bytes,settings,octaves,channel=2,targets=[])
     if(key!==15){
       for(let call=phase+3*Math.ceil((Math.max(start,ready)-phase)/3);call<end;call+=3){
         const changes=step();
+        if(changes[0]?.[0]===8)settings.onPitch?.(call,pitch.entry,i);
         if(changes.length)updates.push({call,writes:changes});
       }
     }
@@ -149,4 +152,24 @@ export function tempoMarkers(tempos,codes){
     markers.push(call);
   }
   return markers;
+}
+
+// E4 activity over the opening note and contiguous holds. A repeated table
+// address establishes a loop even when several entries have the same value.
+export function pulsePreview(tempo,notes,settings){
+  const entries=new Map();
+  let onset=null,loop=null,min=null,max=null;
+  let limit=1;
+  while(limit<notes.length&&(notes[limit]&15)===14)limit++;
+  const events=pulseFragment(tempo,notes,{...settings,onPitch(call,entry,index){
+    if(index>=limit)return;
+    if(entries.has(entry))loop??=call-entries.get(entry);
+    else entries.set(entry,call);
+    const raw=settings.vibrato.bytes[entry-settings.vibrato.address+1];
+    const delta=raw>=128?raw-256:raw;
+    if(delta!==0)onset??=call;
+    min=Math.min(min??delta,delta);
+    max=Math.max(max??delta,delta);
+  }});
+  return {events,summary:{end:events[limit-1].end,onset,loop,min,max}};
 }
