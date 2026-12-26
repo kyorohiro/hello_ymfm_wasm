@@ -111,3 +111,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 自作テーブルの保存
 
 [共有 Virtual Files](../js/tetorica_virtual_files/filesystem.js) の createVirtualFileSystem と writeFiles を利用。[保存形式と UI](table_files.js)、[単体試験](table_files.test.mjs)、[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs)。表の格納形式は TETORICA 独自。今回の変更にゲーム由来のデータや外部ライブラリーの追加はない。
+
+## 音量表とビブラート表のグラフ
+
+[実験 J・O・R・S](PROBES.md) と [表の読み取り](timing.js) に基づく [編集画面](table_editor.js)。NR12 / NR22 のビット割り当ては [Pan Docs の Audio Registers](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) を参照。[値の往復と番地の検査](table_editor.test.mjs)、[ブラウザーの操作試験](../../scripts/check_square_gb_sd_browser.cjs)。新たな GBS 観測は行っていない。

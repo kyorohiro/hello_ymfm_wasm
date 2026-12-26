@@ -29,6 +29,12 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 #tableFiles summary{cursor:pointer;font-weight:bold;color:#095f54}
 #tableName{padding:7px;border:1px solid #b4b8b0;border-radius:6px}
 #localSets{margin-top:8px}
+.tableGraph canvas:not([hidden]){display:block;width:100%;height:90px;border-radius:6px;touch-action:none;cursor:ns-resize}
+.tableGraph .row{gap:6px;margin:6px 0}
+.tableGraph button{padding:4px 9px}
+.tableGraph code{display:block;margin:4px 0}
+.tableGraph{margin-bottom:14px}
+#tables textarea{padding:7px;margin:5px 0}
 </style>
 <header><h1>TETORICA <span>Square GB SD</span> Synth</h1><small>DRIVER LAB · 01</small></header>
 <nav><button aria-pressed="true" data-panel="trace">GBS monitor</button><button aria-pressed="false" data-panel="sequence">Sequence</button><button aria-pressed="false" data-panel="patch">Pulse lab</button><button aria-pressed="false" data-panel="tables">Instrument tables</button></nav>
@@ -103,11 +109,27 @@ FF FF FF FF FF FF FF FF 00 00 00 00 00 00 00 00</textarea></label>
 <button id="loadTables">Load set</button><button id="deleteTables">Delete…</button></div></div>
 <output id="tableStatus">Import loads the editors. Save set keeps a copy in this browser.</output>
 </details>
-<p>Tables use hex duration / value pairs. One step every three PLAY calls. Zero duration jumps to the following little-endian address.</p>
+<p>Drag a segment vertically to edit. Width shows duration in steps of 3 PLAY calls. Use ‹ › to reach the next table. Changes apply on the next key press.</p>
 <label id="pulseVolume">E0 · Volume at $5100 · raw NR12 / NR22<textarea rows="2" id="levels" spellcheck="false" maxlength="500">01 F2 01 92 00 00 51
 01 50 02 40 00 07 51</textarea></label>
+<div id="levelsGraph" class="tableGraph">
+<canvas width="960" height="180" tabindex="0" aria-label="Level by duration. Left and right select, up and down change value, Shift with up and down changes duration."></canvas>
+<code></code>
+<div class="row">
+<button aria-label="Previous entry">‹</button><button aria-label="Next entry">›</button>
+Duration <button aria-label="Shorter">−</button><button aria-label="Longer">+</button>
+Level <button aria-label="Decrease Level">−</button><button aria-label="Increase Level">+</button>
+<button>Undo</button></div></div>
 <label>E4 · Vibrato at $5200 · signed pitch offset<textarea rows="2" id="offsets" spellcheck="false" maxlength="500">03 FF 01 01 00 00 52
 01 F8 01 08 00 07 52</textarea></label>
+<div id="offsetsGraph" class="tableGraph">
+<canvas width="960" height="180" tabindex="0" aria-label="Offset by duration. Left and right select, up and down change value, Shift with up and down changes duration."></canvas>
+<code></code>
+<div class="row">
+<button aria-label="Previous entry">‹</button><button aria-label="Next entry">›</button>
+Duration <button aria-label="Shorter">−</button><button aria-label="Longer">+</button>
+Offset <button aria-label="Decrease Offset">−</button><button aria-label="Increase Offset">+</button>
+<button>Undo</button></div></div>
 <div class="row">
 <strong>Hold to audition</strong>
 <div role="group" aria-label="Keyboard channel">

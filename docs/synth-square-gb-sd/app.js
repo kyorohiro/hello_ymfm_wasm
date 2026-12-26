@@ -4,6 +4,7 @@ import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js
 import {disassemble} from './sequence.js';
 import {pulsePreview,previewCommands,pulsePhase} from './timing.js';
 import {pulse,tablePulse,tableWave} from './instrument.js';
+import {bindTableEditor} from './table_editor.js';
 import {bindTableFiles} from './table_files.js';
 import {bindWaveEditor} from './wave_editor.js';
 import {bindKeyboard} from './keyboard.js';
@@ -141,7 +142,7 @@ let auditionChannel=2;
 const channels=document.querySelectorAll('[data-audition]');
 function selectAudition(channel){
   $('waveEditor').hidden=channel!==3;
-  $('pulseVolume').hidden=$('prediction').hidden=channel===3;
+  $('levelsGraph').hidden=$('pulseVolume').hidden=$('prediction').hidden=channel===3;
   if(channel!==auditionChannel){
     stop();
     auditionChannel=channel;
@@ -376,4 +377,6 @@ $('flowPlay').onclick=()=>{
   });
 };
 
+bindTableEditor($('levels'),0x5100,readHex,preview);
+bindTableEditor($('offsets'),0x5200,readHex,preview);
 bindTableFiles();
