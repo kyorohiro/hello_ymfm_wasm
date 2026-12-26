@@ -229,7 +229,10 @@ async function check(engine){
       await page.waitForSelector('#gbsRows tr');
       assert.match(await page.textContent('#gbsTitle'),channels===4?/Legend III/:/The Final Fantasy Legend/);
       assert(!await page.isVisible('[aria-controls=sequenceView]'));
-      assert(!await page.isVisible('[aria-controls=verification]'));
+      await page.click('[aria-controls=verification]');
+      assert.match(await page.textContent('#fetchCheck'),/commands matched/);
+      assert.match(await page.textContent('#verificationScope'),/timing and control flow only/);
+      await page.click('[aria-controls=gbsListing]');
       assert.equal(await page.locator('#projectSelect option').count(),projects);
       assert.equal(await page.locator('#gbsChannel option[value="4"]').evaluate(el=>el.hidden),channels===3);
       await page.selectOption('#gbsChannel',String(channels));

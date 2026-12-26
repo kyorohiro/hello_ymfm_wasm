@@ -1,12 +1,20 @@
 # Square GB SD Synth
 
+## 0.1.0 公開後の順序
+
+1. Sa・Ga I / III の独自ドライバーと Project 編集。下記の順に進める。
+2. JavaScript API。ドライバー別の表を参照し、instrument.noteOn(60) と noteOff() で制御する。
+3. 効果音の起動、BGM との競合、終了時の復帰を調査。
+4. 楽器用の Keyboard、Preset、発音中の編集。独自拡張を区別する。
+5. Tauri 版の作成と各 OS での動作確認。
+
 ## Sa・Ga I / III
 
 - [x] 特定 GBS 版の命令追跡、CH4、全曲の命令境界テスト（[記録](SPEC.md)）
+- [x] 37曲で独自シーケンサーの PC・CH・PLAY 順を照合。Driver check に表示。
 - [ ] 未確認の命令・変調・音量処理を合成入力で分離し、独自実装と APU 出力を比較
 - [ ] 比較できた版から Project 取込と編集に対応
-- [ ] 初回公開用の Web / source パッケージ、ライセンス、素材の確認
-- [ ] 公開後の候補として JavaScript API、効果音解析、楽器機能
+- [x] 初回公開用の Web / source パッケージ、ライセンス、素材の確認
 
 ## M5 時点の整理
 

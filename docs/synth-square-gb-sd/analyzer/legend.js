@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Observation only. See SPEC.md for CPU sites and supported GBS revisions.
+// Trace sites and command decoding. See SPEC.md for CPU sites and supported GBS revisions.
 export const legendReaders={
   ffl1:{table:0x4635,channels:[1,2,3]},
   ffl3:{table:0x482f,channels:[2,1,3,4]}
@@ -34,9 +34,9 @@ function first(op){
 
 function third(op,ch){
   if(op<0xe0){
-    const key=op&15;
+    const key=op>>4;
     const label=key===12?'HOLD':key>12?'REST':ch===4?'NOISE '+key:'NOTE +'+key;
-    return [label+' · length code '+(op>>4),0];
+    return [label+' · length code '+(op&15),0];
   }
   if(op===0xff)return ['END',0];
   if(op<0xf0&&ch!==4)return [op<0xe8?'OCTAVE '+(op&7):'SHIFT code '+(op&7),0];

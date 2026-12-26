@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {songEntry,disassemble} from '../sequence.js';
+import {runLegendSequence} from './legend_sequence.js';
 import {lengthUnits} from '../timing.js';
 
 // The two verified GBS wrappers have a one-based subtune map at payload +14.
@@ -75,7 +76,8 @@ export function runSequence(bytes,track,profile,plays,listener,programs){
 
 // Compare only after the independent pass. INIT is call zero.
 export function compareFetches(bytes,track,reference,plays){
-  const actual=runSequence(bytes,track,reference.profile,plays);
+  const execute=['ffl1','ffl3'].includes(reference.profile)?runLegendSequence:runSequence;
+  const actual=execute(bytes,track,reference.profile,plays);
   if(actual.slot!==reference.slot)return {matched:0,error:'Song table slot mismatch'};
   const observed=reference.events.filter(e=>e.call<=plays);
   for(let i=0;i<Math.max(actual.events.length,observed.length);i++){

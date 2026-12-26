@@ -12,13 +12,13 @@ self.onmessage=async({data})=>{
     const driver=observeSequence(data.bytes,data.track,digest);
     const report=captureWindow(driver.next,data.seconds);
     report.sequence=driver.sequence();
-    if(report.sequence&&!report.sequence.traceOnly){
+    if(report.sequence){
       report.digest=digest;
       try{
         const {matched,error}=compareFetches(data.bytes,data.track,report.sequence,report.trace.frames.length-2);
         report.fetchCheck=error?'First mismatch after '+matched+' commands · '+error:
           matched+' commands matched · PC, channel and PLAY order';
-        if(!error){
+        if(!error&&!report.sequence.traceOnly){
           const model=modelWindow(data.bytes,data.track,report.sequence.profile,data.seconds);
           const mismatch=compareWrites(report.trace,model.trace,model);
           if(mismatch)report.fetchCheck+=' · '+mismatch;

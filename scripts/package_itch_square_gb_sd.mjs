@@ -80,7 +80,7 @@ try{
     "import {getNodePlaybackFactory} from '../../tetorica_src/cli/render.js';",
     "import factory from '../generated/gameboy_apu_wasm.js';\nimport {readFileSync} from 'node:fs';\nconst wasmBinary=readFileSync(new URL('../generated/gameboy_apu_wasm.wasm',import.meta.url));\nconst getNodePlaybackFactory=()=>options=>factory({...options,wasmBinary});"));
   await writeFile(join(stage,'package.json'),'{"private":true,"type":"module"}\n');
-  await writeFile(join(stage,'START.txt'),'\nEdit '+app+'/app.js and reload. Run node --test '+app+'/*.test.mjs with Node 22+.\nTwo optional tests require local GBS files (see SPEC.md).\nRebuild the APU from this directory with Emscripten using sh sources/gameboy-sdk/scripts/build_gameboy_apu_wasm.sh "$PWD/generated".\n',{flag:'a'});
+  await writeFile(join(stage,'START.txt'),'\nEdit '+app+'/app.js and reload. Run node --test '+app+'/*.test.mjs with Node 22+.\nOptional driver tests require local GBS files (see SPEC.md).\nRebuild the APU from this directory with Emscripten using sh sources/gameboy-sdk/scripts/build_gameboy_apu_wasm.sh "$PWD/generated".\n',{flag:'a'});
   const tests=(await readdir(join(stage,app))).filter(n=>n.endsWith('.test.mjs'));
   execFileSync(process.execPath,['--test',...tests],{cwd:join(stage,app),stdio:'inherit'});
   archive('source');

@@ -17,7 +17,7 @@ Open GBS / ZIP… で手元のファイルを開く。[確認した版](SPEC.md)
 | Sa・Ga3 / Final Fantasy Legend III | CH1–4（Noise 含む） | 未対応 |
 | 聖剣伝説 / Final Fantasy Adventure | CH1–3 | 対応 |
 
-I と III は原本のドライバーを実行して Trace を開く。既存の Project は変更しない。異なる版では汎用 GBS 再生・レジスター観測のみになる場合がある。
+I と III は原本のドライバーを実行して Trace を開く。Driver check では、独自に計算した命令の番地・CH・実行タイミングを原本と比較できる。音源への書き込みは比較対象外。既存の Project は変更しない。異なる版では汎用 GBS 再生・レジスター観測のみになる場合がある。
 
 ## M5 までにできること
 
