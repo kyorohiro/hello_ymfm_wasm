@@ -60,6 +60,29 @@ export function hover(line,offset,entries){
   return {start,entry};
 }
 
+function operand(line,offset,entry,end){
+  if(!entry||offset<=end||!/\s/.test(line[end]))return;
+  const prefix=line.slice(end,offset);
+  if(prefix.includes(';'))return;
+  const index=prefix.split(',').length-1;
+  if(index<entry.args.length)return {index,prefix};
+}
+
+export function signature(line,offset,entries){
+  const {name,start}=parse(line);
+  const entry=entries.get(name);
+  const current=operand(line,offset,entry,start+name.length);
+  if(!current)return;
+  const hints={
+    pitch:'Pitch in the current octave · '+names.join(', '),
+    length:duration,
+    target,
+    byte:name==='JUMPIF'?'First counter value to match (0–255).':entry.description
+  };
+  const parameters=entry.args.map(label=>({label,documentation:hints[label]??entry.description}));
+  return {activeSignature:0,activeParameter:current.index,signatures:[{label:entry.syntax,parameters}]};
+}
+
 export function suggestions(line,offset,entries,allLines){
   const before=line.slice(0,offset);
   if(before.includes(';'))return [];
@@ -68,9 +91,10 @@ export function suggestions(line,offset,entries,allLines){
   const end=start+name.length;
   if(offset<=end)return [...entries.values()].map(entry=>({start,end,label:entry.name,entry}));
   const entry=entries.get(name);
-  if(!entry)return [];
-  const prefix=before.slice(end);
-  const arg=entry.args[prefix.split(',').length-1];
+  const current=operand(line,offset,entry,end);
+  if(!current)return [];
+  const {prefix,index}=current;
+  const arg=entry.args[index];
   const a=offset-(/[\w$#+-]*$/.exec(prefix)[0].length);
   const b=offset+/^[\w$#+-]*/.exec(line.slice(offset))[0].length;
   function values(items,details=[]){

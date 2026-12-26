@@ -565,6 +565,18 @@ async function check(engine){
       await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getValue()==='TEMPO');
       await page.locator('#draftHost .view-line').first().getByText('TEMPO',{exact:true}).hover();
       await page.getByText(/shared tempo increment/).first().waitFor({state:'visible'});
+      await page.evaluate(()=>{
+        const editor=window.monaco.editor.getEditors()[0];
+        editor.setValue('JUMPIF');
+        editor.setPosition({lineNumber:1,column:7});
+        editor.focus();
+      });
+      await page.keyboard.press('Space');
+      const hints=page.locator('#draftHost .parameter-hints-widget');
+      await hints.getByText(/First counter value/).waitFor();
+      await page.keyboard.type('1,');
+      await hints.getByText(/Use a label/).waitFor();
+      await page.keyboard.press('Escape');
       await page.evaluate(()=>window.monaco.editor.getEditors()[0].setValue('INVALID'));
       await page.click('#gbsPlay');
       await transport('Error',['Play','Step +1 tick']);

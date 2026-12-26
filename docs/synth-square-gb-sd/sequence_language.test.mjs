@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {instructions,suggestions,hover} from './sequencer/language.js';
+import {instructions,suggestions,hover,signature} from './sequencer/language.js';
 import {assemble,commands} from './sequence_text.js';
 
 const list=(ch,line,lines=[])=>suggestions(line,line.length,instructions(ch),()=>lines).map(item=>item.label);
@@ -43,4 +43,28 @@ test('hover resolves encoded operands and keeps help during incomplete input',()
   assert.equal(hover('loop: REST 3',7,entries).entry.opcode,'$CF');
   assert.equal(hover('SHIFT -1',1,entries).entry.opcode,'$DC');
   assert.equal(hover('HOLD ',1,entries).entry.syntax,'HOLD length');
+});
+
+test('signature tracks the cursor, including labels and comments',()=>{
+  const line='  intro: note C#, 12 ; duration';
+  const at=n=>signature(line,n,instructions(1));
+  assert.equal(at(14).activeParameter,0);
+  assert.equal(at(17).activeParameter,1);
+  assert.match(at(19).signatures[0].parameters[1].documentation,/96, 72/);
+  assert.equal(at(10),undefined);
+  assert.equal(at(line.length),undefined);
+  for(const s of ['END ','TEMPO ','NOTE C, 12,','; NOTE ','JUMPIF 2, target ; '])
+    assert.equal(signature(s,s.length,instructions(1)),undefined);
+});
+
+test('signature distinguishes table pointers, wave level and conditional targets',()=>{
+  function hint(line,ch){
+    const result=signature(line,line.length,instructions(ch));
+    return result.signatures[0].parameters[result.activeParameter].documentation;
+  }
+  assert.match(hint('VOLUME ',1),/NR12/);
+  assert.match(hint('VOLUME ',2),/NR22/);
+  assert.match(hint('VOLUME ',3),/NR32/);
+  assert.match(hint('JUMPIF ',2),/counter/);
+  assert.match(hint('JUMPIF 1,',2),/label/);
 });

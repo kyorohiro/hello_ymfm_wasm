@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {instructions,suggestions,hover} from './language.js';
+import {instructions,suggestions,hover,signature} from './language.js';
 import {compilePart} from './draft.js';
 
 export async function createEditor(host,onChange){
@@ -27,6 +27,16 @@ export async function createEditor(host,onChange){
         detail:entry?entry.opcode+' · '+entry.syntax:detail,
         documentation:entry?.description,range:range(n,start,end)
       }))};
+    }
+  });
+  m.languages.registerSignatureHelpProvider(language,{
+    signatureHelpTriggerCharacters:[' ', ','],
+    signatureHelpRetriggerCharacters:[';'],
+    provideSignatureHelp(model,{lineNumber:n,column}){
+      const entries=dialects.get(model);
+      if(!entries)return;
+      const value=signature(model.getLineContent(n),column-1,entries);
+      if(value)return {value,dispose(){}};
     }
   });
   m.languages.registerHoverProvider(language,{
