@@ -40,3 +40,6 @@
 - [x] Loop trace の Pause / Resume / Step PLAY、各 CH の PC とソース行・Hex オフセット表示、命令行と書き込みの追跡
 - [x] Piano Roll で3CHの基準音程・NOTE / HOLD / REST・再生位置を表示し、各ブロックから命令位置を確認
 - [x] 自作 Sequence の VGM 出力、DMG Synth での読み戻しと左右 PCM の一致確認
+
+- [x] [実験 T](SURVEY.md) で49件の曲対応と先頭最大30秒のレジスター統計を照合
+- [ ] 実験 T の周期変化候補を E4 のテーブル読み取りと照合する

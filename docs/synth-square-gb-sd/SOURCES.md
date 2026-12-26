@@ -140,3 +140,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## VGM 比較
 
 上記 VGM 仕様のほか、[DMG の入力検査と VGZ 展開](../synth-dmg/song_preview.js)、[共有パーサー](../js/ym2612vgm.js)、[試奏の PLAY 時間換算](flow_player.js) を利用。[比較器の試験](vgm_compare.test.mjs) は合成した書き込み列で重複、順序、1サンプル差、末尾の過不足、ループ指定を検証。[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) では書き出したデータをそのまま比較し、続いて NR52 のみ変更して全体と CH2 の結果を確認する。外部の楽曲データは不要。
+
+## 実験 T
+
+[手元の入力の識別と観測結果](SURVEY.md)・[一括実行](survey.mjs)・[集計条件](survey.js)・[合成入力試験](survey.test.mjs)。[GBS の初期化と時刻](../vgm_analyzer/gbs/driver.js)、[VGM 読み込み](../synth-dmg/song_preview.js)、[共有パーサー](../js/ym2612vgm.js)、[fflate のライセンス](../playground/vendor/fflate-LICENSE) を参照。外部の新規コードや楽曲の追加なし。
