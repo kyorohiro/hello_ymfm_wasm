@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path');
-const root=path.resolve(__dirname,'../docs');
+const root=process.env.SQUARE_GB_WEB?path.resolve(process.env.SQUARE_GB_WEB):path.resolve(__dirname,'../docs');
 const server=require('node:http').createServer(async(req,res)=>{
   try{
-    const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname);
+    const file=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname.replace(/^\/itch\/test\//,'/'));
     if(!file.startsWith(root+path.sep))throw Error();
     const type={'.css':'text/css','.ts':'text/plain','.ttf':'font/ttf','.html':'text/html','.js':'text/javascript','.wasm':'application/wasm','.webp':'image/webp'}[path.extname(file)];
     if(!type)throw Error();
@@ -31,7 +31,10 @@ async function check(engine){
         return original.apply(this,args);
       };
     });
-    for(const home of ['index-ja.html','index.html']){
+    if(process.env.SQUARE_GB_WEB){
+      await page.goto('http://127.0.0.1:'+server.address().port+'/itch/test/index.html');
+      assert.match(await page.title(),/Square Edition/);
+    }else for(const home of ['index-ja.html','index.html']){
       await page.goto('http://127.0.0.1:'+server.address().port+'/'+home);
       const card=page.locator('a[href="./synth-square-gb-sd/index.html"]');
       await card.locator('img').evaluate(img=>img.decode());
@@ -237,7 +240,7 @@ async function check(engine){
       await transport('Paused',['Resume','Stop','Step +1 tick']);
       await page.click('#gbsStop');
     }
-    await page.click('a[href="./lab.html"]');
+    await page.click('a[href$="/lab.html"]');
     await page.waitForSelector('#hex');
     await page.fill('#hex','E0 01 D3 FF');await page.selectOption('#channel','3');
     assert.match(await page.textContent('#listing'),/OCTAVE 3/);

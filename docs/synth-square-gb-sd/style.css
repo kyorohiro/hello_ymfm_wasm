@@ -253,3 +253,7 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1560px;height:100vh;hei
 #projectMenu button:hover,#projectMenu button:focus-visible{background:#e1ede8}
 #saveState{font-size:12px;color:#475960}
 #saveState.error{color:#963322}
+
+h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
+.analyzer header>.row:first-child{flex-wrap:nowrap;min-width:0}
+.analyzer header h1{line-height:1.15;font-size:clamp(16px,2vw,23px)}

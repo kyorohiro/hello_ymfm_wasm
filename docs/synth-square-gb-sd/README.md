@@ -1,10 +1,10 @@
-# TETORICA Square GB SD Synth
+# Tetorica GB Sound Driver Synth — Square Edition (Experimental)
 
 Game Boy のサウンドドライバーを調べ、自作音色の演奏に生かすための独立した実験アプリ。SD は Sound Driver。非公式。新規コードは BSD-3-Clause（[LICENSE](LICENSE)）。
 
 [資料とライセンス](SOURCES.md) · [仕様と観測](SPEC.md) · [CH2 追試手順](PROBES.md) · [作業一覧](TODO.md)
 
-リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。アプリ本体の単独 ZIP 配布は未対応。
+リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。配布用にはルートで `node scripts/package_itch_square_gb_sd.mjs 0.1.0` を実行。展開後の手順は ZIP 内の START.txt に記載。
 
 ## GBS Analyzer 対応範囲
 
