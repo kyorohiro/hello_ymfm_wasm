@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Analyzer and Project share the same INIT / PLAY clock and button states.
-export function bindTransport(bar,prefix){
+export function bindTransport(bar,prefix,chip){
   const control=name=>document.getElementById(prefix+name);
   const play=control('Play'),pause=control('Pause'),stop=control('Stop'),step=control('Step');
   const status=control('Status');
   return (state,message=state)=>{
+    chip?.transport(state);
     if(bar.dataset.state!==state){
       bar.dataset.state=state;
       const loading=state==='Loading',playing=state==='Playing',paused=state==='Paused';

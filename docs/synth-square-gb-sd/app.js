@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {bindChip} from './chip.js';
 import {localProjects} from './project/storage.js';
 import {bindTransport,positionLabel,tickLabel} from './transport.js';
 import {bindProject} from './project/view.js';
@@ -38,13 +39,15 @@ async function prepareApu(ticket,current=()=>true,streaming=false){
     apu.reset();
     return apu;
 }
-const project=bindProject(stop,async (current,streaming)=>{
+async function audio(current,streaming){
   const apu=await prepareApu(generation,current,streaming);
   if(apu)return {apu,context};
-},restoreAnalyzer,await localProjects());
+}
+const chip=bindChip($('gbsChip'),current=>audio(current,2));
+const project=bindProject(stop,audio,restoreAnalyzer,await localProjects());
 const gbsMonitor=createMonitor('gbsMonitor');
 let session,measuredKey,worker,timer,version=0,modelTrace,gbsTrace,gbsPlayer;
-const transport=bindTransport($('transport'),'gbs');
+const transport=bindTransport($('transport'),'gbs',chip);
 function resetGbs(){
   gbsPlayer?.stop();
   gbsPlayer=null;
@@ -62,12 +65,14 @@ const sequenceView=bindSequenceView(stop,(sequence,bytes,frames)=>{
 const listing=bindGbsListing(call=>startGbs(false,call));
 const views=Array.from($('views').querySelectorAll('button'));
 function showView(id){
+  chip.release();
   sequenceView.release();
   for(const button of views){
     const panel=button.getAttribute('aria-controls');
     button.setAttribute('aria-pressed',String(panel===id));
     $(panel).hidden=panel!==id;
   }
+  if(id==='gbsChip')chip.show();
   if(id==='sequenceView')sequenceView.show();
   if(id==='gbsListing')listing.refresh();
 }
@@ -85,18 +90,20 @@ async function startGbs(step,from=0){
     if(ticket!==generation)return;
     await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
     if(ticket!==generation)return;
+    chip.output(context);
     const preview=sequenceView.preview();
     if(unlimited){
       const {bytes,track}=session.tracks.get($('track').value);
       const next=preview||$('driverSource').value==='model'
         ?streamApu(bytes,track,profile,preview?sequenceView.programs():undefined)
         :streamGbs(createGbsDriver(bytes,track));
-      const values=[];
+      const values=[],last=[];
       const player=gbsPlayer=streamPlayer(context,apu,next,
-        t=>registerSnapshot(values,t.words,t.call?3:0),(state,t)=>{
+        t=>registerSnapshot(values,t.words,t.call?3:0,last),(state,t)=>{
           transport(state,streamLabel(state,t));
           const pos=t.call<gbsTrace.frames.length-1?t.call:null;
           listing.position(pos);sequenceView.position(pos);
+          chip.update(t.view);
           gbsMonitor.paint(t.view,t.call,t.call?'PLAY '+t.call:'INIT');
           if(state==='End')gbsPlayer=null;
         },error=>{resetGbs();transport('Error',error.message);});
@@ -116,7 +123,8 @@ async function startGbs(step,from=0){
       const tick=tickLabel(frames,i);
       transport(state,positionLabel(trace,state,i));
       listing.position(i);sequenceView.position(i);
-      gbsMonitor.paint(cursor(i),i,tick);
+      const snapshot=cursor(i);
+      chip.update(snapshot);gbsMonitor.paint(snapshot,i,tick);
       if(state==='End')gbsPlayer=null;
     },i=>frames[i]);
     if(step)gbsPlayer.step();
@@ -134,7 +142,7 @@ $('gbsPause').onclick=()=>{sequenceView.release();gbsPlayer?.toggle();};
 $('gbsStop').onclick=()=>stop();
 function clear(){
   if(gbsTrace)stop();
-  listing.clear();sequenceView.load(null);
+  chip.clear();listing.clear();sequenceView.load(null);
   modelTrace=gbsTrace=null;$('gbsControls').hidden=true;
   worker?.terminate();worker=null;clearTimeout(timer);
   $('intervals').hidden=true;

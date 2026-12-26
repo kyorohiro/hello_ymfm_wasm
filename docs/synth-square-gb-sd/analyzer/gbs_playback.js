@@ -45,29 +45,40 @@ export async function renderWindow({frames,offsets,words},apu,buffer,current,pro
 
 // Advance through skipped calls without keeping a register snapshot per PLAY.
 export function gbsCursor({offsets,words}){
-  let index=-1,values=[],result;
+  let index=-1,values=[],last=[],result;
   return target=>{
-    if(target<index){index=-1;values=[];}
+    if(target<index){index=-1;values=[];last=[];}
     if(target===index)return result;
     for(let i=index+1;i<=target;i++){
-      result=registerSnapshot(values,words.subarray(offsets[i],offsets[i+1]),offsets[i]);
+      result=registerSnapshot(values,words.subarray(offsets[i],offsets[i+1]),offsets[i],last);
     }
     index=target;
     return result;
   };
 }
 
-export function registerSnapshot(values,words,offset=3){
+export function registerSnapshot(values,words,offset=3,last=[]){
   const touched=new Set(),changed=new Set(),triggers=new Set();
   for(const word of words){
     const r=word>>8,v=word&255;
     if(offset++>=3){
       touched.add(r);
       if(values[r]!==v)changed.add(r);
-      if(r<20&&r%5===4&&(v&128))triggers.add(r);
+      if(r<20&&r%5===4&&(v&128)){
+        triggers.add(r);
+        // Preserve the configuration at trigger time even if another
+        // write silences the same channel before PLAY returns.
+        const ch=(r-4)/5;
+        if(ch===2?values[12]&96:values[r-2]&248){
+          const saved=Array.from({length:48},(_,i)=>values[i]??0);
+          saved[r]=v;
+          last[ch]=saved;
+        }
+      }
     }
     values[r]=v;
     if(r===22&&!(v&128))values.fill(0,0,22);
   }
-  return {values:values.slice(),touched,changed,triggers};
+  // Lookahead must not expose later triggers to the current tick.
+  return {values:values.slice(),touched,changed,triggers,last:last.slice()};
 }

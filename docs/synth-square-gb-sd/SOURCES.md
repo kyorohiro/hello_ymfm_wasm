@@ -162,3 +162,7 @@ GBS の命令表示はユーザー提供の2ファイルを [既存 SM83 実行�
 選曲順と命令進行の根拠は提供 GBS の [照合記録](PROBES.md)、[既存の音長モデル](timing.js)、[分岐の実験](flow.js)。[独自実行](driver/sequence.js) と [合成入力テスト](driver_sequence.test.mjs) を参照。
 
 M1 の実装根拠は [提供 GBS での初期変調と書き込み比較](PROBES.md)、[音量・変調表](timing.js)、[Wave RAM 転送](wave.js)、[既存 SM83 実行器の初期化と時刻](../vgm_analyzer/gbs/driver.js)。[独自実装](driver/apu.js) は GBS の実行コードや楽曲データを含まない。
+
+### Sound Chip
+
+[DMG Synth の4CH表示](../synth-dmg/channel_overview.js)と[レジスターの変換](../synth-dmg/code_live.js)、[変化の強調](../synth/synth_live_highlight.js)を共有。試奏の [APU 書き込み](chip.js) と [出力計測](chip_output.js) は本アプリ側で行う。[トリガーの追跡](analyzer/gbs_playback.js) は CPU の書き込みのみを記録する。

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {chipOutput} from './chip_output.js';
 import {frame} from './flow_player.js';
 
 export function streamGbs(next){
@@ -20,7 +21,7 @@ export function streamLabel(state,{sample,call,words}){
 
 // One call of lookahead supplies the interval even when the GBS timer changes.
 // Keep only scheduled ticks. A pause retains their PCM and exact sample offset.
-export function streamPlayer(context,apu,next,snapshot,display,fail){
+export function streamPlayer(context,apu,next,snapshot,display,fail,{ahead=.3}={}){
   const queue=[],rate=44100;
   let pending,timer,offset=0,shown,closed=false;
   function render(){
@@ -61,7 +62,7 @@ export function streamPlayer(context,apu,next,snapshot,display,fail){
   function pump(){
     if(!advance())return;
     let end=queue.at(-1)?.until??context.currentTime+.015;
-    const horizon=context.currentTime+(globalThis.document?.hidden?1.5:.3);
+    const horizon=context.currentTime+(globalThis.document?.hidden?1.5:ahead);
     while(end<horizon&&!queue.at(-1)?.done){
       if(queue.length>=1024)throw Error('GBS timer too fast for streaming');
       const tick=render();
@@ -76,7 +77,7 @@ export function streamPlayer(context,apu,next,snapshot,display,fail){
     if(!tick.buffer)return;
     const node=tick.node=context.createBufferSource();
     node.buffer=tick.buffer;
-    node.connect(context.destination);
+    node.connect(chipOutput(context));
     node.start(tick.start+skip/rate,skip/rate);
   }
   function resume(){

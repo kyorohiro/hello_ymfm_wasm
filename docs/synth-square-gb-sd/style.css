@@ -14,11 +14,11 @@ p{color:#475960;margin:10px 0}output{display:block;margin:12px 0;color:#085b52}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px;border-bottom:1px solid #ced3cc;white-space:nowrap}th:first-child,td:first-child{text-align:left}
 pre:not(.monaco-editor *),textarea:not([hidden],.monaco-editor *){display:block;width:100%;padding:14px;border:none;background:#172e31;color:#d5f7ce;border-radius:6px;overflow:auto;max-height:34vh;font:14px/1.55 monospace}
 input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{margin-right:12px}
-:is(#keys,#projectKeys){display:grid;grid-template-columns:repeat(16,1fr);grid-template-rows:44px 32px;gap:2px;max-width:590px;touch-action:none;user-select:none}
-:is(#keys,#projectKeys) button{grid-row:1/3;padding:0 0 6px;align-content:end;min-width:0}
-:is(#keys,#projectKeys) button.sharp{grid-row:1;z-index:1;width:72%;justify-self:center;background:#253137;color:white}
-:is(#keys,#projectKeys) button[aria-pressed=true]{background:#096259;color:white}
-:is(#keys,#projectKeys){margin-top:10px}
+:is(#keys,#projectKeys,.chipKeys){display:grid;grid-template-columns:repeat(16,1fr);grid-template-rows:44px 32px;gap:2px;max-width:590px;touch-action:none;user-select:none}
+:is(#keys,#projectKeys,.chipKeys) button{grid-row:1/3;padding:0 0 6px;align-content:end;min-width:0}
+:is(#keys,#projectKeys,.chipKeys) button.sharp{grid-row:1;z-index:1;width:72%;justify-self:center;background:#253137;color:white}
+:is(#keys,#projectKeys,.chipKeys) button[aria-pressed=true]{background:#096259;color:white}
+:is(#keys,#projectKeys,.chipKeys){margin-top:10px}
 #firstUpdate{display:block;min-height:1.5em;white-space:nowrap;overflow-x:auto;margin-bottom:16px}
 #keyStatus{min-height:1.5em;margin:6px 0}
 #waveDraw{width:100%;height:130px;display:block;touch-action:none;cursor:crosshair;border-radius:6px;margin:8px 0}
@@ -265,3 +265,39 @@ h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
 #projectSource span{display:block;font-size:13px}
 #supportedGames strong{display:block;margin-top:8px;color:#86432f}
 #projectSource form{text-align:right}
+
+#projectSourceView{display:flex;flex-direction:column;flex:1;min-height:0;gap:8px}
+.projectViews{margin:0;border-bottom:2px solid #095f54}
+.projectViews button{border-radius:6px 6px 0 0;border-bottom:0}
+.chipPane{font-variant-numeric:tabular-nums;padding:3px 2px}
+.chipTabs button:last-child{margin-left:auto}
+.chipOverview small{display:none}
+.dmg-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(328px,49%)),1fr));gap:5px;margin:8px 0}
+.dmg-overview-grid section{min-width:0;padding:6px 9px;background:#fffef8;border-radius:6px;font-size:13px}
+.dmg-overview-grid [data-selected]{border-color:#096259;background:#eaf3ed}
+.dmg-overview-grid header,.dmg-overview-fields{display:flex;align-items:center;gap:3px 10px;flex-wrap:wrap;border:0;padding:0}
+.dmg-overview-grid header strong{margin-right:auto;color:#095f54}
+.dmg-overview-grid header strong:before{content:'';display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:#b9bbb5;transition:background .14s}
+.dmg-overview-grid [data-active] strong:before{background:#dc6820;transition:none}
+.dmg-overview-fields{margin-top:4px;min-height:25px}
+.dmg-overview-fields span{white-space:nowrap}
+.dmg-overview-grid canvas{flex:1;min-width:80px;width:0;height:25px;background:#233430;border-radius:4px}
+@keyframes synth-live-change{from{background:#ffca83}to{background:transparent}}
+.chipOverview .is-live-changed{animation:synth-live-change 400ms ease-out}
+.chipInfo{margin:9px 0;color:#095f54}
+.chipEdit{margin:0;padding:8px 10px;min-width:0;border:1px solid #c2c6bd;border-radius:7px}
+.chipEdit:disabled{opacity:.7}
+.chipEdit .row{font-size:13px}
+.chipFields{margin-bottom:10px}
+.chipFields>div{display:flex;align-items:center;gap:2px}
+.chipFields span{margin-right:4px}
+.chipFields b{width:3ch;text-align:center}
+.chipEdit canvas{width:100%;max-width:640px;height:84px;background:#172e31;touch-action:none;cursor:crosshair}
+#workbench .chipKeys button{padding:0 0 4px}
+@media(max-width:670px),(max-height:540px){#projectSourceView{flex:none}}
+.chipOutput{position:relative;background:#172e31;color:#e3f3ea;border-radius:7px;margin-bottom:8px;padding:4px 9px}
+.chipOutput summary{font-weight:600;cursor:pointer}
+.chipOutput div{display:flex;position:absolute;top:4px;left:94px;gap:4px}
+#workbench .chipOutput button{font-size:12px;color:#deeee8;background:#264246;border-color:#547070;padding:2px 7px}
+#workbench .chipOutput button[aria-pressed=true]{color:#152f30;background:#99e2bf}
+.chipOutput canvas{display:block;width:100%;height:clamp(76px,13vh,132px)}

@@ -13,13 +13,25 @@ import {bindTransport,positionLabel} from '../transport.js';
 import {streamApu} from '../driver/apu.js';
 import {streamPlayer,streamLabel} from '../stream_player.js';
 import {flowPlayer} from '../flow_player.js';
-import {renderWindow} from '../analyzer/gbs_playback.js';
+import {bindChip} from '../chip.js';
+import {gbsCursor,registerSnapshot,renderWindow} from '../analyzer/gbs_playback.js';
 
 export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const $=id=>document.getElementById(id);
   const panel=$('project'),text=$('projectText'),host=$('projectEditor');
   const play=$('projectPlay'),pause=$('projectPause'),halt=$('projectStop');
-  const transport=bindTransport($('projectTransport'),'project');
+  const chip=bindChip($('projectChip'),current=>audio(current,2));
+  const transport=bindTransport($('projectTransport'),'project',chip);
+  const views=panel.querySelectorAll('.projectViews button');
+  function showChip(active){
+    if(active)audition.close();else chip.release();
+    $('projectChip').hidden=!active;
+    $('projectSourceView').hidden=active;
+    for(const b of views)b.setAttribute('aria-pressed',String(!$(b.getAttribute('aria-controls')).hidden));
+    if(active)chip.show();
+  }
+  views[0].onclick=()=>showChip(false);
+  views[1].onclick=()=>showChip(true);
   const seconds=$('projectSeconds');
   const tabs=[...$('projectChannels').children];
   let fs,song,path,parts,channel=1,editor,loading,task,player,current;
@@ -227,7 +239,9 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     if(!keepAudition&&!view)audition.close();
     back.hidden=true;back.onclick=null;
     tables=null;
-    show(true);stop();path=next;persist();
+    show(true);stop();showChip(false);
+    if(next!==song&&next.endsWith('.seq'))chip.clear();
+    path=next;persist();
     const owner=current;
     const file=fs.get(path),isSong=path.endsWith('.seq');
     for(const b of $('projectList').querySelectorAll('[data-path]'))b.toggleAttribute('aria-current',b.dataset.path===path);
@@ -327,7 +341,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       stop();
       editor?.clear();parts=null;
     }
-    current=entry;
+    chip.clear();current=entry;
     tabs[3].hidden=entry.profile!=='ffl3';
     ({fs,song,channel}=entry);
     path=null;
@@ -424,6 +438,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       const {apu,context}=prepared;
       await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
       if(!isCurrent())return;
+      chip.output(context);
       let cursor=0,lastLine,lastChannel;
       const lines=[];
       token.highlight=()=>{
@@ -432,15 +447,16 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
         editor?.highlight(lastLine,true);
       };
       if(unlimited){
-        const {track,profile,programs}=compileProject(fs,song),ahead=[];
+        const {track,profile,programs}=compileProject(fs,song),ahead=[],values=[],last=[];
         player=streamPlayer(context,apu,streamApu(null,track,profile,programs),tick=>{
           for(const e of tick.events)ahead[e.channel]=programs[e.channel].lines.get(e.address);
-          return ahead.slice();
+          return {lines:ahead.slice(),snapshot:registerSnapshot(values,tick.words,tick.call?3:0,last)};
         },(state,tick)=>{
+          chip.update(tick.view.snapshot);
           token.call=tick.call;
           if(state==='End')stop();
           else{
-            Object.assign(lines,tick.view);
+            Object.assign(lines,tick.view.lines);
             if(channel!==lastChannel||lines[channel]!==lastLine)token.highlight();
           }
           transport(state,streamLabel(state,tick));
@@ -454,7 +470,9 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       if(!await renderWindow(trace,apu,buffer,isCurrent,fraction=>{
         transport('Loading','Rendering audio… '+Math.floor(fraction*100)+'%');
       })||!isCurrent())return;
+      const registers=gbsCursor(trace);
       player=flowPlayer(context,buffer,frames.length,(state,n)=>{
+        chip.update(registers(n-1));
         token.call=n-1;
         if(state==='End')stop();
         else{

@@ -6,6 +6,15 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。配布用にはルートで `node scripts/package_itch_square_gb_sd.mjs 0.1.0` を実行。展開後の手順は ZIP 内の START.txt に記載。
 
+## Sound Chip
+
+Project と GBS Analyzer の再生バー下にある **Sound Chip** で、音源に書き込んだ値と実際の出力波形・スペクトルを確認する。Show all は4CHを並べる。橙の点はトリガー書き込み、数値の強調は変化した設定を示す。表示する音量は初期値、周波数は設定値からの計算で、APU 内のエンベロープやスイープの瞬時値は取得していない。
+
+1. Play → Pause または Stop。CH を選び、A〜K または画面鍵盤で試奏する。Step でも試せる。
+2. 消音されていたら Last trigger でその CH の直近の有効なトリガー設定を呼び戻す。必要なら音量と左右の出力を調整する。CH3 は波形を直接描ける。
+3. 試奏は専用 APU で選択 CH だけを鳴らす。音程は鍵盤で指定し、長さカウンターは使わず CH3 の DAC はオンにする。CH4 はどの鍵でも同じノイズ設定を使う。設定変更中は再トリガーする。
+4. Reset all edits でレジスター表示に戻す。試奏の変更は保存されず、再生再開や Step で元のドライバーに戻る。ドライバーの変調を聴くには Sequence の NOTE を右クリックして Audition Instrument を選ぶ。
+
 ## GBS Analyzer 対応範囲
 
 Open GBS / ZIP… で手元のファイルを開く。[確認した版](SPEC.md) だけを識別する。

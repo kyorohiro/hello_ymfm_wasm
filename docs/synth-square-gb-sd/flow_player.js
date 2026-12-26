@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {chipOutput} from './chip_output.js';
 // The final PLAY carries END writes but has no following audio interval.
 export const frame=intervals=>Math.round(intervals*70224*44100/4194304);
 
@@ -40,7 +41,7 @@ export function flowPlayer(context,buffer,last,display,boundary=frame){
     if(from!==undefined)offset=boundary(from);
     node=context.createBufferSource();
     node.buffer=buffer;
-    node.connect(context.destination);
+    node.connect(chipOutput(context));
     node.onended=()=>{
       cancelAnimationFrame(animation);
       node.disconnect();
