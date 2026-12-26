@@ -553,6 +553,19 @@ async function check(engine){
         window.originalText=model.getValue();
         model.setValue('INVALID');
       });
+      await page.evaluate(()=>{
+        const editor=window.monaco.editor.getEditors()[0];
+        editor.setValue('TEM');
+        editor.setPosition({lineNumber:1,column:4});
+        editor.focus();
+        editor.trigger('test','editor.action.triggerSuggest');
+      });
+      await page.waitForSelector('#draftHost .suggest-widget.visible');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>window.monaco.editor.getEditors()[0].getValue()==='TEMPO');
+      await page.locator('#draftHost .view-line').first().getByText('TEMPO',{exact:true}).hover();
+      await page.getByText(/shared tempo increment/).first().waitFor({state:'visible'});
+      await page.evaluate(()=>window.monaco.editor.getEditors()[0].setValue('INVALID'));
       await page.click('#gbsPlay');
       await transport('Error',['Play','Step +1 tick']);
       assert.match(await page.textContent('#gbsStatus'),/Line 1/);

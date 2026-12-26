@@ -2,11 +2,11 @@
 // TETORICA notation for the fixed-tempo Loop trace subset.
 import {lengthUnits} from './timing.js';
 
-const lengths=Array.from({length:13},(_,i)=>lengthUnits(i));
-const names=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B','C+','C#+'];
+export const lengths=Array.from({length:13},(_,i)=>lengthUnits(i));
+export const names=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B','C+','C#+'];
 const hex=(n,width=2)=>'$'+n.toString(16).toUpperCase().padStart(width,'0');
 
-function commands(channel,driver){
+export function commands(channel,driver){
   if(![1,2,3].includes(channel))throw Error('Expected CH1–3');
   return new Map([
     ...(driver&&channel===2?[['TEMPO',[0xe7,'byte']]]:[]),

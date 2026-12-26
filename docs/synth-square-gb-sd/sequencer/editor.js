@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {instructions,suggestions,hover} from './language.js';
 import {compilePart} from './draft.js';
 
 export async function createEditor(host,onChange){
@@ -11,7 +12,37 @@ export async function createEditor(host,onChange){
     [/;.*/,'comment'],[/[a-z_]\w*:/,'type'],[/\$[0-9a-f]+|[+-]?\d+/,'number'],
     [/\b(note|rest|hold|octave|shift|tempo|stereo|volume|duty|wave|vibrato|counter2?|repeat2?|jumpif|jump|end)\b/,'keyword']
   ]}});
+  const dialects=new WeakMap();
+  const range=(n,start,end)=>new m.Range(n,start+1,n,end+1);
+  m.languages.registerCompletionItemProvider(language,{
+    triggerCharacters:[' ', ',', '$'],
+    provideCompletionItems(model,{lineNumber:n,column}){
+      const entries=dialects.get(model);
+      if(!entries)return {suggestions:[]};
+      const line=model.getLineContent(n);
+      const items=suggestions(line,column-1,entries,()=>model.getLinesContent());
+      return {suggestions:items.map(({label,entry,detail,start,end})=>({
+        label,insertText:label,
+        kind:entry?m.languages.CompletionItemKind.Keyword:m.languages.CompletionItemKind.Value,
+        detail:entry?entry.opcode+' · '+entry.syntax:detail,
+        documentation:entry?.description,range:range(n,start,end)
+      }))};
+    }
+  });
+  m.languages.registerHoverProvider(language,{
+    provideHover(model,{lineNumber:n,column}){
+      const entries=dialects.get(model);
+      if(!entries)return;
+      const hit=hover(model.getLineContent(n),column-1,entries);
+      if(!hit)return;
+      const {start,entry}=hit;
+      return {range:range(n,start,start+entry.name.length),contents:[
+        {value:'**'+entry.opcode+'** · `'+entry.syntax+'`'},{value:entry.description}
+      ]};
+    }
+  });
   const editor=m.editor.create(host,{model:null,theme:'vs-dark',automaticLayout:true,
+    wordBasedSuggestions:'off',suggest:{showWords:false},
     minimap:{enabled:false},scrollBeyondLastLine:false,fontSize:14,lineHeight:23,
     ariaLabel:'Edited GB sequence',glyphMargin:false,lineNumbersMinChars:3});
   const marker=editor.createDecorationsCollection();
@@ -27,6 +58,7 @@ export async function createEditor(host,onChange){
       if(prev)states.set(prev,editor.saveViewState());
       if(!models.has(part)){
         const model=m.editor.createModel(part.text,language);
+        dialects.set(model,instructions(ch));
         models.set(part,model);
         function validate(){
           const errors=[];

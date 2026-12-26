@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {instructions,suggestions,hover} from './sequencer/language.js';
+import {assemble,commands} from './sequence_text.js';
+
+const list=(ch,line,lines=[])=>suggestions(line,line.length,instructions(ch),()=>lines).map(item=>item.label);
+for(const ch of [1,2,3]){
+  test('CH'+ch+' command help matches the assembler',()=>{
+    const entries=instructions(ch);
+    assert.deepEqual(list(ch,''),['NOTE','HOLD','REST','OCTAVE','SHIFT',...commands(ch,true).keys()]);
+    for(const name of entries.keys()){
+      const hit=hover('  loop: '+name.toLowerCase()+' ; text',8,entries);
+      assert.equal(hit.entry.name,name);
+      assert(hit.entry.description.length>10);
+    }
+    assert.equal(entries.has('TEMPO'),ch===2);
+    assert.equal(entries.has('WAVE'),ch===3);
+    assert.equal(entries.has('DUTY'),ch!==3);
+    assert.equal(entries.get('VOLUME').args[0],ch===3?'level':'address');
+    for(const length of list(ch,'NOTE C#, '))assemble('NOTE C#, '+length,ch,0);
+    assert.equal(list(ch,'HOLD ').length,13);
+  });
+}
+test('only suggest local labels and pointers of the same kind',()=>{
+  const lines=['intro: VOLUME $4010','end_2: END','; other:','WAVE $4020','VOLUME $4010'];
+  assert.deepEqual(list(1,'jumpif 2, ',lines),['intro','end_2']);
+  assert.deepEqual(list(1,'volume $',lines),['$4010']);
+  assert.deepEqual(list(3,'VOLUME ',lines),['$00','$20','$40','$60']);
+  assert.deepEqual(list(2,'STEREO '),['0','1','2','3']);
+});
+test('completion replaces the whole token and skips comments and label definitions',()=>{
+  const entries=instructions(1);
+  const item=suggestions('a: NOTE C#, 12',9,entries,()=>[])[0];
+  assert.deepEqual([item.start,item.end],[8,10]);
+  assert.deepEqual(list(1,'END ; NO'),[]);
+  assert.equal(hover('END ; NOTE',7,entries),undefined);
+  assert.equal(hover('NOTE: END',1,entries),undefined);
+});
+
+test('hover resolves encoded operands and keeps help during incomplete input',()=>{
+  const entries=instructions(2);
+  assert.equal(hover('loop: REST 3',7,entries).entry.opcode,'$CF');
+  assert.equal(hover('SHIFT -1',1,entries).entry.opcode,'$DC');
+  assert.equal(hover('HOLD ',1,entries).entry.syntax,'HOLD length');
+});

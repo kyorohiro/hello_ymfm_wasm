@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {assemble,commands,lengths,names} from '../sequence_text.js';
+
+const code=n=>'$'+n.toString(16).toUpperCase().padStart(2,'0');
+const duration='Driver lengths in units · '+lengths.join(', ')+'. Tempo determines elapsed time.';
+const target='Use a label or a command address in this channel.';
+const routing=['Mute','Right','Left','Both'];
+const levels=['Mute','Full','Half','Quarter'];
+const duty=['12.5%','25%','50%','75%'];
+
+export function instructions(ch){
+  const entries=new Map();
+  function add(name,opcode,args,description){
+    entries.set(name,{ch,name,opcode,args,description,syntax:[name,...(args.length?[args.join(', ')]:[])].join(' ')});
+  }
+  add('NOTE','$00–$CD',['pitch','length'],'Trigger a note. Pitches · '+names.join(', ')+'. '+duration);
+  add('HOLD','$xE',['length'],'Continue without retriggering. '+duration);
+  add('REST','$xF',['length'],'Silence this channel. '+duration);
+  add('OCTAVE','$D0–$D7',['octave'],'Set the octave code for following notes (0–7).');
+  add('SHIFT','$D8–$DF',['shift'],'Change octave by −4 to −1 or +1 to +4.');
+  const definitions={
+    TEMPO:[['byte'],'CH2 sets the shared tempo increment per PLAY call (1–255 for advancing time). This value is independent of BPM.'],
+    VOLUME:ch===3?[['level'],'Write NR32 and keep the level for the next note. $00 mute, $20 full, $40 half, $60 quarter.']:
+      [['address'],'Select a 16-bit volume table address in the original GBS. The driver updates '+(ch===1?'NR12':'NR22')+' from this table.'],
+    VIBRATO:[['address'],'Select a 16-bit pitch modulation table address in the original GBS. Updates add signed offsets to the base period.'],
+    DUTY:[['duty'],'Write '+(ch===1?'NR11':'NR21')+'. Top two bits select pulse duty. $00 12.5%, $40 25%, $80 50%, $C0 75%.'],
+    WAVE:[['address'],'Copy 16 bytes at this GBS address to Wave RAM for CH3.'],
+    STEREO:[['routing'],'Route this channel through NR51. 0 mute, 1 right, 2 left, 3 both.'],
+    JUMP:[['target'],'Jump unconditionally. '+target],
+    JUMPIF:[['byte','target'],'Jump if the first counter equals the byte (0–255), leaving it unchanged. '+target],
+    END:[[],'End this channel’s sequence.']
+  };
+  for(const [name,[op]] of commands(ch,true)){
+    const counter=name.endsWith('2')?'second':'first';
+    if(name.startsWith('COUNTER'))add(name,code(op),['byte'],'Set the '+counter+' 8-bit repeat counter (0–255).');
+    else if(name.startsWith('REPEAT'))add(name,code(op),['target'],'Decrement the '+counter+' counter (0 wraps to 255). Jump if nonzero. '+target);
+    else add(name,code(op),...definitions[name]);
+  }
+  return entries;
+}
+
+const label=/^\s*([a-z_]\w*):/i;
+function parse(line){
+  const body=line.split(';')[0].replace(label,'');
+  const name=/^\s*(\w+)/.exec(body)?.[1]??'';
+  return {name:name.toUpperCase(),start:line.split(';')[0].length-body.trimStart().length};
+}
+
+export function hover(line,offset,entries){
+  const {name,start}=parse(line);
+  const entry=entries.get(name);
+  if(!entry||offset<start||offset>=start+name.length)return;
+  // Length, pitch and octave are encoded in the opcode itself.
+  if(['NOTE','HOLD','REST','OCTAVE','SHIFT'].includes(name)){
+    try{
+      const [op]=assemble(line,entry.ch,0);
+      return {start,entry:{...entry,opcode:code(op)}};
+    }catch{/* Keep the syntax hint while operands are incomplete. */}
+  }
+  return {start,entry};
+}
+
+export function suggestions(line,offset,entries,allLines){
+  const before=line.slice(0,offset);
+  if(before.includes(';'))return [];
+  const {name,start}=parse(line);
+  if(offset<start)return [];
+  const end=start+name.length;
+  if(offset<=end)return [...entries.values()].map(entry=>({start,end,label:entry.name,entry}));
+  const entry=entries.get(name);
+  if(!entry)return [];
+  const prefix=before.slice(end);
+  const arg=entry.args[prefix.split(',').length-1];
+  const a=offset-(/[\w$#+-]*$/.exec(prefix)[0].length);
+  const b=offset+/^[\w$#+-]*/.exec(line.slice(offset))[0].length;
+  function values(items,details=[]){
+    return items.map((value,i)=>({label:String(value),detail:details[i]??arg,start:a,end:b}));
+  }
+  switch(arg){
+    case 'target':return values([...new Set(allLines().map(s=>label.exec(s)?.[1]).filter(Boolean))]);
+    case 'pitch':return values(names);
+    case 'length':return values(lengths);
+    case 'shift':return values([-4,-3,-2,-1,'+1','+2','+3','+4']);
+    case 'octave':return values([0,1,2,3,4,5,6,7]);
+    case 'routing':return values([0,1,2,3],routing);
+    case 'level':return values([0,32,64,96].map(code),levels);
+    case 'duty':return values([0,64,128,192].map(code),duty);
+    case 'address':{
+      const pointers=new Set();
+      for(const s of allLines()){
+        const text=s.split(';')[0].replace(label,'').trim().split(/\s+/);
+        if(text[0].toUpperCase()===name&&/^(\$[\da-f]{1,4}|\d{1,5})$/i.test(text[1]??'')&&s!==line)pointers.add(text[1]);
+      }
+      return values([...pointers]);
+    }
+    default:return [];
+  }
+}
