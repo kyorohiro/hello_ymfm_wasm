@@ -317,7 +317,14 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     return entry;
   }
   picker.onchange=()=>activate(projects[picker.selectedIndex]);
-  $('newProject').onclick=()=>{
+  const sourceDialog=$('projectSource');
+  $('newProject').onclick=()=>sourceDialog.showModal();
+  $('fromGBS').onclick=()=>{
+    sourceDialog.close();
+    $('file').click();
+  };
+  $('fromTemplate').onclick=()=>{
+    sourceDialog.close();
     $('projectName').value='Untitled';
     $('projectProfile').value='ffa';
     dialog.showModal();$('projectName').select();

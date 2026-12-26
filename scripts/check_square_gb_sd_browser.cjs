@@ -148,6 +148,11 @@ async function check(engine){
     assert.match(await projectGraph.locator('code').textContent(),/Level 8/);
     await page.click('#projectMenu summary');
     await page.click('#menuNew');
+    await page.waitForSelector('#projectSource');
+    assert.equal(await page.locator('#supportedGames span').count(),4);
+    assert(await page.locator('#projectSource').evaluate(d=>d.scrollWidth<=d.clientWidth));
+    await page.click('#fromTemplate');
+    assert(!await page.isVisible('#projectSource'));
     assert.equal(await page.inputValue('#projectProfile'),'ffa');
     await page.fill('#projectName','My Music');
     await page.selectOption('#projectProfile','ffl2');
@@ -171,8 +176,12 @@ async function check(engine){
     buffer.set([71,66,83,1,1,1,0,4,0,4,16,4,254,255]);
     buffer.set([62,128,224,18,62,128,224,20,201],112);
     buffer.set([4,120,224,19,201],128);
-    await page.click('#toAnalyzer');
-    const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.click('#inputs #openGBS')]);
+    await page.click('#newProject');
+    await page.click('#projectSource form button');
+    assert(!await page.isVisible('#projectSource'));
+    await page.click('#newProject');
+    const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.click('#fromGBS')]);
+    assert(!await page.isVisible('#projectSource'));
     await chooser.setFiles({name:'counter.gbs',mimeType:'application/octet-stream',buffer});
     await page.waitForSelector('#rows tr');
     assert.equal(await page.locator('#rows tr').count(),4);
@@ -225,7 +234,8 @@ async function check(engine){
     for(const [file,channels] of [[process.env.FFL3_GBS,4],[process.env.FFL1_GBS,3]]){
       if(!file)continue;
       const projects=await page.locator('#projectSelect option').count();
-      await page.setInputFiles('#file',file);
+      const [open]=await Promise.all([page.waitForEvent('filechooser'),page.click('#inputs #openGBS')]);
+      await open.setFiles(file);
       await page.waitForSelector('#gbsRows tr');
       assert.match(await page.textContent('#gbsTitle'),channels===4?/Legend III/:/The Final Fantasy Legend/);
       assert(!await page.isVisible('[aria-controls=sequenceView]'));

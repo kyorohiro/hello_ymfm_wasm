@@ -36,8 +36,10 @@ GBS がなくても初期 Project の `main.seq` で始められる。CH1 の NO
 
 上の **Project** 一覧で切り替える。最初は自作用の Tetorica（FFA）。各 Project は独立した Files と作成時に決めた1種類のドライバーを持つ。切り替えると再生が止まり、前回選択したファイル、曲、CH、フォルダーの開閉状態が戻る。左上の **☰** に New、Import、Export がある。
 
-- **＋** で名前を付け、聖剣伝説（FFA、初期値）か Sa・Ga2（FFL2）を選ぶ。どちらも GBS なしで自作用の単音の例から始められる。
-- GBS Analyzer の **Open GBS / ZIP…** または **☰ → Import → GBS / ZIP…** で[確認済みの GBS](PROBES.md) を開くと、解析に成功した時点で全曲と共有表を取り込んだ新しい Project に切り替わる。名前は GBS ファイル名。同名の場合は連番で区別する。ZIP に複数の GBS があるときは最初の1本を処理し、GBS Analyzer で別の GBS の曲を選ぶとそのファイルも処理する。同じ取り込み内で曲や解析時間を変えても Project は重複しない。
+**＋** または **☰ → New Project…** で作成方法を選ぶ。
+
+- **Template** で名前を付け、聖剣伝説（FFA、初期値）か Sa・Ga2（FFL2）を選ぶ。どちらも GBS なしで自作用の単音の例から始められる。
+- **GBS / ZIP…** でファイルを選ぶ。作品は自動判定する。Sa・Ga1 と 3 は Analyzer のみ。GBS Analyzer の **Open GBS / ZIP…** や **☰ → Import → GBS / ZIP…** からも同じ操作ができる。聖剣伝説・Sa・Ga2 の[確認済みの GBS](PROBES.md) を開くと、解析に成功した時点で全曲と共有表を取り込んだ新しい Project に切り替わる。名前は GBS ファイル名。同名の場合は連番で区別する。ZIP に複数の GBS があるときは最初の1本を処理し、GBS Analyzer で別の GBS の曲を選ぶとそのファイルも処理する。同じ取り込み内で曲や解析時間を変えても Project は重複しない。
 - **GBS Analyzer** で原本を解析する。未対応の版は解析可能な範囲で APU を表示し、Project は維持する。Analyzer の Edit copy は別の一時編集で、Project の保存対象外。
 - 左の **Files** は右側と独立してスクロールできる。ファイルを選ぶと右側で編集できる。狭い画面では一覧が上に移動する。ヘッダーの **Files** で表示を切り替える。
 - Files で曲と CH を選び、Monaco で編集する。**Play** は表示中の曲名の3CHを同時に試奏する。表を開いた状態でも直前の曲を試せる。編集後はもう一度 Play を押す。Window で5、30、60、120秒を選べる。読み込み中も Stop で中断できる。

@@ -233,8 +233,8 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1560px;height:100vh;hei
 #projectSelect{min-width:0;width:min(28vw,300px);text-overflow:ellipsis}
 #projectNotice{font-size:13px;flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
 #projectNotice:empty{display:none}
-#newDialog{width:min(380px,94vw);border:1px solid #b4b8b0;border-radius:12px;background:#fafaf6;color:inherit}
-#newDialog::backdrop{background:#172e3166}
+#projectSource,#newDialog{width:min(380px,94vw);border:1px solid #b4b8b0;border-radius:12px;background:#fafaf6;color:inherit}
+#projectSource::backdrop,#newDialog::backdrop{background:#172e3166}
 #newDialog label{display:grid;gap:3px;margin:10px 0}
 #projectName{padding:7px;border:1px solid #b4b8b0;border-radius:6px;min-width:0}
 #newDialog .row{justify-content:flex-end;margin-top:16px}
@@ -257,3 +257,11 @@ body.analyzer{padding:10px clamp(8px,2vw,22px);max-width:1560px;height:100vh;hei
 h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
 .analyzer header>.row:first-child{flex-wrap:nowrap;min-width:0}
 .analyzer header h1{line-height:1.15;font-size:clamp(16px,2vw,23px)}
+
+#projectSource{width:min(440px,94vw);max-height:90dvh}
+#projectSource>button{display:block;width:100%;text-align:left;margin-bottom:10px;padding:12px;font-weight:400}
+#projectSource>button:is(:hover,:focus-visible){background:#edf6f1;border-color:#095f54}
+#projectSource>button>strong{display:block;font-size:16px;color:#095f54}
+#projectSource span{display:block;font-size:13px}
+#supportedGames strong{display:block;margin-top:8px;color:#86432f}
+#projectSource form{text-align:right}

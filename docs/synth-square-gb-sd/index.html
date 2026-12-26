@@ -40,6 +40,26 @@
 <input hidden type="file" id="file" accept=".gbs,.zip">
 <output id="projectNotice" role="status"></output>
 </div>
+<dialog id="projectSource" aria-labelledby="sourceTitle">
+<h2 id="sourceTitle">New Project</h2>
+<button id="fromGBS" aria-label="GBS / ZIP…" aria-describedby="supportedGames">
+<strong>GBS / ZIP…</strong>
+<span>Choose a file. The driver is detected automatically.</span>
+<span id="supportedGames">
+<strong>Project + Analyzer</strong>
+<span>聖剣伝説 · Final Fantasy Adventure</span>
+<span>Sa・Ga2 · Final Fantasy Legend II</span>
+<strong>Analyzer only</strong>
+<span>魔界塔士 Sa・Ga · The Final Fantasy Legend</span>
+<span>Sa・Ga3 · Final Fantasy Legend III</span>
+</span>
+</button>
+<button id="fromTemplate" aria-label="Template" aria-describedby="templateHint">
+<strong>Template</strong>
+<span id="templateHint">Start with an example for 聖剣伝説 or Sa・Ga2.</span>
+</button>
+<form method="dialog"><button>Cancel</button></form>
+</dialog>
 <dialog id="newDialog" aria-labelledby="newTitle">
 <form id="createProject">
 <h2 id="newTitle">New Project</h2>
