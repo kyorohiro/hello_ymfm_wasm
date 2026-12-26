@@ -51,6 +51,11 @@ async function check(engine){
     await page.click('#loopLab summary');
     assert.equal(await page.locator('#flowRows tr').count(),10);
     assert.match(await page.textContent('#flowStatus'),/END/);
+    await page.fill('#flowBytes','E3 03 EA 06 9F FF');
+    await page.selectOption('#profile','ffa');
+    assert.match(await page.textContent('#flowStatus'),/Counters retained after END · INIT → 0 \/ 0/);
+    await page.selectOption('#profile','ffl2');
+    assert.match(await page.textContent('#flowStatus'),/Last END at PLAY 9 · Counter reset at PLAY 10 · INIT → 0 \/ 10/);
     await page.fill('#flowBytes','BF E9 00 50 FF');
     for(const [profile,count] of [['ffa',513],['ffl2',21]]){
       await page.selectOption('#profile',profile);

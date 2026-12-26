@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {traceFlow,compilePulseFlow} from './flow.js';
+import {counterBoundary,traceFlow,compilePulseFlow} from './flow.js';
 
 const run=(...data)=>traceFlow(Uint8Array.from(data),0x5000);
 test('EB breaks before E2 with counter intact on the final iteration',()=>{
@@ -177,4 +177,14 @@ test('implicit E9 counter requires a known GBS layout',()=>{
     const {rows}=traceFlow(bytes,0x5000,2,profile);
     assert.equal(rows.filter(r=>r.op===191).length,count);
   }
+});
+
+test('only the last FF starts the FFL II reset, with no changes to FF rows',()=>{
+  const short=run(227,3,234,6,159,255),long=run(227,4,234,7,143,255);
+  assert.deepEqual(counterBoundary([short,long],'ffl2'),{end:13,resetPlay:14,initial:[0,10]});
+  assert.deepEqual(counterBoundary([long,short],'ffa'),{end:13,resetPlay:null,initial:[0,0]});
+  assert.equal(short.rows.at(-1).second,6);
+  assert.equal(long.rows.at(-1).counter,4);
+  assert.equal(counterBoundary([short],'unknown'),null);
+  assert.equal(counterBoundary([short,run(225,0,80)],'ffl2'),null);
 });

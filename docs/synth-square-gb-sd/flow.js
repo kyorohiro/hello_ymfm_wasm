@@ -1,11 +1,23 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {lengthUnits,pulseFragment,pulsePeriod,vibratoReader} from './timing.js';
 
+function secondInitial(profile){
+  return profile==='ffl2'?10:profile==='ffa'?0:null;
+}
+
+// Experiment Q. FF itself still shows the pre-reset values on every track.
+export function counterBoundary(tracks,profile){
+  const second=secondInitial(profile);
+  if(second===null||!tracks.length||tracks.some(t=>t.reason!=='END'))return null;
+  const end=Math.max(...tracks.map(t=>t.rows.at(-1).call));
+  return {end,resetPlay:profile==='ffl2'?end+1:null,initial:[0,second]};
+}
+
 // One synthetic track at fixed E7=$80. Only execute addresses within the fragment.
 export function traceFlow(bytes,base,channel=2,profile="unknown"){
   if(!(bytes instanceof Uint8Array)||!Number.isInteger(base)||base<0||base+bytes.length>65536)
     throw RangeError('Expected a fragment within the 16-bit address space');
-  let pc=base,counter=0,second=profile==="ffl2"?10:profile==="ffa"?0:null,units=0,octave=3;
+  let pc=base,counter=0,second=secondInitial(profile),units=0,octave=3;
   const rows=[],seen=new Set();
   function read(){
     if(pc<base||pc>=base+bytes.length)throw Error('Read outside fragment at $'+pc.toString(16));

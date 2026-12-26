@@ -81,3 +81,7 @@ Mystic Editor は上記 GPL-3.0 版の同じコミットに固定。次の各項
 ## 実験 P の CH1 Sweep と第2カウンター
 
 [Pan Docs の NR10](https://github.com/gbdev/pandocs/blob/728441ad545534989550d3f6c39782af43800b3b/src/Audio_Registers.md) でハードウェアの制御対象を確認。命令の分類は [GBS 実行環境の読み書き](../vgm_analyzer/gbs/driver.js) を [checkSweep と checkNested](flow_probe.mjs) で観測した結果による。[分岐モデル](flow.js)、[デコード](sequence.js)、[単体試験](flow.test.mjs)、[画面試験](../../scripts/check_square_gb_sd_browser.cjs)。
+
+## 実験 Q の再初期化
+
+[GBS の保存・復元](../vgm_analyzer/gbs/driver.js)、[SM83 のレジスター保存](../vgm_analyzer/gbs/cpu.js) を利用。[曲表を置き換える試験環境](probe.mjs) と [再 INIT の比較器](restart_probe.mjs) で RAM の位置と変更時点を独自に観測した。[終了時の表示モデル](flow.js)、[単体試験](flow.test.mjs)、[ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs)。

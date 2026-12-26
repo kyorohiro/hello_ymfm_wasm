@@ -59,3 +59,7 @@ PLAY 9 で CH2 は新しい表の 50 を NR22 に書く。CH1 は PLAY 10 でも
 ### 反復を入れ子にする
 
 Sequence → Loop trace の CH2 bytes に `EA 02 E3 03 90 E2 04 50 E9 02 50 FF` を入力（開始番地 $5000）。Counter 1 が3回の内側の反復、Counter 2 が2回の外側の反復を担当する。PLAY 1、9、17、25、33、41 に同じ音を発音し、49 で終了する。
+
+### 終了時のカウンターを比べる
+
+Sequence → Loop trace で CH2 だけに `E3 03 EA 06 9F FF` を入力し、GBS profile を切り替える。どちらも PLAY 9 の END 行は 3 / 6。Final Fantasy Legend II は PLAY 10 に 0 / 10 に戻る。Final Fantasy Adventure は終了値を保持し、再 INIT で 0 / 0 に戻る。[実験 Q](PROBES.md) に追試手順を記載した。

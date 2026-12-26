@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {gbsTracks} from '../synth-dmg/gbs.js';
-import {traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
+import {counterBoundary,traceFlow,compilePulseFlow,stereoWrites} from './flow.js';
 import {disassemble} from './sequence.js';
 import {pulseFragment} from './timing.js';
 import {pulse} from './instrument.js';
@@ -205,8 +205,12 @@ function showFlow(){
         row.insertCell().textContent=value;
     }
     currentFlow=tracks;
+    const boundary=counterBoundary(tracks,$('profile').value);
+    const summary=boundary?' · Last END at PLAY '+boundary.end+
+      (boundary.resetPlay?' · Counter reset at PLAY '+boundary.resetPlay:' · Counters retained after END')+
+      ' · INIT → '+boundary.initial.join(' / '):'';
     $('flowStatus').textContent=tracks.map(t=>'CH'+t.channel+' · '+t.reason+' · '+t.rows.length+' steps').join(' / ')+
-      (timeline.length>1024?' · first 1024 shown':'');
+      (timeline.length>1024?' · first 1024 shown':'')+summary;
   }catch(error){
     $('flowStatus').textContent=error.message;
   }

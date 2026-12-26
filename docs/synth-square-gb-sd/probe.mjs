@@ -9,6 +9,7 @@ import {tempoMarkers,pulseFragment,lengthUnits,markerCalls,createPulseUpdates} f
 import {outputTrace,outputEngine,measure} from './output.mjs';
 import {checkSweep,checkNested,checkFlow,checkPulseFlow,checkPitch,checkPulseLimits,checkPair,checkWave,checkStereo,checkVibratoSwitch,checkVolumeSwitch} from './flow_probe.mjs';
 import {endingTrace} from './endings.mjs';
+import {checkRestart} from "./restart_probe.mjs";
 import {songEntry} from './sequence.js';
 
 const profiles={
@@ -42,7 +43,7 @@ function fixture(original){
     image.set([0,0x50,255,0x4f,255,0x4f],entry);
   }
   image[at(0x4fff)]=0xff;
-  function start(sequence,level,pitch,{pulse,wave,waveBank,onRomRead}={}){
+  function start(sequence,level,pitch,{pulse,wave,waveBank,onRomRead,initAsPlay=false}={}){
     const bytes=image.slice();
     for(const [track,address,offset] of [[pulse,0x5300,2],[wave,0x5400,4]]){
       if(!track)continue;
@@ -53,6 +54,7 @@ function fixture(original){
     bytes.set(level,at(0x5100));
     bytes.set(pitch,at(0x5200));
     if(waveBank)bytes.set(waveBank,at(0x5500));
+    if(initAsPlay)bytes.set(bytes.subarray(8,10),10);
     return createGbsDriver(bytes,1,{onRomRead});
   }
   return {title,start,run(sequence,level=defaultLevel,pitch=defaultPitch){
@@ -245,6 +247,7 @@ for(const path of process.argv.slice(2)){
     const {title,start,run}=fixture(bytes);
     console.log(title,'CH2 duty 50% · 44100 Hz · PLAY 15–24');
     const legend=title==='Final Fantasy Legend II';
+    console.log("Restart cases",checkRestart(start,legend));
     console.log("Sweep cases",checkSweep(start,legend));
     console.log("Nested cases",checkNested(start,legend));
     console.log("Volume switch cases",checkVolumeSwitch(start,legend));
