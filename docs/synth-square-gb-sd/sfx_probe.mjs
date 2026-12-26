@@ -76,7 +76,9 @@ export function probe(bytes){
     active[mask]++;
   }
   return {profile,count,normal:scan(false),redirected:redirected?scan(true):null,
-    size,active,timing:timing(bytes,profile),conflict:conflict(bytes,profile,count)};
+    size,active,timing:timing(bytes,profile),conflict:conflict(bytes,profile,count),
+    loops:loops(bytes,profile),recovery:recovery(bytes,profile,count),
+    nullRecovery:profile==='ffl3'?recovery(bytes,profile,count,true):null};
 }
 
 // Redirect ID 1 in a private copy to two synthetic records plus terminators.
@@ -154,4 +156,76 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     for(const bytes of new Set([...tracks.values()].map(t=>t.bytes)))
       console.log(JSON.stringify(probe(bytes)));
   }
+}
+
+function loops(original,profile){
+  const {bytes,p,n,slot}=synthetic(original,profile,false);
+  const at=a=>112+a-readGbsHeader(bytes).load;
+  const first=profile==='ffl1';
+  const results=[];
+  for(let count=0;count<16;count++){
+    const reads=new Set();
+    for(const base of [p,n]){
+      const data=base===p?[2,0,64,136,23,128]:[3,120,47];
+      bytes.set([(first?0xe0:0xf0)+count,...data,first?0xf0:0xef,(base+1)&255,(base+1)>>8,0],at(base));
+    }
+    const next=prepare(bytes,1,profile==='ffl2',a=>reads.add(a));
+    const stats=[[0,null],[0,null]];
+    for(let i=0;i<=768;i++){
+      reads.clear();
+      if(i===0)request(next,slot,1);
+      else next();
+      for(const [ch,base] of [p,n].entries()){
+        if(reads.has(base+1)){
+          assert.equal(i,stats[ch][0]*(ch?3:2));
+          stats[ch][0]++;
+        }
+        if(reads.has(base+(ch?7:10)))stats[ch][1]=i;
+      }
+      if(stats.every(s=>s[1]!=null))break;
+    }
+    results.push(stats);
+  }
+  return results;
+}
+
+// Compare a single nonempty stream to the same PLAY calls without a request.
+function recovery(original,profile,count,nullPointer=false){
+  return [0,1].map(ch=>{
+    const {bytes,p,n,slot}=synthetic(original,profile,true);
+    const at=a=>112+a-readGbsHeader(bytes).load;
+    if(nullPointer)bytes.set([0,0],at(layouts[profile][ch?1:2]));
+    else bytes[at(ch?p:n)]=0;
+    const stats={other:0,held:0,paired:0,matched:0,baselinePairs:0,end:{},after:0,last:0};
+    const target=r=>ch?r>=16&&r<=19:r<=4;
+    const other=r=>ch?r<=4:r>=16&&r<=19;
+    const select=(events,filter)=>events.filter(w=>filter(w.register));
+    for(let track=1;track<=count;track++){
+      const ref=prepare(bytes,track,profile==='ffl2');
+      const fx=prepare(bytes,track,profile==='ffl2');
+      ref();
+      request(fx,slot,1);
+      for(let i=1;i<=160;i++){
+        const a=ref(),b=fx();
+        if(JSON.stringify(select(a,other))!==JSON.stringify(select(b,other)))stats.other++;
+        const x=select(a,target),y=select(b,target);
+        if(i<32){
+          stats.held+=y.length;
+          const pairs=list=>list.filter((w,j)=>w.register===2&&w.value===8&&
+            list[j+1]?.register===4&&list[j+1].value===128).length;
+          const emitted=pairs(y),baseline=pairs(x);
+          stats.paired+=emitted;
+          stats.baselinePairs+=baseline;
+          stats.matched+=Math.min(emitted,baseline);
+        }else if(i===32){
+          const key=y.map(w=>w.register).join(',')||'none';
+          stats.end[key]=(stats.end[key]??0)+1;
+        }else if(JSON.stringify(x)!==JSON.stringify(y)){
+          stats.after++;
+          stats.last=Math.max(stats.last,i);
+        }
+      }
+    }
+    return stats;
+  });
 }
