@@ -8,8 +8,14 @@ export const lengths={
 };
 
 export function runLegendSequence(bytes,track,profile,plays,listener={},programs){
-  if(!Object.hasOwn(legendReaders,profile))throw Error('Unsupported legend driver');
   if(!Number.isInteger(plays)||plays<1||plays>10000)throw RangeError('Invalid PLAY count');
+  const clock=createLegendClock(bytes,track,profile,listener,programs);
+  for(let i=0;i<plays;i++)if(clock.step()&&!listener)break;
+  return {slot:clock.slot,events:clock.events};
+}
+
+export function createLegendClock(bytes,track,profile,listener,programs){
+  if(!Object.hasOwn(legendReaders,profile))throw Error('Unsupported legend driver');
   if(!programs&&(!Number.isInteger(track)||track<1||track>bytes[4]))throw Error('Invalid track');
   const first=profile==='ffl1';
   const load=programs?0:bytes[6]|bytes[7]<<8;
@@ -77,7 +83,9 @@ export function runLegendSequence(bytes,track,profile,plays,listener={},programs
     }
   }
   // I adds tempo modulo 256 before draining ticks. III advances twice per carry.
-  for(let call=1;call<=plays;call++){
+  let call=0;
+  function step(){
+    call++;
     if(first){
       phase=(phase+tempo)&255;
       while(phase>=60){phase-=60;tick(call);}
@@ -86,6 +94,7 @@ export function runLegendSequence(bytes,track,profile,plays,listener={},programs
       if(phase>=256){phase-=256;tick(call);tick(call);}
     }
     listener.update?.(call);
+    return parts.every(t=>t.done);
   }
-  return {slot,events};
+  return {slot,events,step};
 }

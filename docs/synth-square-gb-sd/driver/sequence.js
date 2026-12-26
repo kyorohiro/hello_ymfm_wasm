@@ -20,6 +20,12 @@ export function readTrackStarts(bytes,track,profile){
 // Data-only execution. No CPU, register trace or observed track positions.
 export function runSequence(bytes,track,profile,plays,listener,programs){
   if(!Number.isInteger(plays)||plays<1||plays>10000)throw RangeError('Invalid PLAY count');
+  const clock=createSequenceClock(bytes,track,profile,listener,programs);
+  for(let i=0;i<plays;i++)if(clock.step()&&!listener)break;
+  return {slot:clock.slot,events:clock.events};
+}
+
+export function createSequenceClock(bytes,track,profile,listener,programs){
   const starts=programs?.bank
     ?{slot:track,ch1:programs[1].base,ch2:programs[2].base,ch3:programs[3].base}
     :readTrackStarts(bytes,track,profile);
@@ -27,7 +33,9 @@ export function runSequence(bytes,track,profile,plays,listener,programs){
     units:0,counter:0,second:profile==='ffl2'?10:0,done:false}));
   const events=[];
   let phase=59,tempo;
-  for(let call=1;call<=plays;call++){
+  let call=0;
+  function step(){
+    call++;
     for(const t of tracks){
       if(t.done||Math.floor(t.units/2)*256>phase)continue;
       for(let steps=0;;steps++){
@@ -67,11 +75,13 @@ export function runSequence(bytes,track,profile,plays,listener,programs){
       }
     }
     listener?.update(call,phase);
-    if(tracks.every(t=>t.done)&&!listener)break;
+    const ended=tracks.every(t=>t.done);
+    if(ended&&!listener)return true;
     if(tempo===undefined)throw Error('Missing initial CH2 tempo');
     phase+=tempo;
+    return ended;
   }
-  return {slot:starts.slot,events};
+  return {slot:starts.slot,events,step};
 }
 
 // Compare only after the independent pass. INIT is call zero.

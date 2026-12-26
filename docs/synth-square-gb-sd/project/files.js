@@ -91,7 +91,7 @@ export function linkTables(fs){
   const find=(kind,address)=>files.find(f=>f.kind===kind&&address>=f.base&&address<f.end);
   return {bank,access,resolveTable,tableAt,find};
 }
-export function runProject(fs,path,seconds){
+export function compileProject(fs,path){
   const {profile,format:id}=JSON.parse(fs.get('/project.json').data);
   if(format!==id||!['ffa','ffl2','ffl1','ffl3'].includes(profile))throw Error('Unsupported project');
   const {bank,access,resolveTable}=linkTables(fs);
@@ -102,6 +102,11 @@ export function runProject(fs,path,seconds){
     for(const key of Object.keys(parts))programs[key]=compileLegend(parts[key],Number(key),profile);
   }else Object.assign(programs,compileSong(parts));
   const track=Number(/track-(\d+)\.seq$/.exec(path)?.[1]??1);
+  return {track,profile,programs};
+}
+
+export function runProject(fs,path,seconds){
+  const {track,profile,programs}=compileProject(fs,path);
   return {...modelWindow(null,track,profile,seconds,programs),programs};
 }
 

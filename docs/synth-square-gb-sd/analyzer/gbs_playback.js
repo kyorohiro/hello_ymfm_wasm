@@ -49,20 +49,25 @@ export function gbsCursor({offsets,words}){
   return target=>{
     if(target<index){index=-1;values=[];}
     if(target===index)return result;
-    const touched=new Set(),changed=new Set(),triggers=new Set();
     for(let i=index+1;i<=target;i++){
-      for(let j=offsets[i];j<offsets[i+1];j++){
-        const r=words[j]>>8,v=words[j]&255;
-        if(i===target&&j>=3){
-          touched.add(r);
-          if(values[r]!==v)changed.add(r);
-          if(r<20&&r%5===4&&(v&128))triggers.add(r);
-        }
-        values[r]=v;
-        if(r===22&&!(v&128))values.fill(0,0,22);
-      }
+      result=registerSnapshot(values,words.subarray(offsets[i],offsets[i+1]),offsets[i]);
     }
     index=target;
-    return result={values:values.slice(),touched,changed,triggers};
+    return result;
   };
+}
+
+export function registerSnapshot(values,words,offset=3){
+  const touched=new Set(),changed=new Set(),triggers=new Set();
+  for(const word of words){
+    const r=word>>8,v=word&255;
+    if(offset++>=3){
+      touched.add(r);
+      if(values[r]!==v)changed.add(r);
+      if(r<20&&r%5===4&&(v&128))triggers.add(r);
+    }
+    values[r]=v;
+    if(r===22&&!(v&128))values.fill(0,0,22);
+  }
+  return {values:values.slice(),touched,changed,triggers};
 }

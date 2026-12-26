@@ -21,6 +21,10 @@ I と III は原本のドライバーを実行して Trace を開く。Driver ch
 
 ### Sa・Ga1 と 3 を編集する
 
+**Window → Unlimited** は Project と GBS Analyzer の両方で選択できる。初期値は30秒。再生中は少し先の音声だけを生成し、カウンターや変調を継続する。Project は全 CH の END で終了し、ループや終了通知のない GBS は Stop で止める。Analyzer の統計・命令一覧・比較は先頭120秒まで。以降は位置追従を解除し、再生時刻とレジスター表示を更新する。
+
+Sa・Ga1・3 で120秒時点に未到達の経路がある曲は、新規取り込み時に最長10分まで実行して命令と参照表を補う。これは取り込み時の調査範囲。再生時間に上限はない。旧 Project の LIMIT で止まる場合は元の GBS を新しい Project に取り込み直す。編集済みの Project は上書きしない。
+
 GBS を開くと別 Project に全曲の冒頭120秒で実行された命令と共有表が入る。Files → sequences/ で曲と CH を選択し、Monaco で変更して Play。Project ZIP を開き直せば GBS なしで再生できる。取り込んだデータの扱いには注意する。
 
 - `NOTE 2, 6` の先頭は半音番号 0–11、末尾は長さコード（I は 0–14、III は 0–15）。III の CH4 は `NOISE 2, 6` の先頭でノイズ表を引く。数値は10進、$付きは16進。複数バイトの表アドレスは下位、上位の順。分岐はラベル名。
@@ -53,7 +57,7 @@ GBS がなくても初期 Project の `main.seq` で始められる。CH1 の NO
 - **GBS / ZIP…** でファイルを選ぶ。作品は自動判定する。GBS Analyzer の **Open GBS / ZIP…** や **☰ → Import → GBS / ZIP…** からも同じ操作ができる。4作品の[確認済みの GBS](SPEC.md) を開くと、解析に成功した時点で全曲と共有表を取り込んだ新しい Project に切り替わる。名前は GBS ファイル名。同名の場合は連番で区別する。ZIP に複数の GBS があるときは最初の1本を処理し、GBS Analyzer で別の GBS の曲を選ぶとそのファイルも処理する。同じ取り込み内で曲や解析時間を変えても Project は重複しない。
 - **GBS Analyzer** で原本を解析する。未対応の版は解析可能な範囲で APU を表示し、Project は維持する。Analyzer の Edit copy は別の一時編集で、Project の保存対象外。
 - 左の **Files** は右側と独立してスクロールできる。ファイルを選ぶと右側で編集できる。狭い画面では一覧が上に移動する。ヘッダーの **Files** で表示を切り替える。
-- Files で曲と CH を選び、Monaco で編集する。**Play** は選択曲の全 CHを同時に試奏する。表を開いた状態でも直前の曲を試せる。編集後はもう一度 Play を押す。Window で5、30、60、120秒を選べる。読み込み中も Stop で中断できる。
+- Files で曲と CH を選び、Monaco で編集する。**Play** は選択曲の全 CHを同時に試奏する。表を開いた状態でも直前の曲を試せる。編集後はもう一度 Play を押す。Window で5、30、60、120秒と Unlimited を選べる。読み込み中も Stop で中断できる。
 - **Pause** で一時停止し、**Resume** で続きから再生する。**Step +1 tick** は停止中なら INIT を実行し、以降は PLAY を1回ずつ進める。一時停止中は経過秒数とその回の APU 書き込み件数を表示する。
 - フォルダーの **+** で曲や表を追加する。例えば volume に lead を作ると CH1 / CH2 で `VOLUME lead` と書ける。初期例には lead がある。表の先頭行は番地、続きは16進バイト。[形式と制限](SPEC.md#m4-project)
 - Project の Sequence で `VOLUME lead` の `lead` を右クリックし、**Open Volume Table** を選ぶ。`VIBRATO` と `WAVE` にも対応する。**Go to Definition**、Cmd＋クリック（Windows / Linux は Ctrl＋クリック）でも開ける。**← Back to Sequence** で元の CH・カーソル位置に戻る。
@@ -137,7 +141,7 @@ Next PC は同じ CH が次に読んだ命令番地。JUMP / REPEAT / REPEAT 2 /
 
 ## Analyzer と実験画面を試す
 
-1. [Analyzer](index.html) で手元の GBS / ZIP を選択。5–120 秒は集計窓の設定。各 CH の直近128トリガーについて、最初の128更新時刻を確認できる。同時刻の上下バイトは最終値を表示。集計は窓全体。解析後に Play で選択した窓だけを再生できる。自動再生はしない。対応版の Project への取り込みと自動保存は上記のとおり。
+1. [Analyzer](index.html) で手元の GBS / ZIP を選択。5–120 秒は集計窓の設定。各 CH の直近128トリガーについて、最初の128更新時刻を確認できる。同時刻の上下バイトは最終値を表示。集計は窓全体。解析後に Play で選択した長さを再生できる。自動再生はしない。対応版の Project への取り込みと自動保存は上記のとおり。
 2. ここからは [Experimental tools](lab.html) を開く。Sequence にトラック断片を16進数で入力する。例として `E0 01 D3 FF` を CH1 と CH3 で比較するとオペランド長の違いが分かる。GBS profile と CH を切り替え、`E7 8F FF` を比較すると [作品による解釈の違い](PROBES.md) が分かる。プロファイルが変えるのは現時点では E7 のみ。自動で ROM 全体を解釈する機能はまだない。
 3. Pulse lab で CH2 の Duty、初期音量、減衰速度を決めて1秒試奏する。音量変化は実際に APU に任せる。独自 API は `pulse(write, settings)` で作成し、`instrument.noteOn(60)`、必要なフレームを生成、`instrument.noteOff()` の順。write は FF10 基準のレジスターオフセットと値を受け取る。原作側の音符番号とは無関係。
 4. Instrument tables で CH2 bytes に `90 9E 9F 80` と入力し、継続と休符を比較する。9E を 90 に変更すると同じ音の再発音と表の先頭への復帰を確認できる。[比較実験](PROBES.md) の条件に限定した表示。

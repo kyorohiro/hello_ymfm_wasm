@@ -4,13 +4,14 @@ import {runLegendSequence} from './legend_sequence.js';
 export const macroPointers=[0x6870,0x68d3,0x69ae,0x692f];
 const cursor=(base=0)=>({base,pos:0,wait:1});
 const signed=n=>n<128?n:n-256;
-export function runLegendApu(bytes,track,profile,plays,programs){
+export function runLegendApu(bytes,track,profile,plays,programs,streaming=false){
   const first=profile==='ffl1',load=programs?.bank?0:bytes[6]|bytes[7]<<8;
   const calls=[],origins=[],reads=[],notes=[];
   let origin=null,pan=first?0:255;
   function write(call,r,value){
+    if(streaming&&call>0)call=1;
     (calls[call]??=[]).push(r<<8|(value&255));
-    (origins[call]??=[]).push(origin);
+    if(!streaming)(origins[call]??=[]).push(origin);
   }
   function read(a,role){
     if(!Number.isInteger(a)||a<0||a>=0x8000)throw Error('Invalid driver table address');
@@ -224,6 +225,8 @@ export function runLegendApu(bytes,track,profile,plays,programs){
     }
     return {limit,ticks:Array.from({length:plays},(_,i)=>i?calls[i+1]??[]:[...calls[0],...calls[1]])};
   }
-  const {events}=runLegendSequence(bytes,track,profile,plays,first?{command,beforeTick}:{command,update,wait(ch,n){parts[ch].ready=n;}},programs?.bank?programs:null);
+  const listener=first?{command,beforeTick}:{command,update,wait(ch,n){parts[ch].ready=n;}};
+  if(streaming)return {...listener,calls,reads,notes};
+  const {events}=runLegendSequence(bytes,track,profile,plays,listener,programs?.bank?programs:null);
   return {calls,origins,events,reads,notes};
 }

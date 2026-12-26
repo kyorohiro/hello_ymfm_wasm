@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {macroAddress,legendTableAt} from './legend_tables.js';
 import {compileLegend} from './legend.js';
-import {newProject,openProject,saveProject,runProject,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
+import {newProject,openProject,saveProject,compileProject,runProject,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
   sequencePath,tablePath,tableText,readTable,extensions} from './files.js';
 import {bindAudition} from '../sequencer/audition.js';
 import {hex} from '../sequencer/tables.js';
@@ -10,6 +10,8 @@ import {waveGraph} from '../wave_editor.js';
 import {projectZip,importProject} from './archive.js';
 import {snapshot} from './storage.js';
 import {bindTransport,positionLabel} from '../transport.js';
+import {streamApu} from '../driver/apu.js';
+import {streamPlayer,streamLabel} from '../stream_player.js';
 import {flowPlayer} from '../flow_player.js';
 import {renderWindow} from '../analyzer/gbs_playback.js';
 
@@ -105,7 +107,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     try{
       const call=task?.call??0;
       stop();
-      const notes=projectNotes(runProject(fs,song,Number(seconds.value)),channel,line);
+      const notes=projectNotes(runProject(fs,song,seconds.value==='unlimited'?120:Number(seconds.value)),channel,line);
       audition.select(notes,call);
       const focus=notes.length?$('projectKeys').firstElementChild:$('projectClose');
       focus.focus();
@@ -416,16 +418,12 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     audition.close();stop();transport('Loading','Loading audio…');
     const token=task={},isCurrent=()=>task===token;
     try{
-      const prepared=await audio(isCurrent);
+      const unlimited=seconds.value==='unlimited';
+      const prepared=await audio(isCurrent,unlimited);
       if(!isCurrent())return;
       const {apu,context}=prepared;
       await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
       if(!isCurrent())return;
-      const {trace,programs,events}=runProject(fs,song,Number(seconds.value));
-      const frames=trace.frames,buffer=context.createBuffer(2,frames.at(-1),44100);
-      if(!await renderWindow(trace,apu,buffer,isCurrent,fraction=>{
-        transport('Loading','Rendering audio… '+Math.floor(fraction*100)+'%');
-      })||!isCurrent())return;
       let cursor=0,lastLine,lastChannel;
       const lines=[];
       token.highlight=()=>{
@@ -433,6 +431,29 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
         lastChannel=channel;lastLine=lines[channel];
         editor?.highlight(lastLine,true);
       };
+      if(unlimited){
+        const {track,profile,programs}=compileProject(fs,song),ahead=[];
+        player=streamPlayer(context,apu,streamApu(null,track,profile,programs),tick=>{
+          for(const e of tick.events)ahead[e.channel]=programs[e.channel].lines.get(e.address);
+          return ahead.slice();
+        },(state,tick)=>{
+          token.call=tick.call;
+          if(state==='End')stop();
+          else{
+            Object.assign(lines,tick.view);
+            if(channel!==lastChannel||lines[channel]!==lastLine)token.highlight();
+          }
+          transport(state,streamLabel(state,tick));
+        },report);
+        if(step)player.step();
+        else player.resume();
+        return;
+      }
+      const {trace,programs,events}=runProject(fs,song,Number(seconds.value));
+      const frames=trace.frames,buffer=context.createBuffer(2,frames.at(-1),44100);
+      if(!await renderWindow(trace,apu,buffer,isCurrent,fraction=>{
+        transport('Loading','Rendering audio… '+Math.floor(fraction*100)+'%');
+      })||!isCurrent())return;
       player=flowPlayer(context,buffer,frames.length,(state,n)=>{
         token.call=n-1;
         if(state==='End')stop();

@@ -2,7 +2,7 @@
 import {legendParts} from './legend.js';
 import {copySong} from '../sequencer/draft.js';
 import {reference,hex} from '../sequencer/tables.js';
-import {modelWindow} from '../driver/apu.js';
+import {modelWindow,streamApu} from '../driver/apu.js';
 import {projectFiles,sequencePath,sequenceText,tablePath,tableText} from './files.js';
 
 // The caller has already matched the wrapper digest. Only map bytes touched
@@ -27,8 +27,20 @@ export function importTracks(bytes,profile,digest,seconds=120){
   }
   for(let track=1;track<=bytes[4];track++){
     if(profile==='ffl1'||profile==='ffl3'){
-      const {events}=modelWindow(bytes,track,profile,seconds,{access,mark:a=>starts.add(a)});
-      entries.push({path:sequencePath(track),data:sequenceText(legendParts(bytes,profile,events))});
+      const hooks={access,mark:a=>starts.add(a)};
+      let parts=legendParts(bytes,profile,modelWindow(bytes,track,profile,seconds,hooks).events);
+      // Long counted repeats can defer the first exit well past 120 s.
+      // Follow only executed paths, keeping one record per CH/address.
+      if(seconds===120&&Object.values(parts).some(p=>p.bounded)){
+        const next=streamApu(bytes,track,profile,hooks),seen=new Map();
+        for(;;){
+          const tick=next();
+          for(const e of tick.events)seen.set(e.channel*65536+e.address,e);
+          if(tick.done||tick.sample>=600*44100)break;
+        }
+        parts=legendParts(bytes,profile,[...seen.values()]);
+      }
+      entries.push({path:sequencePath(track),data:sequenceText(parts)});
       continue;
     }
     const parts=copySong({bytes,track,sequence:{profile}});

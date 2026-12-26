@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {runLegendApu} from './legend_apu.js';
-import {runSequence} from './sequence.js';
+import {createLegendClock} from './legend_sequence.js';
+import {frame} from '../flow_player.js';
+import {createSequenceClock,runSequence} from './sequence.js';
 import {readTable,pulsePeriod} from '../timing.js';
 import {loadWave,wavePitch} from '../wave.js';
 
 // Observed mixer and silence setup common to every subtune in these two GBS files.
 const silence=[[0,0],[3,255],[8,255],[11,255],[13,255],[4,7],[9,7],[14,7],[17,0],[19,128]];
-function createDriver(bytes,profile,programs){
+function createDriver(bytes,profile,programs,streaming=false){
   const access=programs?.access;
   const load=programs?.bank?0:bytes[6]|bytes[7]<<8;
   const rom=programs?.bank??bytes.subarray(112,112+0x8000-load);
@@ -17,8 +19,9 @@ function createDriver(bytes,profile,programs){
   const calls=[],reads=[],origins=[],notes=[];
   let origin=null;
   function write(call,r,v){
+    if(streaming&&call>0)call=1;
     (calls[call]??=[]).push(r<<8|v);
-    (origins[call]??=[]).push(origin);
+    if(!streaming)(origins[call]??=[]).push(origin);
   }
   const batch=(call,list)=>list.forEach(([r,v])=>write(call,r,v));
   batch(0,[[22,128],[20,119],[21,255],[22,255],[2,16],[7,16],[12,16],[17,16],...silence,[20,119],[21,255]]);
@@ -186,5 +189,22 @@ export function auditionDriverNote(bytes,profile,programs,note,midi){
     if(elapsed>=(note.delay??0))update(tick,0);
     elapsed++;
     return writes.concat(calls[tick]??[]);
+  };
+}
+
+// INIT and PLAY 1 can both have setup writes before the clock starts.
+// Drain each batch immediately so looping songs retain no past trace.
+export function streamApu(bytes,track,profile,programs){
+  const legend=profile==='ffl1'||profile==='ffl3';
+  const driver=legend?runLegendApu(bytes,track,profile,0,programs,true):createDriver(bytes,profile,programs,true);
+  const clock=legend?createLegendClock(bytes,track,profile,driver,programs?.bank?programs:null)
+    :createSequenceClock(bytes,track,profile,driver,programs);
+  let call=-1;
+  return ()=>{
+    const done=++call>0&&clock.step();
+    const slot=call?1:0,words=driver.calls[slot]??[];
+    driver.calls[slot]=[];
+    driver.reads.length=driver.notes.length=0;
+    return {call,sample:frame(call),words,events:clock.events.splice(0),done};
   };
 }

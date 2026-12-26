@@ -124,7 +124,9 @@ test('III · CH4 selects NR43 with the high nibble',{skip:!process.env.FFL3_RAW}
 import {modelWindow,compareWrites} from './driver/apu.js';
 import {captureWindow} from './analyzer/gbs_playback.js';
 import {importTracks} from './project/import.js';
-import {runProject,sequencePath,readSequence,sequenceText} from './project/files.js';
+import {streamApu} from './driver/apu.js';
+import {streamGbs} from './stream_player.js';
+import {compileProject,runProject,sequencePath,readSequence,sequenceText} from './project/files.js';
 import {projectZip,importProject} from './project/archive.js';
 import {compileLegend} from './project/legend.js';
 
@@ -143,6 +145,22 @@ test('Legend dialects validate lengths, CH4, branch labels and source lines',()=
 
 for(const [profile,count,total] of [['ffl1',17,250079],['ffl3',20,308236]]){
   const path=process.env[profile.toUpperCase()+'_RAW'];
+  test(profile+' · unlimited Project follows long repeat exits against GBS',{skip:!path},async()=>{
+    const bytes=new Uint8Array(readFileSync(path));
+    const digest=createHash('sha256').update(bytes).digest('hex');
+    const fs=await importProject(projectZip(importTracks(bytes,profile,digest)));
+    for(let t=1;t<=count;t++){
+      const ref=streamGbs(createGbsDriver(bytes,t));
+      const {programs}=compileProject(fs,sequencePath(t));
+      const next=streamApu(null,t,profile,programs);
+      for(let i=0;i<36000;i++){
+        const tick=next(),expected=ref();
+        assert.equal(tick.sample,expected.sample);
+        assert.deepEqual(tick.words,expected.words,'Track '+t+' · PLAY '+i);
+        if(tick.done)break;
+      }
+    }
+  });
   test(profile+' · original vs independent driver and standalone ZIP at 120 seconds',{skip:!path},async()=>{
     const bytes=new Uint8Array(readFileSync(path));
     const digest=createHash('sha256').update(bytes).digest('hex');

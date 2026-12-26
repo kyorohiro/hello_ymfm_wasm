@@ -4,7 +4,10 @@ import {bindTransport,positionLabel,tickLabel} from './transport.js';
 import {bindProject} from './project/view.js';
 import {bindSequenceView} from './sequencer/view.js';
 import {bindGbsListing} from './analyzer/gbs_listing.js';
-import {gbsCursor,renderWindow} from './analyzer/gbs_playback.js';
+import {streamPlayer,streamGbs,streamLabel} from './stream_player.js';
+import {streamApu} from './driver/apu.js';
+import {createGbsDriver} from '../vgm_analyzer/gbs/driver.js';
+import {registerSnapshot,gbsCursor,renderWindow} from './analyzer/gbs_playback.js';
 import {gbsTracks} from '../synth-dmg/gbs.js';
 import {flowPlayer} from './flow_player.js';
 import {bindSequenceMonitor} from './sequence_monitor.js';
@@ -19,22 +22,24 @@ function createMonitor(id){
 }
 const hex=(v,n=2)=>v.toString(16).toUpperCase().padStart(n,'0');
 
-let context,engine,generation=0;
+let context,generation=0,profile;
+const engines=[];
 function stop(){
   sequenceView.release();
   generation++;
   resetGbs();
 }
-async function prepareApu(ticket,current=()=>true){
+async function prepareApu(ticket,current=()=>true,streaming=false){
     context??=new AudioContext();
-    engine??=GameboyApuAudioEngine.create({moduleFactory,masterVolume:.22});
+    // Audition resets its engine while a stream may still be in progress.
+    const engine=engines[Number(streaming)]??=GameboyApuAudioEngine.create({moduleFactory,masterVolume:.22});
     const [apu]=await Promise.all([engine,context.resume()]);
     if(generation!==ticket||!current())return;
     apu.reset();
     return apu;
 }
-const project=bindProject(stop,async current=>{
-  const apu=await prepareApu(generation,current);
+const project=bindProject(stop,async (current,streaming)=>{
+  const apu=await prepareApu(generation,current,streaming);
   if(apu)return {apu,context};
 },restoreAnalyzer,await localProjects());
 const gbsMonitor=createMonitor('gbsMonitor');
@@ -75,11 +80,31 @@ async function startGbs(step,from=0){
   try{
     // Unlock audio within the user gesture, then give the status a paint
     // before compiling a copy or rendering the selected window.
-    const apu=await prepareApu(ticket);
+    const unlimited=$('seconds').value==='unlimited';
+    const apu=await prepareApu(ticket,undefined,unlimited);
     if(ticket!==generation)return;
     await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
     if(ticket!==generation)return;
-    const trace=sequenceView.preview()??($('driverSource').value==='model'?modelTrace:gbsTrace);
+    const preview=sequenceView.preview();
+    if(unlimited){
+      const {bytes,track}=session.tracks.get($('track').value);
+      const next=preview||$('driverSource').value==='model'
+        ?streamApu(bytes,track,profile,preview?sequenceView.programs():undefined)
+        :streamGbs(createGbsDriver(bytes,track));
+      const values=[];
+      const player=gbsPlayer=streamPlayer(context,apu,next,
+        t=>registerSnapshot(values,t.words,t.call?3:0),(state,t)=>{
+          transport(state,streamLabel(state,t));
+          const pos=t.call<gbsTrace.frames.length-1?t.call:null;
+          listing.position(pos);sequenceView.position(pos);
+          gbsMonitor.paint(t.view,t.call,t.call?'PLAY '+t.call:'INIT');
+          if(state==='End')gbsPlayer=null;
+        },error=>{resetGbs();transport('Error',error.message);});
+      if(from)await player.seek(from);
+      if(ticket===generation)step?player.step():player.resume();
+      return;
+    }
+    const trace=preview??($('driverSource').value==='model'?modelTrace:gbsTrace);
     const {frames}=trace;
     const buffer=context.createBuffer(2,frames.at(-1),44100);
     if(!await renderWindow(trace,apu,buffer,()=>ticket===generation,fraction=>{
@@ -147,7 +172,7 @@ function measure(){
   if(!t)return;
   const w=worker=new Worker(new URL('./analyzer/worker.js',import.meta.url),{type:'module'});
   const entry=session.projects.get(t.bytes);
-  const createProject=!entry;
+  const createProject=!entry,unlimited=$('seconds').value==='unlimited';
   const name=key.slice(5).replace(/ #\d+$/,'').split('/').pop();
   $('report').textContent=createProject?'Checking driver and importing tracks…':'Measuring…';
   function finish(message){
@@ -159,7 +184,8 @@ function measure(){
   w.onmessage=({data})=>{
     if(worker!==w)return;
     if(data.error)return finish(data.error);
-    finish(data.seconds+' s · '+data.waveBytes+' Wave RAM byte writes');
+    profile=data.sequence?.profile;
+    finish((unlimited?'Unlimited playback · analysis limited to ':'')+data.seconds+' s · '+data.waveBytes+' Wave RAM byte writes');
     gbsTrace=data.trace;measuredKey=key;
     transport('Ready');
     modelTrace=data.model;
@@ -195,7 +221,7 @@ function measure(){
       entry.source.key=key;
     }
   };
-  w.postMessage({...t,createProject,seconds:Number($('seconds').value)});
+  w.postMessage({...t,createProject,seconds:unlimited?120:Number($('seconds').value)});
 }
 function loadTracks(next,key){
   session=next;
@@ -235,8 +261,7 @@ window.addEventListener('pagehide',()=>{
   version++;
   project.stop();
   clear();
-  engine?.then(apu=>apu.dispose(),()=>{});
-  engine=null;
+  for(const engine of engines.splice(0))engine?.then(apu=>apu.dispose(),()=>{});
   context?.close();
   context=null;
 });

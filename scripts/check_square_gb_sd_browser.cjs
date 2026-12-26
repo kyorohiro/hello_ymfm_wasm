@@ -98,6 +98,16 @@ async function check(engine){
     await page.click('#projectStop');
     await projectTransport('Stopped',['Play','Step +1 tick']);
     await page.waitForSelector('#projectEditor .draftPlaying',{state:'detached'});
+    await page.selectOption('#projectSeconds','unlimited');
+    await page.click('#projectStep');
+    await page.click('#projectStep');
+    assert.match(await page.textContent('#projectStatus'),/PLAY 1 ·/);
+    await page.click('#projectPause');
+    await page.waitForFunction(()=>document.querySelector('#projectStatus').textContent.match(/Playing .*PLAY [2-9]/));
+    await page.click('#projectPause');
+    assert.match(await page.textContent('#projectStatus'),/Paused/);
+    await page.click('#projectStop');
+    await page.selectOption('#projectSeconds','5');
     await page.evaluate(()=>{
       window.projectEditorInstance=()=>window.monaco.editor.getEditors().find(e=>e.getDomNode().closest('#projectEditor'));
       const editor=window.projectEditorInstance();
@@ -228,6 +238,18 @@ async function check(engine){
     assert(!await page.isVisible('#gbsMonitor'));
     await page.click('#gbsPlay');
     await page.waitForFunction(()=>window.starts===2);
+    await page.click('#gbsStop');
+    await page.selectOption('#seconds','unlimited');
+    await page.click('#gbsStep');
+    await page.click('#gbsStep');
+    assert.match(await page.textContent('#gbsStatus'),/PLAY 1 ·/);
+    await page.click('#gbsPause');
+    await page.waitForFunction(()=>document.querySelector('#gbsStatus').textContent.match(/Playing .*PLAY [2-9]/));
+    await page.click('#gbsPause');
+    assert.match(await page.textContent('#gbsStatus'),/Paused/);
+    await page.click('#gbsStop');
+    await page.selectOption('#seconds','30');
+    await transport('Ready',['Play','Step +1 tick']);
     await page.evaluate(()=>{delete window.starts;delete window.good;delete window.previous;});
     assert.equal(await page.locator('[data-panel]').count(),0);
     for(const profile of ['ffl1','ffl3']){
