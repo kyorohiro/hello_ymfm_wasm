@@ -9,6 +9,7 @@ import {codeEffect,channelVoice} from './project/code_settings.js';
 import {example} from './project/code_examples.js';
 import {projectRuntime} from './project/code.js';
 import {convertSequence} from './project/sequence_js.js';
+import {convertEffect} from './project/effect_js.js';
 import {compileProject,newProject,linkTables,runProject,saveInstrument} from './project/files.js';
 import {importProject,projectZip} from './project/archive.js';
 import {streamApu,createDriverInstrument} from './driver/apu.js';
@@ -572,4 +573,77 @@ test('Convert to JS preserves labels, signed shifts and holds. Stop cancels a lo
   await runtime.stop();
   assert.ok(ready.nodes.length&&ready.nodes.every(n=>n.stopped));
   assert.equal(runtime.sounding,false);
+});
+
+for(const profile of ['ffa','ffl1','ffl2','ffl3']){
+  test(profile+' · converted SFX reproduces both channels, loops, lengths and register writes',async t=>{
+    const fs=newProject(profile),path='/sfx/hit.sfx';
+    const text=`CH1 LOOP 3
+CH4 LOOP 256
+CH1 2 27 91 FF 45 FE ; ignored comment
+CH4 1 58 4B
+CH1 1 00 C0 82 00 02
+CH4 ENDLOOP
+CH1 ENDLOOP
+CH1 END`;
+    fs.writeText(path,text);
+    const script=convertEffect(fs,profile,path,text);
+    assert.equal(script.path,'/sfx/hit.js');
+    assert.match(script.source,/volume: 5, direction: "up", pace: 0, shift: 4, width: 7, divisor: 3/);
+    assert.match(script.source,/loop: 256/);
+    assert.ok(!script.source.includes('ignored comment'));
+    t.mock.timers.enable({apis:['setInterval']});
+    async function play(source){
+      const ready=output(),runtime=projectRuntime(fs,ready,assert.fail);
+      try{
+        const done=runtime.run(source);
+        await new Promise(r=>setImmediate(r));
+        for(let i=0;i<500&&runtime.sounding;i++){
+          ready.context.currentTime+=.012;
+          t.mock.timers.tick(12);
+        }
+        assert.ok(!runtime.sounding);
+        await done;
+        assert.equal(ready.nodes.length,257);
+        return ready.writes;
+      }finally{await runtime.stop();}
+    }
+    const original=await play(header+'await gb.playSfx("/sfx/hit.sfx");');
+    fs.writeText(path,'invalid');
+    assert.deepEqual(await play(script.source),original);
+  });
+}
+
+test('SFX conversion preserves stop-only and omitted channels, validates loops and protects drafts',()=>{
+  const fs=newProject('ffl3');
+  const {source,path}=convertEffect(fs,'ffl3','','CH4 END');
+  assert.equal(path,'/sfx/effect.js');
+  assert.match(source,/"END"/);
+  assert.doesNotMatch(source,/ch1/);
+  const stopped=codeEffect(fs,'ffl3',{ch4:['END']});
+  assert.equal(stopped.pulse,null);
+  assert.deepEqual(stopped.noise.bytes,Uint8Array.of(0));
+  fs.writeText(path,source);
+  assert.equal(convertEffect(fs,'ffl3','','CH1 END').path,'/sfx/effect-2.js');
+  assert.throws(()=>convertEffect(fs,'ffl3','','CH1 INCOMPLETE'),/GBS ends/);
+  assert.throws(()=>codeEffect(fs,'ffl3',{ch4:[{loop:'FOREVER'}]}),/Expected LOOP/);
+  assert.throws(()=>codeEffect(fs,'ffa',{ch4:[{loop:1,ticks:5}]}),/Unsupported/);
+  assert.throws(()=>codeEffect(fs,'ffa',{ch4:[{loop:3}]}),/Unclosed LOOP/);
+});
+
+test('Adventure · converted FOREVER repeats on the driver until Code stops',async t=>{
+  const fs=newProject(),ready=output(),runtime=projectRuntime(fs,ready,assert.fail);
+  t.mock.timers.enable({apis:['setInterval']});
+  const {source}=convertEffect(fs,'ffa','','CH4 LOOP FOREVER\nCH4 1 91 32\nCH4 ENDLOOP');
+  const done=runtime.run(source).catch(e=>{if(e.name!=='AbortError')throw e;});
+  await new Promise(r=>setImmediate(r));
+  for(let i=0;i<20;i++){
+    ready.context.currentTime+=.012;
+    t.mock.timers.tick(12);
+  }
+  assert.ok(runtime.sounding);
+  assert.ok(ready.writes.filter(w=>w===0x1232).length>10);
+  await runtime.stop();
+  await done;
+  assert.ok(ready.nodes.every(n=>n.stopped));
 });

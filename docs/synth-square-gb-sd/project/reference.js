@@ -21,6 +21,7 @@ export const apiGroups=[
     ['await gb.playSfx(source)','Play a saved path or {ch1: [...], ch4: [...]}. Resolves when the effect ends or is replaced. Both channels start together.'],
     ['ch1: [{ticks, frequency, sweep, duty}]','Pulse SFX. Frequency is an 11-bit period code (0–2047). Optional sweep and duty are full NR10 and NR11 bytes.'],
     ['ch4: [{ticks, divisor, shift, width}]','Noise SFX. Divisor 0–7, shift 0–15, width 7 or 15. Alternatively supply the NR43 polynomial byte.'],
+    ['{loop: 3}, …, "ENDLOOP"','Repeat channel rows 1–15 or 256 times, including the first pass. Adventure also accepts {loop: "FOREVER"}. Use "END" to stop a channel explicitly.'],
     ['SFX · ticks, volume, direction, pace','CH1 / CH4 rows last 1–223 ticks in Sa・Ga 1, 1–238 elsewhere. Set volume 0–15, direction and pace, or one raw envelope byte.'],
     ['const voice = gb.instrument(source?)','Single-note preview. Defaults to CH1. Accepts an instrument path, or named table settings for Adventure and Sa・Ga 2.'],
     ['const attack = voice.noteOn(note)','Replaces the previous preview. Use gb.noteOn for independent channel playback.'],

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {convertEffect} from './effect_js.js';
 import {bindEffectInspector} from './effect_inspector.js';
 import {playEffect} from './effect_player.js';
 import {destination,parentPath} from './paths.js';
 import {compileEffect,exampleEffect} from './effects.js';
 
-export function bindEffects({audio,save,trigger}){
+export function bindEffects({audio,save,trigger,convert}){
   const $=id=>document.getElementById(id);
   const picker=$('effectFile'),text=$('effectText'),fire=$('effectTrigger'),status=$('effectStatus');
   const preview=$('effectPreview'),repeat=$('effectRepeat');
@@ -80,6 +81,7 @@ export function bindEffects({audio,save,trigger}){
         $('effectGuide').textContent='Repeats until stopped or replaced.';
       status.textContent=queued?'Queued':playing?'Trigger over the sequence':'Select a row to edit its registers';
     }catch(e){status.textContent=e.message;}
+    $('effectConvert').disabled=!input;
     fire.disabled=queued||!input||!playing;
     preview.disabled=blocked||!input;
   }
@@ -109,6 +111,10 @@ export function bindEffects({audio,save,trigger}){
     // Debounce a drag, including edits to an effect that never ends.
     if(restart&&input&&!blocked)startPreview(100);
   }
+  $('effectConvert').onclick=()=>{
+    try{convert(convertEffect(files,profile,picker.value,text.value));}
+    catch(error){status.textContent=error.message;}
+  };
   $('effectNew').onclick=()=>{
     const dir=picker.value?parentPath(picker.value):'/sfx/';
     const name=prompt('Save a copy in '+dir+' or enter /path','effect');

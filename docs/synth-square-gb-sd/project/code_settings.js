@@ -21,8 +21,18 @@ export function codeEffect(fs,profile,source){
     if(!Array.isArray(rows))throw TypeError('Expected SFX rows');
     const pulse=name==='ch1';
     for(const row of rows){
+      if(row==='END'||row==='ENDLOOP'){
+        lines.push(name.toUpperCase()+' '+row);
+        continue;
+      }
+      if(row&&typeof row==='object'&&Object.hasOwn(row,'loop')){
+        fields(row,['loop']);
+        if(row.loop!=='FOREVER'&&!Number.isInteger(row.loop))throw Error('Invalid LOOP count');
+        lines.push(name.toUpperCase()+' LOOP '+row.loop);
+        continue;
+      }
       fields(row,['ticks','envelope','volume','direction','pace',...(pulse?
-        ['sweep','duty','frequency','trigger','lengthEnable']:['polynomial','shift','width','divisor'])]);
+        ['sweep','duty','frequency','trigger','lengthEnable','nr14Unused']:['polynomial','shift','width','divisor'])]);
       const {ticks,volume=10,direction='down',pace=0,width=15,trigger=true,lengthEnable=false}=row;
       range('ticks',ticks,profile==='ffl1'?223:238);
       if(!['up','down'].includes(direction)||![7,15].includes(width)||
@@ -32,7 +42,7 @@ export function codeEffect(fs,profile,source){
       const env=range('envelope',row.envelope??(range('volume',volume,15)<<4|(direction==='up'?8:0)|range('pace',pace,7)));
       const pitch=pulse?range('frequency',row.frequency,2047):0;
       const bytes=pulse?[range('sweep',row.sweep??0),range('duty',row.duty??128),env,
-        pitch&255,pitch>>8|(trigger?128:0)|(lengthEnable?64:0)]:
+        pitch&255,pitch>>8|(range('nr14Unused',row.nr14Unused??0,7)<<3)|(trigger?128:0)|(lengthEnable?64:0)]:
         [env,range('polynomial',row.polynomial??(range('shift',row.shift??4,15)<<4|(width===7?8:0)|range('divisor',row.divisor??3,7)))];
       lines.push(name.toUpperCase()+' '+ticks+' '+bytes.map(v=>v.toString(16).padStart(2,'0')).join(' '));
     }

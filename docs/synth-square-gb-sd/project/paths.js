@@ -21,3 +21,11 @@ export function destination(dir,input,ext=''){
   const path=checkPath(resolvePath(name,dir));
   return ext&&!path.endsWith(ext)?path+ext:path;
 }
+
+export function convertedScript(fs,path,source){
+  const stem=path.slice(0,-4),paths=fs.list().map(f=>f.path.toLowerCase());
+  let target=stem+'.js',n=2;
+  while(paths.some(p=>p===target.toLowerCase()||p.startsWith(target.toLowerCase()+'/')))
+    target=stem+'-'+(n++)+'.js';
+  return {path:target,source};
+}

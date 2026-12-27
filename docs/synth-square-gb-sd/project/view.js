@@ -65,7 +65,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
         }};
     }
   });
-  const effects=bindEffects({audio,
+  const effects=bindEffects({audio,convert:openConverted,
     save(p,data,fresh){
       fs.writeText(p,data);
       if(fresh)tree(p);
@@ -241,14 +241,15 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     if(task)stop();
     current.dirty=true;label();persist();if(!code.active)transport('Edited');
   }
+  function openConverted(file){
+    stop();
+    fs.writeText(file.path,file.source);
+    tree(file.path);current.dirty=true;label();persist();
+    showView('projectCode',file.path);
+  }
   $('projectConvert').onclick=()=>{
-    try{
-      const file=convertSequence(fs,song);
-      stop();
-      fs.writeText(file.path,file.source);
-      tree(file.path);current.dirty=true;label();persist();
-      showView('projectCode',file.path);
-    }catch(error){report(error);}
+    try{openConverted(convertSequence(fs,song));}
+    catch(error){report(error);}
   };
   $('toggleFiles').onclick=()=>{
     const tree=$('projectTree');

@@ -628,6 +628,7 @@ async function check(engine){
     assert.equal(await page.textContent('#effectPreview'),'Preview');
     await page.fill('#effectText','CH4 0 61 32');
     assert.match(await page.textContent('#effectStatus'),/Line 1/);
+    assert(await page.isDisabled('#effectConvert'));
     assert(await page.isDisabled('#effectPreview'));
     await page.fill('#effectText','; hit\nCH4 60 91 32\nCH4 10 81 42');
     await page.evaluate(()=>window.noisePlayed=false);
@@ -692,6 +693,18 @@ async function check(engine){
     await page.evaluate(()=>window.noisePlayed=false);
     await page.click('#codeRun');
     await page.waitForFunction(()=>window.noisePlayed&&document.querySelector('#codeStatus').textContent==='Done');
+    await page.click('[aria-controls=projectSfx]');
+    const effectText=await page.inputValue('#effectText');
+    await page.click('#effectConvert');
+    assert.equal(await page.inputValue('#codeExample'),'/sfx/hit.js');
+    assert.match(await scriptText(),/await gb.playSfx\(\{/);
+    await page.evaluate(()=>window.noisePlayed=false);
+    await page.click('#codeRun');
+    await page.waitForFunction(()=>window.noisePlayed&&document.querySelector('#codeStatus').textContent==='Done');
+    await page.click('[aria-controls=projectSfx]');
+    assert.equal(await page.inputValue('#effectText'),effectText);
+    await page.click('#effectConvert');
+    assert.equal(await page.inputValue('#codeExample'),'/sfx/hit-2.js');
     await page.click('[data-path="/sequences/main.seq"]');
     await page.click('#projectConvert');
     assert.equal(await page.inputValue('#codeExample'),'/sequences/main.js');

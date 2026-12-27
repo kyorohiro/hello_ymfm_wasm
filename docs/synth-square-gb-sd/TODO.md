@@ -1,5 +1,10 @@
 # Square GB SD Synth
 
+## SFX → Code
+
+- [x] CH1 と CH4 の設定、LOOP、ENDLOOP、END を編集可能な gb.playSfx の JS に変換
+- [x] 4版の自作データで変換前後の書き込みとフレーム数を比較。聖剣伝説の無限ループは Stop も確認
+
 ## Sequence → Code
 
 - [x] 4版の Project Sequence を全 CH 分の編集可能な JS に変換。元ファイルと既存 JS を保護

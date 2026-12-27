@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {convertedScript} from './paths.js';
 import {compileParts,compileProject,readSequence} from './files.js';
 import {referenceEntries} from '../sequencer/reference_view.js';
 
@@ -67,9 +68,5 @@ export function convertSequence(fs,path){
     }
   }
   out.push('','seq.play();','');
-  const stem=path.slice(0,-4),paths=fs.list().map(f=>f.path.toLowerCase());
-  let target=stem+'.js',n=2;
-  while(paths.some(p=>p===target.toLowerCase()||p.startsWith(target.toLowerCase()+'/')))
-    target=stem+'-'+(n++)+'.js';
-  return {path:target,source:out.join('\n')};
+  return convertedScript(fs,path,out.join('\n'));
 }

@@ -64,6 +64,11 @@ Project の **Reference → Sequencer** で命令を、**Reference → JS** で 
 
 ## Project → SFX
 
+**Convert to JS** は編集中の効果音を同じフォルダーの JS に書き出し、Code で開く。
+未保存の下書きなら `/sfx/effect.js`、同名のファイルがあれば `-2.js` 以降を使う。
+元のファイルやコメントは変更しない。生成した JS は数値を直接編集して **Run** で試せる。
+試聴用の Repeat は変換しない。未完のデータや構文エラーがある間は変換できない。
+
 **New Project → GBS / ZIP** で[確認した4版](PROBES.md#sfx-import)を開くと、Files → **sfx/** に要求番号順で `001.sfx` から並ぶ。各ファイルをクリックすると CH1 / CH4 の内容を表示する。旧 Project に自動追加はしないので、元の GBS から新規作成する。Project ZIP に取り込んだ効果音も含まれるため、共有時に注意。
 
 聖剣伝説の停止のみの要求は音が出ない。023 と 027 は繰り返すため Stop preview で止める。Sa・Ga2 の 057 はデータが途中で切れており、そのままでは試聴できない。
@@ -158,7 +163,12 @@ await gb.playSfx({
 });
 ```
 
-SFX の duty は NR11 の1バイト全体、frequency は11ビットの周期コード。CH4 は envelope と polynomial の生バイトでも指定できる。ループ命令を使う場合は .sfx を指定する。Code で効果音に置き換えられた音は自動復帰しない。効果音中の同じ CH への打鍵は終了まで保留し、その前に離鍵すると取り消す。
+SFX の duty は NR11 の1バイト全体、frequency は11ビットの周期コード。CH4 は envelope と polynomial の生バイトでも指定できる。NR14 の未使用ビット 3–5 が非ゼロのときだけ、変換時に nr14Unused（0–7）も出力する。
+
+各 CH の配列で、繰り返す行を `{loop: 3}` と `"ENDLOOP"` で囲む。回数は初回を含めて 1–15 または 256。
+聖剣伝説だけは `{loop: "FOREVER"}` も指定できる。停止には Code の Stop を使う。
+`"END"` はその CH の終了命令。Sa・Ga3 のデータでは省略された CH と明示的な END を区別する。
+Code で効果音に置き換えられた音は自動復帰しない。効果音中の同じ CH への打鍵は終了まで保留し、その前に離鍵すると取り消す。
 
 引数を `useSoundChip("gameboy")` にすると DMG Synth の Pulse、Wave、Noise を直接操作できる。
 

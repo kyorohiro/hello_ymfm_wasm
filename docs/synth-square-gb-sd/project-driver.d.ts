@@ -28,10 +28,12 @@ interface SquareVoice extends SquareRelease {
   key?: number;
 }
 type EffectRow = { ticks: number; envelope?: number; volume?: number; direction?: "up"|"down"; pace?: number };
+/** Counts include the first pass. FOREVER is Adventure only. */
+type EffectControl = {loop: number | "FOREVER"} | "ENDLOOP" | "END";
 interface SquareEffect {
   /** Raw NR10, NR11 and 11-bit period code. */
-  ch1?: (EffectRow & {sweep?: number; duty?: number; frequency: number; trigger?: boolean; lengthEnable?: boolean})[];
-  ch4?: (EffectRow & {polynomial?: number; shift?: number; divisor?: number; width?: 7|15})[];
+  ch1?: (EffectControl | EffectRow & {sweep?: number; duty?: number; frequency: number; trigger?: boolean; lengthEnable?: boolean; nr14Unused?: number})[];
+  ch4?: (EffectControl | EffectRow & {polynomial?: number; shift?: number; divisor?: number; width?: 7|15})[];
 }
 type SquareChannel = 0|1|2|3;
 /** Opcode availability and units depend on the driver and channel. See Sequence Reference. */
