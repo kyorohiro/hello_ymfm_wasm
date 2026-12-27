@@ -1,0 +1,18 @@
+{
+  "productName": "Tetorica GB Sound Driver Synth - Square Edition",
+  "version": "0.1.9",
+  "identifier": "net.tetorica.gb-sound-driver-square-synth",
+  "build": { "frontendDist": "../dist" },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [{
+      "title": "Tetorica GB Sound Driver Synth — Square Edition (Experimental)",
+      "width": 1280,
+      "height": 900,
+      "dragDropEnabled": false,
+      "backgroundThrottling": "disabled"
+    }],
+    "security": { "capabilities": [] }
+  },
+  "bundle": { "active": false }
+}

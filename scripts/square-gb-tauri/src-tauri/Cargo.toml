@@ -1,0 +1,16 @@
+[package]
+name = "tetorica-gb-sound-driver-square-synth"
+version = "0.1.9"
+edition = "2021"
+license = "BSD-3-Clause"
+publish = false
+
+[build-dependencies]
+tauri-build = "=2.6.3"
+
+[dependencies]
+tauri = "=2.11.6"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

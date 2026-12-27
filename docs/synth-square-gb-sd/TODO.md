@@ -5,7 +5,8 @@
 - [x] Keyboard の保存音色から CH と音程つきの JS 例を作成し、4版で実行
 - [x] Reference の音域を版ごとに表示
 - [x] Keyboard と Sequence の行試奏で直近の解析結果を共有。編集・Project 切り替え時に破棄
-- [ ] デスクトップ版のオフライン起動準備と動作確認
+- [x] macOS 用 Tauri 開発版のビルド、初期 Project と WASM 出力の自動確認（リポジトリ内 scripts/square-gb-tauri/README.md）
+- [ ] Tauri での実出音、ZIP 保存と復元、Monaco、GBS 解析 Worker、Windows と Linux の検証
 
 ## Code · 楽器演奏
 
