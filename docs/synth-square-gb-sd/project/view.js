@@ -2,7 +2,7 @@
 import {destination,tableKind,instrumentPath} from './paths.js';
 import {bindFileMenu} from './file_menu.js';
 import {bindCode} from './code_view.js';
-import {macroAddress,legendTableAt} from './legend_tables.js';
+import {macroAddress,legendTableAt,legendSymbols} from './legend_tables.js';
 import {compileLegend} from './legend.js';
 import {saveInstrument,projectInstruments,newProject,openProject,saveProject,compileProject,createNoteLookup,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
   sequencePath,tableText,readTable,extensions} from './files.js';
@@ -295,7 +295,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     graph.hidden=waves.hidden=true;
     let kind=tableKind(path);
     if(!kind)return;
-    if(kind==='driver')kind=/^(wave|volume|vibrato)_/.exec(path.split('/').at(-1))?.[1]??kind;
+    if(kind==='driver')kind=/^(wave|volume|vibrato)_/i.exec(path.split('/').at(-1))?.[1]??kind;
     const hint=$('projectHint');
     try{
       const {base,bytes}=readTable(text.value,path);
@@ -323,10 +323,11 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const back=$('backToSequence');
   let tables;
   const linked=()=>tables??=linkTables(fs);
+  const symbols=()=>linked().symbols??=legendSymbols(linked(),current.profile);
   function lookup(line,column){
     if(path!==song)return;
     if(legend()){
-      try{return legendTableAt(linked(),current.profile,channel,line,column);}catch{return;}
+      try{return legendTableAt(linked(),current.profile,channel,line,column,symbols);}catch{return;}
     }
     if(!/^\s*(?:[a-z_]\w*:\s*)?(?:F_)?(?:volume|wave|vibrato)\s/i.test(line))return;
     try{return linked().tableAt(line,channel,column);}catch{return;}
@@ -384,6 +385,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       const profile=current.profile;
       for(const part of Object.values(parts)){
         part.profile=profile;
+        part.legendSymbols=symbols;
         part.compile=ch=>compileLegend(part,ch,profile);
       }
     }
@@ -394,7 +396,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     try{
       loading??=import('../sequencer/editor.js').then(m=>m.createEditor(host,()=>{
         fs.writeText(song,sequenceText(parts));changed();
-      },null,{lookup,open:openTable,read:p=>fs.get(p).data,audition:pickNote}));
+      },null,{lookup,symbols,open:openTable,read:p=>fs.get(p).data,audition:pickNote}));
       editor=await loading;
       if(current!==owner||path!==next)return;
       editor.clear();selectChannel(channel);
@@ -406,6 +408,16 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     const name=prompt('New file in '+dir+' · name or /path');
     if(!name)return;
     try{
+      if(legend()&&['volume','wave','vibrato'].includes(kind)){
+        const dest=destination(dir,name,'.dat'),slash=dest.lastIndexOf('/')+1;
+        const stem=dest.slice(slash,-4);
+        if(!/^\w+$/.test(stem))throw Error('Use letters, numbers and underscores for sequence table names.');
+        const id=kind+'_'+(stem.toLowerCase().startsWith(kind+'_')?stem.slice(kind.length+1):stem);
+        if(linked().files.some(f=>f.path.split('/').pop().toUpperCase()===id.toUpperCase()+'.DAT'))
+          throw Error('Table name already used · '+id);
+        const to=dest.slice(0,slash)+id+'.dat';
+        return commitFile({action:'newTable',to},to);
+      }
       const next=destination(dir,name,kind==='sequences'?'.seq':'.'+extensions[kind]);
       if(fs.list().some(f=>f.path.toLowerCase()===next.toLowerCase()))throw Error('Name already in use');
       let data;
@@ -486,7 +498,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       return group;
     }
     folder('/sequences/','sequences');
-    for(const kind of legend()?['driver']:['volume','vibrato','wave'])folder('/tables/'+kind+'/',kind);
+    for(const kind of legend()?['volume','vibrato','wave','driver']:['volume','vibrato','wave'])folder('/tables/'+kind+'/',kind);
     folder('/instruments/').className='instruments';
     folder('/sfx/');
     folder('/examples/');

@@ -256,7 +256,7 @@ for(const profile of ['ffl1','ffl3']){
 import {newProject,linkTables,auditionProjectNote,readTable} from './project/files.js';
 import {legendInstructions} from './project/legend.js';
 import {legendTableAt} from './project/legend_tables.js';
-import {hover,suggestions} from './sequencer/language.js';
+import {hover,suggestions,signature} from './sequencer/language.js';
 import {sections} from './table_editor.js';
 
 for(const profile of ['ffl1','ffl3']){
@@ -272,7 +272,7 @@ for(const profile of ['ffl1','ffl3']){
     if(!first)assert(legendInstructions(profile,4).has('NOISE'));
     const tables=linkTables(newProject(profile));
     const hit=legendTableAt(tables,profile,1,first?'MACRO $00':'ENVELOPE $00, $50',first?7:15);
-    assert.equal(hit.path,'/tables/driver/volume_lead.dat');
+    assert.equal(hit.path,'/tables/volume/volume_lead.dat');
     const data=newProject(profile).get(hit.path);
     const {base,bytes}=readTable(data.data,data.path);
     assert.equal(sections(bytes,base,profile)[0].jump,base);
@@ -288,7 +288,7 @@ for(const profile of ['ffl1','ffl3']){
     assert(play(notes[1]).some(w=>w>>8===32));
     if(!first)assert.deepEqual(play(notes[2]),play(notes[2],72));
     for(const [name,from,to,n] of [['volume_lead','B2','82',0],['vibrato_lead','03 FD','03 FB',0],['wave_triangle','01','AB',1]]){
-      const path='/tables/driver/'+name+'.dat',before=play(notes[n]);
+      const path='/tables/'+name.split('_')[0]+'/'+name+'.dat',before=play(notes[n]);
       const old=fs.get(path).data;
       fs.writeText(path,old.replace(from,to));
       assert.notDeepEqual(play(notes[n]),before);
@@ -332,4 +332,71 @@ test('I · F5 saves an independent byte without changing the test attack',{skip:
       assert.deepEqual(reads,[0,1,2,3,4]);
     }
   }
+});
+
+import {legendSymbols,legendSuggestions} from './project/legend_tables.js';
+import {fileChange} from './project/file_actions.js';
+import {instrumentFields} from './project/instrument_editor.js';
+
+for(const profile of ['ffl1','ffl3']){
+  const first=profile==='ffl1',song='/sequences/main.seq';
+  test(profile+' · symbolic and legacy table operands give identical writes',()=>{
+    const fs=newProject(profile),named=runProject(fs,song,4);
+    const source=fs.get(song).data;
+    assert.match(source,/volume_lead/);
+    fs.writeText(song,source.replaceAll('volume_lead',first?'$00':'$00, $50')
+      .replaceAll('vibrato_lead',first?'$40':'$00, $51').replace('duty_square','$80')
+      .replace('wave_triangle',first?'0':'$00, $52'));
+    assert.deepEqual(runProject(fs,song,4).trace,named.trace);
+    const op=first?'MACRO':'ENVELOPE',line=op+' volume_lead';
+    const tables=linkTables(fs),symbols=()=>legendSymbols(tables,profile);
+    assert.equal(legendTableAt(tables,profile,1,line,line.length).path,'/tables/volume/volume_lead.dat');
+    const items=legendSuggestions(symbols,legendInstructions(profile,1).get(op),line,line.length);
+    assert(items.some(s=>s.label==='volume_lead'));
+    assert.equal(items.some(s=>s.label==='vibrato_lead'),first);
+    fs.writeText(song,source.replace('volume_lead','wave_triangle'));
+    assert.throws(()=>compileProject(fs,song),/Unknown .* table/);
+  });
+  test(profile+' · allocate, undo, duplicate and play new tables after ZIP round trip',async()=>{
+    let fs=newProject(profile);
+    for(const role of ['volume','vibrato','wave']){
+      const to='/tables/'+role+'/'+role+'_test.dat';
+      const result=fileChange(fs,{action:'newTable',to});
+      assert.deepEqual(result.undo(result.fs).list(),fs.list());
+      fs=fileChange(result.fs,{action:'duplicate',from:to,to:to.replace('_test','_copy')}).fs;
+      const tables=linkTables(fs),entry=legendSymbols(tables,profile).get(role.toUpperCase()+'_COPY');
+      assert(Number.isInteger(entry.value));
+      if(!first&&role!=='wave')assert.equal(tables.bank[entry.base+3]+256*tables.bank[entry.base+4],entry.base);
+      const notes=runProject(fs,song,4).notes;
+      const fields=instrumentFields(notes[role==='wave'?1:0],{profile,notes,tables});
+      assert(fields.some(f=>f.choices.some(([,label])=>label.includes(role+'_copy.dat'))));
+    }
+    fs.writeText(song,fs.get(song).data.replaceAll('_lead','_copy').replace('_triangle','_copy'));
+    assert(runProject(await importProject(projectZip(fs)),song,4).notes.length);
+  });
+}
+test('III · SETUP accepts mixed references and resolves both spans',()=>{
+  const tables=linkTables(newProject('ffl3')),symbols=()=>legendSymbols(tables,'ffl3');
+  for(const [ch,line,bytes] of [[1,'SETUP vibrato_lead, volume_lead, $80, 3',[0,81,0,80,128,3]],
+    [2,'SETUP 128, $00, $51, volume_lead, 0, 3',[128,0,81,0,80,0,3]],
+    [3,'SETUP vibrato_lead, $40, wave_triangle, 3',[0,81,64,0,82,3]]]){
+    const result=compileLegend({base:0x5000,text:line,legendSymbols:symbols},ch,'ffl3');
+    assert.deepEqual(result.rows.get(0x5000).args,bytes);
+    for(const m of line.matchAll(/\w+_\w+/g))
+      assert(legendTableAt(tables,'ffl3',ch,line,m.index).path.endsWith(m[0]+'.dat'));
+  }
+});
+test('III · completion and signature after two named SETUP arguments',()=>{
+  const entries=legendInstructions('ffl3',1);
+  const line='SETUP vibrato_lead, volume_lead, ';
+  assert.equal(signature(line,line.length,entries).signatures[0].parameters[2].label,'duty');
+  assert.equal(suggestions(line,line.length,entries).length,4);
+});
+test('I · legacy driver paths stay usable and ambiguous names fail with the line number',()=>{
+  let fs=newProject('ffl1');
+  const from='/tables/volume/volume_lead.dat',to='/tables/driver/volume_lead.dat';
+  fs=fileChange(fs,{action:'rename',from,to}).fs;
+  assert(runProject(fs,'/sequences/main.seq',4).notes.length);
+  fs=fileChange(fs,{action:'duplicate',from:to,to:from}).fs;
+  assert.throws(()=>compileProject(fs,'/sequences/main.seq'),/Line 3 .*Ambiguous table/);
 });

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {legendSuggestions} from '../project/legend_tables.js';
 import {legendInstructions} from '../project/legend.js';
 import {instructions,suggestions,hover,signature,branchAt,labelUses} from './language.js';
 import {bindReferences} from './references.js';
@@ -23,6 +24,11 @@ export async function createEditor(host,onChange,onLine,tables){
       if(!entries)return {suggestions:[]};
       const line=model.getLineContent(n);
       const items=suggestions(line,column-1,entries,()=>model.getLinesContent());
+      const entry=entries.get(line.trimStart().split(/\s/)[0].toUpperCase());
+      if(entry?.profile&&tables?.symbols){
+        try{items.unshift(...legendSuggestions(tables.symbols,entry,line,column-1));}
+        catch{/* Keep opcode completion available while repairing invalid table bytes. */}
+      }
       return {suggestions:items.map(({label,entry,detail,start,end})=>({
         label,insertText:label,
         kind:entry?m.languages.CompletionItemKind.Keyword:m.languages.CompletionItemKind.Value,
@@ -152,7 +158,7 @@ export async function createEditor(host,onChange,onLine,tables){
     editor.onDidChangeCursorPosition(update);
     editor.onDidChangeModelContent(update);
     editor.onDidChangeModel(update);
-    for(const kind of ['volume','vibrato','wave']){
+    for(const kind of ['volume','vibrato','wave','duty','pan']){
       editor.addAction({
         id:'square-gb.open.'+kind,label:'Open '+kind[0].toUpperCase()+kind.slice(1)+' Table',
         precondition:'squareGBTable == '+kind,contextMenuGroupId:'navigation',contextMenuOrder:1.5,

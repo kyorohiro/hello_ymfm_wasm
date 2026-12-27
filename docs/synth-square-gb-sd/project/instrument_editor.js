@@ -2,13 +2,14 @@
 import {instrumentObject} from './instruments.js';
 import {bindKeyboardTables} from './keyboard_tables.js';
 import {hex} from '../sequencer/tables.js';
-import {macroAddress} from './legend_tables.js';
+import {macroAddress,legendSymbols} from './legend_tables.js';
 
 // The original attack also contains timing and cursor state. Change only the
 // selected field. Never write to the linked bank or the occurrence in the score.
 export function instrumentFields(note,{profile,notes,tables}){
   const first=profile==='ffl1',third=profile==='ffl3',wave=note.ch===3,noise=note.ch===4;
   const fields=[];
+  const named=first||third?[...legendSymbols(tables,profile).values()]:[];
   function add(label,key,values,format=String,mask=255){
     const macro=typeof key==='number';
     const value=macro?note.macros[key]:(note[key]??0)&mask;
@@ -24,11 +25,14 @@ export function instrumentFields(note,{profile,notes,tables}){
     }});
   }
   function table(label,key,kind){
-    // I and III store mixed data in driver regions. Only offer observed
-    // references of the right role, never arbitrary region boundaries.
+    // Include named tables before the first note in the score uses them.
+    // Keep observed references into unnamed or shared data.
     const macro=typeof key==='number';
     const refs=first||third?notes.filter(n=>key!=='wave'||n.ch===3).map(n=>macro?n.macros[key]:n[key]):
       tables.files.filter(f=>f.kind===kind).map(f=>f.base);
+    const role=macro?['volume','vibrato','duty'][key]:kind;
+    for(const s of named)if(s?.role===role&&s.value!==undefined)
+      refs.push(macro?s.value&63:s.base);
     add(label,key,refs,id=>{
       let address=id;
       if(macro){

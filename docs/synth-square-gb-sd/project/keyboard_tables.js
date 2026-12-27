@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {tableKind} from './paths.js';
+import {legendRole,macroAddress} from './legend_tables.js';
 import {readTable} from './files.js';
 import {waveGraph} from '../wave_editor.js';
 import {resizeStep,planCopies} from './resize_tables.js';
 import {tableGraph} from '../table_editor.js';
-import {macroAddress} from './legend_tables.js';
 
 // Stay within the selected stream. A file can contain several unrelated
 // streams, and a jump can leave this file. Only the driver follows jumps.
@@ -12,7 +13,7 @@ export function keyboardTable(note,{tables,profile},kind){
   if(kind==='wave'){
     if(note.ch!==3||note.wave===undefined)return;
     const base=note.wave,file=tables.find(first||third?'driver':'wave',base);
-    if(!file||file.end<base+16||file.kind==='driver'&&!file.path.split('/').at(-1).startsWith('wave_'))
+    if(!file||file.end<base+16||file.kind==='driver'&&legendRole(file.path)!=='wave')
       throw Error('No complete waveform at this address');
     return {base,file,bytes:tables.bank.slice(base,base+16)};
   }
@@ -21,7 +22,7 @@ export function keyboardTable(note,{tables,profile},kind){
     third?note[volume?'env':'mod']:note[kind];
   if(base===undefined)return;
   const file=tables.find(first||third?'driver':kind,base);
-  if(!file||file.kind==='driver'&&!file.path.split('/').at(-1).startsWith(kind+'_'))
+  if(!file||file.kind==='driver'&&legendRole(file.path)!==kind)
     throw Error('No dedicated '+kind+' table at this address');
   let end=base;
   while(end+1<file.end&&tables.bank[end])end+=2;
@@ -35,7 +36,7 @@ export function keyboardTable(note,{tables,profile},kind){
 export function previewTables(plan,dirty){
   if(plan)return plan.files.map(({path,data})=>{
     const {base,bytes}=readTable(data,path);
-    return {kind:path.split('/')[2],base,bytes:[...bytes]};
+    return {kind:tableKind(path),base,bytes:[...bytes]};
   });
   return [...dirty.values()].map(({file,base,bytes})=>({kind:file.kind,base,bytes:[...bytes]}));
 }

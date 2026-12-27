@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {legendSignature} from '../project/legend_tables.js';
 import {lengths as legendLengths} from '../driver/legend_sequence.js';
 import {assemble,commands,lengths,names} from '../sequence_text.js';
 
@@ -79,7 +80,7 @@ function operand(line,offset,entry,end){
 
 export function signature(line,offset,entries){
   const {name,start}=parse(line);
-  const entry=entries.get(name);
+  const entry=legendSignature(entries.get(name),line.slice(start+name.length,offset));
   const current=operand(line,offset,entry,start+name.length);
   if(!current)return;
   const hints={
@@ -166,7 +167,7 @@ export function suggestions(line,offset,entries,allLines){
   if(offset<start)return [];
   const end=start+name.length;
   if(offset<=end)return [...entries.values()].map(entry=>({start,end,label:entry.name,entry}));
-  const entry=entries.get(name);
+  const entry=legendSignature(entries.get(name),line.slice(start+name.length,offset));
   const current=operand(line,offset,entry,end);
   if(!current)return [];
   const {prefix,index}=current;

@@ -122,7 +122,7 @@ liveLoop("lead", async () => {
 同じ CH で再度発音すると前の音を置き換える。CH1/2 は Pulse、CH3 は Wave。Sa・Ga3 は CH4 で Noise も鳴らせる。設定は次の発音から有効。未設定の CH は自作テンプレートの音を使う。
 
 - `gb.setInstrument(CH1, "/instruments/Lead.json")` は保存した設定を読み込む。`await file("/instruments/Lead.json", {type:"json"})` の結果も渡せる。Pulse は CH1 と CH2 の間で使える。異なる音源種別への割り当てはエラーになる。
-- 聖剣伝説・II の例は `gb.setInstrument(CH1,{duty:2, volume:"lead", vibrato:"steady"})`。各表はファイル名の拡張子を除いた名前、フルパス、配列で指定できる。I・III は /tables/driver/ の各版固有のデータを使う。取り込んだデータを使うときは関連するポインターやマクロも含む保存音から始めるのがおすすめ。
+- 聖剣伝説・II の例は `gb.setInstrument(CH1,{duty:2, volume:"lead", vibrato:"steady"})`。各表はファイル名の拡張子を除いた名前、フルパス、配列で指定できる。I・III は /tables/ 以下の各版固有のデータを使う。取り込んだデータを使うときは関連するポインターやマクロも含む保存音から始めるのがおすすめ。
 - `gb.setDuty(CH1, 2)` は Duty コード 0〜3。`gb.setVolume(CH1,[12,0x92])` と `gb.setVibrato(CH1,[3,0,3,253])` の配列は「期間、値」の組。音量は既定で一巡、ビブラートは繰り返す。期間はドライバーの各表の更新単位。253 は符号付きの変化量 −3。I は音量マクロの倍率を level で指定できる。
 - `gb.setWave(CH3, bytes)` は 4 bit × 32 サンプルを上位から詰めた16バイト。`gb.setVolume(CH3,32)` は NR32 の値（0 / 32 / 64 / 96）。I の CH3 は 0〜15 の level を使う。III の CH4 は `gb.setInstrument(CH4,{key:3})` で Noise 表の番号（0〜11）を選ぶ。
 
@@ -228,6 +228,18 @@ I と III は原本のドライバーを実行して Trace を開く。Driver ch
 
 ### Sa・Ga1 と 3 を編集する
 
+**自分の表を使う**　Files → tables/ → volume/ の ＋ で `bright` を作ると、`volume_bright.dat` が開く。グラフを編集して Sequence に戻り、CH1 の音量指定を I なら `MACRO volume_bright`、III なら `ENVELOPE volume_bright` に変更する。Ctrl+Space で候補を選べる。Keyboard の Instrument でも使える。
+
+| 種類 | Sa・Ga1 | Sa・Ga3 |
+| --- | --- | --- |
+| 音量 | `MACRO volume_lead` | `ENVELOPE volume_lead` |
+| 音程変化 | `MACRO vibrato_lead` | `MODULATION vibrato_lead` |
+| CH3 波形 | `WAVE wave_triangle` | `WAVE wave_triangle` |
+
+- 名前は Project の編集用記法。拡張子を省き、英数字とアンダースコアを使う。大文字小文字を区別せず Project 内で一意にする。改名したら参照元の名前も更新する。
+- III の `SETUP vibrato_lead, volume_lead, $80, 3` は CH1 の例。片方だけを下位・上位バイトで書いてもよい。I では `MACRO duty_square` なども使える。
+- 新規表と複製には空き番地を割り当てる。I では音量とビブラートの参照用ポインターも driver/ に作る。作成直後の Undo で両方戻る。波形は16バイト単位。既存 Project のフォルダーや数値指定は維持される。GBS 取込時も命令の数値を保持する。
+
 **Window → Unlimited** は Project と GBS Analyzer の両方で選択できる。初期値は30秒。再生中は少し先の音声だけを生成し、カウンターや変調を継続する。Project は全 CH の END で終了し、ループや終了通知のない GBS は Stop で止める。Analyzer の統計・命令一覧・比較は先頭120秒まで。以降は位置追従を解除し、再生時刻とレジスター表示を更新する。
 
 Sa・Ga1・3 で120秒時点に未到達の経路がある曲は、新規取り込み時に最長10分まで実行して命令と参照表を補う。これは取り込み時の調査範囲。再生時間に上限はない。旧 Project の LIMIT で止まる場合は元の GBS を新しい Project に取り込み直す。編集済みの Project は上書きしない。
@@ -235,11 +247,11 @@ Sa・Ga1・3 で120秒時点に未到達の経路がある曲は、新規取り�
 GBS を開くと別 Project に全曲の冒頭120秒で実行された命令と共有表が入る。Files → sequences/ で曲と CH を選択し、Monaco で変更して Play。Project ZIP を開き直せば GBS なしで再生できる。取り込んだデータの扱いには注意する。
 
 - `NOTE 2, 6` の先頭は半音番号 0–11、末尾は長さコード（I / III は 0–15。I の 15 は $4412 の値に依存し、半音 0 との組だけは新たに発音しない `WAIT_0F`。[追試](PROBES.md#opcode-audit)）。III の CH4 は `NOISE 2, 6` の先頭でノイズ表を引く。数値は10進、$付きは16進。複数バイトの表アドレスは下位、上位の順。分岐はラベル名。
-- `LIMIT` は観測範囲の境界。テンポ変更などでここに達すると、未取得の命令を再生せずエラーで停止する。共有表は tables/driver/ の番地と16進バイトを編集できる。[音長とレジスター制御](SPEC.md#legend-apu)
+- `LIMIT` は観測範囲の境界。テンポ変更などでここに達すると、未取得の命令を再生せずエラーで停止する。共有表は tables/ 内の番地と16進バイトを編集できる。[音長とレジスター制御](SPEC.md#legend-apu)
 - **☰ → New Project… → Template** から原本なしでも始められる。I と III の例は合成したテスト音。音程表は平均律から算出し、波形や変調も独自に作成している。
 - Monaco で命令にマウスを重ねると、CH・版に対応した引数と命令の説明が出る。Ctrl+Space で補完。音長コードの候補には tick 数も表示する。Analyzer の Edit copy は II と Adventure 専用。
 - **NOTE / NOISE → 右クリック → Audition Instrument** で単音試奏。Volume、Vibrato、Wave を開き、グラフを編集して鍵を押し直す。CH4 はどの鍵でも選んだ Noise が鳴る。表の一部しかない音は取得範囲で止まり、試奏欄に理由が出る。
-- I の MACRO（音量・音程）や WAVE、III の ENVELOPE、MODULATION、WAVE、SETUP 内のポインターを Cmd/Ctrl＋クリックすると該当する表へ移動する。新規取込では tables/driver/ 内の volume_、vibrato_、wave_ で始まるファイルがグラフ編集に対応。旧版の番地のみのファイルは16進編集のまま。
+- I の MACRO（音量・音程）や WAVE、III の ENVELOPE、MODULATION、WAVE、SETUP 内のポインターを Cmd/Ctrl＋クリックすると該当する表へ移動する。新規取込では tables/ 内の volume_、vibrato_、wave_ で始まるファイルがグラフ編集に対応。旧版の番地のみのファイルは16進編集のまま。
 
 ## M5 までにできること
 

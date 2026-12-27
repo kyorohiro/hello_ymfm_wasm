@@ -79,13 +79,23 @@ interface SquareSequenceTrack {
   HOLD(lengthCode: number): void;
   LEVEL(gain: number): void;
   CONTROL_F5(byte: number): void;
-  MACRO(selector: number): void;
-  WAVE(waveIndex: number): void;
+  MACRO(selector: number | string): void;
+  WAVE(waveIndex: number | string): void;
   COUNTER(passes: number): void;
   JZ(target: number | string): void;
   ENTRY(target: number | string): void;
   LIMIT(): void;
   SHIFT(shiftCode: number): void;
+  ENVELOPE(volume: string): void;
+  E_ENVELOPE(volume: string): void;
+  MODULATION(vibrato: string): void;
+  SETUP(...args: [
+    ...([] | [tempo: number]),
+    ...([pitch: string] | [pitchLo: number, pitchHi: number]),
+    ...([volume: string, duty: number] | [envLo: number, envHi: number, duty: number]
+      | [level: number, wave: string] | [level: number, waveLo: number, waveHi: number]),
+    routing: number
+  ]): void;
   ENVELOPE(envLo: number, envHi: number): void;
   MODULATION(pitchLo: number, pitchHi: number): void;
   JEQ(byte: number, target: number | string): void;

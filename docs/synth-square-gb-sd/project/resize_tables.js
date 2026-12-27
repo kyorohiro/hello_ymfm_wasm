@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {macroPointers} from '../driver/legend_apu.js';
+import {allocateLegend,legendPath} from './legend_tables.js';
 import {tablePath,tableText} from './files.js';
 
 // Resize only one duration/value stream. Preserve the destination entry if it
@@ -34,21 +34,16 @@ export function resizeStep(bytes,base,first,index,delta){
 export function planCopies(note,{tables,profile},edits){
   const first=profile==='ffl1',third=profile==='ffl3';
   const attack={...note},bank=tables.bank.slice(),files=[],regions=[...tables.files];
-  const free=(base,end)=>!regions.some(f=>base<f.end&&end>f.base);
   function put(role,base,bytes){
     const kind=first||third?'driver':role;
-    const path=tablePath(kind,role+'_copy_'+base.toString(16));
+    const name=role+'_copy_'+base.toString(16);
+    const path=kind==='driver'?legendPath(name):tablePath(kind,name);
     files.push({path,data:tableText(base,bytes)});
     regions.push({kind,path,base,end:base+bytes.length});
     bank.set(bytes,base);
   }
   for(const [kind,{base,bytes}] of edits){
-    let at=0x4000;
-    for(const f of [...regions].sort((a,b)=>a.base-b.base)){
-      if(at+bytes.length<=f.base)break;
-      at=Math.max(at,f.end);
-    }
-    if(at+bytes.length>bank.length)throw Error('No free table space');
+    const {base:at,pointer,slot,index}=allocateLegend(regions,first,kind,bytes.length);
     const copy=bytes.slice();
     if(kind!=='wave'){
       let i=0;
@@ -61,15 +56,10 @@ export function planCopies(note,{tables,profile},edits){
       }
     }
     put(kind,at,copy);
-    if(first&&kind!=='wave'){
-      const slot=kind==='volume'?0:1,start=macroPointers[slot];
-      const limit=slot===0?macroPointers[1]:macroPointers[3];
-      let p=start;
-      while(p+1<limit&&!free(p,p+2))p+=2;
-      if(p+1>=limit)throw Error('No unused '+kind+' macro pointer');
-      put('pointer',p,[at&255,at>>8]);
+    if(pointer!==undefined){
+      put('pointer',pointer,[at&255,at>>8]);
       attack.macros=attack.macros.slice();
-      attack.macros[slot]=(p-start)/2;
+      attack.macros[slot]=index;
     }else attack[third?{volume:'env',vibrato:'mod',wave:'wave'}[kind]:kind]=at;
   }
   const added=regions.slice(tables.files.length);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {expandLegendTables} from './legend_tables.js';
 import {legendInstruction,legendReaders} from '../analyzer/legend.js';
 import {lengths} from '../driver/legend_sequence.js';
 import {hex} from '../sequencer/tables.js';
@@ -80,6 +81,7 @@ export function compileLegend(part,ch,profile){
     // Keep shortened paths from falling through into another block.
     if(key==='LIMIT'&&!tokens.length){pc++;continue;}
     const args=tokens.map(t=>/^\$[A-F\d]{1,2}$/.test(t)?parseInt(t.slice(1),16):/^\d+$/.test(t)?Number(t):t);
+    try{expandLegendTables(profile,ch,key,args,part.legendSymbols??(()=>new Map()));}catch(e){fail(n,e.message);}
     const def=names.get(key)?.find(d=>d.count===args.length&&d.embedded.every((v,j)=>args[j]===v));
     if(!def)fail(n,'Invalid instruction or operands for CH'+ch);
     const operands=args.slice(def.embedded.length);
@@ -139,7 +141,10 @@ export function legendInstructions(profile,ch){
     const [syntax,detail]=controls[name.replace(/^E_/,'')];
     const rows=names.get(name),args=syntax?syntax.split(', '):[];
     const opcode=rows?hex(rows[0].op,2)+(rows.length>1?'–'+hex(rows.at(-1).op,2):''):'Project';
-    const description=detail+(args.includes('lengthCode')?' Length code → ticks · '+lengths[profile].map((v,i)=>i+'→'+v).join(', ')+
+    const example={MACRO:'MACRO volume_lead or MACRO vibrato_lead',ENVELOPE:'ENVELOPE volume_lead',
+      MODULATION:'MODULATION vibrato_lead',WAVE:'WAVE wave_triangle',SETUP:'SETUP '+(ch===2?'128, ':'')+
+        'vibrato_lead, '+(ch===3?'$40, wave_triangle':'volume_lead, $80')+', 3'}[name.replace(/^E_/,'')];
+    const description=detail+(example?' Project table name example · '+(name.startsWith('E_')?'E_':'')+example+'.':'')+(args.includes('lengthCode')?' Length code → ticks · '+lengths[profile].map((v,i)=>i+'→'+v).join(', ')+
       (first?', 15→byte at $4412 (0 means 256).'+(name==='NOTE'?' For key 0 use WAIT_0F instead of NOTE 0, 15.':''):''):'');
     entries.set(name,{profile,ch,name,opcode,args,description,syntax:(name+' '+syntax).trim()});
   }

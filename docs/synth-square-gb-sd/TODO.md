@@ -1,5 +1,11 @@
 # Square GB SD Synth
 
+## Sa・Ga1・3 の表編集
+
+- [x] [名前からマクロ番号・波形番号・番地を解決](project/legend_tables.js)。数値指定と同じ APU 書き込みを [テスト](legend.test.mjs)
+- [x] Files の種類別フォルダー、作成・複製時の空き領域確保、Keyboard の選択肢、Monaco 補完と定義移動
+- [ ] Files の改名時に Sequence 内の参照も更新できるようにする
+
 ## SFX → Code
 
 - [x] CH1 と CH4 の設定、LOOP、ENDLOOP、END を編集可能な gb.playSfx の JS に変換

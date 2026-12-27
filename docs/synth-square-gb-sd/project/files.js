@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {legendPath,legendSymbols} from './legend_tables.js';
 import {createVirtualFileSystem} from '../../js/tetorica_virtual_files/filesystem.js';
 import {defaultScripts} from './code_examples.js';
 import {legendTemplate} from './legend_template.js';
@@ -102,10 +103,12 @@ export function compileProject(fs,path){
 }
 
 export function compileParts(fs,profile,parts,track){
-  const {bank,access,resolveTable}=linkTables(fs);
+  const linked=linkTables(fs),{bank,access,resolveTable}=linked;
   for(const part of Object.values(parts))part.resolveTable=resolveTable;
   const programs={bank,access};
   if(profile==='ffl1'||profile==='ffl3'){
+    let symbols;
+    for(const part of Object.values(parts))part.legendSymbols=()=>symbols??=legendSymbols(linked,profile);
     for(const key of Object.keys(parts))programs[key]=compileLegend(parts[key],Number(key),profile);
   }else Object.assign(programs,compileSong(parts));
   return {track,profile,programs};
@@ -157,7 +160,7 @@ export function newProject(profile='ffa'){
     const {parts,tables}=legendTemplate(profile);
     return projectFiles(profile,[
       {path:'/sequences/main.seq',data:sequenceText(parts)},
-      ...tables.map(({name,address,bytes})=>({path:tablePath('driver',name),data:tableText(address,bytes)}))
+      ...tables.map(({name,address,bytes})=>({path:legendPath(name),data:tableText(address,bytes)}))
     ]);
   }
   if(!['ffa','ffl2'].includes(profile))throw Error('No template for this driver');

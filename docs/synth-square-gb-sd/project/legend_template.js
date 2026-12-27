@@ -29,15 +29,15 @@ export function legendTemplate(profile){
     add('panPointer',0x692f,word(0x5300));
     add('duty_square',0x5200,[0xbf,0,0]);
     add('pan_center',0x5300,[0xff,0,0]);
-    channel(1,'TEMPO 60','LEVEL 12','MACRO $00','MACRO $40','MACRO $80','OCTAVE 2','NOTE 0, 2');
+    channel(1,'TEMPO 60','LEVEL 12','MACRO volume_lead','MACRO vibrato_lead','MACRO duty_square','OCTAVE 2','NOTE 0, 2');
     channel(2);
-    channel(3,'WAVE 0','LEVEL 10','OCTAVE 3','REST 2','NOTE 0, 2');
+    channel(3,'WAVE wave_triangle','LEVEL 10','OCTAVE 3','REST 2','NOTE 0, 2');
   }else{
     add('noise',0x4619,[0x54,0x44,0x34,0x24,0x14,4,0x5b,0x4b,0x3b,0x2b,0x1b,0xb]);
-    channel(1,'DUTY $80','ENVELOPE $00, $50','MODULATION $00, $51','OCTAVE 2','NOTE 0, 3');
+    channel(1,'DUTY $80','ENVELOPE volume_lead','MODULATION vibrato_lead','OCTAVE 2','NOTE 0, 3');
     channel(2,'TEMPO 128');
-    channel(3,'WAVE $00, $52','WAVE_LEVEL $40','MODULATION $00, $51','OCTAVE 3','REST 3','NOTE 0, 3','REST 15');
-    channel(4,'ENVELOPE $00, $50','REST 1','NOISE 3, 8');
+    channel(3,'WAVE wave_triangle','WAVE_LEVEL $40','MODULATION vibrato_lead','OCTAVE 3','REST 3','NOTE 0, 3','REST 15');
+    channel(4,'ENVELOPE volume_lead','REST 1','NOISE 3, 8');
   }
   return {parts,tables};
 }

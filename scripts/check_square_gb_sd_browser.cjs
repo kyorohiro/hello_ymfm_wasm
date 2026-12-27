@@ -853,6 +853,11 @@ async function check(engine){
         await page.click('#backToSequence');
         await page.click('#projectClose');
       }
+      page.once('dialog',dialog=>dialog.accept('bright'));
+      await page.click('#projectList [data-folder="/tables/volume/"] .addFile');
+      await page.waitForSelector('#projectGraph canvas');
+      assert.equal(await page.locator('#projectList [aria-current]').getAttribute('data-path'),
+        '/tables/volume/volume_bright.dat');
       await page.click('#toAnalyzer');
     }
     const analyzer=page.url();

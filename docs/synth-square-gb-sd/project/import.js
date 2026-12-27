@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {legendPath} from './legend_tables.js';
 import {sequenceProfile} from '../analyzer/gbs_sequence.js';
 import {importEffects} from './import_effects.js';
 import {legendParts} from './legend.js';
@@ -60,7 +61,8 @@ export function importTracks(bytes,profile,digest,seconds=120){
     if(!kind){i++;continue;}
     const base=i++;
     while(owners[i]===kind&&roles[i]===roles[base]&&!starts.has(i))i++;
-    entries.push({path:tablePath(kind,(roles[base]?roles[base]+'_':'')+hex(base).slice(1)),
+    const name=(roles[base]?roles[base]+'_':'')+hex(base).slice(1);
+    entries.push({path:kind==='driver'?legendPath(name):tablePath(kind,name),
       data:tableText(base,bytes.subarray(112+base-load,112+i-load))});
   }
   if(sequenceProfile(digest)===profile)entries.push(...importEffects(bytes,profile));

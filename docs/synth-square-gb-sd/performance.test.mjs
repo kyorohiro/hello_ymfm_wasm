@@ -61,7 +61,7 @@ function ensemble(profile){
     parts[3].text=parts[3].text.replace('REST 2\nNOTE 0, 2','NOTE 0, 0');
   }else if(profile==='ffl3'){
     parts[2].text='TEMPO 128\n'+parts[1].text;
-    parts[3].text=parts[3].text.replace('WAVE $00, $52\nWAVE_LEVEL $40','WAVE_LEVEL $40\nWAVE $00, $52').replace('REST 3\nNOTE 0, 3','NOTE 0, 0');
+    parts[3].text=parts[3].text.replace('WAVE wave_triangle\nWAVE_LEVEL $40','WAVE_LEVEL $40\nWAVE wave_triangle').replace('REST 3\nNOTE 0, 3','NOTE 0, 0');
     parts[4].text=parts[4].text.replace('REST 1\nNOISE 3, 8','NOISE 3, 0');
   }else{
     parts[1].text=parts[1].text.replace('C, 24','C, 96');

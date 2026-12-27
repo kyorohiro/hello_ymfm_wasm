@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {installSpuFileContextMenu} from '../../synth-spu/file_context_menu.js';
 import {parentPath,destination,tableKind} from './paths.js';
+import {legendRole} from './legend_tables.js';
 import {fileChange} from './file_actions.js';
 import {instrumentFile} from './instruments.js';
 import {exampleEffect} from './effects.js';
@@ -48,7 +49,8 @@ export function bindFileMenu(root,{project,update,attack,add}){
       }
       const dir=folder(p);
       if(id==='table'){
-        const kind=tableKind(p)??/^\/tables\/(volume|vibrato|wave|driver)\//.exec(dir)?.[1]??
+        const role=tableKind(p)==='driver'?legendRole(p):null;
+        const kind=['volume','wave','vibrato'].includes(role)?role:tableKind(p)??/^\/tables\/(volume|vibrato|wave|driver)\//.exec(dir)?.[1]??
           (['ffl1','ffl3'].includes(profile)?'driver':prompt('Table type · volume, vibrato or wave','volume'));
         if(!kind)return;
         if(!['volume','vibrato','wave','driver'].includes(kind))throw Error('Unknown table type');
