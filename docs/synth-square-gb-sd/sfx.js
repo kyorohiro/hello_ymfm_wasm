@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // One stream per hardware channel. Addresses inside a loop are CPU addresses.
-function decode({base,bytes,sources},first,channel){
+export function decodeEffectStream({base,bytes,sources},profile,channel){
+  const first=profile==='ffl1';
   if(!Number.isInteger(base)||base<0||!(bytes instanceof Uint8Array)||base+bytes.length>65536)
     throw RangeError('Invalid SFX stream');
   const records=[];
@@ -20,7 +21,10 @@ function decode({base,bytes,sources},first,channel){
       loop={index:records.length,count:(op&15)||256};
     }else if(op===(first?0xf0:0xef)){
       const target=take()|(take()<<8);
-      if(!loop||records[loop.index]?.address!==target)throw Error('Unsupported SFX loop target');
+      // FFA 23/27 branch back to the count opcode itself and reload it.
+      if(profile==='ffa'&&loop?.count===4&&records[loop.index]?.address===target+1)
+        loop.count=Infinity;
+      else if(!loop||records[loop.index]?.address!==target)throw Error('Unsupported SFX loop target');
       records.at(-1).repeat=loop;
       loop=null;
     }else{
@@ -109,7 +113,7 @@ export function createSfx(profile,write){
           if(profile==='ffl3'||!voices[i])return voices[i];
           return voice([],channels[i],first);
         }
-        return voice(decode(stream,first,channels[i]),channels[i],first);
+        return voice(decodeEffectStream(stream,profile,channels[i]),channels[i],first);
       });
     },
     tick(nr51,bgm,onRecord){

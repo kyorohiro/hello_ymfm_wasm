@@ -11,6 +11,7 @@
 - [x] [M7.7](SPEC.md#project-effects) 自作効果音を Project で指定し、BGM 再生中に試す操作を追加する
 - [x] [M7.8](PROBES.md#effect-monitor) 効果音の実行行と BGM への復帰を再生位置に合わせて表示する
 - [x] [M7.9](PROBES.md#sfx-keys) 保存した効果音を Project の Keyboard と JavaScript で鳴らす
+- [x] [M7.10](PROBES.md#sfx-import) 4版の GBS から sfx/ を作り、ZIP 往復後に各 ID を原本と照合
 
 ## M6 · Sound Driver を楽器として使う
 

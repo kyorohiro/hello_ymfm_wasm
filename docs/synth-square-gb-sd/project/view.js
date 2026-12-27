@@ -45,7 +45,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
         instrument:note=>createDriverInstrument(null,current.profile,linked,note)};
     }
   });
-  const effects=bindEffects({
+  const effects=bindEffects({audio,
     save(p,data,fresh){
       fs.writeText(p,data);
       if(fresh)tree(p);
@@ -56,7 +56,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const bar=bindTransport($('projectTransport'),'project',chip,keyboard);
   function transport(state,message){
     bar(state,message);
-    effects.transport(state==='Playing'&&!!task?.trigger);
+    effects.transport(state,!!task?.trigger);
   }
   const code=bindCode(audio,source=>{
     const fresh=!fs.get('/index.js');
@@ -66,6 +66,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   },()=>{if(task)stop();});
   const views=panel.querySelectorAll('.projectViews button');
   function showView(id,requested){
+    effects.stopPreview();
     if(id==='projectCode'){
       if(!$(id).hidden)return;
       if(task)stop();

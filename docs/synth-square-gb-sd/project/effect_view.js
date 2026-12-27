@@ -1,10 +1,35 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {playEffect} from './effect_player.js';
 import {compileEffect,exampleEffect} from './effects.js';
 
-export function bindEffects({save,trigger}){
+export function bindEffects({audio,save,trigger}){
   const $=id=>document.getElementById(id);
   const picker=$('effectFile'),text=$('effectText'),fire=$('effectTrigger'),status=$('effectStatus');
-  let profile,files,input,playing=false,draft,shown,queued=false;
+  const preview=$('effectPreview');
+  let profile,files,input,playing=false,draft,shown,queued=false,session,blocked=false;
+  function stopPreview(){
+    if(!session)return;
+    const old=session;
+    session=null;
+    old.sound?.stop();
+    preview.textContent='Preview';
+    preview.disabled=blocked||!input;
+  }
+  preview.onclick=async()=>{
+    if(session)return stopPreview();
+    const token=session={},sample=input;
+    preview.textContent='Stop preview';
+    try{
+      const ready=await audio(()=>session===token,2);
+      if(!ready||session!==token)return;
+      token.sound=playEffect(ready,profile,sample);
+      await token.sound.ended;
+    }catch(error){
+      if(session===token)status.textContent=error.message;
+    }finally{
+      if(session===token)stopPreview();
+    }
+  };
   function renderChannel(node,state){
     const active=state&&state.end==null;
     node.classList.toggle('active',!!active);
@@ -28,26 +53,38 @@ export function bindEffects({save,trigger}){
     renderChannel($('effectNoise'),snapshot?.[4]);
   }
   function update(){
+    fire.hidden=!playing;
+    preview.hidden=playing;
+    $('effectGuide').textContent=picker.value?
+      'Edits update this file. Play it from Keyboard → SFX or Code.':
+      'Save as… adds this draft to Files → sfx/ for Keyboard and Code.';
     input=null;
     try{
-      input=compileEffect(text.value,profile,picker.value||'Scratch');
-      status.textContent=queued?'Queued':playing?'Ready':'Press Play to enable Trigger';
+      input=compileEffect(text.value,profile,picker.value||'Unsaved draft');
+      if(!input.pulse?.sources.size&&!input.noise?.sources.size)
+        $('effectGuide').textContent='Stop request only. This ID has no sound.';
+      else if(/LOOP FOREVER/.test(text.value))
+        $('effectGuide').textContent='Repeats until stopped or replaced.';
+      status.textContent=queued?'Queued':playing?'Trigger over the sequence':'Play the sequence to layer this effect';
     }catch(e){status.textContent=e.message;}
     fire.disabled=queued||!input||!playing;
+    preview.disabled=blocked||!input;
   }
   function select(path){
+    stopPreview();
     picker.value=path;
     text.value=path?files.get(path).data:draft;
     update();
   }
   function list(path){
-    picker.replaceChildren(new Option('Scratch · + New to save',''));
+    picker.replaceChildren(new Option('Unsaved draft',''));
     for(const p of files.list().map(f=>f.path).filter(p=>p.endsWith('.sfx')).sort())
       picker.add(new Option(p,p));
     select(path);
   }
   picker.onchange=()=>select(picker.value);
   text.oninput=()=>{
+    stopPreview();
     if(picker.value)save(picker.value,text.value);
     else draft=text.value;
     update();
@@ -74,8 +111,12 @@ export function bindEffects({save,trigger}){
       list(files.list().find(f=>f.path.endsWith('.sfx'))?.path??'');
     },
     select,
-    transport(active){
-      if(active!==playing){playing=active;update();}
+    stopPreview,
+    transport(state,available){
+      const active=state==='Playing'&&available;
+      const locked=state==='Loading'||state==='Playing';
+      if(locked||state==='Stopped')stopPreview();
+      if(active!==playing||locked!==blocked){playing=active;blocked=locked;update();}
     },
     display
   };

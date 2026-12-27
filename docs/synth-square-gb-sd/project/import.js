@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {sequenceProfile} from '../analyzer/gbs_sequence.js';
+import {importEffects} from './import_effects.js';
 import {legendParts} from './legend.js';
 import {copySong} from '../sequencer/draft.js';
 import {reference,hex} from '../sequencer/tables.js';
@@ -61,5 +63,6 @@ export function importTracks(bytes,profile,digest,seconds=120){
     entries.push({path:tablePath(kind,(roles[base]?roles[base]+'_':'')+hex(base).slice(1)),
       data:tableText(base,bytes.subarray(112+base-load,112+i-load))});
   }
+  if(sequenceProfile(digest)===profile)entries.push(...importEffects(bytes,profile));
   return projectFiles(profile,entries,{digest,seconds,tracks:bytes[4]});
 }

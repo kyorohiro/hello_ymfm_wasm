@@ -198,20 +198,22 @@
 <div id="projectSfx" class="analysisPane" hidden>
 <div class="row">
 <select id="effectFile" aria-label="Sound effect"></select>
-<button id="effectNew">+ New</button>
-<button id="effectTrigger" class="primary" disabled>Trigger</button>
+<button id="effectNew">Save as…</button>
+<button id="effectPreview" class="primary">Preview</button>
+<button id="effectTrigger" hidden class="primary" disabled>Trigger</button>
 <span id="effectStatus" role="status"></span>
 </div>
-<p>Play the sequence above, then trigger an effect. Edits apply on the next trigger.</p>
+<p id="effectGuide"></p>
 <div id="effectMonitor" aria-label="Channel control">
 <div id="effectPulse"><strong>CH1</strong><span>BGM</span><code></code></div>
 <div id="effectNoise"><strong>CH4</strong><span>BGM</span><code></code></div>
 </div>
 <textarea id="effectText" rows="8" spellcheck="false" aria-label="Effect records"></textarea>
-<p>One row per change. Each channel starts on the same PLAY and advances independently.</p>
+<p>Each line sets one channel for a number of ticks. CH1 and CH4 start together.</p>
 <table><thead><tr><th>Channel</th><th>Ticks (decimal)</th><th>Registers (hex bytes)</th></tr></thead>
-<tbody><tr><td>CH1</td><td class="effectRange"></td><td>NR10 NR11 NR12 NR13 NR14</td></tr>
-<tr><td>CH4</td><td class="effectRange"></td><td>NR42 NR43</td></tr></tbody></table>
+<tbody><tr><td>CH1 · Pulse</td><td class="effectRange"></td><td>NR10 NR11 NR12 NR13 NR14</td></tr>
+<tr><td>CH4 · Noise</td><td class="effectRange"></td><td>NR42 NR43</td></tr></tbody></table>
+<p>Repeat rows between <code>CH1 LOOP 3</code> and <code>CH1 ENDLOOP</code> (also CH4). Counts include the first pass. Use 1–15 or 256. <code>END</code> alone after a channel stops it immediately.</p>
 <p id="effectHint"></p>
 </div>
 <div id="projectCode" hidden>

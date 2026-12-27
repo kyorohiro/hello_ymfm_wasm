@@ -375,15 +375,22 @@ async function check(engine){
     await page.locator('#projectSetting button').last().click();
     await page.click('[aria-controls=projectSfx]');
     assert(await page.isDisabled('#effectTrigger'));
+    await page.evaluate(()=>window.noisePlayed=false);
+    await page.click('#effectPreview');
+    await page.waitForFunction(()=>window.noisePlayed);
+    await page.waitForFunction(()=>document.querySelector('#effectPreview').textContent==='Preview');
+    assert.equal(await page.locator('[data-path$=".sfx"]').count(),0);
     page.once('dialog',dialog=>dialog.accept('hit'));
     await page.click('#effectNew');
     assert.equal(await page.inputValue('#effectFile'),'/sfx/hit.sfx');
     await page.fill('#effectText','CH4 0 61 32');
     assert.match(await page.textContent('#effectStatus'),/Line 1/);
+    assert(await page.isDisabled('#effectPreview'));
     await page.fill('#effectText','; hit\nCH4 60 91 32\nCH4 10 81 42');
     await page.evaluate(()=>window.noisePlayed=false);
     await page.click('#projectPlay');
     await page.click('#effectTrigger');
+    assert(await page.isHidden('#effectPreview'));
     await page.waitForFunction(()=>window.noisePlayed&&document.querySelector('#effectStatus').textContent.includes('Triggered'));
     await page.waitForSelector('#effectNoise.active');
     await page.click('#projectPause');
@@ -551,6 +558,17 @@ async function check(engine){
       await page.click('#toAnalyzer');
     }
     const analyzer=page.url();
+    async function importedEffects(count){
+      assert.equal(await page.locator('#projectList [data-path$=".sfx"]').count(),count);
+      await page.click('[data-path="/sfx/001.sfx"]');
+      assert.equal(await page.inputValue('#effectFile'),'/sfx/001.sfx');
+      assert(await page.isEnabled('#effectPreview'));
+      if(count===57){
+        await page.selectOption('#effectFile','/sfx/057.sfx');
+        assert(await page.isDisabled('#effectPreview'));
+      }
+      await page.click('[aria-controls=projectSourceView]');
+    }
     for(const [file,channels] of [[process.env.FFL3_GBS,4],[process.env.FFL1_GBS,3]]){
       if(!file)continue;
       const projects=await page.locator('#projectSelect option').count();
@@ -558,6 +576,7 @@ async function check(engine){
       await open.setFiles(file);
       await page.waitForFunction(n=>document.querySelector('#projectSelect').selectedIndex===n,projects);
       await page.waitForSelector('#projectEditor .monaco-editor');
+      await importedEffects(channels===4?65:36);
       assert.equal(await page.locator('#projectChannels button:visible').count(),channels);
       await page.locator('#projectChannels button').nth(channels-1).click();
       await page.click('#projectPlay');
@@ -1227,6 +1246,7 @@ async function check(engine){
       await page.waitForSelector('#projectEditor .monaco-editor');
       const count=await page.locator('#projectList [data-path$=".seq"]').count();
       assert([19,30].includes(count));
+      await importedEffects(count===19?57:37);
       await page.click('#toAnalyzer');
       assert(await page.isVisible('#projectTree'));
       assert(await page.isVisible('#trace'));

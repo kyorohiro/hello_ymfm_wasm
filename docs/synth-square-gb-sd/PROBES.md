@@ -662,3 +662,23 @@ GBS なしの追試は `node --test docs/synth-square-gb-sd/sfx.test.mjs docs/sy
 
 - [Code テスト](project_code.test.mjs) は4版でレジスター書き込み、再生終了、差し替え、Stop を検査。`node --test docs/synth-square-gb-sd/project_code.test.mjs` で追試できる。
 - [画面テスト](../../scripts/check_square_gb_sd_browser.cjs) は II の Project で A キーによる単独試奏と Code 実行で CH4 の非無音出力を確認し、曲の再生中には画面ボタンからドライバーへの割り込みを確認する。
+
+<a id="sfx-import"></a>
+### M7.10 · GBS の効果音を Files に取り込む
+
+[版と要求欄](#sfx)は従来と同じ。[再現テスト](import_effects.test.mjs) は手元の GBS を使う。アプリやテストにはゲーム由来の効果音を同梱しない。
+
+```sh
+SQUARE_SFX_GBS="/path/ffa.gbs:/path/ffl1.gbs:/path/ffl2.gbs:/path/ffl3.gbs" node --test import_effects.test.mjs
+```
+
+Project を ZIP 化し、再読込した各 .sfx をコンパイル。曲1を INIT して15 PLAY 後に要求し、[CPU 実行](sfx_probe.mjs) と [独自実行](sfx_stream.js) で各 PLAY の APU 書き込み順・値・件数を照合。II は従来と同じ INIT 後の要求欄変更を使う。通常は復帰回を含む4回まで、継続する要求は先頭2048回まで。BGM の書き込みも含む。音声波形や他の曲との全組み合わせは比較していない。
+
+| 版 | Files | 比較 ID 数 | PLAY | 書き込み | 差 |
+|---|---:|---:|---:|---:|---:|
+| 聖剣伝説 | 37 | 37 | 5488 | 14626 | 0 |
+| Sa・Ga1 | 36 | 36 | 1978 | 4905 | 0 |
+| Sa・Ga2 | 57 | 56 | 3005 | 3429 | 0 |
+| Sa・Ga3 | 65 | 65 | 2915 | 3781 | 0 |
+
+聖剣伝説は両側とも即終端の ID が1件。023 の CH4 と 027 の両側はループ先が回数設定の位置で、比較区間内に終了しない。II の 057 は CH1 の1レコード直後でファイルが終わり、終端命令を確認できない。[GBS 実行器](../vgm_analyzer/gbs/driver.js) が範囲外に返す FF は原本のデータとみなさず比較対象から除外した。

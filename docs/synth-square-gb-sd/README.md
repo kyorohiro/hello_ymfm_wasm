@@ -24,9 +24,13 @@ Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause �
 
 ## Project → SFX
 
-1. **SFX** を開き、上の **Play** で曲を開始する。**Trigger** で CH1 と CH4 の短い自作効果音を重ねる。もう一度押すと途中で差し替わる。Pause 中は Resume してから試す。
-2. Scratch の行を編集し、次の Trigger で試す。例えば `CH4 8 91 32` は8回の PLAY にわたるノイズ。長さのみ10進、レジスター値は16進。CH1 と CH4 は同時に始まり、各 CH の行が独立に進む。
-3. **+ New** で現在の内容を `/sfx/名前.sfx` にコピーする。保存後は編集がそのファイルに反映され、Project ZIP に含まれる。Scratch は Project を切り替えると消える。
+**New Project → GBS / ZIP** で[確認した4版](PROBES.md#sfx-import)を開くと、Files → **sfx/** に要求番号順で `001.sfx` から並ぶ。各ファイルをクリックすると CH1 / CH4 の内容を表示する。旧 Project に自動追加はしないので、元の GBS から新規作成する。Project ZIP に取り込んだ効果音も含まれるため、共有時に注意。
+
+聖剣伝説の停止のみの要求は音が出ない。023 と 027 は繰り返すため Stop preview で止める。Sa・Ga2 の 057 はデータが途中で切れており、そのままでは試聴できない。
+
+1. **SFX** を開き、**Preview** で効果音だけを試す。上の **Play** で曲を開始すると **Preview** が **Trigger** に変わる。**Trigger** で CH1 と CH4 の短い自作効果音を重ねる。もう一度押すと途中で差し替わる。Pause 中は Resume してから試す。
+2. Unsaved draft の行を編集し、次の Trigger で試す。例えば `CH4 8 91 32` は8回の PLAY にわたるノイズ。長さのみ10進、レジスター値は16進。CH1 と CH4 は同時に始まり、各 CH の行が独立に進む。
+3. **Save as…** で現在の内容を `/sfx/名前.sfx` にコピーする。保存後は編集がそのファイルに反映され、Project ZIP に含まれる。Unsaved draft は Project を切り替えると消える。
 
 CH1・CH4 の表示が緑になると、効果音がその CH を制御している。Line はファイルの行番号、PLAY はその行を開始した回。BGM に戻ると、復帰した PLAY と最後の行が残る。Pause と Step で追える。編集途中も表示は Trigger 時点の内容。Stop でクリアする。
 
