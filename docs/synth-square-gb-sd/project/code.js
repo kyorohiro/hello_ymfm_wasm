@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {noteToHz} from '../../js/soundchip_pitch.js';
 import {createPlaygroundCodeRuntime} from '../../js/playground_code_runtime.js';
-import {createDriverInstrument} from '../driver/apu.js';
+import {sequenceBuilder} from './sequence_js.js';
+import {streamPlayer} from '../stream_player.js';
+import {streamApu,createDriverInstrument} from '../driver/apu.js';
 import {holdNote} from '../keyboard_view.js';
 import {channelVoice,codeEffect} from './code_settings.js';
 import {codeChannels} from './code_channels.js';
@@ -47,9 +49,10 @@ function makeVoice(fs,profile,source){
 export function projectRuntime(fs,ready,onError,onLog=()=>{},getDirectAudio,editorChannel){
   const profile=JSON.parse(fs.get('/project.json').data).profile;
   // Match Keyboard's single physical audition slot, including across handles.
-  let active,direct,generation=0;
+  let player,active,direct,generation=0;
   const handles=new WeakSet();
   function stop(){
+    player?.stop();player=null;
     const old=active;
     active=null;
     old?.off();
@@ -77,6 +80,17 @@ export function projectRuntime(fs,ready,onError,onLog=()=>{},getDirectAudio,edit
     configure(ch,current?.source,{...current?.changes,[key]:value},current?.releaseFrames);
   }
   const client={
+    createSequence(driver=profile,track=1){
+      if(driver!==profile)throw Error('Sequence requires Project driver '+driver);
+      return sequenceBuilder(fs,profile,track,({programs})=>{
+        const next=streamApu(null,track,profile,programs);
+        channels.stop();stop();ready.reset();
+        player=streamPlayer(ready.context,ready.apu,next,()=>{},state=>{
+          if(state==='End')player=null;
+        },error=>{player=null;onError(error);},{ahead:.08});
+        player.resume();
+      });
+    },
     setInstrument(ch,source,{releaseMs=source?.releaseMs}={}){
       if(source&&typeof source==='object'&&'releaseMs' in source){
         source={...source};
@@ -151,5 +165,5 @@ export function projectRuntime(fs,ready,onError,onLog=()=>{},getDirectAudio,edit
     ensureReady(){},now:()=>ready.context.currentTime,stopSoundChips(){generation++;settings.clear();channels.stop();stop();direct?.stop();direct=null;},
     readFile:fs.createFileReader(),onLog
   });
-  return {...runtime,get draining(){return channels.draining;},get sounding(){return channels.sounding||!!active||!!direct?.sounding;}};
+  return {...runtime,get draining(){return !!player||channels.draining;},get sounding(){return !!player||channels.sounding||!!active||!!direct?.sounding;}};
 }

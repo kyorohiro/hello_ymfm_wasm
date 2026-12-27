@@ -692,6 +692,16 @@ async function check(engine){
     await page.evaluate(()=>window.noisePlayed=false);
     await page.click('#codeRun');
     await page.waitForFunction(()=>window.noisePlayed&&document.querySelector('#codeStatus').textContent==='Done');
+    await page.click('[data-path="/sequences/main.seq"]');
+    await page.click('#projectConvert');
+    assert.equal(await page.inputValue('#codeExample'),'/sequences/main.js');
+    assert.match(await scriptText(),/gb\.createSequence/);
+    await page.click('#codeRun');
+    await page.waitForFunction(()=>window.peak()>.0001);
+    await page.click('#codeStop');
+    await page.click('[data-path="/sequences/main.seq"]');
+    await page.click('#projectConvert');
+    assert.equal(await page.inputValue('#codeExample'),'/sequences/main-2.js');
     await page.click('[aria-controls=projectSetting]');
     await page.locator('#projectSetting button').first().click();
     await page.click('[data-path="/tables/volume/lead.vol"]');

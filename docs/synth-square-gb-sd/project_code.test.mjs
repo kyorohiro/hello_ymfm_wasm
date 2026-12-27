@@ -8,9 +8,10 @@ import {instrumentObject} from './project/instruments.js';
 import {codeEffect,channelVoice} from './project/code_settings.js';
 import {example} from './project/code_examples.js';
 import {projectRuntime} from './project/code.js';
-import {newProject,linkTables,runProject,saveInstrument} from './project/files.js';
+import {convertSequence} from './project/sequence_js.js';
+import {compileProject,newProject,linkTables,runProject,saveInstrument} from './project/files.js';
 import {importProject,projectZip} from './project/archive.js';
-import {createDriverInstrument} from './driver/apu.js';
+import {streamApu,createDriverInstrument} from './driver/apu.js';
 import {holdNote,instrumentExample} from './keyboard_view.js';
 
 function output(){
@@ -521,4 +522,54 @@ test('Monaco suggests only matching Project paths and replaces the quoted argume
   assert.deepEqual(complete('gb.playSfx("|'),['gb.playSfx("/sfx/hit.sfx"']);
   assert.deepEqual(complete('gb.setInstrument(|)'),[]);
   assert.deepEqual(complete('gb.noteOn(CH1, "|")'),[]);
+});
+
+for(const profile of ['ffa','ffl1','ffl2','ffl3']){
+  test(profile+' · converted JavaScript preserves all driver ticks and register writes',async t=>{
+    const fs=newProject(profile),path='/sequences/main.seq';
+    const {track,programs}=compileProject(fs,path);
+    const next=streamApu(null,track,profile,programs);
+    const {source,path:target}=convertSequence(fs,path);
+    assert.equal(target,'/sequences/main.js');
+    assert.match(source,/ch1\.NOTE\(/);
+    fs.writeText(target,source);
+    assert.equal(convertSequence(fs,path).path,'/sequences/main-2.js');
+    fs.writeText(path,'invalid'); // No dependency on the original sequence at Run time.
+    const ready=output(),runtime=projectRuntime(fs,ready,assert.fail);
+    t.after(()=>runtime.stop());
+    t.mock.timers.enable({apis:['setInterval']});
+    await runtime.run(source);
+    assert.ok(ready.nodes.length);
+    for(let i=0;i<1000&&runtime.draining;i++){
+      ready.context.currentTime+=.02;
+      t.mock.timers.tick(20);
+    }
+    assert.equal(runtime.draining,false);
+    const expected=[];
+    let i=0;
+    for(;;){
+      const tick=next();
+      expected.push(...tick.words);
+      assert.ok(Math.abs(ready.nodes[i++].time-(.015+tick.sample/44100))<1e-9);
+      if(tick.done)break;
+    }
+    assert.equal(i,ready.nodes.length);
+    assert.deepEqual(ready.writes.filter(Number.isInteger),expected);
+  });
+}
+
+test('Convert to JS preserves labels, signed shifts and holds. Stop cancels a loop',async t=>{
+  const fs=newProject(),path='/sequences/main.seq';
+  fs.writeText(path,fs.get(path).data.replace('NOTE C, 24\nEND',
+    'loop: SHIFT -1\nNOTE C#, 24 ; comment\nHOLD 12\nSHIFT +1\nJUMP loop'));
+  const {source}=convertSequence(fs,path);
+  assert.match(source,/ch1.label\("loop"\);\nch1.SHIFT\(-1\);/);
+  assert.match(source,/ch1.NOTE\("C#", 24\);/);
+  const ready=output(),runtime=projectRuntime(fs,ready,assert.fail);
+  t.after(()=>runtime.stop());
+  await runtime.run(source);
+  assert.ok(runtime.draining);
+  await runtime.stop();
+  assert.ok(ready.nodes.length&&ready.nodes.every(n=>n.stopped));
+  assert.equal(runtime.sounding,false);
 });

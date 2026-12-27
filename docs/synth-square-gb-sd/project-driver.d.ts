@@ -34,7 +34,82 @@ interface SquareEffect {
   ch4?: (EffectRow & {polynomial?: number; shift?: number; divisor?: number; width?: 7|15})[];
 }
 type SquareChannel = 0|1|2|3;
+/** Opcode availability and units depend on the driver and channel. See Sequence Reference. */
+interface SquareSequenceTrack {
+  label(name: string): void;
+  NOTE(pitch: string, length: number): void;
+  HOLD(length: number): void;
+  REST(length: number): void;
+  OCTAVE(octave: number): void;
+  SHIFT(shift: number): void;
+  VOLUME(address: number | string): void;
+  JUMP(target: number | string): void;
+  REPEAT(target: number | string): void;
+  COUNTER(byte: number): void;
+  VIBRATO(address: number | string): void;
+  DUTY(duty: number): void;
+  STEREO(routing: number): void;
+  REPEAT2(target: number | string): void;
+  COUNTER2(byte: number): void;
+  JUMPIF(byte: number, target: number | string): void;
+  END(): void;
+  F_VOLUME(address: number | string): void;
+  F_JUMP(target: number | string): void;
+  F_REPEAT(target: number | string): void;
+  F_COUNTER(byte: number): void;
+  F_VIBRATO(address: number | string): void;
+  F_DUTY(duty: number): void;
+  F_STEREO(routing: number): void;
+  F_REPEAT2(target: number | string): void;
+  F_COUNTER2(byte: number): void;
+  F_JUMPIF(byte: number, target: number | string): void;
+  TEMPO(byte: number): void;
+  CONTROL_EC(byte: number): void;
+  CONTROL_FC(byte: number): void;
+  F_TEMPO(byte: number): void;
+  VOLUME(level: number): void;
+  WAVE(address: number | string): void;
+  F_VOLUME(level: number): void;
+  F_WAVE(address: number | string): void;
+  NOTE(key: number, lengthCode: number): void;
+  WAIT_0F(): void;
+  REST(lengthCode: number): void;
+  HOLD(lengthCode: number): void;
+  LEVEL(gain: number): void;
+  CONTROL_F5(byte: number): void;
+  MACRO(selector: number): void;
+  WAVE(waveIndex: number): void;
+  COUNTER(passes: number): void;
+  JZ(target: number | string): void;
+  ENTRY(target: number | string): void;
+  LIMIT(): void;
+  SHIFT(shiftCode: number): void;
+  ENVELOPE(envLo: number, envHi: number): void;
+  MODULATION(pitchLo: number, pitchHi: number): void;
+  JEQ(byte: number, target: number | string): void;
+  SETUP(pitchLo: number, pitchHi: number, envLo: number, envHi: number, duty: number, routing: number): void;
+  SKIP(byte: number): void;
+  SETUP(tempo: number, pitchLo: number, pitchHi: number, envLo: number, envHi: number, duty: number, routing: number): void;
+  WAVE_LEVEL(level: number): void;
+  WAVE(waveLo: number, waveHi: number): void;
+  SETUP(pitchLo: number, pitchHi: number, level: number, waveLo: number, waveHi: number, routing: number): void;
+  NOISE(noiseIndex: number, lengthCode: number): void;
+  E_ENVELOPE(envLo: number, envHi: number): void;
+  E_JUMP(target: number | string): void;
+  E_REPEAT(target: number | string): void;
+  E_COUNTER(byte: number): void;
+  E_STEREO(routing: number): void;
+  E_REPEAT2(target: number | string): void;
+  E_COUNTER2(byte: number): void;
+  E_JEQ(byte: number, target: number | string): void;
+}
+interface SquareSequence {
+  track(channel: SquareChannel, base: number, bounded?: boolean): SquareSequenceTrack;
+  play(): void;
+}
 interface ProjectDriver {
+  /** Build a score using this Project's tables and driver clock. */
+  createSequence(profile?: "ffa" | "ffl1" | "ffl2" | "ffl3", track?: number): SquareSequence;
   /** Assign a saved instrument or settings for the next attack. CH4 is III only. */
   setInstrument(ch: SquareChannel, source: string | SquareVoice | {format:string;profile:string;attack:object;tables?:{kind:string;base:number;bytes:number[]}[]}, options?:SquareRelease): void;
   setDuty(ch:0|1, duty:0|1|2|3): void;

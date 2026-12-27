@@ -96,14 +96,18 @@ export function linkTables(fs){
 export function compileProject(fs,path){
   const {profile,format:id}=JSON.parse(fs.get('/project.json').data);
   if(format!==id||!['ffa','ffl2','ffl1','ffl3'].includes(profile))throw Error('Unsupported project');
-  const {bank,access,resolveTable}=linkTables(fs);
   const parts=readSequence(fs.get(path).data,profile);
+  const track=Number(/track-(\d+)\.seq$/.exec(path)?.[1]??1);
+  return compileParts(fs,profile,parts,track);
+}
+
+export function compileParts(fs,profile,parts,track){
+  const {bank,access,resolveTable}=linkTables(fs);
   for(const part of Object.values(parts))part.resolveTable=resolveTable;
   const programs={bank,access};
   if(profile==='ffl1'||profile==='ffl3'){
     for(const key of Object.keys(parts))programs[key]=compileLegend(parts[key],Number(key),profile);
   }else Object.assign(programs,compileSong(parts));
-  const track=Number(/track-(\d+)\.seq$/.exec(path)?.[1]??1);
   return {track,profile,programs};
 }
 

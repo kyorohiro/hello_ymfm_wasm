@@ -16,6 +16,7 @@ import {bindTransport} from '../transport.js';
 import {createDriverInstrument} from '../driver/apu.js';
 import {streamPlayer,streamLabel} from '../stream_player.js';
 import {frame} from '../flow_player.js';
+import {convertSequence} from './sequence_js.js';
 import {streamWithSfx} from '../sfx_stream.js';
 import {bindEffectKeys} from './effect_keys.js';
 import {bindEffects} from './effect_view.js';
@@ -240,6 +241,15 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     if(task)stop();
     current.dirty=true;label();persist();if(!code.active)transport('Edited');
   }
+  $('projectConvert').onclick=()=>{
+    try{
+      const file=convertSequence(fs,song);
+      stop();
+      fs.writeText(file.path,file.source);
+      tree(file.path);current.dirty=true;label();persist();
+      showView('projectCode',file.path);
+    }catch(error){report(error);}
+  };
   $('toggleFiles').onclick=()=>{
     const tree=$('projectTree');
     tree.hidden=!tree.hidden;
@@ -351,7 +361,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     const file=fs.get(path),isSong=path.endsWith('.seq');
     for(const b of $('projectList').querySelectorAll('[data-path]'))b.toggleAttribute('aria-current',b.dataset.path===path);
     $('projectPath').textContent=path;
-    $('projectChannels').hidden=!isSong;
+    $('projectConvert').hidden=$('projectChannels').hidden=!isSong;
     host.hidden=!isSong;text.hidden=isSong;
     graph.hidden=waves.hidden=true;
     const hint=$('projectHint');

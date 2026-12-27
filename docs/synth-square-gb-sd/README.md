@@ -10,6 +10,22 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 `F_VOLUME` や `F_JUMP` は同じ動作で、元の命令バイトを F 系のまま残すための表記。
 対象 CH は Reference で確認できる。[比較と制限](PROBES.md#control-followup)
 
+## Sequence から JavaScript を作る
+
+Project の Files で自作の `.seq` を開き、Sequence の **Convert to JS** を押す。
+同じフォルダーに全 CH を含む `.js` ができ、Code で開く。すでに同名のファイルがあれば
+`-2.js`、`-3.js` と続く。変換時には実行しない。**Run** で再生し、**Stop** で止める。
+変更後は Stop → Run。元の Sequence と JS は別々に編集できる。音色テーブルは同じ Project のものを使う。
+
+- `gb.createSequence(profile, track)` でドライバーと曲番号を指定する。
+- `seq.track(CH1, 0x5000)` は CH1 の先頭アドレスを指定する。元の番地や bounded 指定は維持する。
+- 命令は Reference → Sequence と同じ名前・単位。聖剣伝説と Sa・Ga2 の `NOTE C, 24` は
+  `ch1.NOTE("C", 24);`。Sa・Ga1 と 3 は音高・音長ともに数値コードを使う。
+  `$80` は `0x80`、ラベル定義は `ch1.label("loop");`、参照は `ch1.JUMP("loop");` になる。
+- JS で命令を組み立てたあと、`seq.play();` が全 CH をまとめて開始する。
+  テンポ、HOLD、分岐の処理は Sequence と同じ。無限反復にはドライバーの JUMP を使う。
+  JS の無限ループでは再生開始まで進まない。コメントと再生確認用の Window は引き継がない。
+
 ## Files
 
 ファイルやフォルダーの右クリック、または Shift+F10 でメニューを開く。Escape で閉じる。

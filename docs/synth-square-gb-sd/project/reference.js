@@ -5,6 +5,9 @@ import {example} from './code_examples.js';
 export const apiGroups=[
   ['square-gb · Sound driver',[
     ['const gb = await useSoundChip("square-gb")','Use the active Project driver. CH1 and CH2 are Pulse, CH3 is Wave. Only Sa・Ga 3 supports CH4 Noise notes.'],
+    ['const seq = gb.createSequence(profile?, track?)','Sequence → Convert to JS creates an editable score. Keep the Project driver and table files.'],
+    ['const ch = seq.track(CH1, base, bounded?)','Define each channel once. Keep the original address and bounds. Use Sequence Reference commands as methods, e.g. ch.OCTAVE(3). Use ch.label("loop") for a label.'],
+    ['seq.play()','Compile and start all channels on the driver clock. Stop ends playback. Run again after editing.'],
     ['gb.setInstrument(ch, source, options?)','Assign settings, a saved instrument object or a path such as "/instruments/Lead.json". Keyboard → Use in Code → Object copies the attack and pending edits. Other tables still come from this Project. Changes apply on the next note. Set releaseMs in settings or options.'],
     ['gb.noteOn(ch, note, {loop: false})','Play a name like "E3" or a MIDI number within the driver range. A new note replaces the previous one on that channel. Set loop to true to repeat inline volume rows.'],
     ['gb.noteOff(ch, {releaseMs: 8})','Release the channel. The optional fade overrides the instrument for this note. Use 0 for immediate REST. The fade is a Tetorica feature.'],

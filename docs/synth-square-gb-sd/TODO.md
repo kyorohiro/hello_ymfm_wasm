@@ -1,5 +1,10 @@
 # Square GB SD Synth
 
+## Sequence → Code
+
+- [x] 4版の Project Sequence を全 CH 分の編集可能な JS に変換。元ファイルと既存 JS を保護
+- [x] 自作テンプレートで全 tick の開始時刻と APU 書き込み列を比較。ループ停止とブラウザーからの再変換も確認
+
 ## [Opcode の追試](PROBES.md#opcode-audit)
 
 - [x] 4版86曲の命令取得と未定義値の検査を自動化
