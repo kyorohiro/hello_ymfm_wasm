@@ -20,11 +20,29 @@ Treat permissions as unconfirmed. New work here is BSD-3-Clause.
 * Valley Bell, [SMPSPlay documentation](https://github.com/ValleyBell/SMPSPlay/blob/3753f04e604a5b2ab8e989067d67a5140e5a9f64/Readme.txt).
   Configurable high-level player, not a reference Z80 execution trace.
 * Existing Tetorica [Square GB](../synth-square-gb-sd/) separates driver and analyzer.
-  [FM2612](../synth/) is the future audio backend reference. Archive parsing
+  [FM2612](../synth/) shares the [YM2612 wrapper](../js/ym2612.js). Archive parsing
   reuses the local VGM Analyzer reader and CRC32.
 
 Timing follow-up · [retail update and TempoWait](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L544-L619),
 [duration storage](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L929-L957),
 [initial accumulator](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1802-L1824)
 and [divider and tempo commands](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3168-L3228).
-The monitor models duration changes only, with FixDriverBugs disabled.
+The silent trace models duration changes only, with FixDriverBugs disabled.
+
+
+## FM observations · Sonic Retro retail profile
+
+- [Note update](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L821-L929)
+- [Gate and software modulation](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L952-L1046)
+- [Frequency write order](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1089-L1115)
+- [Pitch calibration](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1384-L1409)
+- [Pan and detune](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3024-L3055)
+- [Volume, hold, fill and transposition](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3172-L3238)
+- [Instrument loading](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3300-L3456)
+- [Modulation setup](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3467-L3509)
+
+Local check on Z80Drv_0925_Final.bin · Compare the 96 pitchWord results
+against little-endian words starting at file offset 0x534. All 96 matched.
+The formula uses a 7,670,454 Hz chip clock, divider 144 and rounded F-numbers.
+This verifies the table only. Modulation phase, gate edges, TL overflow and
+register ordering still need a matched Z80 capture.

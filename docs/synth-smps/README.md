@@ -3,7 +3,7 @@
 Experimental instruction inspector for **Sonic 2 final** music data.
 Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 The bundled synthetic probe demonstrates MOD → CALL → NOTE → RETURN → LOOP
-twice, then END. It contains no game data. This stage is silent.
+twice, then END. It contains no game data. This probe has no FM bank and is silent.
 
 ## Inspect a track
 
@@ -46,16 +46,27 @@ bounds checks are analyzer safeguards.
 Open folder accepts the Sonic 2 retail folder or the full smps-rips tree.
 The folder picker filters out prototype Music_* and Compressed_Data before
 applying input size limits. Select Track monitor → Run trace or Step frame.
-This silent view starts all tracks together. Switching views pauses the
-monitor. The separate instruction cursor does not seek the clock.
+These silent controls start all tracks together. Switching views pauses a
+silent trace and stops an FM audition. The separate instruction cursor does not seek the clock.
 
 One frame is one nominal 60 Hz music update. Tempo initializes the accumulator
 and is added before every frame. Carry advances duration counters. E5 changes
 one divider, EB all dividers, EA changes tempo without resetting the accumulator.
 Explicit duration × divider wraps to eight bits. Implicit duration reuses the
 scaled result. DAC precedes FM then PSG. Wait is the remaining tick count.
-The view omits non-duration work such as modulation and gate processing.
-No sound, register output, PAL correction, previous-song restoration or SFX yet.
+## FM audition
+
+Load an SM2 with a local voice table. In Track monitor, Play FM starts at
+frame zero. Pause freezes the audio clock and Resume continues the queue.
+Stop / Reset returns to frame zero. Voice and Key indicate the driver's
+instrument index and key latch during playback, not measured output amplitude.
+The separate silent trace skips FM writes so it can inspect incomplete banks.
+
+The FM path models 25-byte voices, carrier attenuation, pan, transpose,
+detune, hold, note fill and software modulation. Frame lengths use rounded
+cumulative YM2612 sample counts. The UI follows the AudioContext timeline.
+PSG and DAC still advance silently. PAL correction, previous-song restoration,
+SFX arbitration and cycle-level register delays remain outside this pass.
 
 ## Checks
 
@@ -68,7 +79,7 @@ From the repository root, set S2 to the local Sonic 2 final music directory.
 Omit the browser argument for synthetic-only checks. The optional retail
 browser test expects 31 files. All input stays local.
 
-2026-12-28 · 38 synthetic tests. Chromium and WebKit completed synthetic
+2026-12-28 · 43 synthetic tests. Chromium and WebKit completed synthetic
 checks and selected all 31 retail files from the folder, stepping one frame each.
 The local audit followed 277 tracks until END (92), RESTORE (1) or repeated
 PC, call stack and nonzero loop counters (184). It checked 3,347 branch
@@ -77,6 +88,10 @@ table alignment at EOF and FM voice indices. These are corpus checks, not
 general file constraints. Five different bases were observed. Consistency
 does not independently prove each load address. A separate clock run stopped
 at 7,200 frames per file or earlier on termination (173,258 total, no errors).
+The FM run rendered stereo in memory for those same intervals, with 373,759
+register writes and peak absolute sample 0.32306. Each file exceeded 0.001.
+Browser transport checks used a synthetic single tone, including pause,
+resume, reset and song change. No audio or game files are saved.
 No reference CPU trace or audio equivalence has been established.
 
 [Research and attribution](SOURCES.md) · [Next steps](TODO.md) · [BSD-3-Clause](LICENSE)

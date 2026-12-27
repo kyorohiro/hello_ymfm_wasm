@@ -3,6 +3,7 @@ import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
 import {crc32} from '../vgm_analyzer/stored_zip.js';
 import {cursor, decode, hex, parseSong, step} from './driver.js';
 import {advance,startClock} from './clock.js';
+import {audition} from './audio.js';
 import {probe} from './demo.js';
 
 const byId = id => document.getElementById(id);
@@ -143,15 +144,56 @@ function isMusic(path) {
       /\/Z80\/Sonic The Hedgehog 2\/[^/]+$/i.test(path));
 }
 
-let clock, timer;
+let clock, timer, player, paused=false, busy=false;
+const play=byId('play'), volume=byId('volume');
+volume.oninput=()=>player?.volume(volume.value/100);
+function stopAudio() {
+  player?.close();
+  player=null;
+  busy=paused=false;
+}
+play.onclick=async()=>{
+  const starting=!player;
+  if(starting) resetClock();
+  const finish=error=>{
+    if(player!==session) return;
+    stopAudio();
+    clock.ended=true;
+    if(error) showError(error);
+    renderClock();
+  };
+  let session=player;
+  try {
+    if(starting) session=player=audition(song,volume.value/100,snapshot=>{
+      clock=snapshot;
+      renderClock();
+    },finish);
+    busy=true;
+    renderClock();
+    if(starting) await session.start();
+    else if(paused) await session.resume();
+    else await session.pause();
+    if(session!==player) return;
+    paused=!starting && !paused;
+    busy=false;
+    renderClock();
+  } catch(error) { finish(error); }
+};
 function pause() {
+  if(player) {
+    stopAudio();
+    clock=startClock(song);
+    renderClock();
+  }
   cancelAnimationFrame(timer);
   timer = undefined;
   byId('run').textContent = 'Run trace';
 }
 function renderClock() {
   const tbody = document.querySelector('#clock tbody');
-  for (const id of ['run','frame']) byId(id).disabled = !clock || clock.ended;
+  play.disabled=busy || !clock || !song.voice;
+  play.textContent=busy?'Loading…':!player?'Play FM':paused?'Resume':'Pause';
+  for (const id of ['run','frame']) byId(id).disabled = !!player || !clock || clock.ended;
   byId('restart').disabled = !clock;
   byId('time').textContent = clock ? 'Frame '+clock.frame+' · Tick '+clock.ticks+
     ' · Tempo $'+hex(clock.tempo)+' · Acc $'+hex(clock.accumulator)+
@@ -161,8 +203,8 @@ function renderClock() {
     const tr=tbody.rows[i] ?? tbody.insertRow();
     const event = t.last?.name ?? '—';
     tr.classList.toggle('changed',!t.stopped && t.last && t.lastFrame===clock.frame);
-    const cells=[t.label,t.last ? '$'+hex(t.last.pc,4) : '—',event,
-      t.stopped ? '—' : t.wait || 256,t.divider,t.stopped ? '—' : '$'+hex(t.pc,4),t.stack.length];
+    const cells=[t.label,t.last ? '$'+hex(t.last.pc,4) : '—',event,t.voice ?? '—',t.key==null?'—':t.key?'On':'Off',
+      t.stopped ? '—' : t.wait || 256,t.divider,t.stopped ? '—' : '$'+hex(t.pc,4),t.depth ?? t.stack.length];
     cells.forEach((value,j)=>{
       const cell=tr.cells[j] ?? tr.insertCell();
       if(cell.textContent!==String(value)) cell.textContent=value;

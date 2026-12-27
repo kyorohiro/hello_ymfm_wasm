@@ -8,3 +8,10 @@ export const probe = Uint8Array.of(
   0x81,8,0xe3,
   0xf5,1,0x80,8,0xf2
 );
+
+// Single synthetic voice for register and audio checks.
+export function fmProbe(events=[0xef,0,0xa5,96,0xf2]) {
+  const table=15+events.length;
+  return Uint8Array.of(table,table>>8,2,0,1,128,14,0,0,0,15,0,0,0,0xf2,...events,
+    7,1,1,1,1,31,31,31,31,0,0,0,0,0,0,0,0,15,15,15,15,24,47,56,64);
+}

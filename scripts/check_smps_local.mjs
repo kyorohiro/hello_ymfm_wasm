@@ -4,13 +4,18 @@ import {readFile,readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {parseSong, cursor, step} from '../docs/synth-smps/driver.js';
-import {advance,startClock} from '../docs/synth-smps/clock.js';
+import {createYm2612} from '../docs/js/ym2612.js';
+import factory from '../docs/generated/ym2612_wasm.js';
+import {renderFrame} from '../docs/synth-smps/audio.js';
+import {startClock} from '../docs/synth-smps/clock.js';
 
 const root = process.argv[2];
 if (!root) throw Error('Pass the Sonic 2 final music directory.');
 const files = (await readdir(root)).filter(f=>/\.sm2$/i.test(f)).sort();
 assert.ok(files.length,'No SM2 files');
 const totals = {files:0,tracks:0,loop:0,end:0,restore:0,branches:0,frames:0,failed:0};
+const chip=await createYm2612(factory,{wasmBinary:await readFile(new URL('../docs/generated/ym2612_wasm.wasm',import.meta.url))});
+let peak=0,writes=0;
 const bases = new Map(), flags = new Set();
 for (const [index,name] of files.entries()) {
   try {
@@ -41,8 +46,15 @@ for (const [index,name] of files.entries()) {
         if (c.stopped) totals[row.op===0xe4?'restore':'end']++;
       }
     }
-    const clock=startClock(song);
-    while (!clock.ended && clock.frame<7200) advance(clock);
+    chip.reset();
+    const clock=startClock(song,(...args)=>{ writes++; chip.writeRegister(...args); });
+    let level=0;
+    while (!clock.ended && clock.frame<7200) {
+      const {left,right}=renderFrame(clock,chip);
+      for(let i=0;i<left.length;i++) level=Math.max(level,Math.abs(left[i]),Math.abs(right[i]));
+    }
+    assert.ok(Number.isFinite(level) && level>0.001,'Silent or invalid FM output');
+    peak=Math.max(peak,level);
     totals.frames+=clock.frame;
     totals.files++;
   } catch (error) {
@@ -50,6 +62,8 @@ for (const [index,name] of files.entries()) {
     totals.failed++;
   }
 }
+chip.dispose();
+console.log({peak,writes});
 console.log(totals, 'unique bases',bases.size,'flags',flags.size);
 assert.equal(totals.failed,0);
 assert.equal(totals.tracks,totals.loop+totals.end+totals.restore);

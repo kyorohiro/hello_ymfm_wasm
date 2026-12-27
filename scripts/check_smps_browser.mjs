@@ -2,7 +2,7 @@
 import {chromium,webkit} from 'playwright';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {probe} from '../docs/synth-smps/demo.js';
+import {probe,fmProbe} from '../docs/synth-smps/demo.js';
 import {createStoredZipBytes} from '../docs/vgm_analyzer/stored_zip.js';
 
 const zip = createStoredZipBytes([
@@ -18,9 +18,9 @@ for (const engine of [chromium,webkit]) {
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',async route=>{
       const path = new URL(route.request().url()).pathname;
-      if (!/^\/(synth-smps|vgm_analyzer)\/[a-z_.]+$/.test(path)) return route.abort();
+      if (!/^\/(synth-smps|vgm_analyzer|js|generated)\/[a-z0-9_.]+$/.test(path)) return route.abort();
       await route.fulfill({body:await readFile(new URL('../docs'+path,import.meta.url)),
-        contentType:path.endsWith('.js')?'text/javascript':'text/html'});
+        contentType:path.endsWith('.wasm')?'application/wasm':path.endsWith('.js')?'text/javascript':'text/html'});
     });
     await page.goto('http://localhost/synth-smps/index.html');
     await page.locator('.active').waitFor();
@@ -50,6 +50,24 @@ for (const engine of [chromium,webkit]) {
     await page.waitForSelector('#time:has-text("Halted")');
     await page.click('#restart');
     assert.match(await page.textContent('#time'),/Frame 0/);
+    assert.ok(await page.isDisabled('#play'));
+    await page.setInputFiles('#file',{name:'note.0000.sm2',mimeType:'application/octet-stream',buffer:Buffer.from(fmProbe())});
+    await page.waitForSelector('#play:enabled');
+    await page.click('#play');
+    await page.waitForFunction(()=>document.querySelector('#clock tbody').innerText.includes('On') || document.querySelector('#status').textContent);
+    assert.equal(await page.textContent('#status'),'');
+    await page.click('#play');
+    await page.waitForSelector('#play:has-text("Resume")');
+    const frozen=await page.textContent('#time');
+    await page.waitForTimeout(100);
+    assert.equal(await page.textContent('#time'),frozen);
+    await page.click('#play');
+    await page.waitForFunction(t=>document.querySelector('#time').textContent!==t,frozen);
+    await page.click('#restart');
+    assert.match(await page.textContent('#time'),/Frame 0/);
+    await page.click('#play');
+    await page.selectOption('#songs',{index:0});
+    await page.waitForSelector('#play:disabled:has-text("Play FM")');
     if (process.argv[2]) {
       await page.setInputFiles('#directory',process.argv[2]);
       await page.waitForFunction(()=>document.querySelector('#songs').length===32);

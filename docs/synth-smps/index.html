@@ -53,12 +53,14 @@ a{color:#84d7cc}
 <p id="info"></p>
 <div class="scroll"><table><thead><tr><th>Step</th><th>PC</th><th>Bytes</th><th>Opcode</th><th>Operands</th></tr></thead><tbody></tbody></table></div>
 </section>
-<p>Highlighted row = next instruction. Rows below preview sequential bytes up to a branch. Step follows the selected track only. No audio in this build.</p>
+<p>Highlighted row = next instruction. Rows below preview sequential bytes up to a branch. Step follows the selected track only. Open Track monitor to hear FM.</p>
 </div>
 <section id="clock" hidden>
-<div class="line"><button id="run">Run trace</button><button id="frame">Step frame</button><button id="restart">Reset</button><span id="time"></span></div>
-<p>Silent · 60 updates/s · All tracks advance together. Wait counts duration ticks. Highlight shows a new event.</p>
-<div class="scroll"><table><thead><tr><th>Track</th><th>Last PC</th><th>Event</th><th>Wait</th><th>Divider</th><th>Next PC</th><th>Calls</th></tr></thead><tbody></tbody></table></div>
+<div class="line"><button id="play">Play FM</button><button id="restart">Stop / Reset</button>
+<label>Volume <input id="volume" type="range" min="0" max="100" value="70"></label></div>
+<div class="line"><button id="run">Run trace</button><button id="frame">Step frame</button><span id="time"></span></div>
+<p>Play FM starts from frame 0. PSG and DAC are silent. Run trace and Step frame are silent at 60 updates/s.</p>
+<div class="scroll"><table><thead><tr><th>Track</th><th>Last PC</th><th>Event</th><th>Voice</th><th>Key</th><th>Wait</th><th>Divider</th><th>Next PC</th><th>Calls</th></tr></thead><tbody></tbody></table></div>
 </section>
 <p>Use uncompressed Sonic 2 final music files. If the estimated base is wrong, enter the four-digit Z80 address and reload. <a href="SOURCES.md">Research notes</a></p>
 </main>
