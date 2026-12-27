@@ -31,7 +31,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const reference=bindProjectReference($('projectReference'));
   const lookupNotes=createNoteLookup();
   const attacks=()=>lookupNotes.read(fs,song,seconds.value==='unlimited'?120:Number(seconds.value));
-  const keyboard=bindPerformance($('projectKeyboard'),{chip,audio,shortcuts,
+  const keyboard=bindPerformance($('projectKeyboard'),{chip,audio,shortcuts,saveVoice,
     effectKeys:root=>bindEffectKeys(root,{project:()=>current,audio,send:input=>{
       if(!task?.trigger)throw Error('Sequence ending');
       task.trigger(input);
@@ -43,7 +43,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       try{notes=attacks().notes;}
       catch(e){if(!saved.length)throw e;error='Sequence unavailable · '+e.message;}
       const selected=saved.find(n=>n.instrumentPath===requested)??audition.selected();
-      return {profile:current.profile,channel,call:task?.call,notes:notes.concat(saved),selected,error,
+      return {profile:current.profile,channel,call:task?.call,notes:notes.concat(saved),selected,error,tables:linked(),
         instrument:note=>createDriverInstrument(null,current.profile,linked,note)};
     }
   });
@@ -180,18 +180,23 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       root.append('Output '+['Off','R','L','L + R'][n.pan]);
     }
   });
+  function saveVoice(note){
+    const name=prompt('Instrument name · shares Project tables');
+    if(name===null)return;
+    const {instrumentPath,...attack}=note;
+    const saved=saveInstrument(fs,name,attack);
+    const group=$('projectList').querySelector('.instruments');
+    appendFile(group,saved);
+    group.open=true;
+    current.dirty=true;label();persist();
+    return saved;
+  }
   $('saveInstrument').onclick=()=>{
     const note=audition.selected();
     if(!note)return;
-    const name=prompt('Instrument name · shares Project tables');
-    if(name===null)return;
     try{
-      const saved=saveInstrument(fs,name,note);
-      const group=$('projectList').querySelector('.instruments');
-      appendFile(group,saved);
-      group.open=true;
-      current.dirty=true;label();persist();
-      $('projectKeyStatus').textContent='Saved '+saved;
+      const saved=saveVoice(note);
+      if(saved)$('projectKeyStatus').textContent='Saved '+saved;
     }catch(error){$('projectKeyStatus').textContent=error.message;}
   };
   function pickNote(line){

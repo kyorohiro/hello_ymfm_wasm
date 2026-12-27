@@ -2,6 +2,8 @@
 
 ## 0.1.9 公開後の改善
 
+- [x] [Keyboard で音色を編集・試奏](PROBES.md#keyboard-の音色候補と長押しの試算)、レジスターの推移を確認して別名保存
+
 - [x] Keyboard の保存音色から CH と音程つきの JS 例を作成し、4版で実行
 - [x] Reference の音域を版ごとに表示
 - [x] Keyboard と Sequence の行試奏で直近の解析結果を共有。編集・Project 切り替え時に破棄

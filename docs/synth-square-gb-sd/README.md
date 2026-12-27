@@ -11,6 +11,8 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause 中に試奏する。DMG Synth と同じ Guitar / Bass / Ukulele の配列で、画面のキーまたは対応する PC キーを使う。弦・フレット・オクターブ（−2〜+2）を切り替えられる。Sequence の試奏パネルと Sound Chip でも、同じ配列の PC キー（1〜0、Q〜P、A〜L、Z〜M）を使える。試奏は単音で、離鍵すると止まる。曲の再生位置やファイルは変わらない。
 
 - **Sound Driver** では CH と発音箇所（命令アドレスと PLAY 回）を選ぶ。Sequence で試奏対象を指定していればその発音を優先する。キーを押している間、発音時の設定で変調表を進める。音量表やハードウェアの設定によって途中で無音になることがある。取り込んだ表に不足があれば停止して表示する。[4作品の比較と追試](PROBES.md#held-note)。Unlimited の Project でも候補の抽出は先頭 120 秒まで。Sa・Ga 3 の CH4 はどのキーでも選択した NOISE を鳴らす。
+- **Project → Keyboard → Sound Driver → Instrument** で選んだ発音をもとに、Duty、音量表、ビブラート表、波形などを変更して次の打鍵で試せる。作品と CH によって項目が異なる。Sa・Ga 1・3 の表は現在の曲と保存音色で用途が分かる参照先から選ぶ。**Reset** で選択時に戻る。音や CH を切り替える前に **Save as…** で別名保存する。元の Sequence と表は書き換えず、保存音色も同じ Project の表を参照する。
+- **Driver writes** は MIDI 60 を単音で保持した最初の96回の PLAY を試算する。Period（Noise は NR43）、初期音量または Wave 出力レベル、CH3 の発音時の Wave RAM を表示する。APU 内部の自動減衰や聴感上の音量は含まない。発音時に必要な表が欠ける候補には unavailable と表示する。途中で表が途切れると確認できた区間だけを描き、警告する。
 - Project の Files で保存音色を開き、Keyboard で試奏して **Use in Code → Copy JS** を押す。Code に貼り付けると同じ CH・音色・最後に押した音程を1拍鳴らせる。選択直後は MIDI 60。音色ファイルは同じ Project に必要。Reference → JS で音域を確認できる。
 - **Sound Chip** から Keyboard を開くと、その CH のレジスター設定を使って APU を直接鳴らす。音が出ない場合は出力先、音量、Wave のレベルを確認する。未対応の GBS ではこのモードのみ使える。
 - **Reference** は対応作品ごとに CH を選び、命令名・構文・説明・表示中の Opcode 表記を検索できる。例えば聖剣伝説の CH2 では TEMPO、CH3 では WAVE が見つかる。Reference の CH 選択は編集中の CH を変えない。

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {bindInstrumentEditor} from './project/instrument_editor.js';
 import {chipOutput} from './chip_output.js';
 import {createFretboardState,createFretboardLayout,renderFretboardControls,buildKeyboard,
   setInstrument,setFretPosition,setStringWindowIndex} from '../synth/synth_keyboard.js';
@@ -90,9 +91,15 @@ export function instrumentExample({ch,instrumentPath},midi=60){
   ].join('\n');
 }
 
-export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
+export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys,saveVoice}){
   root.innerHTML=`<div class="row"><div class="modeSwitch"><button>Sound Driver</button><button>Sound Chip</button></div>
     <div class="channels"></div><select aria-label="Note source"></select></div>
+    <div class="voiceEdit" hidden>
+      <div class="row"><strong>Instrument</strong><button class="reset">Reset</button>
+      <button class="save">Save as…</button><span role="status"></span></div>
+      <div class="settings"></div>
+      <details><summary>Driver writes · 96 PLAY calls · MIDI 60</summary><div class="graphs"></div></details>
+    </div>
     <details hidden class="keyExample"><summary>Use in Code</summary>
       <pre></pre><button>Copy JS</button> <span role="status"></span></details>
     <p></p>
@@ -103,9 +110,13 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
   const get=s=>root.querySelector(s),keys=get('.board'),choice=get('select'),status=get('output');
   const [sd,apuMode]=root.querySelectorAll('.modeSwitch button');
   const example=get('.keyExample'),snippet=get('.keyExample pre'),message=get('.keyExample span');
+  const editor=saveVoice&&bindInstrumentEditor(get('.voiceEdit'),note=>{
+    const path=saveVoice(note);
+    if(path)show(false,false,path);
+  },()=>updateExample());
   function updateExample(midi){
-    const note=notes[choice.selectedIndex];
-    example.hidden=!note?.instrumentPath;
+    const note=editor?.note??notes[choice.selectedIndex];
+    example.hidden=!note?.instrumentPath||note!==notes[choice.selectedIndex];
     if(example.hidden)example.open=false;
     snippet.textContent=example.hidden?'':instrumentExample(note,midi);
     message.textContent='';
@@ -144,7 +155,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
     function fail(error){if(token===owner){release();status.textContent=error.message;}}
     if(direct)return chip.play(midi,fail);
     try{
-      const instrument=data.instrument(notes[choice.selectedIndex]);
+      const instrument=data.instrument(editor?.note??notes[choice.selectedIndex]);
       updateExample(midi);
       const ready=await audio(()=>owner===token,2);
       if(token!==owner)return;
@@ -176,7 +187,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
   }
   lower.onclick=()=>{octave--;render();};
   higher.onclick=()=>{octave++;render();};
-  choice.onchange=()=>{release();data.selected=notes[choice.selectedIndex];updateExample();choice.blur();};
+  choice.onchange=()=>{release();data.selected=notes[choice.selectedIndex];editor?.select(data.selected,data);updateExample();choice.blur();};
   function refresh(){
     status.textContent='';
     notes=direct?[]:data.notes.filter(n=>n.ch===ch);
@@ -189,6 +200,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
       if(selected?.ch!==ch)return n.call<=data.call;
       return !selected.instrumentPath&&n.address===selected.address&&n.call===selected.call;
     }));
+    editor?.select(notes[choice.selectedIndex],data);
     updateExample();
     const v=chip.registers(),i=ch-1;
     const muted=!(v[21]&(17<<i))||!(v[5*i+2]&(ch===3?96:248));
