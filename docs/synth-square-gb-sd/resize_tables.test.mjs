@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {resizeStep,planCopies} from './project/resize_tables.js';
-import {keyboardTable} from './project/keyboard_tables.js';
+import {instrumentObject} from './project/instruments.js';
+import {channelVoice} from './project/code_settings.js';
+import {previewTables,keyboardTable} from './project/keyboard_tables.js';
 import {newProject,runProject,linkTables,saveInstrument,projectInstruments} from './project/files.js';
 import {createDriverInstrument} from './driver/apu.js';
 import {traceAttack} from './project/instrument_editor.js';
@@ -42,8 +44,19 @@ for(const profile of ['ffa','ffl1','ffl2','ffl3']){
         }
         edits.set(kind,stream);
       }
+      const stream=keyboardTable(note,data,ch===3?'wave':'volume');
+      stream.bytes[1]^=16;
+      const inline=instrumentObject(profile,note,previewTables(null,new Map([['edit',stream]])));
+      const copied=obj=>traceAttack(channelVoice(fs,profile,ch-1,obj),ch);
+      const bank=data.tables.bank.slice();
+      bank.set(stream.bytes,stream.base);
+      assert.deepEqual(copied(inline),trace(note,{...data.tables,bank}));
       const plan=planCopies(note,data,edits);
       const preview=trace(plan.attack,plan.tables);
+      const object=instrumentObject(profile,plan.attack,previewTables(plan,edits));
+      assert.deepEqual(copied(object),preview);
+      assert.throws(()=>copied({...object,tables:[...object.tables,object.tables[0]]}),/Overlapping/);
+      assert.throws(()=>copied({...object,tables:[{...object.tables[0],bytes:[256]}]}),/table byte/);
       assert.notDeepEqual(preview,trace(note,tables));
       saveInstrument(fs,'Copy'+ch,plan.attack,plan.files);
       const restored=await importProject(projectZip(fs));

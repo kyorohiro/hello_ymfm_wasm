@@ -19,7 +19,7 @@ Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause �
 - **Volume / Vibrato → + Step** は選択区間を直後に複製する。**Delete step** は選択区間を削除する。最後の1区間は削除できない。ループ先を削除すると次の区間（末尾なら直前）へ移す。区間数や戻り先が変わったときは **Save as…** で編集した表と音色を新規保存する。未編集の表は引き続き共有する。元の Sequence の参照先は変わらない。
 - 同じセクション内でループする表が対象。ジャンプのない断片は確認後、コピーの先頭に戻るループを付ける。外部へジャンプする表、空き領域が足りない場合、Sa・Ga 1 のマクロ番号に空きがない場合は区間数を変えて保存できない。
 - **Driver writes** は MIDI 60 を単音で保持した最初の96回の PLAY を試算する。Period（Noise は NR43）、初期音量または Wave 出力レベル、CH3 の発音時の Wave RAM を表示する。APU 内部の自動減衰や聴感上の音量は含まない。発音時に必要な表が欠ける候補には unavailable と表示する。途中で表が途切れると確認できた区間だけを描き、警告する。
-- Project の Files で保存音色を開き、Keyboard で試奏して **Use in Code → Copy JS** を押す。Code に貼り付けると同じ CH・音色・最後に押した音程を1拍鳴らせる。選択直後は MIDI 60。音色ファイルは同じ Project に必要。Reference → JS で音域を確認できる。
+- Project の Files で保存音色を開き、Keyboard で試奏して **Use in Code → Copy JS** を押す。Code に貼り付けると同じ CH・音色・最後に押した音程を1拍鳴らせる。選択直後は MIDI 60。File は保存音色へのパスを使う。Object は発音開始時の設定と編集中のテーブルを含み、保存前の試奏にも使える。どちらも未変更のテーブルは同じ Project の番地を参照する。Reference → JS で音域を確認できる。
 - **Sound Chip** から Keyboard を開くと、その CH のレジスター設定を使って APU を直接鳴らす。音が出ない場合は出力先、音量、Wave のレベルを確認する。未対応の GBS ではこのモードのみ使える。
 - **Reference** は対応作品ごとに CH を選び、命令名・構文・説明・表示中の Opcode 表記を検索できる。例えば聖剣伝説の CH2 では TEMPO、CH3 では WAVE が見つかる。Reference の CH 選択は編集中の CH を変えない。
 

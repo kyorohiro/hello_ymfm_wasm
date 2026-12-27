@@ -4,6 +4,7 @@ import {GAMEBOY_CODE_METHODS} from '../synth-dmg/code_endpoint.js';
 import {apiGroups} from './project/reference.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {instrumentObject} from './project/instruments.js';
 import {codeEffect,channelVoice} from './project/code_settings.js';
 import {example} from './project/code_examples.js';
 import {projectRuntime} from './project/code.js';
@@ -467,6 +468,12 @@ for(const profile of ['ffa','ffl2','ffl1','ffl3']){
       const before=out.nodes.length;
       await runtime.run('setBpm(240);\n'+instrumentExample({ch,instrumentPath},45));
       assert(out.nodes.length>before);
+      for(let i=0;i<50&&runtime.sounding;i++)await new Promise(r=>setTimeout(r,10));
+      assert(!runtime.sounding);
+      const attack=notes.find(n=>n.ch===ch);
+      const start=out.nodes.length;
+      await runtime.run('setBpm(240);\n'+instrumentExample(attack,45,instrumentObject(profile,attack)));
+      assert(out.nodes.length>start);
       for(let i=0;i<50&&runtime.sounding;i++)await new Promise(r=>setTimeout(r,10));
       assert(!runtime.sounding);
     }

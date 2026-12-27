@@ -817,3 +817,19 @@ AudioContext.currentTime まで進んだ最後の位置だけを表示する。�
 
 通知は同一区間の再読も数える。途中終了の1件は両方で同じエラーになった。
 これは表示処理が独自ドライバーの出力を変えていないことの検査で、原作との比較ではない。
+
+## Keyboard から Code へ音色をコピーする（2026-12-27）
+
+[Keyboard](keyboard_view.js) で File を選ぶと保存した音色を参照する。Object では
+[発音時の状態](project/instruments.js) と [編集分](project/keyboard_tables.js) を渡す。
+区間数を変えたときは移動後のループ先と Sa・Ga 1 のポインターも含む。
+[Code](project/code_settings.js) は CH ごとの作業領域にだけ変更を適用する。
+未変更の番地は Project に依存するため、別の Project への移植には Project ZIP を使う。
+
+- [テンプレート検査](resize_tables.test.mjs) で同じ長さの編集と区間数変更の両方を試し、
+  96 PLAY の音程・音量・初期波形を試奏と比較。[Code 実行検査](project_code.test.mjs) は File と Object 両方を実行する。
+- 手元の4作品の GBS を importTracks で取り込み、各 .seq を runProject で30秒分解析。
+  各 CH の先頭の発音を MIDI 60 で createDriverInstrument と channelVoice の両方に渡し、
+  noteOn と続く95 tick の書き込み列を順序込みで比較。上表と同じ86曲272件中271件が最後まで一致。
+  Sa・Ga 2 の track-13.seq CH1 は双方で6 PLAY 後に vibrato の $7A0D が不足。欠損を補完せず以後の比較は保留。
+  この比較はコピー前後の一致を調べるもの。原作との一致は判定していない。

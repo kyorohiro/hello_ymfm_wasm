@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {instrumentObject} from './instruments.js';
 import {bindKeyboardTables} from './keyboard_tables.js';
 import {hex} from '../sequencer/tables.js';
 import {macroAddress} from './legend_tables.js';
@@ -158,7 +159,9 @@ export function bindInstrumentEditor(root,save,change){
   root.querySelector('.save').onclick=()=>{
     try{save(tables.copy?.attack??draft,tables.copy?.files);}catch(e){message.textContent=e.message;}
   };
-  return {performance(){
+  return {object(){
+    return instrumentObject(data.profile,tables.copy?.attack??draft,tables.snapshot());
+  },performance(){
     const monitor=tables.monitor();
     const voice=data.instrument(tables.copy?.attack??draft,{...tables.tables,onTableStep:monitor.onTableStep});
     return {voice,monitor};

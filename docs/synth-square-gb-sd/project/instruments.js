@@ -41,6 +41,13 @@ export function readInstrument(file,profile){
   return {...n,instrumentPath:path};
 }
 
+export function instrumentObject(profile,{instrumentPath,...attack},tables=[]){
+  const value={format,profile,attack};
+  readInstrument({path:'Keyboard',data:JSON.stringify(value)},profile);
+  if(tables.length)value.tables=tables;
+  return value;
+}
+
 export function instrumentFile(name,profile,attack){
   const path='/instruments/'+name.trim().normalize('NFC')+'.json';
   if(!instrumentPath.test(path))throw Error('Use 1–48 letters, digits, spaces, _ or -');

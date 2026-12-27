@@ -157,7 +157,12 @@ async function check(engine){
     const duty=voice.getByLabel('Duty');
     const oldDuty=await duty.inputValue(),newDuty=oldDuty==='64'?'128':'64';
     await duty.selectOption(newDuty);
-    assert(await page.isHidden('#projectKeyboard .keyExample'));
+    const sourceMode=page.locator('#projectKeyboard .keyExample select');
+    assert.equal(await sourceMode.inputValue(),'Object');
+    assert(await sourceMode.evaluate(select=>select.options[0].disabled));
+    const edited=await page.textContent('#projectKeyboard .keyExample pre');
+    assert(edited.includes('"duty": '+newDuty)&&edited.includes('gb.noteOn(CH1, 45)'));
+    assert(!edited.includes('Lead.json'));
     await voice.getByText('Reset',{exact:true}).click();
     assert.equal(await duty.inputValue(),oldDuty);
     await duty.selectOption(newDuty);

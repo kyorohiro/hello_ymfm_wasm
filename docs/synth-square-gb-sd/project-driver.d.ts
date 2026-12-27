@@ -36,7 +36,7 @@ interface SquareEffect {
 type SquareChannel = 0|1|2|3;
 interface ProjectDriver {
   /** Assign a saved instrument or settings for the next attack. CH4 is III only. */
-  setInstrument(ch: SquareChannel, source: string | SquareVoice | {format:string;profile:string;attack:object}, options?:SquareRelease): void;
+  setInstrument(ch: SquareChannel, source: string | SquareVoice | {format:string;profile:string;attack:object;tables?:{kind:string;base:number;bytes:number[]}[]}, options?:SquareRelease): void;
   setDuty(ch:0|1, duty:0|1|2|3): void;
   setVolume(ch:0|1|3, table:SquareVolume): void;
   setVolume(ch:2, level:number): void;

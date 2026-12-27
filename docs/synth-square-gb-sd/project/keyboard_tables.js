@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {readTable} from './files.js';
 import {waveGraph} from '../wave_editor.js';
 import {resizeStep,planCopies} from './resize_tables.js';
 import {tableGraph} from '../table_editor.js';
@@ -28,6 +29,15 @@ export function keyboardTable(note,{tables,profile},kind){
   const jumpSize=first?2:3;
   if(!tables.bank[end]&&end+jumpSize<=file.end)end+=jumpSize;
   return {file,base,bytes:tables.bank.slice(base,end)};
+}
+
+// Include relocated loops and macro pointers only when preview allocated them.
+export function previewTables(plan,dirty){
+  if(plan)return plan.files.map(({path,data})=>{
+    const {base,bytes}=readTable(data,path);
+    return {kind:path.split('/')[2],base,bytes:[...bytes]};
+  });
+  return [...dirty.values()].map(({file,base,bytes})=>({kind:file.kind,base,bytes:[...bytes]}));
 }
 
 export function bindKeyboardTables(root,onEdit){
@@ -136,6 +146,10 @@ export function bindKeyboardTables(root,onEdit){
     },get dirty(){return dirty.size>0;},
     get resized(){return !!(plan||error);},
     get copy(){return plan;},
+    snapshot(){
+      if(error)throw error;
+      return previewTables(plan,dirty);
+    },
     get tables(){
       if(error)throw error;
       if(plan)return plan.tables;

@@ -108,10 +108,10 @@ export function holdNote({context,apu},instrument,midi,fail,monitor){
   return stop;
 }
 
-export function instrumentExample({ch,instrumentPath},midi=60){
+export function instrumentExample({ch,instrumentPath},midi=60,source=instrumentPath){
   return [
     'const gb = await useSoundChip("square-gb");',
-    'gb.setInstrument(CH'+ch+', '+JSON.stringify(instrumentPath)+');',
+    'gb.setInstrument(CH'+ch+', '+JSON.stringify(source,null,2)+');',
     'gb.noteOn(CH'+ch+', '+midi+');',
     'await beat(1);',
     'gb.noteOff(CH'+ch+');'
@@ -130,6 +130,8 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys,sav
       <details><summary>Driver writes · 96 PLAY calls · MIDI 60</summary><div class="graphs"></div></details>
     </div>
     <details hidden class="keyExample"><summary>Use in Code</summary>
+      <label>Source <select aria-label="JS source"><option>File</option><option>Object</option></select></label>
+      <small>Uses shared tables in this Project. Object includes unsaved edits.</small>
       <pre></pre><button>Copy JS</button> <span role="status"></span></details>
     <p></p>
     <div class="row"><div class="instrument"></div><div class="position"></div><div class="strings"></div></div>
@@ -143,12 +145,23 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys,sav
     const path=saveVoice(note,files);
     if(path)show(false,false,path);
   },()=>updateExample());
-  function updateExample(midi){
-    const note=editor?.note??notes[choice.selectedIndex];
-    example.hidden=editor?.dirty||!note?.instrumentPath||note!==notes[choice.selectedIndex];
-    if(example.hidden)example.open=false;
-    snippet.textContent=example.hidden?'':instrumentExample(note,midi);
-    message.textContent='';
+  const format=get('.keyExample select'),copy=get('.keyExample button');
+  let lastKey=60,preferObject=false;
+  format.onchange=()=>{preferObject=format.value==='Object';updateExample();format.blur();};
+  function updateExample(midi=lastKey){
+    lastKey=midi;
+    const note=editor?.note;
+    example.hidden=!note;
+    snippet.textContent=message.textContent='';
+    if(!note){example.open=false;return;}
+    const file=note.instrumentPath&&!editor.dirty&&note===notes[choice.selectedIndex];
+    format.options[0].disabled=!file;
+    format.value=file&&!preferObject?'File':'Object';
+    try{
+      const source=format.value==='File'?note.instrumentPath:editor.object();
+      snippet.textContent=instrumentExample(note,midi,source);
+      copy.disabled=false;
+    }catch(e){copy.disabled=true;message.textContent=e.message;}
   }
   get('.keyExample button').onclick=async()=>{
     const source=snippet.textContent;
@@ -216,7 +229,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys,sav
   }
   lower.onclick=()=>{octave--;render();};
   higher.onclick=()=>{octave++;render();};
-  choice.onchange=()=>{release();data.selected=notes[choice.selectedIndex];editor?.select(data.selected,data);updateExample();choice.blur();};
+  choice.onchange=()=>{release();data.selected=notes[choice.selectedIndex];editor?.select(data.selected,data);updateExample(60);choice.blur();};
   function refresh(){
     status.textContent='';
     notes=direct?[]:data.notes.filter(n=>n.ch===ch);
@@ -230,7 +243,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys,sav
       return !selected.instrumentPath&&n.address===selected.address&&n.call===selected.call;
     }));
     editor?.select(notes[choice.selectedIndex],data);
-    updateExample();
+    updateExample(60);
     const v=chip.registers(),i=ch-1;
     const muted=!(v[21]&(17<<i))||!(v[5*i+2]&(ch===3?96:248));
     get('p').textContent=busy?'Pause or stop playback to audition.':direct?
