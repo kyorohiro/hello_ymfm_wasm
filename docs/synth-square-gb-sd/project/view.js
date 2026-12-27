@@ -2,7 +2,7 @@
 import {bindCode} from './code_view.js';
 import {macroAddress,legendTableAt} from './legend_tables.js';
 import {compileLegend} from './legend.js';
-import {saveInstrument,projectInstruments,newProject,openProject,saveProject,compileProject,runProject,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
+import {saveInstrument,projectInstruments,newProject,openProject,saveProject,compileProject,createNoteLookup,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
   sequencePath,tablePath,tableText,readTable,extensions} from './files.js';
 import {bindAudition} from '../sequencer/audition.js';
 import {hex} from '../sequencer/tables.js';
@@ -29,6 +29,8 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const shortcuts=createPerformanceKeys();
   const chip=bindChip($('projectChip'),current=>audio(current,2),shortcuts);
   const reference=bindProjectReference($('projectReference'));
+  const lookupNotes=createNoteLookup();
+  const attacks=()=>lookupNotes.read(fs,song,seconds.value==='unlimited'?120:Number(seconds.value));
   const keyboard=bindPerformance($('projectKeyboard'),{chip,audio,shortcuts,
     effectKeys:root=>bindEffectKeys(root,{project:()=>current,audio,send:input=>{
       if(!task?.trigger)throw Error('Sequence ending');
@@ -38,7 +40,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       if(direct)return {profile:current.profile};
       const saved=projectInstruments(fs,current.profile);
       let notes=[],error;
-      try{notes=runProject(fs,song,seconds.value==='unlimited'?120:Number(seconds.value)).notes;}
+      try{notes=attacks().notes;}
       catch(e){if(!saved.length)throw e;error='Sequence unavailable · '+e.message;}
       const selected=saved.find(n=>n.instrumentPath===requested)??audition.selected();
       return {profile:current.profile,channel,call:task?.call,notes:notes.concat(saved),selected,error,
@@ -197,7 +199,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     try{
       const call=task?.call??0;
       stop();
-      const notes=projectNotes(runProject(fs,song,seconds.value==='unlimited'?120:Number(seconds.value)),channel,line);
+      const notes=projectNotes(attacks(),channel,line);
       audition.select(notes,call);
       const focus=notes.length?$('projectAudition'):$('projectClose');
       focus.focus();
@@ -212,6 +214,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     transport('Stopped');
   }
   function changed(){
+    lookupNotes.clear();
     tables=null;
     if(path===song)audition.close();
     else{audition.release();$('projectLimit').textContent='';}
@@ -445,6 +448,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       stop();
       editor?.clear();parts=null;
     }
+    lookupNotes.clear();
     chip.clear();current=entry;
     tabs[3].hidden=entry.profile!=='ffl3';
     ({fs,song,channel}=entry);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {newProject,openProject,saveProject,runProject,projectNotes,auditionProjectNote,tableText,linkTables,sequencePath} from './project/files.js';
+import {newProject,openProject,saveProject,runProject,createNoteLookup,projectNotes,auditionProjectNote,tableText,linkTables,sequencePath} from './project/files.js';
 import {importTracks} from './project/import.js';
 
 for(const profile of ['ffa','ffl2'])test(profile+' named tables survive a standalone roundtrip',()=>{
@@ -103,4 +103,19 @@ for(const profile of ['ffa','ffl2'])test(profile+' instrument audition uses the 
   assert.match(short.limit,/Missing volume byte at \$4202/);
   fs.writeText('/tables/volume/lead.vol',tableText(0x4200,[2,0x72,0,0,0x42]));
   assert.equal(play(first).ticks.length,180);
+});
+
+test('Keyboard and line auditions reuse one analysis until an edit or window change',()=>{
+  let calls=0;
+  const cache=createNoteLookup((...args)=>{calls++;return runProject(...args);});
+  const fs=newProject('ffa'),path='/sequences/main.seq';
+  const first=cache.read(fs,path,5);
+  assert.equal(cache.read(fs,path,5),first);
+  assert.deepEqual(projectNotes(first,1,5),projectNotes(runProject(fs,path,5),1,5));
+  assert(!first.programs.bank);
+  cache.clear();
+  assert.notEqual(cache.read(fs,path,5),first);
+  cache.read(fs,path,30);
+  cache.read(newProject('ffl3'),path,30);
+  assert.equal(calls,4);
 });

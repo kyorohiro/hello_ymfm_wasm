@@ -10,7 +10,7 @@ import {projectRuntime} from './project/code.js';
 import {newProject,linkTables,runProject,saveInstrument} from './project/files.js';
 import {importProject,projectZip} from './project/archive.js';
 import {createDriverInstrument} from './driver/apu.js';
-import {holdNote} from './keyboard_view.js';
+import {holdNote,instrumentExample} from './keyboard_view.js';
 
 function output(){
   const writes=[],nodes=[];
@@ -453,3 +453,22 @@ test('JS reference covers the driver, runtime declarations and direct DMG endpoi
   for(const method of GAMEBOY_CODE_METHODS)
     assert.ok(docs[2].includes(method),method);
 });
+
+for(const profile of ['ffa','ffl2','ffl1','ffl3']){
+  test(profile+' · Use in Code plays saved attacks on their own channels',async t=>{
+    const fs=newProject(profile);
+    const notes=runProject(fs,'/sequences/main.seq',5).notes;
+    const out=output(),runtime=projectRuntime(fs,out,assert.fail);
+    t.after(()=>runtime.stop());
+    const clock=setInterval(()=>{out.context.currentTime+=.05;},10);
+    t.after(()=>clearInterval(clock));
+    for(const ch of new Set(notes.map(n=>n.ch))){
+      const instrumentPath=saveInstrument(fs,'Voice'+ch,notes.find(n=>n.ch===ch));
+      const before=out.nodes.length;
+      await runtime.run('setBpm(240);\n'+instrumentExample({ch,instrumentPath},45));
+      assert(out.nodes.length>before);
+      for(let i=0;i<50&&runtime.sounding;i++)await new Promise(r=>setTimeout(r,10));
+      assert(!runtime.sounding);
+    }
+  });
+}

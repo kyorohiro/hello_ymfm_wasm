@@ -373,3 +373,8 @@ h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
 #jsReference dt{font:13px/1.55 monospace;color:#095f54}
 #jsReference dd{margin:0}
 @container (max-width:590px){#jsReference dl>div{grid-template-columns:1fr}}
+
+.performance select{min-width:0;max-width:100%}
+.keyExample{margin:4px 0}
+.keyExample summary{cursor:pointer;color:#095f54;font-weight:bold}
+.keyExample pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;margin:6px 0}

@@ -149,6 +149,10 @@ async function check(engine){
     await page.keyboard.down('a');
     await page.waitForFunction(()=>window.peak()>.0001);
     await page.keyboard.up('a');
+    await page.click('#projectKeyboard .keyExample summary');
+    const snippet=await page.textContent('#projectKeyboard .keyExample pre');
+    assert(snippet.includes('gb.setInstrument(CH1, "/instruments/Lead.json")'));
+    assert(snippet.includes('gb.noteOn(CH1, 45)'));
     await page.click('[aria-controls=projectCode]');
     await page.waitForSelector('#codeEditor .monaco-editor');
     assert(await page.isHidden('#projectTransport'));

@@ -80,9 +80,21 @@ export function holdNote({context,apu},instrument,midi,fail){
   return stop;
 }
 
+export function instrumentExample({ch,instrumentPath},midi=60){
+  return [
+    'const gb = await useSoundChip("square-gb");',
+    'gb.setInstrument(CH'+ch+', '+JSON.stringify(instrumentPath)+');',
+    'gb.noteOn(CH'+ch+', '+midi+');',
+    'await beat(1);',
+    'gb.noteOff(CH'+ch+');'
+  ].join('\n');
+}
+
 export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
   root.innerHTML=`<div class="row"><div class="modeSwitch"><button>Sound Driver</button><button>Sound Chip</button></div>
     <div class="channels"></div><select aria-label="Note source"></select></div>
+    <details hidden class="keyExample"><summary>Use in Code</summary>
+      <pre></pre><button>Copy JS</button> <span role="status"></span></details>
     <p></p>
     <div class="row"><div class="instrument"></div><div class="position"></div><div class="strings"></div></div>
     <div class="row"><div class="octave"><button aria-label="Lower octave">−</button> Octave <b></b> <button aria-label="Raise octave">+</button></div>
@@ -90,6 +102,24 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
     <div class="board"></div>`;
   const get=s=>root.querySelector(s),keys=get('.board'),choice=get('select'),status=get('output');
   const [sd,apuMode]=root.querySelectorAll('.modeSwitch button');
+  const example=get('.keyExample'),snippet=get('.keyExample pre'),message=get('.keyExample span');
+  function updateExample(midi){
+    const note=notes[choice.selectedIndex];
+    example.hidden=!note?.instrumentPath;
+    if(example.hidden)example.open=false;
+    snippet.textContent=example.hidden?'':instrumentExample(note,midi);
+    message.textContent='';
+  }
+  get('.keyExample button').onclick=async()=>{
+    const source=snippet.textContent;
+    try{
+      await navigator.clipboard.writeText(source);
+      if(snippet.textContent===source)message.textContent='Copied';
+    }catch{
+      window.getSelection().selectAllChildren(snippet);
+      message.textContent='Press Ctrl+C or ⌘C to copy';
+    }
+  };
   const pads=effectKeys?.(root);
   let effects=false;
   const [lower,higher]=root.querySelectorAll('.octave button');
@@ -115,6 +145,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
     if(direct)return chip.play(midi,fail);
     try{
       const instrument=data.instrument(notes[choice.selectedIndex]);
+      updateExample(midi);
       const ready=await audio(()=>owner===token,2);
       if(token!==owner)return;
       if(!ready)return release();
@@ -145,7 +176,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
   }
   lower.onclick=()=>{octave--;render();};
   higher.onclick=()=>{octave++;render();};
-  choice.onchange=()=>{release();data.selected=notes[choice.selectedIndex];choice.blur();};
+  choice.onchange=()=>{release();data.selected=notes[choice.selectedIndex];updateExample();choice.blur();};
   function refresh(){
     status.textContent='';
     notes=direct?[]:data.notes.filter(n=>n.ch===ch);
@@ -158,6 +189,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
       if(selected?.ch!==ch)return n.call<=data.call;
       return !selected.instrumentPath&&n.address===selected.address&&n.call===selected.call;
     }));
+    updateExample();
     const v=chip.registers(),i=ch-1;
     const muted=!(v[21]&(17<<i))||!(v[5*i+2]&(ch===3?96:248));
     get('p').textContent=busy?'Pause or stop playback to audition.':direct?

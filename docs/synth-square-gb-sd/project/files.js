@@ -111,6 +111,22 @@ export function runProject(fs,path,seconds){
   return {...modelWindow(null,track,profile,seconds,programs),programs};
 }
 
+// Cache only attack snapshots and source locations, never the APU trace or table bank.
+export function createNoteLookup(run=runProject){
+  let last;
+  return {
+    clear(){last=null;},
+    read(fs,path,seconds){
+      if(last?.fs===fs&&last.path===path&&last.seconds===seconds)return last.result;
+      const {notes,programs}=run(fs,path,seconds);
+      const result={notes,programs:{}};
+      for(const ch of [1,2,3,4])if(programs[ch])result.programs[ch]={lines:programs[ch].lines};
+      last={fs,path,seconds,result};
+      return result;
+    }
+  };
+}
+
 export function projectNotes(result,ch,line){
   const program=result.programs[ch];
   return result.notes.filter(n=>n.ch===ch&&program.lines.get(n.address)===line);

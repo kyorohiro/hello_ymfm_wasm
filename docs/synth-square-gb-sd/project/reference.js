@@ -6,7 +6,7 @@ export const apiGroups=[
   ['square-gb · Sound driver',[
     ['const gb = await useSoundChip("square-gb")','Use the active Project driver. CH1 and CH2 are Pulse, CH3 is Wave. Only Sa・Ga 3 supports CH4 Noise notes.'],
     ['gb.setInstrument(ch, source, options?)','Assign settings, a saved instrument object or a path such as "/instruments/Lead.json". Changes apply on the next note. Set releaseMs in settings or options.'],
-    ['gb.noteOn(ch, note, {loop: false})','Play a name like "E3" or MIDI 0–127. A new note replaces the previous one on that channel. Set loop to true to repeat inline volume rows.'],
+    ['gb.noteOn(ch, note, {loop: false})','Play a name like "E3" or a MIDI number within the driver range. A new note replaces the previous one on that channel. Set loop to true to repeat inline volume rows.'],
     ['gb.noteOff(ch, {releaseMs: 8})','Release the channel. The optional fade overrides the instrument for this note. Use 0 for immediate REST. The fade is a Tetorica feature.'],
     ['gb.setDuty(ch, duty)','CH1 / CH2 square wave. Codes 0, 1, 2, 3 select 12.5%, 25%, 50%, 75%.'],
     ['gb.setVolume(ch, volume)','Pulse or Noise envelope, e.g. {initial: 9, direction: "down", pace: 6}. Initial volume 0–15, direction "up" or "down", pace 0–7 (0 holds).'],
@@ -89,7 +89,7 @@ export function bindProjectReference(root){
       const row=add(list,'div');
       add(row,'dt',syntax);
       add(row,'dd',description);
-      return {row,text:[title,syntax,description].join(' ').toLowerCase()};
+      return {row,get text(){return (title+' '+syntax+' '+row.lastChild.textContent).toLowerCase();}};
     });
     return {group,rows};
   });
@@ -102,5 +102,14 @@ export function bindProjectReference(root){
     js.querySelector('[role=status]').hidden=sections.some(({group})=>!group.hidden);
     js.scrollTop=0;
   };
-  return reference;
+  const limits=groups.querySelector('dd');
+  const intro=limits.textContent;
+  return (profile,ch)=>{
+    const pulse=profile==='ffl1'?'36–95':'36–120';
+    const wave=profile==='ffl1'?'24–83':profile==='ffl3'?'24–108':pulse;
+    limits.textContent=intro+' MIDI range for this Project · Pulse '+pulse+', Wave '+wave+
+      (profile==='ffl3'?'. Noise ignores pitch.':'.');
+    input.oninput();
+    reference(profile,ch);
+  };
 }

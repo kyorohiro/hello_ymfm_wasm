@@ -1,5 +1,12 @@
 # Square GB SD Synth
 
+## 0.1.9 公開後の改善
+
+- [x] Keyboard の保存音色から CH と音程つきの JS 例を作成し、4版で実行
+- [x] Reference の音域を版ごとに表示
+- [x] Keyboard と Sequence の行試奏で直近の解析結果を共有。編集・Project 切り替え時に破棄
+- [ ] デスクトップ版のオフライン起動準備と動作確認
+
 ## Code · 楽器演奏
 
 - [x] CH 指定の発音・離鍵、音色と効果音のファイル・オブジェクト指定、複数 liveLoop と WASM の出力検証
