@@ -101,8 +101,15 @@ export function createSfx(profile,write){
   let voices=[];
   return {
     start({pulse,noise}){
-      voices=[pulse,noise].map((stream,i)=>stream==null?null:
-        voice(decode(stream,first,channels[i]),channels[i],first));
+      voices=[pulse,noise].map((stream,i)=>{
+        // III skips a null pointer. For other profiles an omitted active
+        // channel is shorthand for a stream containing only the terminator.
+        if(stream==null){
+          if(profile==='ffl3'||!voices[i])return voices[i];
+          return voice([],channels[i],first);
+        }
+        return voice(decode(stream,first,channels[i]),channels[i],first);
+      });
     },
     tick(nr51,bgm){
       if(!Number.isInteger(nr51)||nr51<0||nr51>255)throw RangeError('Expected NR51 byte');

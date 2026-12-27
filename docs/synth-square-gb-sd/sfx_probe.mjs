@@ -80,6 +80,7 @@ export function probe(bytes){
   return {profile,count,normal:scan(false),redirected:redirected?scan(true):null,
     size,active,timing:timing(bytes,profile),conflict:conflict(bytes,profile,count),
     durations:durations(bytes,profile),comparison:compareSfx(bytes,profile,count),
+    replacement:replacement(bytes,profile,count),
     independent:independent(bytes,profile,count),
     split:[1,4].map(ch=>compareSfx(bytes,profile,count,ch)),
     loops:loops(bytes,profile),recovery:recovery(bytes,profile,count),
@@ -375,6 +376,51 @@ function independent(original,profile,count){
           throw Error(`${profile} track ${track} request ${start} length ${length} early ${early} PLAY +${i}`);
         stats.plays++;
         stats.writes+=words.length;
+      }
+    }
+  }
+  return stats;
+}
+
+// Replace two active streams before, on and after record boundaries.
+// Swap the table entries to test both request orders with identical inputs.
+function replacement(original,profile,count){
+  const {bytes,p,n,slot}=synthetic(original,profile,false);
+  const [,pt,nt]=layouts[profile];
+  const {load}=readGbsHeader(bytes);
+  const at=a=>112+a-load;
+  const stream=(base,length)=>({base,bytes:bytes.slice(at(base),at(base)+length)});
+  const initial={pulse:stream(p,13),noise:stream(n,7)};
+  const stats={cases:0,plays:0,writes:0};
+  const modes=['both','pulse','noise','end'];
+  if(profile==='ffl3')modes.push('skipPulse','skipNoise');
+  for(const mode of modes){
+    const a=p+14,b=n+14;
+    bytes.set([mode==='noise'||mode==='end'?0:2,0,128,136,99,128,0],at(a));
+    bytes.set([mode==='pulse'||mode==='end'?0:3,120,55,0],at(b));
+    const second={pulse:mode==='skipPulse'?null:stream(a,7),
+      noise:mode==='skipNoise'?null:stream(b,4)};
+    for(const id of [1,2]){
+      for(const [table,ch] of [[pt,'pulse'],[nt,'noise']]){
+        const view=new DataView(bytes.buffer,bytes.byteOffset+at(table),4);
+        view.setUint16(2*(id-1),initial[ch].base,true);
+        view.setUint16(2*(2-id),second[ch]?.base??0,true);
+      }
+      for(const delay of [1,2,3,5,6])for(let track=1;track<=count;track++){
+        const cpu=prepare(bytes,track,profile==='ffl2');
+        const seq=streamWithSfx(original,track,profile);
+        for(let i=0;i<16;i++)seq();
+        stats.cases++;
+        for(let i=0;i<=Math.max(6,delay+3)+32;i++){
+          if(i===0||i===delay)seq.start(i?second:initial);
+          const batch=i===0||i===delay?request(cpu,slot,i?3-id:id):cpu();
+          const expected=batch.filter(w=>w.register!==undefined).map(w=>w.register<<8|w.value);
+          const {words}=seq();
+          if(words.length!==expected.length||words.some((w,j)=>w!==expected[j]))
+            throw Error(`${profile} track ${track} ID ${id} ${mode} delay ${delay} PLAY +${i}`);
+          stats.plays++;
+          stats.writes+=words.length;
+        }
       }
     }
   }

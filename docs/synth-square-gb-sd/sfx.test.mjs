@@ -99,3 +99,24 @@ test('Invalid music snapshots leave pending handoffs intact',()=>{
   assert.deepEqual(writes,[]);
   assert.deepEqual(fx.tick(255,bgm),[1,4]);
 });
+
+for(const profile of ['ffa','ffl1','ffl2','ffl3']){
+  for(const keep of ['pulse','noise']){
+    test(profile+' replacement distinguishes omitted '+keep+' from an explicit end',()=>{
+      const ch=keep==='pulse'?1:4,other=5-ch;
+      for(const explicit of [false,true]){
+        const driver=createSfx(profile,()=>{});
+        driver.start({pulse:stream(3,...pulse,0),noise:stream(3,120,47,0)});
+        driver.tick(0);
+        const replacement=ch===1?{noise:stream(1,120,55,0)}:{pulse:stream(1,...pulse,0)};
+        if(explicit)replacement[keep]=stream(0);
+        driver.start(replacement);
+        const continues=profile==='ffl3'&&!explicit;
+        assert.deepEqual(driver.tick(0),continues?[]:[ch]);
+        assert.deepEqual(driver.tick(0),[other]);
+        assert.deepEqual(driver.tick(0),continues?[ch]:[]);
+        assert.deepEqual(driver.tick(0),[]);
+      }
+    });
+  }
+}

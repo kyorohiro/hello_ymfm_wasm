@@ -55,7 +55,9 @@ export function streamWithSfx(bytes,track,profile,programs){
     return batch;
   }
   step.start=input=>{
-    if(!initialized||claimed||pending)throw Error('Start SFX after INIT with idle channels');
+    if(!initialized)throw Error('Start SFX after INIT');
+    if(pending)throw Error('SFX request already pending for next PLAY');
+    if(!input?.pulse&&!input?.noise)throw Error('Expected a pulse or noise stream');
     fx.start(input);
     pending=(input.pulse?1:0)|(input.noise?8:0);
   };
