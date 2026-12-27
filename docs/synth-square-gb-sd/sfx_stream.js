@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {streamApu} from './driver/apu.js';
-import {createSfx} from './sfx.mjs';
+import {createSfx} from './sfx.js';
 
 // Run the score and the effect on one PLAY clock. This layer sees only
 // sequencer events and register writes, never the reference CPU or its RAM.

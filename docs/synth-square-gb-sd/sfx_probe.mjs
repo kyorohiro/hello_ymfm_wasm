@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Local observations only. No audio, payload bytes or per-song traces exported.
-import {streamWithSfx} from './sfx_stream.mjs';
-import {createSfx} from './sfx.mjs';
+import {streamWithSfx} from './sfx_stream.js';
+import {createSfx} from './sfx.js';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compileProject,newProject} from './project/files.js';
 import {streamApu} from './driver/apu.js';
-import {streamWithSfx} from './sfx_stream.mjs';
+import {streamWithSfx} from './sfx_stream.js';
 
 const pulse={base:0x5000,bytes:Uint8Array.of(3,0,64,136,23,128,0)};
 const noise={base:0x5100,bytes:Uint8Array.of(1,120,47,0)};

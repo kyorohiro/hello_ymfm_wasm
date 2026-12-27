@@ -187,6 +187,7 @@
 </div>
 <nav class="projectViews" aria-label="Project views">
 <button aria-controls="projectSourceView" aria-pressed="true">Sequence</button>
+<button aria-controls="projectSfx" aria-pressed="false">SFX</button>
 <button aria-controls="projectChip" aria-pressed="false">Sound Chip</button>
 <button aria-controls="projectMixer" aria-pressed="false">Mixer</button>
 <button aria-controls="projectSetting" aria-pressed="false">Setting</button>
@@ -194,6 +195,21 @@
 <button aria-controls="projectCode" aria-pressed="false">Code</button>
 <button aria-controls="projectKeyboard" aria-pressed="false">Keyboard</button>
 </nav>
+<div id="projectSfx" class="analysisPane" hidden>
+<div class="row">
+<select id="effectFile" aria-label="Sound effect"></select>
+<button id="effectNew">+ New</button>
+<button id="effectTrigger" class="primary" disabled>Trigger</button>
+<span id="effectStatus" role="status"></span>
+</div>
+<p>Play the sequence above, then trigger an effect. Edits apply on the next trigger.</p>
+<textarea id="effectText" rows="8" spellcheck="false" aria-label="Effect records"></textarea>
+<p>One row per change. Each channel starts on the same PLAY and advances independently.</p>
+<table><thead><tr><th>Channel</th><th>Ticks (decimal)</th><th>Registers (hex bytes)</th></tr></thead>
+<tbody><tr><td>CH1</td><td class="effectRange"></td><td>NR10 NR11 NR12 NR13 NR14</td></tr>
+<tr><td>CH4</td><td class="effectRange"></td><td>NR42 NR43</td></tr></tbody></table>
+<p id="effectHint"></p>
+</div>
 <div id="projectCode" hidden>
 <div class="row">
 <button class="primary" id="codeRun">Run</button><button id="codeStop" disabled>Stop</button>

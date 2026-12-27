@@ -168,7 +168,7 @@ export function openProject(text){
     if(instrumentPath.test(key)){
       item.path=key.normalize('NFC');
       key=item.path.toLowerCase();
-    }else if(!/^\/(project\.json|index\.js|sequences\/[\w-]+\.seq|tables\/(volume|vibrato|wave|driver)\/\w+\.(vol|vib|wave|dat))$/.test(key)){
+    }else if(!/^\/(project\.json|index\.js|sfx\/[\w-]+\.sfx|sequences\/[\w-]+\.seq|tables\/(volume|vibrato|wave|driver)\/\w+\.(vol|vib|wave|dat))$/.test(key)){
       throw Error('Invalid project file');
     }
     if(paths.has(key))throw Error('Duplicate path '+item.path);

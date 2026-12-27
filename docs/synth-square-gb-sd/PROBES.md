@@ -569,7 +569,7 @@ I の224件は NR12 と NR14 が各112件。+32 の CH4 書き込みは I が0�
 <a id="sfx-runtime"></a>
 ## M7.3 · 効果音の独自実装とバス比較
 
-[手元の GBS を指定する方法](#sfx)は M7.1 と共通。出力の comparison が比較件数、durations が確認した最大の長さ。II は引き続き INIT 後の要求欄を移した条件。GBS がなくても下記で[独自実装](sfx.mjs)の[単体テスト](sfx.test.mjs)を実行できる。
+[手元の GBS を指定する方法](#sfx)は M7.1 と共通。出力の comparison が比較件数、durations が確認した最大の長さ。II は引き続き INIT 後の要求欄を移した条件。GBS がなくても下記で[独自実装](sfx.js)の[単体テスト](sfx.test.mjs)を実行できる。
 
 ```sh
 node --test docs/synth-square-gb-sd/sfx.test.mjs
@@ -607,7 +607,7 @@ node --test docs/synth-square-gb-sd/sfx.test.mjs
 <a id="sfx-independent"></a>
 ## M7.5 · RAM を渡さない割り込み・復帰比較
 
-[M7.1 の手順](#sfx) の出力 independent を見る。[比較器](sfx_probe.mjs) の参照側は GBS の複製に自作の単発レコードを入れ、CPU の要求欄を操作する。II には前述の起動変更が必要。[独自側](sfx_stream.mjs) は元の GBS の曲・表をデータとして読み、同じ自作入力を start に渡す。CPU の状態や書き込みを受け取らない。M7.4 の RAM を使った比較も別に残した。
+[M7.1 の手順](#sfx) の出力 independent を見る。[比較器](sfx_probe.mjs) の参照側は GBS の複製に自作の単発レコードを入れ、CPU の要求欄を操作する。II には前述の起動変更が必要。[独自側](sfx_stream.js) は元の GBS の曲・表をデータとして読み、同じ自作入力を start に渡す。CPU の状態や書き込みを受け取らない。M7.4 の RAM を使った比較も別に残した。
 
 各曲の PLAY 16 と96に要求。長さ L は 1, 2, 4, 8, 16, 32, 64。両方 L、CH1 が L で CH4 が L+3、その逆の3通り。各試行は INIT からやり直し、要求回から最後の終端の32回後まで、BGM を含む全 APU 書き込みの番地・値・順序を PLAY ごとに比較した。書き込みなしの回も含む。
 
@@ -628,7 +628,7 @@ GBS なしでの追試は `node --test docs/synth-square-gb-sd/sfx_stream.test.m
 
 [M7.1 の実行方法](#sfx) で [比較器](sfx_probe.mjs) の replacement を確認する。II は引き続き INIT 後に要求欄を移す。各曲を初期化し、PLAY 16 を +0 として自作の CH1（長さ 3, 2）と CH4（2, 4）を開始。+1, +2, +3, +5, +6 のいずれかで再要求する。2回目は CH1（2）と CH4（3）の両方、片方ずつ、両方終了の4通り。発音しない側には 00 終端を置く。III のみ片側を 0000 ポインターにした2通りを追加。表の参照先を交換し ID 1 → 2 と 2 → 1 の両順序を比較した。
 
-[独自側](sfx_stream.mjs) は CPU の RAM や出力を使わない。+0 から max(6, 再要求位置 + 3) + 32 まで、無書き込み回も含め PLAY 単位で全 APU 書き込みの番地・値・順序が一致した。
+[独自側](sfx_stream.js) は CPU の RAM や出力を使わない。+0 から max(6, 再要求位置 + 3) + 32 まで、無書き込み回も含め PLAY 単位で全 APU 書き込みの番地・値・順序が一致した。
 
 |版|条件数|PLAY 数|書き込み数|
 |---|---:|---:|---:|
@@ -641,3 +641,9 @@ GBS なしでの追試は `node --test docs/synth-square-gb-sd/sfx_stream.test.m
 III で +1 に CH4 だけを差し替えたとき、CH1 のポインターが 0000 なら +3 の次レコードと +5 の終端が残る。00 終端を指すと +1 で復帰する。CH4 側も同様。別 ID 全般の優先度、同じ PLAY 内での連続要求、実機での時間差は未検証。
 
 GBS なしの追試は `node --test docs/synth-square-gb-sd/sfx.test.mjs docs/synth-square-gb-sd/sfx_stream.test.mjs`。 [単体](sfx.test.mjs)と [Project 統合](sfx_stream.test.mjs) の両方で確認できる。
+
+<a id="project-effects"></a>
+## M7.7 · Project の効果音試奏
+
+- `node --test docs/synth-square-gb-sd/effects.test.mjs` で [4版の新規 Project](effects.test.mjs) を確認。効果音なしの5秒間は以前の一括生成とサンプル位置・全 APU 書き込みが一致。自作入力は ZIP 往復後に CH1・CH4 の開始、CH1 の次行、終端と不正入力を検査する。
+- `node scripts/check_square_gb_sd_browser.cjs` で [Chromium と WebKit](../../scripts/check_square_gb_sd_browser.cjs) を確認。II のテンプレートでノイズを重ねて CH4 の出力バッファが非無音になること、Pause 中の無効化、Resume 後の再要求、再読み込み後の保存内容を確認した。実機の遅延測定は含まない。

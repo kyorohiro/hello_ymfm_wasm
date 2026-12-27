@@ -8,7 +8,8 @@
 - [x] [M7.4](PROBES.md#sfx-handoff) 終端時の CH1・CH4 復元値を BGM 状態と照合し、片側だけ先に終了する場合を検証
 - [x] [M7.5](PROBES.md#sfx-independent) 独自の音楽処理で復帰用の値を作り、GBS の RAM を渡さずに割り込みから復帰までを比較
 - [x] [M7.6](PROBES.md#sfx-replacement) 再生中に別の効果音を要求したときの置き換えと、片側だけを指定した場合の処理を検証
-- [ ] M7.7 自作効果音を Project で指定し、BGM 再生中に試す操作を追加する
+- [x] [M7.7](SPEC.md#project-effects) 自作効果音を Project で指定し、BGM 再生中に試す操作を追加する
+- [ ] M7.8 効果音の実行行と BGM への復帰を再生位置に合わせて表示する
 
 ## M6 · Sound Driver を楽器として使う
 

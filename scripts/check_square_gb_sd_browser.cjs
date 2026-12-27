@@ -36,6 +36,7 @@ async function check(engine){
       const original=AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start=function(...args){
         window.renderChannels=this.buffer.numberOfChannels;
+        if(window.renderChannels===8&&this.buffer.getChannelData(6).some(x=>Math.abs(x)>.0001))window.noisePlayed=true;
         window.seek=args[1]??0;
         window.starts=(window.starts??0)+1;
         const side=i=>{
@@ -370,6 +371,29 @@ async function check(engine){
     await page.selectOption('#projectProfile','ffl2');
     await page.click('#newDialog .primary');
     assert.equal(await page.textContent('#projectSelect option:checked'),'My Music · FFL2');
+    await page.click('[aria-controls=projectSetting]');
+    await page.locator('#projectSetting button').last().click();
+    await page.click('[aria-controls=projectSfx]');
+    assert(await page.isDisabled('#effectTrigger'));
+    page.once('dialog',dialog=>dialog.accept('hit'));
+    await page.click('#effectNew');
+    assert.equal(await page.inputValue('#effectFile'),'/sfx/hit.sfx');
+    await page.fill('#effectText','CH4 0 61 32');
+    assert.match(await page.textContent('#effectStatus'),/Line 1/);
+    await page.fill('#effectText','CH4 8 91 32');
+    await page.evaluate(()=>window.noisePlayed=false);
+    await page.click('#projectPlay');
+    await page.click('#effectTrigger');
+    await page.waitForFunction(()=>window.noisePlayed&&document.querySelector('#effectStatus').textContent.includes('Triggered'));
+    await page.click('#projectPause');
+    assert(await page.isDisabled('#effectTrigger'));
+    await page.click('#projectPause');
+    await page.click('[data-path="/sfx/hit.sfx"]');
+    await page.click('#effectTrigger');
+    await page.click('#projectStop');
+    assert(await page.isDisabled('#effectTrigger'));
+    await page.click('[aria-controls=projectSetting]');
+    await page.locator('#projectSetting button').first().click();
     await page.click('[data-path="/tables/volume/lead.vol"]');
     assert.match(await page.inputValue('#projectText'),/20 92/);
     await page.selectOption('#projectSelect','0');
@@ -380,6 +404,7 @@ async function check(engine){
     await page.waitForFunction(()=>document.querySelector('#saveState').textContent==='Saved locally');
     await page.reload();
     await page.waitForSelector('#projectText');
+    assert.equal(await page.inputValue('#effectText'),'CH4 8 91 32');
     assert.equal(await page.getAttribute('#projectSetting button','aria-pressed'),'true');
     assert.equal(await page.inputValue('#projectSelect'),'1');
     await page.selectOption('#projectSelect','0');

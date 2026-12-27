@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSfx} from './sfx.mjs';
+import {createSfx} from './sfx.js';
 
 const stream=(...data)=>({base:0x45ff,bytes:Uint8Array.from(data)});
 const pulse=[33,129,152,23,131];

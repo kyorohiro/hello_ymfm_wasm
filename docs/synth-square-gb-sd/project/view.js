@@ -10,14 +10,16 @@ import {tableGraph} from '../table_editor.js';
 import {waveGraph} from '../wave_editor.js';
 import {projectZip,importProject} from './archive.js';
 import {snapshot} from './storage.js';
-import {bindTransport,positionLabel} from '../transport.js';
-import {createDriverInstrument,streamApu} from '../driver/apu.js';
+import {bindTransport} from '../transport.js';
+import {createDriverInstrument} from '../driver/apu.js';
 import {streamPlayer,streamLabel} from '../stream_player.js';
-import {flowPlayer} from '../flow_player.js';
+import {frame} from '../flow_player.js';
+import {streamWithSfx} from '../sfx_stream.js';
+import {bindEffects} from './effect_view.js';
 import {bindPerformance,createPerformanceKeys} from '../keyboard_view.js';
 import {bindReference} from '../sequencer/reference_view.js';
 import {bindChip} from '../chip.js';
-import {gbsCursor,registerSnapshot,renderWindow} from '../analyzer/gbs_playback.js';
+import {registerSnapshot} from '../analyzer/gbs_playback.js';
 
 export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const $=id=>document.getElementById(id);
@@ -36,7 +38,19 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     return {profile:current.profile,channel,call:task?.call,notes:notes.concat(saved),selected,error,
       instrument:note=>createDriverInstrument(null,current.profile,linked,note)};
   }});
-  const transport=bindTransport($('projectTransport'),'project',chip,keyboard);
+  const effects=bindEffects({
+    save(p,data,fresh){
+      fs.writeText(p,data);
+      if(fresh)tree(p);
+      current.dirty=true;label();persist();
+    },
+    trigger(input){task.trigger(input);}
+  });
+  const bar=bindTransport($('projectTransport'),'project',chip,keyboard);
+  function transport(state,message){
+    bar(state,message);
+    effects.transport(state==='Playing'&&!!task?.trigger);
+  }
   const code=bindCode(audio,source=>{
     const fresh=!fs.get('/index.js');
     fs.writeText('/index.js',source);
@@ -360,7 +374,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   function appendFile(parent,p){
     const b=document.createElement('button');
     b.dataset.path=p;b.textContent=p.split('/').pop();
-    b.onclick=()=>p==='/index.js'?showView('projectCode'):p.startsWith('/instruments/')?showView('projectKeyboard',p):select(p);
+    b.onclick=()=>p.endsWith('.sfx')?(showView('projectSfx'),effects.select(p)):p==='/index.js'?showView('projectCode'):p.startsWith('/instruments/')?showView('projectKeyboard',p):select(p);
     b.toggleAttribute('aria-current',p===path);
     parent.append(b);
   }
@@ -383,6 +397,11 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     for(const p of paths)if(p.startsWith('/instruments/'))appendFile(group,p);
     group.open=true;
     list.append(group);
+    const sfx=document.createElement('details');
+    sfx.innerHTML='<summary>sfx/</summary>';
+    for(const p of paths)if(p.endsWith('.sfx'))appendFile(sfx,p);
+    sfx.open=next?.endsWith('.sfx')||sfx.children.length>1;
+    list.append(sfx);
     appendFile(list,'/project.json');
     if(fs.get('/index.js'))appendFile(list,'/index.js');
   }
@@ -406,6 +425,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     notice.textContent='';
     $('filesOrigin').textContent=entry.profile.toUpperCase()+(entry.count?' · '+entry.count+' tracks':'');
     $('projectSong').title=$('projectSong').textContent=song.split('/').pop();
+    effects.open(fs,current.profile);
     tree(entry.path??song);
     if(entry.folders)entry.folders.forEach((open,i)=>{if(open!==undefined)$('projectList').children[i].open=open;});
     $('projectTree').scrollTop=entry.scroll??0;
@@ -492,57 +512,47 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     const token=task={},isCurrent=()=>task===token;
     try{
       const unlimited=seconds.value==='unlimited';
-      const prepared=await audio(isCurrent,unlimited);
+      const prepared=await audio(isCurrent,true);
       if(!isCurrent())return;
       const {apu,context}=prepared;
       await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
       if(!isCurrent())return;
       chip.output(context);
-      let cursor=0,lastLine,lastChannel;
+      let lastLine,lastChannel;
       const lines=[];
       token.highlight=()=>{
         if(song!==path)return;
         lastChannel=channel;lastLine=lines[channel];
         editor?.highlight(lastLine,true);
       };
-      if(unlimited){
-        const {track,profile,programs}=compileProject(fs,song),ahead=[],values=[],last=[];
-        player=streamPlayer(context,apu,streamApu(null,track,profile,programs),tick=>{
-          for(const e of tick.events)ahead[e.channel]=programs[e.channel].lines.get(e.address);
-          return {lines:ahead.slice(),snapshot:registerSnapshot(values,tick.words,tick.call?3:0,last)};
-        },(state,tick)=>{
-          chip.update(tick.view.snapshot);
-          token.call=tick.call;
-          if(state==='End')stop();
-          else{
-            Object.assign(lines,tick.view.lines);
-            if(channel!==lastChannel||lines[channel]!==lastLine)token.highlight();
-          }
-          transport(state,streamLabel(state,tick));
-        },report);
-        if(step)player.step();
-        else player.resume();
-        return;
+      const {track,profile,programs}=compileProject(fs,song),ahead=[],values=[],last=[];
+      const seq=streamWithSfx(null,track,profile,programs);
+      const end=unlimited?Infinity:Number(seconds.value)*44100;
+      let queued=false;
+      token.trigger=input=>{seq.start(input);queued=true;};
+      function next(){
+        const tick=seq();
+        if(queued){queued=false;effects.sent(tick.call);}
+        if(!unlimited){
+          tick.done=frame(tick.call+1)>=end;
+          if(tick.done)tick.endSample=end;
+        }
+        if(tick.done){token.trigger=null;effects.transport(false);}
+        return tick;
       }
-      const {trace,programs,events}=runProject(fs,song,Number(seconds.value));
-      const frames=trace.frames,buffer=context.createBuffer(apu.outputs,frames.at(-1),44100);
-      if(!await renderWindow(trace,apu,buffer,isCurrent,fraction=>{
-        transport('Loading','Rendering audio… '+Math.floor(fraction*100)+'%');
-      })||!isCurrent())return;
-      const registers=gbsCursor(trace);
-      player=flowPlayer(context,buffer,frames.length,(state,n)=>{
-        chip.update(registers(n-1));
-        token.call=n-1;
+      player=streamPlayer(context,apu,next,tick=>{
+        for(const e of tick.events)ahead[e.channel]=programs[e.channel].lines.get(e.address);
+        return {lines:ahead.slice(),snapshot:registerSnapshot(values,tick.words,tick.call?3:0,last)};
+      },(state,tick)=>{
+        chip.update(tick.view.snapshot);
+        token.call=tick.call;
         if(state==='End')stop();
         else{
-          while(cursor<events.length&&events[cursor].call<n){
-            const e=events[cursor++];
-            lines[e.channel]=programs[e.channel].lines.get(e.address);
-          }
+          Object.assign(lines,tick.view.lines);
           if(channel!==lastChannel||lines[channel]!==lastLine)token.highlight();
         }
-        transport(state,positionLabel(trace,state,n-1));
-      },i=>frames[i]);
+        transport(state,streamLabel(state,tick));
+      },report,{ahead:.08});
       if(step)player.step();
       else player.resume();
     }catch(error){if(isCurrent())report(error);}

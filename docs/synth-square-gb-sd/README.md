@@ -22,6 +22,14 @@ Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause �
 
 元の NOTE を削除しても発音時の設定は残る。波形や変調表は Project 内で共有し、表を編集すると次の打鍵に反映される。他の環境に移すときは Project ZIP 全体を使う。[保存形式](SPEC.md#named-instrument) · [再現テスト](PROBES.md#named-instrument)
 
+## Project → SFX
+
+1. **SFX** を開き、上の **Play** で曲を開始する。**Trigger** で CH1 と CH4 の短い自作効果音を重ねる。もう一度押すと途中で差し替わる。Pause 中は Resume してから試す。
+2. Scratch の行を編集し、次の Trigger で試す。例えば `CH4 8 91 32` は8回の PLAY にわたるノイズ。長さのみ10進、レジスター値は16進。CH1 と CH4 は同時に始まり、各 CH の行が独立に進む。
+3. **+ New** で現在の内容を `/sfx/名前.sfx` にコピーする。保存後は編集がそのファイルに反映され、Project ZIP に含まれる。Scratch は Project を切り替えると消える。
+
+[入力形式と制限](SPEC.md#project-effects) · [再要求の比較](PROBES.md#sfx-replacement)
+
 ## Project → Code
 
 Instrument を保存して Code を開くと、`/index.js` がない場合に名前順の先頭の音で試奏例を作る。例えば Lead を保存した場合は次のように書ける。
