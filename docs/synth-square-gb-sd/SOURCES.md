@@ -172,3 +172,7 @@ M1 の実装根拠は [提供 GBS での初期変調と書き込み比較](PROBE
 ### M7.1 効果音の追試
 
 一次資料は利用者が用意した [4版の識別情報](analyzer/gbs_sequence.js) に一致する GBS のローカル観測。[GBS 実行・状態復元](../vgm_analyzer/gbs/driver.js) と [CPU](../vgm_analyzer/gbs/cpu.js) を使った [実験](sfx_probe.mjs) と [観測限界](PROBES.md#sfx) を参照。関連する既存の解析資料は [Mystic Editor の sounds.py](https://github.com/arathron123/mystic-editor/blob/c794adaf2eb23b3eadeb2adb521d26c052c24826/mystic/sounds.py)。今回の数値は手元の観測から取得し、外部コードやゲームデータは同梱していない。
+
+### SFX レジスター編集（M7.11）
+
+[Pan Docs の Audio Registers](https://github.com/gbdev/pandocs/blob/master/src/Audio_Registers.md) の CH1 と CH4 で、ビット配置、周波数換算、Sweep と Envelope の更新周期を参照。数値操作は既存の [Sound Chip と共通](chip_field.js)。[編集テスト](effect_inspector.test.mjs) と [画面試験](../../scripts/check_square_gb_sd_browser.cjs) を参照。

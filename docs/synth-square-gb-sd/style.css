@@ -347,3 +347,16 @@ h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
 .performance.showEffects>:first-child>:not(.modeSwitch){display:none}
 .effectPads [role=status]{margin-left:10px}
 .effectPads button{overflow-wrap:anywhere}
+
+#effectInspector{display:grid;gap:6px;margin:10px 0;font-size:13px;font-variant-numeric:tabular-nums}
+#effectInspector .chipEdit{padding:3px 8px 6px}
+#effectInspector legend{font-weight:650;color:#095f54}
+#effectInspector .selected{background:#e5f2ec;border-color:#095f54}
+#effectInspector .chipFields{gap:4px 12px;margin:0}
+#effectInspector .chipFields>div{flex-wrap:wrap}
+#effectInspector .chipFields b{width:4.5ch}
+#effectInspector .chipFields button{padding:3px 7px}
+#effectInspector fieldset>span{color:#475960;font-size:12px}
+#effectRepeatLabel{white-space:nowrap}
+#projectSfx details{overflow-x:auto}
+#effectInspector .chipEdit canvas{width:120px;height:24px;background:#e2ebe5;cursor:default;touch-action:auto;border-radius:3px}

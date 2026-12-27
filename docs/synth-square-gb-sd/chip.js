@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {button,chipField} from './chip_field.js';
 import {createChannelOverview} from '../synth-dmg/channel_overview.js';
 import {bindOutput} from './chip_output.js';
 import {streamPlayer} from './stream_player.js';
@@ -55,12 +56,6 @@ export function bindChip(root,audio,shortcuts){
   const names=['Pulse + Sweep','Pulse','Wave','Noise'];
   let triggers=new Set(),ch=0,original=initialRegisters(),v=original.slice(),last=[],state='Ready',edited=false;
   let note,player,session,updates=[],dirty=true;
-  const button=(parent,label,click)=>{
-    const b=document.createElement('button');
-    b.textContent=label;b.onclick=click;
-    b.onmousedown=e=>e.preventDefault();
-    parent.append(b);return b;
-  };
   const tabs=names.map((name,i)=>button(find('.chipTabs'),'CH'+(i+1)+' '+name,()=>{
     release();ch=i;build();paint();
   }));
@@ -78,48 +73,10 @@ export function bindChip(root,audio,shortcuts){
     fields.replaceChildren();updates=[];
     tabs.forEach((t,i)=>t.setAttribute('aria-pressed',String(i===ch)));
     function field(label,r,shift,mask,choices){
-      const group=document.createElement('div'),name=document.createElement('span');
-      name.textContent=label;group.append(name);fields.append(group);
-      const read=()=>v[r]>>shift&mask;
-      function set(n){
+      chipField(fields,box,updates,label,()=>v[r]>>shift&mask,n=>{
         v[r]=(v[r]&~(mask<<shift))|(n<<shift);
         change();
-      }
-      if(choices){
-        choices.forEach((value,i)=>{
-          const b=button(group,value,()=>set(i));
-          b.setAttribute('aria-label',label+' '+value);
-          updates.push(()=>b.setAttribute('aria-pressed',String(read()===i)));
-        });
-      }else{
-        const minus=button(group,'−',()=>set(read()-1)),num=document.createElement('b');
-        num.title='Drag left or right to adjust '+label;
-        let drag;
-        num.onpointerdown=e=>{
-          if(box.disabled||e.button!==0||!e.isPrimary)return;
-          e.preventDefault();
-          num.setPointerCapture(e.pointerId);
-          drag={id:e.pointerId,x:e.clientX,value:read()};
-          num.classList.add('dragging');
-        };
-        num.onpointermove=e=>{
-          if(!drag||drag.id!==e.pointerId||box.disabled)return;
-          // Match FM2612's 160 px travel across the whole parameter range.
-          const delta=Math.round((e.clientX-drag.x)*mask/160);
-          const next=Math.max(0,Math.min(mask,drag.value+delta));
-          if(next!==read())set(next);
-        };
-        num.onlostpointercapture=num.onpointercancel=num.onpointerup=e=>{
-          if(drag?.id!==e.pointerId)return;
-          drag=null;
-          num.classList.remove('dragging');
-        };
-        group.append(num);
-        const plus=button(group,'+',()=>set(read()+1));
-        minus.setAttribute('aria-label','Decrease '+label);
-        plus.setAttribute('aria-label','Increase '+label);
-        updates.push(()=>{num.textContent=read();minus.disabled=!read();plus.disabled=read()===mask;});
-      }
+      },mask,choices);
     }
     if(ch<2)field('Duty',ch*5+1,6,3,['12.5%','25%','50%','75%']);
     if(ch===2)field('Level',12,5,3,['Mute','100%','50%','25%']);

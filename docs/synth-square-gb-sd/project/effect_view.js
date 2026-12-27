@@ -1,35 +1,45 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {bindEffectInspector} from './effect_inspector.js';
 import {playEffect} from './effect_player.js';
 import {compileEffect,exampleEffect} from './effects.js';
 
 export function bindEffects({audio,save,trigger}){
   const $=id=>document.getElementById(id);
   const picker=$('effectFile'),text=$('effectText'),fire=$('effectTrigger'),status=$('effectStatus');
-  const preview=$('effectPreview');
+  const preview=$('effectPreview'),repeat=$('effectRepeat');
+  const inspect=bindEffectInspector($('effectInspector'),text,changed);
   let profile,files,input,playing=false,draft,shown,queued=false,session,blocked=false;
   function stopPreview(){
     if(!session)return;
     const old=session;
     session=null;
+    clearTimeout(old.timer);
     old.sound?.stop();
     preview.textContent='Preview';
     preview.disabled=blocked||!input;
   }
-  preview.onclick=async()=>{
-    if(session)return stopPreview();
-    const token=session={},sample=input;
-    preview.textContent='Stop preview';
+  async function audition(token){
     try{
       const ready=await audio(()=>session===token,2);
-      if(!ready||session!==token)return;
-      token.sound=playEffect(ready,profile,sample);
+      if(session!==token)return;
+      if(!ready)return stopPreview();
+      token.sound=playEffect(ready,profile,input);
       await token.sound.ended;
+      if(session!==token)return;
+      if(repeat.checked)token.timer=setTimeout(()=>audition(token),120);
+      else stopPreview();
     }catch(error){
-      if(session===token)status.textContent=error.message;
-    }finally{
-      if(session===token)stopPreview();
+      if(session===token){status.textContent=error.message;stopPreview();}
     }
-  };
+  }
+  function startPreview(delay=0){
+    const token=session={};
+    preview.textContent='Stop preview';
+    if(delay)token.timer=setTimeout(()=>audition(token),delay);
+    else audition(token);
+  }
+  preview.onclick=()=>session?stopPreview():startPreview();
+  repeat.onchange=()=>{if(!repeat.checked&&session)stopPreview();};
   function renderChannel(node,state){
     const active=state&&state.end==null;
     node.classList.toggle('active',!!active);
@@ -55,6 +65,8 @@ export function bindEffects({audio,save,trigger}){
   function update(){
     fire.hidden=!playing;
     preview.hidden=playing;
+    $('effectRepeatLabel').hidden=playing;
+    inspect(profile);
     $('effectGuide').textContent=picker.value?
       'Edits update this file. Play it from Keyboard → SFX or Code.':
       'Save as… adds this draft to Files → sfx/ for Keyboard and Code.';
@@ -65,7 +77,7 @@ export function bindEffects({audio,save,trigger}){
         $('effectGuide').textContent='Stop request only. This ID has no sound.';
       else if(/LOOP FOREVER/.test(text.value))
         $('effectGuide').textContent='Repeats until stopped or replaced.';
-      status.textContent=queued?'Queued':playing?'Trigger over the sequence':'Play the sequence to layer this effect';
+      status.textContent=queued?'Queued':playing?'Trigger over the sequence':'Select a row to edit its registers';
     }catch(e){status.textContent=e.message;}
     fire.disabled=queued||!input||!playing;
     preview.disabled=blocked||!input;
@@ -74,6 +86,9 @@ export function bindEffects({audio,save,trigger}){
     stopPreview();
     picker.value=path;
     text.value=path?files.get(path).data:draft;
+    const first=text.value.search(/^([ \t]*)CH[14]\s+\d/m);
+    text.setSelectionRange(Math.max(0,first),Math.max(0,first));
+    text.scrollTop=0;
     update();
   }
   function list(path){
@@ -83,12 +98,16 @@ export function bindEffects({audio,save,trigger}){
     select(path);
   }
   picker.onchange=()=>select(picker.value);
-  text.oninput=()=>{
+  text.oninput=changed;
+  function changed(){
+    const restart=session&&repeat.checked;
     stopPreview();
     if(picker.value)save(picker.value,text.value);
     else draft=text.value;
     update();
-  };
+    // Debounce a drag, including edits to an effect that never ends.
+    if(restart&&input&&!blocked)startPreview(100);
+  }
   $('effectNew').onclick=()=>{
     const name=prompt('Save a copy in /sfx/ as','effect');
     if(name===null)return;

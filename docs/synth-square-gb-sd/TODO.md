@@ -12,6 +12,7 @@
 - [x] [M7.8](PROBES.md#effect-monitor) 効果音の実行行と BGM への復帰を再生位置に合わせて表示する
 - [x] [M7.9](PROBES.md#sfx-keys) 保存した効果音を Project の Keyboard と JavaScript で鳴らす
 - [x] [M7.10](PROBES.md#sfx-import) 4版の GBS から sfx/ を作り、ZIP 往復後に各 ID を原本と照合
+- [x] [M7.11](SPEC.md#sfx-inspector) SFX のレジスターと設定の双方向編集、単独の繰り返し試聴
 
 ## M6 · Sound Driver を楽器として使う
 

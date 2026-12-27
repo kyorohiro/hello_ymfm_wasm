@@ -34,6 +34,10 @@ Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause �
 
 CH1・CH4 の表示が緑になると、効果音がその CH を制御している。Line はファイルの行番号、PLAY はその行を開始した回。BGM に戻ると、復帰した PLAY と最後の行が残る。Pause と Step で追える。編集途中も表示は Trigger 時点の内容。Stop でクリアする。
 
+**行を選んで音を変える**　CH1 または CH4 の数字をクリックすると、下に該当レジスターが強調表示される。数値は左右ドラッグまたは − / ＋ で調整する。テキストと設定は連動し、保存済みファイルではそのまま編集が反映される。元の設定を残す場合は先に Save as… で複製する。
+
+**Repeat → Preview** で効果音全体を繰り返す。変更すると約100 ms 後に先頭から試聴し直す。Stop preview または Repeat の解除で止める。曲中の Trigger は一度だけ要求を送り、次回の要求から編集内容を使う。
+
 [入力形式と制限](SPEC.md#project-effects) · [表示の読み方](SPEC.md#effect-monitor) · [再要求の比較](PROBES.md#sfx-replacement)
 
 ### 保存した効果音を鳴らす
