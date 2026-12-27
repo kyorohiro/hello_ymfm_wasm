@@ -12,7 +12,9 @@ const controls=new Map([
   [0xe4,['VIBRATO',2]],[0xe5,['DUTY',1]],[0xe6,['STEREO',1]],
   [0xe7,['TEMPO',1]],[0xe8,['WAVE',2]],[0xeb,['JUMPIF',3]],[0xff,['END',0]]
 ]);
-function decode(op,ch){
+function decode(op,ch,profile){
+  if(profile==='ffa'&&ch===2&&(op===0xec||op===0xfc))
+    return [op===0xec?'CONTROL_EC':'CONTROL_FC',1];
   if(op<0xd0){
     const key=op&15;
     return [`${key===15?'REST':key===14?'W ?':'NOTE +'+key} · length code ${op>>4}${ch===2&&key===0?' · '+lengthUnits(op>>4)+' units':''}`,0];
@@ -37,7 +39,7 @@ export function disassemble(bytes,ch,profile='unknown',limit=Infinity){
       pc++;
       continue;
     }
-    const [name,n]=decode(op,ch);
+    const [name,n]=decode(op,ch,profile);
     if(pc+n>=bytes.length)throw Error('Truncated operand at +'+pc);
     const data=bytes.slice(pc,pc+n+1);
     const args=n===3?[data[1],data[2]|data[3]<<8]:n===2?[data[1]|data[2]<<8]:n?[data[1]]:[];

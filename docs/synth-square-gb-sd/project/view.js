@@ -369,7 +369,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       linked().resolveTable(kind,name);
     hint.textContent='Right-click NOTE to audition its instrument, or a table name / $address to edit it.';
     if(legend()){
-      hint.textContent=(current.profile==='ffl1'?'I · NOTE 0–11, length code 0–14':'III · NOTE / CH4 NOISE 0–11, length code 0–15')+' · Right-click NOTE or NOISE to audition. Ctrl/Cmd-click table operands.';
+      hint.textContent=(current.profile==='ffl1'?'I · NOTE 0–11, length code 0–15 (0, 15 = WAIT_0F)':'III · NOTE / CH4 NOISE 0–11, length code 0–15')+' · Right-click NOTE or NOISE to audition. Ctrl/Cmd-click table operands.';
       const profile=current.profile;
       for(const part of Object.values(parts)){
         part.profile=profile;

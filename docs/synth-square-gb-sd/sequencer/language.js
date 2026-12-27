@@ -9,7 +9,7 @@ const routing=['Mute','Right','Left','Both'];
 const levels=['Mute','Full','Half','Quarter'];
 const duty=['12.5%','25%','50%','75%'];
 
-export function instructions(ch){
+export function instructions(ch,profile){
   const entries=new Map();
   function add(name,opcode,args,description){
     entries.set(name,{ch,name,opcode,args,description,syntax:[name,...(args.length?[args.join(', ')]:[])].join(' ')});
@@ -19,7 +19,10 @@ export function instructions(ch){
   add('REST','$xF',['length'],'Silence this channel. '+duration);
   add('OCTAVE','$D0–$D7',['octave'],'Set the octave code for following notes (0–7).');
   add('SHIFT','$D8–$DF',['shift'],'Change octave by −4 to −1 or +1 to +4.');
+  const latch='Store one byte (0–255) at $C1C8. No direct sound change observed. Its purpose is unknown.';
   const definitions={
+    CONTROL_EC:[['byte'],latch],
+    CONTROL_FC:[['byte'],latch],
     TEMPO:[['byte'],'CH2 sets the shared tempo increment per PLAY call (1–255 for advancing time). This value is independent of BPM.'],
     VOLUME:ch===3?[['level'],'Write NR32 and keep the level for the next note. $00 mute, $20 full, $40 half, $60 quarter.']:
       [['address'],'Select a 16-bit volume table address in the original GBS. The driver updates '+(ch===1?'NR12':'NR22')+' from this table.'],
@@ -31,7 +34,7 @@ export function instructions(ch){
     JUMPIF:[['byte','target'],'Jump if the first counter equals the byte (0–255), leaving it unchanged. '+target],
     END:[[],'End this channel’s sequence.']
   };
-  for(const [name,[op]] of commands(ch,true)){
+  for(const [name,[op]] of commands(ch,true,profile)){
     const counter=name.endsWith('2')?'second':'first';
     if(name.startsWith('COUNTER'))add(name,code(op),['byte'],'Set the '+counter+' 8-bit repeat counter (0–255).');
     else if(name.startsWith('REPEAT'))add(name,code(op),['target'],'Decrement the '+counter+' counter (0 wraps to 255). Jump if nonzero. '+target);
@@ -175,7 +178,10 @@ export function suggestions(line,offset,entries,allLines){
     }
     case 'lengthCode':{
       const ticks=legendLengths[entry.profile];
-      return values([...ticks.keys()],ticks.map(t=>t+' ticks'));
+      const items=values([...ticks.keys()],ticks.map(t=>t+' ticks'));
+      if(entry.profile==='ffl1'&&!(name==='NOTE'&&/^\s*(?:\$)?0+\s*,/.test(prefix)))
+        items.push(...values([15],['Ticks from $4412 (0 means 256)']));
+      return items;
     }
     case 'key':case 'noiseIndex':return values([...Array(12).keys()]);
     case 'gain':return values(Array.from({length:15},(_,i)=>i+1));

@@ -1,5 +1,12 @@
 # Square GB SD Synth
 
+## [Opcode の追試](PROBES.md#opcode-audit)
+
+- [x] 4版86曲の命令取得と未定義値の検査を自動化
+- [x] 聖剣伝説 CH2 の EC / FC の書き込み、Sa・Ga1 の音長15と 0F の例外を反映
+- [ ] 聖剣伝説の $C1C8 の読み出し元、Sa・Ga3 CH2 の FC の用途を特定
+- [ ] 聖剣伝説と Sa・Ga2 の E / F の別表記候補を、分岐・後続音符・表更新まで比較
+
 ## 0.1.9 公開後の改善
 
 - [x] Keyboard → Use in Code で保存パスと編集中の音色オブジェクトを選択してコピー

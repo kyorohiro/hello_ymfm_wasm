@@ -111,7 +111,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false,
   function command(call,ch,address,op,args,tempo){
     const t=parts[ch],{r}=t,[v,h]=args;
     origin=t.origin={ch,address};
-    if(op<192&&(programs?.bank||programs?.captureNotes)&&!programs.preview){
+    if(op<192&&!(first&&op===0x0f)&&(programs?.bank||programs?.captureNotes)&&!programs.preview){
       notes.push({ch,address,call,tempo,key:op>>4,wave:parts[3].wave,level:t.level,
         duty:t.duty,pan:(pan>>(ch-1))&17,env:t.env,mod:t.mod,
         macros:first?t.macros.map(m=>m.base):undefined});

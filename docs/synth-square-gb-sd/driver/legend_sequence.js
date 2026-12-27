@@ -56,7 +56,14 @@ export function createLegendClock(bytes,track,profile,listener,programs){
         listener.command?.(call,channel,address,op,row.args,tempo);
         t.pc+=size;
         if(op<0xe0){
-          t.wait=lengths[profile][op&15];
+          if(first&&op===0x0f)t.wait=256;
+          else if(first&&(op&15)===15){
+            // Index 15 at $4403 overlaps the first frequency word.
+            programs?.access?.('driver',0x4412,1);
+            const ticks=programs?programs.bank[0x4412]:bytes[112+0x4412-load];
+            if(ticks===undefined)throw Error('Missing duration byte at $4412');
+            t.wait=ticks||256;
+          }else t.wait=lengths[profile][op&15];
           if(!t.wait)throw Error('Unknown duration');
           break;
         }

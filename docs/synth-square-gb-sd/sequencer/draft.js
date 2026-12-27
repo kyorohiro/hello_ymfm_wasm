@@ -7,14 +7,14 @@ export function copySong({bytes,track,sequence}){
   for(const ch of [1,2,3]){
     const {entry,blocks,boundaries}=extractChannel(bytes,track,sequence.profile,ch);
     if(blocks.length!==1||blocks[0].base!==entry)throw Error('Cannot edit disconnected blocks');
-    parts[ch]={base:entry,text:blocks[0].text,bounded:boundaries.length>0};
+    parts[ch]={driverProfile:sequence.profile,base:entry,text:blocks[0].text,bounded:boundaries.length>0};
   }
   return parts;
 }
 
-export function compilePart({text,base,bounded,resolveTable},channel){
+export function compilePart({text,base,bounded,resolveTable,driverProfile},channel){
   const lines=new Map();
-  const bytes=assemble(text,channel,base,lines,{driver:true,resolveTable});
+  const bytes=assemble(text,channel,base,lines,{driver:true,profile:driverProfile,resolveTable});
   if(base+bytes.length>0x8000)throw Error('Track exceeds address limit');
   let op,line;
   for(const [pc,n] of lines){

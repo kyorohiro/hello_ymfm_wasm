@@ -32,6 +32,8 @@ export function createSequenceClock(bytes,track,profile,listener,programs){
   const tracks=[2,1,3].map(channel=>({channel,pc:starts['ch'+channel],
     units:0,counter:0,second:profile==='ffl2'?10:0,done:false}));
   const events=[];
+  // Observed FFA CH2 latch. No audible use established.
+  let controlC1C8;
   let phase=59,tempo;
   let call=0;
   function step(){
@@ -58,6 +60,7 @@ export function createSequenceClock(bytes,track,profile,listener,programs){
           break;
         }
         if(op===0xff){t.done=true;break;}
+        if(row.name==='CONTROL_EC'||row.name==='CONTROL_FC')controlC1C8=value;
         if(op===0xe1)t.pc=value;
         if(op===0xe3)t.counter=value;
         if(op===0xea)t.second=value;
@@ -81,7 +84,7 @@ export function createSequenceClock(bytes,track,profile,listener,programs){
     phase+=tempo;
     return ended;
   }
-  return {slot:starts.slot,events,step};
+  return {slot:starts.slot,events,step,get controlC1C8(){return controlC1C8;}};
 }
 
 // Compare only after the independent pass. INIT is call zero.

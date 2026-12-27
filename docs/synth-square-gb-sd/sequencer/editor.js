@@ -12,7 +12,7 @@ export async function createEditor(host,onChange,onLine,tables){
   m.languages.register({id:language});
   m.languages.setMonarchTokensProvider(language,{ignoreCase:true,tokenizer:{root:[
     [/;.*/,'comment'],[/[a-z_]\w*:/,'type'],[/\$[0-9a-f]+|[+-]?\d+/,'number'],
-    [/\b(note|noise|level|macro|wave_level|envelope|modulation|setup|skip|entry|limit|jeq|jz|control_f5|e_\w+|rest|hold|octave|shift|tempo|stereo|volume|duty|wave|vibrato|counter2?|repeat2?|jumpif|jump|end)\b/,'keyword']
+    [/\b(note|noise|level|macro|wave_level|envelope|modulation|setup|skip|entry|limit|jeq|jz|wait_0f|control_f5|control_ec|control_fc|e_\w+|rest|hold|octave|shift|tempo|stereo|volume|duty|wave|vibrato|counter2?|repeat2?|jumpif|jump|end)\b/,'keyword']
   ]}});
   const dialects=new WeakMap();
   const range=(n,start,end)=>new m.Range(n,start+1,n,end+1);
@@ -188,7 +188,7 @@ export async function createEditor(host,onChange,onLine,tables){
       if(prev)states.set(prev,editor.saveViewState());
       if(!models.has(part)){
         const model=m.editor.createModel(part.text,language);
-        dialects.set(model,part.profile?legendInstructions(part.profile,ch):instructions(ch));
+        dialects.set(model,part.profile?legendInstructions(part.profile,ch):instructions(ch,part.driverProfile));
         models.set(part,model);
         function validate(){
           const errors=[];

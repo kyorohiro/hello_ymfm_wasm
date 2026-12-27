@@ -245,3 +245,27 @@ test('wave audition reloads the selected wave and direct level before the attack
   assert.deepEqual(step(),calls[2]);
   assert.throws(()=>auditionNote(bytes,'ffl2',null,{...notes[0],wave:undefined},60),/No WAVE/);
 });
+
+import {createSequenceClock} from './driver/sequence.js';
+import {referenceEntries} from './sequencer/reference_view.js';
+import {readSequence,sequenceText} from './project/files.js';
+
+test('FFA CH2 · EC and FC share a latch and keep their original encoding',()=>{
+  const bytes=fixture()(0xe7,128,0xec,0x80,0xcf,0xfc,0xff,0xff);
+  const clock=createSequenceClock(bytes,1,'ffa');
+  clock.step();
+  assert.equal(clock.controlC1C8,128);
+  clock.step();
+  clock.step();
+  assert.equal(clock.controlC1C8,255);
+  assert.deepEqual(clock.events.filter(e=>e.channel===2).map(e=>e.address-0x5000),[0,2,4,5,7]);
+  const parts=copySong({bytes,track:1,sequence:{profile:'ffa'}});
+  assert.match(parts[2].text,/CONTROL_EC \$80\nREST 3\nCONTROL_FC \$FF/);
+  const text=sequenceText(parts);
+  assert.deepEqual(compileSong(readSequence(text,'ffa'))[2].bytes,bytes.slice(112+0x1000,112+0x1008));
+  assert.throws(()=>compileSong(readSequence(text,'ffl2')),/Unsupported/);
+  for(const profile of ['ffa','ffl2','ffl1','ffl3'])for(const ch of [1,2,3]){
+    const entries=referenceEntries(profile,ch).map(e=>e.name);
+    for(const cmd of ['CONTROL_EC','CONTROL_FC'])assert.equal(entries.includes(cmd),profile==='ffa'&&ch===2);
+  }
+});

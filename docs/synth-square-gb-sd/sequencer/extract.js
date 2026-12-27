@@ -39,9 +39,9 @@ export function extractChannel(bytes,track,profile,channel){
   }
   for(const block of blocks){
     const {base,end}=block,raw=bytes.subarray(offset(base),offset(end));
-    block.text=toSource(raw,channel,base,{driver:true});
+    block.text=toSource(raw,channel,base,{driver:true,profile});
     const lines=new Map();
-    const restored=assemble(block.text,channel,base,lines,{driver:true});
+    const restored=assemble(block.text,channel,base,lines,{driver:true,profile});
     if(restored.length!==raw.length||raw.some((b,i)=>b!==restored[i]))throw Error('Byte mismatch');
     block.lines=lines;
   }

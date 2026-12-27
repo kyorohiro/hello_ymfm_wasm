@@ -70,7 +70,7 @@ test('I drains four initial ticks, then counts additional loop passes',()=>{
   assert.deepEqual(events.filter(e=>e.channel===1).map(e=>[e.call,e.address-0x5000]),
     [[1,0],[1,2],[1,3],[1,4],[1,3],[2,4],[2,7]]);
   assert.throws(()=>commands('ffl1',[0xfe,0,80]),/Instruction limit/);
-  assert.throws(()=>commands('ffl1',[0x1f]),/Unknown duration/);
+  assert.equal(commands('ffl1',[0x0f,255]).filter(e=>e.channel===1).length,1);
 });
 
 test('III advances twice on carry, including a tempo change and counted loop',()=>{
@@ -94,7 +94,7 @@ for(const profile of ['ffl1','ffl3']){
     const slot=bytes[112+(first?12:9)],n=first?3:4;
     const table=at(first?0x4635:0x482f)+(slot-1)*n*2;
     for(let j=0;j<n;j++)bytes.set([0,0x70+j],table+j*2);
-    const rests=Array.from({length:first?15:16},(_,i)=>0xd0+i);
+    const rests=Array.from({length:16},(_,i)=>0xd0+i);
     for(let j=0;j<n;j++)bytes.set([...(j?[]:first?[0xe0,60]:[0xf7,128]),...rests,255],at(base+256*j));
     const driver=observeSequence(bytes,1,digest);
     for(let i=0;i<1500;i++)driver.next();
@@ -136,7 +136,9 @@ test('Legend dialects validate lengths, CH4, branch labels and source lines',()=
   assert.deepEqual([...p.rows.values()].map(r=>r.op),[0x26,0xc8,0xd8,0xfe]);
   assert.deepEqual(p.rows.get(0x5003).args,[0x5000]);
   assert.equal(p.lines.get(0x5000),2);
-  assert.throws(()=>compile('NOTE 2, 15'),/Line 1/);
+  assert.equal(compile('NOTE 2, 15').rows.get(0x5000).op,0x2f);
+  assert.equal(compile('WAIT_0F').rows.get(0x5000).op,0x0f);
+  assert.throws(()=>compile('NOTE 0, 15'),/Line 1/);
   assert.throws(()=>compile('NOISE 5, 3',1,'ffl3'),/Invalid/);
   assert.throws(()=>compile('JUMP missing'),/Missing target/);
   assert.throws(()=>compile('DUTY 256',2,'ffl3'),/byte/);
@@ -262,6 +264,7 @@ for(const profile of ['ffl1','ffl3']){
   test(profile+' · driver-specific completions, hover and pointer navigation',()=>{
     const entries=legendInstructions(profile,1);
     assert.equal(suggestions('NOTE 0, ',8,entries).length,first?15:16);
+    assert.equal(suggestions('NOTE 1, ',8,entries).length,16);
     assert.equal(suggestions('OCTAVE ',7,entries).length,first?5:8);
     assert.match(hover('NOTE 0, 2',2,entries).entry.description,/Length code/);
     assert.equal(entries.has('MACRO'),first);

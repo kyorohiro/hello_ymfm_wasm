@@ -5,7 +5,7 @@ import {legendInstructions} from '../project/legend.js';
 const titles={ffa:'Final Fantasy Adventure',ffl1:'Sa・Ga',ffl2:'Sa・Ga 2',ffl3:'Sa・Ga 3'};
 export function referenceEntries(profile,ch){
   if(!Object.hasOwn(titles,profile)||ch<1||ch>(profile==='ffl3'?4:3))return [];
-  const entries=profile==='ffl1'||profile==='ffl3'?legendInstructions(profile,ch):instructions(ch);
+  const entries=profile==='ffl1'||profile==='ffl3'?legendInstructions(profile,ch):instructions(ch,profile);
   return [...entries.values()];
 }
 

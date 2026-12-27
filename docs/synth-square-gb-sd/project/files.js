@@ -33,7 +33,7 @@ export function readSequence(text,profile){
     const match=/^\[CH([1234]) \$([0-7][\da-f]{3})( bounded)?\]$/i.exec(line);
     if(match){
       if(Number(match[1])!==++ch)throw Error('Expected channels in order');
-      parts[ch]={base:parseInt(match[2],16),bounded:!!match[3],lines:[]};
+      parts[ch]={driverProfile:profile,base:parseInt(match[2],16),bounded:!!match[3],lines:[]};
     }else if(!ch)throw Error('Expected a project sequence header');
     else parts[ch].lines.push(line);
   }

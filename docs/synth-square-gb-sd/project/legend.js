@@ -11,7 +11,7 @@ function dialect(profile,ch){
   for(let op=0;op<256;op++){
     buffer[0]=op;
     const row=legendInstruction(buffer,profile,ch);
-    if(row.name==='UNKNOWN'||(profile==='ffl1'&&op<224&&(op&15)===15))continue;
+    if(row.name==='UNKNOWN')continue;
     let name=row.name.split(' ·')[0].replace(/ \+/,' ').replace('SHIFT code','SHIFT')
       .replace('REPEAT 2','REPEAT2').replace('COUNTER 2','COUNTER2')
       .replace('JUMP IF ZERO','JZ').replace('JUMP IF EQUAL','JEQ')
@@ -19,7 +19,7 @@ function dialect(profile,ch){
     if(ch===4&&op>=224&&op<240)name='E_'+name;
     const [key,arg]=name.split(' ');
     const embedded=arg===undefined?[]:[Number(arg)];
-    if(op<224)embedded.push(op&15);
+    if(op<224&&key!=='WAIT_0F')embedded.push(op&15);
     const entry={key,embedded,op,size:row.data.length,branch:row.branch,count:embedded.length+row.args.length};
     if(!names.has(key))names.set(key,[]);
     names.get(key).push(entry);
@@ -104,6 +104,7 @@ export function compileLegend(part,ch,profile){
 export function legendInstructions(profile,ch){
   const first=profile==='ffl1',entries=new Map();
   const controls={
+    WAIT_0F:['','Wait 256 ticks without a new attack.'],
     NOTE:['key, lengthCode','Trigger a semitone (0–11) in the current octave.'],
     NOISE:['noiseIndex, lengthCode','Select NR43 from the noise table (0–11) and trigger CH4.'],
     REST:['lengthCode','Silence the channel.'],
@@ -138,7 +139,8 @@ export function legendInstructions(profile,ch){
     const [syntax,detail]=controls[name.replace(/^E_/,'')];
     const rows=names.get(name),args=syntax?syntax.split(', '):[];
     const opcode=rows?hex(rows[0].op,2)+(rows.length>1?'–'+hex(rows.at(-1).op,2):''):'Project';
-    const description=detail+(args.includes('lengthCode')?' Length code → ticks · '+lengths[profile].map((v,i)=>i+'→'+v).join(', '):'');
+    const description=detail+(args.includes('lengthCode')?' Length code → ticks · '+lengths[profile].map((v,i)=>i+'→'+v).join(', ')+
+      (first?', 15→byte at $4412 (0 means 256).'+(name==='NOTE'?' For key 0 use WAIT_0F instead of NOTE 0, 15.':''):''):'');
     entries.set(name,{profile,ch,name,opcode,args,description,syntax:(name+' '+syntax).trim()});
   }
   return entries;

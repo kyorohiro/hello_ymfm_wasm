@@ -20,6 +20,7 @@ export function legendObserver(profile){
 }
 
 function first(op){
+  if(op===0x0f)return ['WAIT_0F',0];
   if(op<0xe0){
     const key=op>>4;
     return [(key===12?'REST':key===13?'HOLD':'NOTE +'+key)+' · length code '+(op&15),0];
