@@ -207,12 +207,24 @@ export function projectInstruments(fs,profile){
   return fs.list().filter(f=>instrumentPath.test(f.path)).map(f=>readInstrument(f,profile));
 }
 
-export function saveInstrument(fs,name,attack){
+export function saveInstrument(fs,name,attack,extra=[]){
   const {profile}=JSON.parse(fs.get('/project.json').data);
   const file=instrumentFile(name,profile,attack);
   if(fs.list().some(f=>f.path.toLowerCase()===file.path.toLowerCase()))throw Error('Name already in use');
-  createDriverInstrument(null,profile,()=>linkTables(fs),attack).noteOn(60);
-  fs.writeText(file.path,file.data);
-  try{saveProject(fs);}catch(error){fs.delete(file.path);throw error;}
+  const added=[];
+  try{
+    for(const entry of extra){
+      if(!entry.path.startsWith('/tables/')||fs.get(entry.path))throw Error('Table already exists or invalid path');
+      fs.writeText(entry.path,entry.data);
+      added.push(entry.path);
+    }
+    createDriverInstrument(null,profile,()=>linkTables(fs),attack).noteOn(60);
+    fs.writeText(file.path,file.data);
+    added.push(file.path);
+    saveProject(fs);
+  }catch(error){
+    for(const path of added)fs.delete(path);
+    throw error;
+  }
   return file.path;
 }

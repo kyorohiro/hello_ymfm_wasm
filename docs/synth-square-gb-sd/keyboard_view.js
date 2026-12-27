@@ -112,8 +112,8 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys,sav
   const get=s=>root.querySelector(s),keys=get('.board'),choice=get('select'),status=get('output');
   const [sd,apuMode]=root.querySelectorAll('.modeSwitch button');
   const example=get('.keyExample'),snippet=get('.keyExample pre'),message=get('.keyExample span');
-  const editor=saveVoice&&bindInstrumentEditor(get('.voiceEdit'),note=>{
-    const path=saveVoice(note);
+  const editor=saveVoice&&bindInstrumentEditor(get('.voiceEdit'),(note,files)=>{
+    const path=saveVoice(note,files);
     if(path)show(false,false,path);
   },()=>updateExample());
   function updateExample(midi){

@@ -21,7 +21,7 @@ input[type=range]{accent-color:#096259;display:block}footer{margin:16px 0}a{marg
 #keys{margin-top:10px}
 #firstUpdate{display:block;min-height:1.5em;white-space:nowrap;overflow-x:auto;margin-bottom:16px}
 #keyStatus{min-height:1.5em;margin:6px 0}
-#waveDraw{width:100%;height:130px;display:block;touch-action:none;cursor:crosshair;border-radius:6px;margin:8px 0}
+#waveDraw,.waveEdit canvas{width:100%;height:130px;display:block;touch-action:none;cursor:crosshair;border-radius:6px;margin:8px 0}
 #waveEditor{margin:12px 0;max-width:740px}
 #waveHex{display:block;margin:6px 0}
 #tableFiles,#sequenceFiles{margin-bottom:10px;overflow-wrap:anywhere}

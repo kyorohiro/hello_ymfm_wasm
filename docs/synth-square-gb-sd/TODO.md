@@ -2,6 +2,8 @@
 
 ## 0.1.9 公開後の改善
 
+- [x] Keyboard で CH3 Wave RAM の描画、Volume / Vibrato の区間追加・削除と別名保存
+
 - [x] Keyboard で Volume / Vibrato 表の値と長さを試奏用に編集し、確認後に共有表へ反映
 
 - [x] [Keyboard で音色を編集・試奏](PROBES.md#keyboard-の音色候補と長押しの試算)、レジスターの推移を確認して別名保存

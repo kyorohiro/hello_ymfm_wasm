@@ -83,13 +83,13 @@ export function bindInstrumentEditor(root,save,change){
     update();
     change(draft);
   });
-  const instrument=()=>data.instrument(draft,tables.tables);
+  const instrument=()=>data.instrument(tables.copy?.attack??draft,tables.tables);
   function update(){
-    apply.hidden=!tables.dirty;
+    apply.hidden=!tables.dirty||tables.resized;
     reset.disabled=draft===original&&!tables.dirty;
-    saveAs.disabled=tables.dirty;
+    saveAs.disabled=tables.dirty&&!tables.copy;
     for(const select of controls.querySelectorAll('select'))select.disabled=tables.dirty;
-    message.textContent=tables.dirty?'Preview · apply shared changes or reset':draft===original?'':'Preview · play the next key or save a copy';
+    message.textContent=tables.copy?'Preview · Save as… creates new tables and an instrument':tables.dirty?'Preview · apply shared changes or reset':draft===original?'':'Preview · play the next key or save a copy';
     draw();
   }
   apply.onclick=()=>{
@@ -156,7 +156,7 @@ export function bindInstrumentEditor(root,save,change){
   }
   reset.onclick=()=>{draft=original;render();change(draft);};
   root.querySelector('.save').onclick=()=>{
-    try{save(draft);}catch(e){message.textContent=e.message;}
+    try{save(tables.copy?.attack??draft,tables.copy?.files);}catch(e){message.textContent=e.message;}
   };
   return {instrument,get dirty(){return tables.dirty;},select(note,context){
     root.hidden=!note;

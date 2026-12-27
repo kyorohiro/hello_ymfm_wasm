@@ -195,11 +195,20 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       root.append('Output '+['Off','R','L','L + R'][n.pan]);
     }
   });
-  function saveVoice(note){
-    const name=prompt('Instrument name · shares Project tables');
+  function saveVoice(note,files=[]){
+    const name=prompt(files.length?'Instrument name · copy edited tables':'Instrument name · shares Project tables');
     if(name===null)return;
     const {instrumentPath,...attack}=note;
-    const saved=saveInstrument(fs,name,attack);
+    const saved=saveInstrument(fs,name,attack,files);
+    if(files.length){
+      tables=null;
+      lookupNotes.clear();
+      for(const file of files){
+        const folder=file.path.slice(0,file.path.lastIndexOf('/')+1);
+        const parent=[...$('projectList').querySelectorAll('details')].find(d=>d.dataset.folder===folder);
+        appendFile(parent,file.path);
+      }
+    }
     const group=$('projectList').querySelector('.instruments');
     appendFile(group,saved);
     group.open=true;
@@ -432,6 +441,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       plus.textContent='+';plus.title='Add '+kind;plus.className='addFile';
       plus.onclick=e=>{e.preventDefault();add(kind);};
       label.textContent=prefix.slice(1);label.append(plus);group.append(label);
+      group.dataset.folder=prefix;
       group.open=next?.startsWith(prefix)||paths.length<12;
       for(const p of paths)if(p.startsWith(prefix))appendFile(group,p);
       list.append(group);

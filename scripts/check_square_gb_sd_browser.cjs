@@ -190,6 +190,23 @@ async function check(engine){
       await keyVolumeGraph.locator('summary').click();
       assert.match(await keyVolumeGraph.locator('code').textContent(),operation==='Decrease value'?/Level 8/:/Level 9/);
     }
+    await keyVolumeGraph.getByLabel('Shorter').click();
+    await keyVolumeGraph.getByLabel('Shorter').click();
+    await keyVolumeGraph.getByText('+ Step',{exact:true}).click();
+    await keyVolumeGraph.getByLabel('Decrease value').click();
+    assert(await voice.locator('.applyTables').isHidden());
+    assert.match(await voice.locator('.graphs').textContent(),/Initial volume 8–9/);
+    page.once('dialog',d=>d.accept('TwoSteps'));
+    await voice.locator('.save').click();
+    await page.waitForSelector('[data-path="/instruments/TwoSteps.json"]');
+    await keyVolumeGraph.locator('summary').click();
+    await keyVolumeGraph.getByLabel('Next entry').click();
+    await keyVolumeGraph.getByText('Delete step').click();
+    assert.match(await voice.locator('.graphs').textContent(),/Initial volume 9/);
+    await keyVolumeGraph.getByText('Undo').click();
+    assert.match(await voice.locator('.graphs').textContent(),/Initial volume 8–9/);
+    await page.click('[data-path="/instruments/Lead.json"]');
+    assert.match(await voice.locator('.graphs').textContent(),/Initial volume 9/);
     await page.click('[aria-controls=projectCode]');
     await page.waitForSelector('#codeEditor .monaco-editor');
     assert(await page.isHidden('#projectTransport'));
@@ -686,6 +703,15 @@ async function check(engine){
         await page.keyboard.up('a');
         const fields=page.locator('#projectSettings button');
         if(ch===3){
+          await page.click('[aria-controls=projectKeyboard]');
+          const wavePanel=voice.locator('details').filter({has:page.locator('.waveEdit')});
+          await wavePanel.locator('summary').click();
+          const waveCanvas=wavePanel.locator('canvas');
+          await waveCanvas.press('ArrowUp');
+          assert.match(await wavePanel.textContent(),/Sample 0 · Level 1 /);
+          await wavePanel.getByText('Undo').click();
+          assert.match(await wavePanel.textContent(),/Sample 0 · Level 0 /);
+          await page.click('[aria-controls=projectSourceView]');
           await fields.getByText(/Wave/).click();
           await page.waitForSelector('#projectWave canvas');
         }else{

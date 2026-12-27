@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {waveGraph} from '../wave_editor.js';
+import {resizeStep,planCopies} from './resize_tables.js';
 import {tableGraph} from '../table_editor.js';
 import {macroAddress} from './legend_tables.js';
 
@@ -6,6 +8,13 @@ import {macroAddress} from './legend_tables.js';
 // streams, and a jump can leave this file. Only the driver follows jumps.
 export function keyboardTable(note,{tables,profile},kind){
   const first=profile==='ffl1',third=profile==='ffl3',volume=kind==='volume';
+  if(kind==='wave'){
+    if(note.ch!==3||note.wave===undefined)return;
+    const base=note.wave,file=tables.find(first||third?'driver':'wave',base);
+    if(!file||file.end<base+16||file.kind==='driver'&&!file.path.startsWith('/tables/driver/wave_'))
+      throw Error('No complete waveform at this address');
+    return {base,file,bytes:tables.bank.slice(base,base+16)};
+  }
   if(volume?note.ch===3&&!first:note.ch===4)return;
   const base=first?macroAddress(tables,volume?note.macros[0]:64+note.macros[1]):
     third?note[volume?'env':'mod']:note[kind];
@@ -22,24 +31,59 @@ export function keyboardTable(note,{tables,profile},kind){
 }
 
 export function bindKeyboardTables(root,onEdit){
-  let context,bank;
-  const dirty=new Set();
+  let context,bank,plan,error;
+  const dirty=new Map();
   function load(note,data){
     context=data;
     dirty.clear();
-    bank=null;
+    bank=plan=error=null;
     root.replaceChildren();
     if(!note)return;
-    for(const kind of ['volume','vibrato']){
+    for(const kind of ['wave','volume','vibrato']){
       const volume=kind==='volume';
       const panel=document.createElement('details'),title=document.createElement('summary');
-      title.textContent=volume?'Volume':'Vibrato';
+      title.textContent=kind==='wave'?'Wave RAM':volume?'Volume':'Vibrato';
       panel.append(title);
       try{
         const stream=keyboardTable(note,data,kind);
         if(!stream)continue;
         const {file,base,bytes}=stream;
         title.textContent+=' · '+file.path;
+        function edit(values){
+          const original=data.tables.bank;
+          // A new jump can occupy the same space as a deleted pair in I.
+          // Never apply a changed loop target to the shared file.
+          const jump=kind==='wave'?-1:values.findIndex((v,i)=>i%2===0&&!v);
+          const resized=values.length!==bytes.length||jump>=0&&
+            values.subarray(jump).some((v,i)=>v!==original[base+jump+i]);
+          if(resized||values.some((v,i)=>v!==original[base+i]))
+            dirty.set(kind,{base,file,bytes:values,resized});
+          else dirty.delete(kind);
+          plan=error=null;
+          if([...dirty.values()].some(s=>s.resized)){
+            try{plan=planCopies(note,data,dirty);}catch(e){error=e;}
+          }else{
+            bank=data.tables.bank.slice();
+            for(const s of dirty.values())bank.set(s.bytes,s.base);
+          }
+          onEdit();
+        }
+        if(kind==='wave'){
+          const wave=document.getElementById('projectWave').cloneNode(true);
+          const nodes={};
+          for(const el of wave.querySelectorAll('[id]')){
+            nodes[el.id]=el;
+            el.removeAttribute('id');
+          }
+          wave.removeAttribute('id');
+          wave.className='waveEdit';
+          nodes.wavePrev.hidden=nodes.waveNext.hidden=true;
+          wave.hidden=false;
+          panel.append(wave);
+          waveGraph(id=>nodes[id],edit).load(()=>bytes,base,true);
+          root.append(panel);
+          continue;
+        }
         const graph=document.getElementById('projectGraph').cloneNode(true);
         graph.removeAttribute('id');
         const label=graph.querySelector('#projectValue');
@@ -47,13 +91,14 @@ export function bindKeyboardTables(root,onEdit){
         label.textContent=volume?'Level':'Pitch offset';
         graph.hidden=false;
         panel.append(graph);
-        const refresh=tableGraph(graph,values=>{
-          // Keep a held key on the snapshot it started with.
-          bank=(bank??data.tables.bank).slice();
-          bank.set(values,base);
-          if(values.some((v,i)=>v!==data.tables.bank[base+i]))dirty.add(file);
-          else dirty.delete(file);
-          onEdit();
+        const refresh=tableGraph(graph,edit,(values,index,delta)=>{
+          const first=data.profile==='ffl1';
+          try{
+            const next=resizeStep(values,base,first,index,delta);
+            if(next.length!==values.length+2*delta&&
+              !confirm('No jump in this section. Loop the edited copy back to the first step?'))return;
+            return next;
+          }catch(e){alert(e.message);}
         });
         refresh(()=>bytes,base,volume,0,data.profile);
       }catch(error){title.textContent+=' · '+error.message;}
@@ -61,11 +106,16 @@ export function bindKeyboardTables(root,onEdit){
     }
   }
   return {load,get dirty(){return dirty.size>0;},
-    get tables(){return dirty.size?{...context.tables,bank}:context.tables;},
+    get resized(){return !!(plan||error);},
+    get copy(){return plan;},
+    get tables(){
+      if(error)throw error;
+      if(plan)return plan.tables;
+      return dirty.size?{...context.tables,bank}:context.tables;},
     apply(){
-      if(!dirty.size||!confirm('Update shared tables for all sequences and instruments?\n'+
-        [...dirty].map(f=>f.path).join('\n')))return false;
-      context.tables=context.applyTables([...dirty],bank);
+      if(plan||error||!dirty.size||!confirm('Update shared tables for all sequences and instruments?\n'+
+        [...dirty.values()].map(s=>s.file.path).join('\n')))return false;
+      context.tables=context.applyTables([...dirty.values()].map(s=>s.file),bank);
       dirty.clear();
       return true;
     }};
