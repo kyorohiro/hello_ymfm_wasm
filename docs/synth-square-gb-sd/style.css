@@ -341,3 +341,9 @@ h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
  #effectMonitor>div{grid-template-columns:3em minmax(0,1fr)}
  #effectMonitor code{grid-column:1/-1;min-height:1.3em}
 }
+
+.performance:not(.showEffects) .effectPads,
+.performance.showEffects>:not(:first-child,.effectPads),
+.performance.showEffects>:first-child>:not(.modeSwitch){display:none}
+.effectPads [role=status]{margin-left:10px}
+.effectPads button{overflow-wrap:anywhere}

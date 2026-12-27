@@ -654,3 +654,11 @@ GBS なしの追試は `node --test docs/synth-square-gb-sd/sfx.test.mjs docs/sy
 [自動テスト](effects.test.mjs) は M7.7 と同じコマンドで実行できる。4版でコメント・空行を含む自作入力を使い、PLAY 1 で CH1 が2行目、CH4 が4行目、PLAY 2 で CH4 が復帰、PLAY 3 で CH1 が5行目、PLAY 6 で CH1 が復帰することを検査する。6回分を先に生成してから初回の表示が変わっていないことも確認する。別ファイルの CH4 だけを PLAY 2 に要求する比較では、先行 CH1 の復帰は III だけ PLAY 4、他は PLAY 2。[版差の根拠](#sfx-replacement)。
 
 [ブラウザーテスト](../../scripts/check_square_gb_sd_browser.cjs) では II の CH4 を Pause して編集中も元の2行目が残り、Resume 後に最後の3行目と復帰が表示され、Stop で消えることを確認する。
+
+<a id="sfx-keys"></a>
+## M7.9 · Keyboard と Code の効果音
+
+[単独試奏](project/effect_player.js) は独自の試奏機能。APU の電源、左右音量と出力経路を初期化し、[M7.3 の実行器](sfx.js)で CH1 と CH4 の自作レコードを進める。BGM の復帰値は与えない。[Keyboard](project/effect_keys.js) で曲が再生中なら [M7.6 の経路](#sfx-replacement)へ送る。PC キーはパス順に最大36件。以降のファイルも画面で操作できる。ゲームの効果音番号と PC キーの関連付けは行わない。
+
+- [Code テスト](project_code.test.mjs) は4版でレジスター書き込み、再生終了、差し替え、Stop を検査。`node --test docs/synth-square-gb-sd/project_code.test.mjs` で追試できる。
+- [画面テスト](../../scripts/check_square_gb_sd_browser.cjs) は II の Project で A キーによる単独試奏と Code 実行で CH4 の非無音出力を確認し、曲の再生中には画面ボタンからドライバーへの割り込みを確認する。

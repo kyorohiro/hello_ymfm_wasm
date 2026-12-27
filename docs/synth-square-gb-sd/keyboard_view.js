@@ -80,7 +80,7 @@ export function holdNote({context,apu},instrument,midi,fail){
   return stop;
 }
 
-export function bindPerformance(root,{chip,audio,driver,shortcuts}){
+export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
   root.innerHTML=`<div class="row"><div class="modeSwitch"><button>Sound Driver</button><button>Sound Chip</button></div>
     <div class="channels"></div><select aria-label="Note source"></select></div>
     <p></p>
@@ -90,10 +90,13 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts}){
     <div class="board"></div>`;
   const get=s=>root.querySelector(s),keys=get('.board'),choice=get('select'),status=get('output');
   const [sd,apuMode]=root.querySelectorAll('.modeSwitch button');
+  const pads=effectKeys?.(root);
+  let effects=false;
   const [lower,higher]=root.querySelectorAll('.octave button');
   const state=createFretboardState();
   let direct=false,octave=0,ch=1,data,notes=[],owner,busy=false,layout;
   function release(){
+    if(effects)pads.cancel();
     if(!owner)return;
     const prev=owner;owner=null;
     prev.key.setAttribute('aria-pressed','false');
@@ -167,6 +170,9 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts}){
   }
   function show(useChip=direct,keepChannel=false,requested){
     release();
+    effects=false;
+    root.classList.remove('showEffects');
+    pads?.mode.setAttribute('aria-pressed','false');
     try{data=driver(useChip,requested);}
     catch(error){data={notes:[],error:error.message};}
     direct=useChip||(!data.profile&&!data.error);
@@ -183,12 +189,20 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts}){
     }
     refresh();
   }
+  if(pads)pads.mode.onclick=()=>{
+    release();
+    effects=true;
+    root.classList.add('showEffects');
+    for(const button of [sd,apuMode,pads.mode])button.setAttribute('aria-pressed',String(button===pads.mode));
+    pads.show();
+  };
   sd.onclick=()=>show(false);apuMode.onclick=()=>show(true);
   root.onmousedown=e=>{if(e.target.closest('button'))e.preventDefault();};
   window.addEventListener('keydown',e=>{
     if(root.closest('[hidden]')||e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.isComposing||
       e.target.isContentEditable||e.target.closest?.('input,select,textarea,dialog')||!layout)return;
     const char=e.code.replace(/^(Key|Digit)/,'').toLowerCase();
+    if(effects){if(pads.key(char))e.preventDefault();return;}
     const entry=layout.entries.find(n=>n.key===char);
     if(!entry)return;
     e.preventDefault();
@@ -198,7 +212,9 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts}){
   window.addEventListener('blur',release);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
   return {show,release,transport(state){
+    pads?.transport(state);
     busy=['Playing','Loading'].includes(state);
+    if(effects)return;
     if(root.closest('[hidden]')||!layout)return;
     if(state==='Paused'&&!direct)show(false,true);
     else refresh();

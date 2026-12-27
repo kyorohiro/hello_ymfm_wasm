@@ -10,6 +10,8 @@ interface ProjectInstrument {
   noteOff(): void;
 }
 interface ProjectDriver {
+  /** Play /sfx/hit.sfx in the shared audition slot. Resolves on end or replacement. */
+  playSfx(path: string): Promise<void>;
   /** Select a saved Project attack, for example /instruments/Lead.json. */
   instrument(path: string): ProjectInstrument;
 }

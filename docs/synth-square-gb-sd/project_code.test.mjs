@@ -141,3 +141,35 @@ test('held notes keep their tables until retrigger, which restarts the attack',a
   assert(!held.includes(0x272));
   assert(before.noteOn(60).includes(0x272));
 });
+
+for(const profile of ['ffa','ffl1','ffl2','ffl3']){
+  test(profile+' · playSfx uses the saved records and completes on the audio clock',async t=>{
+    const fs=newProject(profile),out=output();
+    fs.writeText('/sfx/hit.sfx','CH4 2 91 32\nCH1 1 00 80 82 40 86');
+    const runtime=projectRuntime(fs,out,assert.fail);
+    t.after(()=>runtime.stop());
+    const run=runtime.run(header+'await gb.playSfx("/sfx/hit.sfx");');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert(runtime.sounding);
+    assert(out.writes.includes(0x1232));
+    assert(out.writes.includes(0x0340));
+    assert.equal(out.nodes.length,3);
+    out.context.currentTime=1;
+    await run;
+    assert(!runtime.sounding);
+  });
+}
+
+test('SFX can be replaced and stopped without the old request stopping its successor',async t=>{
+  const fs=newProject(),out=output();
+  fs.writeText('/sfx/hit.sfx','CH4 120 91 32');
+  const runtime=projectRuntime(fs,out,assert.fail);
+  t.after(()=>runtime.stop());
+  await runtime.run(header+'const first=gb.playSfx("/sfx/hit.sfx");gb.playSfx("/sfx/hit.sfx").catch(()=>{});await first;');
+  assert(runtime.sounding);
+  assert(out.nodes[0].stopped);
+  assert(!out.nodes.at(-1).stopped);
+  await runtime.stop();
+  assert(!runtime.sounding);
+  assert(out.nodes.every(n=>n.stopped));
+});

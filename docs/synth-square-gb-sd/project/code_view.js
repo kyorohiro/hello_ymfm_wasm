@@ -3,6 +3,9 @@ import {projectRuntime} from './code.js';
 import {instrumentPath} from './instruments.js';
 
 export function example(path){
+  if(path.endsWith('.sfx'))return `const gb = await useSoundChip("square-gb");
+await gb.playSfx(${JSON.stringify(path)});
+`;
   return `const gb = await useSoundChip("square-gb");
 const instrument = gb.instrument(${JSON.stringify(path)});
 const note = instrument.noteOn(60);
@@ -81,6 +84,7 @@ export function bindCode(audio,save,stopPlayback){
   function show(files){
     fs=files;
     const names=fs.list().map(f=>f.path).filter(p=>instrumentPath.test(p)).sort();
+    names.push(...fs.list().map(f=>f.path).filter(p=>p.endsWith('.sfx')).sort());
     paths.replaceChildren(new Option('Insert path…',''),...names.map(p=>new Option(p,p)));
     paths.disabled=!names.length;
     const source=fs.get('/index.js')?.data??(names.length?example(names[0]):'');

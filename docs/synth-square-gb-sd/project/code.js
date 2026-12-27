@@ -2,6 +2,7 @@
 import {createPlaygroundCodeRuntime} from '../../js/playground_code_runtime.js';
 import {createDriverInstrument} from '../driver/apu.js';
 import {holdNote} from '../keyboard_view.js';
+import {savedEffect,playEffect} from './effect_player.js';
 import {linkTables} from './files.js';
 import {instrumentPath,readInstrument} from './instruments.js';
 
@@ -17,6 +18,15 @@ export function projectRuntime(fs,ready,onError,onLog=()=>{}){
   }
   const physical={noteOff:stop};
   const client={
+    async playSfx(path){
+      const input=savedEffect(fs,profile,path);
+      stop();
+      ready.reset();
+      const sound=playEffect(ready,profile,input);
+      const slot=active={off:sound.stop};
+      try{await sound.ended;}
+      finally{if(active===slot)active=null;}
+    },
     instrument(path){
       if(typeof path!=='string'||!instrumentPath.test(path)||!fs.get(path))
         throw Error('Unknown Project instrument: '+String(path));

@@ -32,6 +32,19 @@ CH1・CH4 の表示が緑になると、効果音がその CH を制御してい
 
 [入力形式と制限](SPEC.md#project-effects) · [表示の読み方](SPEC.md#effect-monitor) · [再要求の比較](PROBES.md#sfx-replacement)
 
+### 保存した効果音を鳴らす
+
+**Keyboard → SFX** でファイル名の付いたボタンを押すか、表示された PC キーを押す。先頭は A。離しても最後まで鳴る。停止中と Pause 中は単独試奏で、Stop SFX または別の打鍵で止まる。曲の再生中は SFX タブの Trigger と同じ割り込みになる。
+
+**Code** から `/sfx/hit.sfx` を単独試奏する例。ファイル名は Insert path… から選べる。
+
+```js
+const gb = await useSoundChip("square-gb");
+await gb.playSfx("/sfx/hit.sfx");
+```
+
+`await` は再生終了または別の発音への交代まで待つ。Code の試奏枠は Instrument と共通。保存した効果音だけがあり、まだ index.js がなければ最初の例は playSfx になる。[検証内容](PROBES.md#sfx-keys)
+
 ## Project → Code
 
 Instrument を保存して Code を開くと、`/index.js` がない場合に名前順の先頭の音で試奏例を作る。例えば Lead を保存した場合は次のように書ける。

@@ -15,6 +15,7 @@ import {createDriverInstrument} from '../driver/apu.js';
 import {streamPlayer,streamLabel} from '../stream_player.js';
 import {frame} from '../flow_player.js';
 import {streamWithSfx} from '../sfx_stream.js';
+import {bindEffectKeys} from './effect_keys.js';
 import {bindEffects} from './effect_view.js';
 import {bindPerformance,createPerformanceKeys} from '../keyboard_view.js';
 import {bindReference} from '../sequencer/reference_view.js';
@@ -28,16 +29,22 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const shortcuts=createPerformanceKeys();
   const chip=bindChip($('projectChip'),current=>audio(current,2),shortcuts);
   const reference=bindReference($('projectReference'));
-  const keyboard=bindPerformance($('projectKeyboard'),{chip,audio,shortcuts,driver(direct,requested){
-    if(direct)return {profile:current.profile};
-    const saved=projectInstruments(fs,current.profile);
-    let notes=[],error;
-    try{notes=runProject(fs,song,seconds.value==='unlimited'?120:Number(seconds.value)).notes;}
-    catch(e){if(!saved.length)throw e;error='Sequence unavailable · '+e.message;}
-    const selected=saved.find(n=>n.instrumentPath===requested)??audition.selected();
-    return {profile:current.profile,channel,call:task?.call,notes:notes.concat(saved),selected,error,
-      instrument:note=>createDriverInstrument(null,current.profile,linked,note)};
-  }});
+  const keyboard=bindPerformance($('projectKeyboard'),{chip,audio,shortcuts,
+    effectKeys:root=>bindEffectKeys(root,{project:()=>current,audio,send:input=>{
+      if(!task?.trigger)throw Error('Sequence ending');
+      task.trigger(input);
+    }}),
+    driver(direct,requested){
+      if(direct)return {profile:current.profile};
+      const saved=projectInstruments(fs,current.profile);
+      let notes=[],error;
+      try{notes=runProject(fs,song,seconds.value==='unlimited'?120:Number(seconds.value)).notes;}
+      catch(e){if(!saved.length)throw e;error='Sequence unavailable · '+e.message;}
+      const selected=saved.find(n=>n.instrumentPath===requested)??audition.selected();
+      return {profile:current.profile,channel,call:task?.call,notes:notes.concat(saved),selected,error,
+        instrument:note=>createDriverInstrument(null,current.profile,linked,note)};
+    }
+  });
   const effects=bindEffects({
     save(p,data,fresh){
       fs.writeText(p,data);
