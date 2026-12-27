@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createDriverInstrument} from '../driver/apu.js';
-import {linkTables,newProject,tablePath} from './files.js';
+import {linkTables,newProject} from './files.js';
 import {instrumentPath,readInstrument} from './instruments.js';
 import {compileEffect} from './effects.js';
 import {savedEffect} from './effect_player.js';
@@ -144,9 +144,11 @@ export function channelVoice(fs,profile,ch,source,changes={}){
       else throw Error('Expected Wave level 0/32/64/96');
     }else if(typeof value==='string'){
       const kind=legend?'driver':key;
-      const name=value.startsWith('/')?value.split('/').at(-1).split('.')[0]:value;
-      if(value.startsWith('/')&&value!==tablePath(kind,name))throw Error('Invalid '+kind+' table path');
-      n[key]=programs.resolveTable(kind,name.toUpperCase());
+      if(value.startsWith('/')){
+        const file=programs.files.find(f=>f.kind===kind&&f.path===value);
+        if(!file)throw Error('Invalid '+kind+' table path');
+        n[key]=file.base;
+      }else n[key]=programs.resolveTable(kind,value.toUpperCase());
     }else if(!Array.isArray(value)&&!(value instanceof Uint8Array))throw Error('Expected '+key+' table name or bytes');
   }
   if(!saved&&third&&useProject){

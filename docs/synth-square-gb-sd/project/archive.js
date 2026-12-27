@@ -16,9 +16,10 @@ export async function importProject(bytes){
   const {files}=await loadPlaygroundCassette(bytes,{crc32});
   const paths=Array.from(files.keys()).filter(path=>!path.startsWith('__MACOSX/')&&!/(^|\/)\.DS_Store$/.test(path));
   const manifests=paths.filter(path=>/(^|\/)project\.json$/.test(path));
-  if(manifests.length!==1)throw Error('Expected one project.json in the ZIP');
+  const roots=manifests.filter(p=>paths.every(f=>f.startsWith(p.slice(0,-'project.json'.length))));
+  if(roots.length!==1)throw Error('Expected one project.json in the ZIP');
   // Accept a single enclosing folder when a user re-zips the extracted tree.
-  const prefix=manifests[0].slice(0,-'project.json'.length);
+  const prefix=roots[0].slice(0,-'project.json'.length);
   if(paths.length>512||paths.some(p=>!p.startsWith(prefix)))throw Error('Invalid project ZIP layout');
   const entries=paths.map(p=>({path:'/'+p.slice(prefix.length),data:decoder.decode(files.get(p))}));
   return openProject(JSON.stringify(entries));

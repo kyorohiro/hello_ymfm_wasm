@@ -97,3 +97,33 @@ test('Files · duplicate typed table has separate storage and loops to itself',(
   assert.equal(fs.get(from).data,original.get(from).data);
   assert.match(fs.get(to).data,/^@\$4000\n20 92 00 00 40/);
 });
+
+test('Mixed Project paths survive ZIP, runtime lookup and folder moves',async()=>{
+  const {saveInstrument,projectInstruments}=await import('./project/files.js');
+  const {channelVoice,codeEffect}=await import('./project/code_settings.js');
+  const {destination}=await import('./project/paths.js');
+  const {pathSuggestions}=await import('./project/code_view.js');
+  let fs=newProject();
+  const dir='/自作/曲 A/',song='/sequences/main.seq';
+  const before=runProject(fs,song,5);
+  assert.equal(destination(dir,'solo.js','.js'),dir+'solo.js');
+  assert.equal(destination(dir,'/main','.js'),'/main.js');
+  assert.throws(()=>destination('/','../bad','.js'));
+  fs.writeText(dir+'solo.js','// Test');
+  fs.writeText(dir+'hit.sfx','CH4 2 91 32');
+  saveInstrument(fs,dir+'project.json',before.notes[0]);
+  for(const from of [song,'/tables/volume/lead.vol']){
+    fs=fileChange(fs,{action:'rename',from,to:dir+from.split('/').at(-1)}).fs;
+  }
+  fs=fileChange(fs,{action:'rename',from:dir,to:'/Mixed/'}).fs;
+  fs=await importProject(projectZip(fs));
+  assert.equal(fs.get('/Mixed/solo.js').data,'// Test');
+  assert.deepEqual(runProject(fs,'/Mixed/main.seq',5).trace,before.trace);
+  assert.equal(projectInstruments(fs,'ffa')[0].instrumentPath,'/Mixed/project.json');
+  for(const source of ['/Mixed/project.json',{volume:'/Mixed/lead.vol'}])
+    assert(channelVoice(fs,'ffa',0,source).noteOn(60).length);
+  assert(codeEffect(fs,'ffa','/Mixed/hit.sfx'));
+  const paths=fs.list().map(f=>f.path);
+  for(const [prefix,path] of [['gb.setInstrument(CH1, "', '/Mixed/project.json'],['gb.playSfx("','/Mixed/hit.sfx']])
+    assert.deepEqual(pathSuggestions(prefix,prefix.length+1,paths).map(s=>s.label),[path]);
+});

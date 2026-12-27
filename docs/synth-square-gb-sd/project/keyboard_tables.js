@@ -12,7 +12,7 @@ export function keyboardTable(note,{tables,profile},kind){
   if(kind==='wave'){
     if(note.ch!==3||note.wave===undefined)return;
     const base=note.wave,file=tables.find(first||third?'driver':'wave',base);
-    if(!file||file.end<base+16||file.kind==='driver'&&!file.path.startsWith('/tables/driver/wave_'))
+    if(!file||file.end<base+16||file.kind==='driver'&&!file.path.split('/').at(-1).startsWith('wave_'))
       throw Error('No complete waveform at this address');
     return {base,file,bytes:tables.bank.slice(base,base+16)};
   }
@@ -21,7 +21,7 @@ export function keyboardTable(note,{tables,profile},kind){
     third?note[volume?'env':'mod']:note[kind];
   if(base===undefined)return;
   const file=tables.find(first||third?'driver':kind,base);
-  if(!file||file.kind==='driver'&&!file.path.startsWith('/tables/driver/'+kind+'_'))
+  if(!file||file.kind==='driver'&&!file.path.split('/').at(-1).startsWith(kind+'_'))
     throw Error('No dedicated '+kind+' table at this address');
   let end=base;
   while(end+1<file.end&&tables.bank[end])end+=2;

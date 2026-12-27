@@ -131,6 +131,29 @@ async function check(engine){
     await filesMenu('/sfx/menu_hit.sfx');
     await action('undo').click();
     await page.click('[data-path="/sequences/main.seq"]');
+    await page.locator('#projectTree .filesHead').click({button:'right'});
+    page.once('dialog',d=>d.accept('自作 A'));
+    await action('folder').click();
+    await filesMenu('/自作 A/');
+    page.once('dialog',d=>d.accept('音色'));
+    await action('folder').click();
+    const dir='/自作 A/音色/';
+    for(const [id,name,ext] of [['code','演奏','.js'],['effect','hit','.sfx'],['new','lead','.json'],['sequence','test','.seq']]){
+      await filesMenu(dir);
+      page.once('dialog',d=>d.accept(name+ext));
+      await action(id).click();
+      await page.waitForSelector('[data-path="'+dir+name+ext+'"]');
+    }
+    await filesMenu(dir+'演奏.js');
+    page.once('dialog',d=>d.accept('/演奏.js'));
+    await action('rename').click();
+    assert.equal(await page.inputValue('#codeExample'),'/演奏.js');
+    for(let j=0;j<7;j++){
+      await filesMenu('/project.json');
+      await action('undo').click();
+    }
+    assert.equal(await page.locator('[data-folder="/自作 A/"]').count(),0);
+    await page.click('[data-path="/sequences/main.seq"]');
     async function belowPlay(prefix){
       const play=await page.locator('#'+prefix+'Play').boundingBox();
       const status=await page.locator('#'+prefix+'Status').boundingBox();

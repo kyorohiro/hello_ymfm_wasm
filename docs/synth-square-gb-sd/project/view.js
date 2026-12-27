@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {destination,tableKind,instrumentPath} from './paths.js';
 import {bindFileMenu} from './file_menu.js';
 import {bindCode} from './code_view.js';
 import {macroAddress,legendTableAt} from './legend_tables.js';
 import {compileLegend} from './legend.js';
 import {saveInstrument,projectInstruments,newProject,openProject,saveProject,compileProject,createNoteLookup,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
-  sequencePath,tablePath,tableText,readTable,extensions} from './files.js';
+  sequencePath,tableText,readTable,extensions} from './files.js';
 import {bindAudition} from '../sequencer/audition.js';
 import {hex} from '../sequencer/tables.js';
 import {tableGraph} from '../table_editor.js';
@@ -93,7 +94,8 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     const selected=id==='projectCode'?$('codeExample').value:path;
     for(const b of $('projectList').querySelectorAll('[data-path]')){
       b.toggleAttribute('aria-current',b.dataset.path===selected);
-      if(selected?.startsWith('/examples/')&&selected===b.dataset.path)b.parentElement.open=true;
+      if(selected===b.dataset.path&&id==='projectCode')
+        for(let dir=b.parentElement;dir?.matches('details');dir=dir.parentElement)dir.open=true;
     }
     const fromNote=!$('projectSourceView').hidden&&audition.selected();
     const fromChip=!$('projectChip').hidden;
@@ -191,22 +193,15 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     }
   });
   function saveVoice(note,files=[]){
-    const name=prompt(files.length?'Instrument name · copy edited tables':'Instrument name · shares Project tables');
+    const name=prompt(files.length?'Instrument name · copy edited tables':'Instrument name in /instruments/ or /path · shares Project tables');
     if(name===null)return;
     const {instrumentPath,...attack}=note;
     const saved=saveInstrument(fs,name,attack,files);
     if(files.length){
       tables=null;
       lookupNotes.clear();
-      for(const file of files){
-        const folder=file.path.slice(0,file.path.lastIndexOf('/')+1);
-        const parent=[...$('projectList').querySelectorAll('details')].find(d=>d.dataset.folder===folder);
-        appendFile(parent,file.path);
-      }
     }
-    const group=$('projectList').querySelector('.instruments');
-    appendFile(group,saved);
-    group.open=true;
+    tree(saved);
     current.dirty=true;label();persist();
     return saved;
   }
@@ -287,9 +282,9 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const loadGraph=tableGraph(graph,writeGraph),wave=waveGraph($,writeGraph);
   function refreshGraph(offset=0){
     graph.hidden=waves.hidden=true;
-    if(!path.startsWith('/tables/'))return;
-    let kind=path.split('/')[2];
-    if(kind==='driver')kind=/^\/tables\/driver\/(wave|volume|vibrato)_/.exec(path)?.[1]??kind;
+    let kind=tableKind(path);
+    if(!kind)return;
+    if(kind==='driver')kind=/^(wave|volume|vibrato)_/.exec(path.split('/').at(-1))?.[1]??kind;
     const hint=$('projectHint');
     try{
       const {base,bytes}=readTable(text.value,path);
@@ -397,11 +392,10 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   }
   text.oninput=()=>{if(!text.readOnly){saveText();refreshGraph();}};
   function add(kind,dir='/sequences/'){
-    const name=prompt('File name without extension');
+    const name=prompt('New file in '+dir+' · name or /path');
     if(!name)return;
     try{
-      if(!/^[A-Za-z_]\w{0,39}$/.test(name))throw Error('Use letters, digits and underscores');
-      const next=kind==='sequences'?dir+name+'.seq':tablePath(kind,name);
+      const next=destination(dir,name,kind==='sequences'?'.seq':'.'+extensions[kind]);
       if(fs.list().some(f=>f.path.toLowerCase()===next.toLowerCase()))throw Error('Name already in use');
       let data;
       if(kind==='sequences'){
@@ -421,7 +415,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   function openFile(p){
     if(p.endsWith('.sfx')){showView('projectSfx');effects.select(p);}
     else if(p.endsWith('.js'))showView('projectCode',p);
-    else if(p.startsWith('/instruments/'))showView('projectKeyboard',p);
+    else if(instrumentPath.test(p))showView('projectKeyboard',p);
     else return select(p);
     for(const b of $('projectList').querySelectorAll('[data-path]'))b.toggleAttribute('aria-current',b.dataset.path===p);
   }
@@ -440,7 +434,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       effects.refresh(fs,effect&&fs.get(effect)?effect:'');
       tree(focus);
       const target=focus&&!focus.endsWith('/')?focus:null;
-      if(target&&(target.endsWith('.seq')||target.startsWith('/tables/')))return select(target);
+      if(target&&(target.endsWith('.seq')||tableKind(target)))return select(target);
       // Keep the underlying Sequence view valid even when opening Code or SFX.
       $('projectSong').title=$('projectSong').textContent=song.split('/').pop();
       select(previous&&fs.get(previous)?previous:song);
@@ -455,11 +449,18 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     parent.append(b);
   }
   function tree(next){
-    const list=$('projectList');list.replaceChildren();
+    const list=$('projectList');
+    const open=new Map([...list.querySelectorAll('details')].map(g=>[g.dataset.folder,g.open]));
+    list.replaceChildren();
     const paths=fs.list().map(f=>f.path).sort();
-    function folder(parent,prefix,kind){
+    // Suggested folders are shortcuts only. File types never depend on them.
+    const groups=new Map([['/',list]]);
+    function folder(prefix,kind){
+      if(groups.has(prefix))return groups.get(prefix);
+      const slash=prefix.lastIndexOf('/',prefix.length-2);
+      const parent=folder(prefix.slice(0,slash+1));
       const group=document.createElement('details'),label=document.createElement('summary');
-      label.textContent=parent===list?prefix.slice(1):prefix.split('/').at(-2)+'/';
+      label.textContent=prefix.slice(slash+1);
       group.dataset.folder=label.dataset.filePath=prefix;
       if(kind){
         const plus=document.createElement('button');
@@ -468,25 +469,18 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
         label.append(plus);
       }
       group.append(label);
-      group.open=next?.startsWith(prefix)||!kind||paths.length<12;
-      const children=paths.filter(p=>p.startsWith(prefix));
-      const dirs=new Set();
-      for(const p of children){
-        const slash=p.indexOf('/',prefix.length);
-        if(slash>=0)dirs.add(p.slice(0,slash+1));
-      }
-      for(const dir of dirs)folder(group,dir,kind);
-      for(const p of children)if(!p.endsWith('/.keep')&&!p.slice(prefix.length).includes('/'))appendFile(group,p);
+      group.open=!!next?.startsWith(prefix)||(open.get(prefix)??(!kind||paths.length<12));
       parent.append(group);
+      groups.set(prefix,group);
       return group;
     }
-    folder(list,'/sequences/','sequences');
-    for(const kind of legend()?['driver']:['volume','vibrato','wave'])folder(list,'/tables/'+kind+'/',kind);
-    folder(list,'/instruments/').className='instruments';
-    folder(list,'/sfx/');
-    folder(list,'/examples/');
-    appendFile(list,'/project.json');
-    if(fs.get('/index.js'))appendFile(list,'/index.js');
+    folder('/sequences/','sequences');
+    for(const kind of legend()?['driver']:['volume','vibrato','wave'])folder('/tables/'+kind+'/',kind);
+    folder('/instruments/').className='instruments';
+    folder('/sfx/');
+    folder('/examples/');
+    for(const p of paths)folder(p.slice(0,p.lastIndexOf('/')+1));
+    for(const p of paths)if(!p.endsWith('/.keep'))appendFile(groups.get(p.slice(0,p.lastIndexOf('/')+1)),p);
   }
   const projects=[],picker=$('projectSelect'),dialog=$('newDialog');
   const notice=$('projectNotice');

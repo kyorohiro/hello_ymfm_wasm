@@ -12,8 +12,8 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 - **Duplicate / Rename… / Delete** で整理する。名前を変えても Code のパスや Sequence のテーブル名は書き換えない。操作を戻すには **Undo file operation** を使う。履歴は Project ごとに直近20操作まで。操作後に対象ファイルを編集した場合は上書きしない。
 - **New instrument…** は Keyboard の音色、Sequence で試奏中の NOTE、または現在の CH の最初の NOTE から作成する。共有表の編集中は Keyboard で先に保存または反映する。
-- **New folder…** は sequences、examples、sfx、instruments 内で利用できる。ルートでは examples 内に作成する。空フォルダーは ZIP 内の空の .keep で保持する。
-- tables の分類は固定。複製時は空き番地を割り当て、Volume と Vibrato の表内ループ先を移す。driver の生データ内の番地は変えない。project.json と index.js は削除・改名できず、Sequence は1件以上必要。
+- **New folder…** や各ファイルの作成先は右クリックしたフォルダー。ファイル上なら同じ階層、Files 見出しならルートになる。例えば「自作/曲 A」の下に演奏.js、lead.json、hit.sfx、main.seq をまとめられる。**Rename…** に /別の場所/演奏.js と入力すれば移動できる。空フォルダーは ZIP 内の空の .keep で保持する。
+- テーブルも任意のフォルダーに置ける。同じ種類・同じ名前の表が複数ある場合は Sequence から番地で指定する。複製時は空き番地を割り当て、Volume と Vibrato の表内ループ先を移す。driver の生データ内の番地は変えない。project.json と index.js は削除・改名できず、Sequence は1件以上必要。
 
 ## Keyboard と Reference
 

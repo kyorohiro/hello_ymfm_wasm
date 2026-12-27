@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {effectPath} from './paths.js';
 import {createSfx} from '../sfx.js';
 import {streamPlayer} from '../stream_player.js';
 import {frame} from '../flow_player.js';
 import {compileEffect} from './effects.js';
 
 export function savedEffect(fs,profile,path){
-  if(typeof path!=='string'||!/^\/sfx\/(?:[\w-]+\/)*[\w-]+\.sfx$/.test(path)||!fs.get(path))
+  if(typeof path!=='string'||!effectPath.test(path)||!fs.get(path))
     throw Error('Unknown Project effect: '+String(path));
   return compileEffect(fs.get(path).data,profile,path);
 }

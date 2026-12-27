@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {bindEffectInspector} from './effect_inspector.js';
 import {playEffect} from './effect_player.js';
+import {destination,parentPath} from './paths.js';
 import {compileEffect,exampleEffect} from './effects.js';
 
 export function bindEffects({audio,save,trigger}){
@@ -109,10 +110,11 @@ export function bindEffects({audio,save,trigger}){
     if(restart&&input&&!blocked)startPreview(100);
   }
   $('effectNew').onclick=()=>{
-    const name=prompt('Save a copy in /sfx/ as','effect');
+    const dir=picker.value?parentPath(picker.value):'/sfx/';
+    const name=prompt('Save a copy in '+dir+' or enter /path','effect');
     if(name===null)return;
-    if(!/^[\w-]{1,40}$/.test(name)){status.textContent='Use letters, numbers, _ or -';return;}
-    const path='/sfx/'+name+'.sfx';
+    let path;
+    try{path=destination(dir,name,'.sfx');}catch(error){status.textContent=error.message;return;}
     if(files.get(path)){status.textContent='Name already in use';return;}
     save(path,text.value,true);
     list(path);

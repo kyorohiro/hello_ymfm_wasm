@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {effectPath} from './paths.js';
 import {projectRuntime} from './code.js';
 import {instrumentPath} from './instruments.js';
 import {registerSnapshot} from '../analyzer/gbs_playback.js';
@@ -12,10 +13,10 @@ export function pathSuggestions(line,column,paths){
   const [,method,quote,prefix='']=match;
   const end=quote?after.indexOf(quote):-1;
   const startColumn=column-prefix.length,endColumn=column+Math.max(0,end);
-  const pattern=method==='playSfx('?/^\/sfx\/(?:[\w-]+\/)*[\w-]+\.sfx$/:instrumentPath;
+  const pattern=method==='playSfx('?effectPath:instrumentPath;
   return paths.filter(path=>pattern.test(path)).sort().map(path=>({
     label:path,startColumn,endColumn,
-    insertText:quote?path+(end<0?quote:''):JSON.stringify(path)
+    insertText:quote?path.replaceAll(quote,'\\'+quote)+(end<0?quote:''):JSON.stringify(path)
   }));
 }
 
@@ -150,7 +151,7 @@ export function bindCode(audio,save,stopPlayback,chip,openScript,transport){
     script=requested??(files===fs&&files.get(script)?script:'/index.js');
     fs=files;
     if(!fs.get('/index.js'))save('/index.js',example());
-    const filesJs=fs.list().map(f=>f.path).filter(p=>p.endsWith('.js')&&p.startsWith('/examples/')).sort();
+    const filesJs=fs.list().map(f=>f.path).filter(p=>p.endsWith('.js')&&p!=='/index.js').sort();
     scripts.replaceChildren(...['/index.js',...filesJs].map(p=>new Option(p,p)));
     scripts.value=script;
     const source=fs.get(script).data;

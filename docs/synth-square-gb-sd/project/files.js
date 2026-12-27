@@ -8,8 +8,10 @@ import {instrumentPath,instrumentFile,readInstrument} from './instruments.js';
 import {createDriverInstrument,modelWindow,auditionDriverNote} from '../driver/apu.js';
 import {hex,reference} from '../sequencer/tables.js';
 
+import {extensions,tableKind,checkPath} from './paths.js';
+
 const format='tetorica-square-gb-project-1';
-export const extensions={volume:'vol',vibrato:'vib',wave:'wave',driver:'dat'};
+export {extensions};
 export const sequencePath=n=>'/sequences/track-'+String(n).padStart(2,'0')+'.seq';
 export const tablePath=(kind,name)=>'/tables/'+kind+'/'+name+'.'+extensions[kind];
 const channels=[1,2,3];
@@ -56,14 +58,12 @@ class MissingTableByte extends Error {}
 export function linkTables(fs){
   const bank=new Uint8Array(32768),owners=[],names=new Map(),files=[];
   for(const {path,data} of fs.list()){
-    if(!path.startsWith('/tables/'))continue;
-    const [, ,kind,file]=path.split('/');
-    const name=file.split('.')[0];
-    if(!Object.hasOwn(extensions,kind)||path!==tablePath(kind,name)||!/^\w+$/.test(name))throw Error('Invalid path '+path);
+    const kind=tableKind(path);
+    if(!kind)continue;
+    const name=path.split('/').at(-1).split('.').slice(0,-1).join('.');
     const {base,bytes}=readTable(data,path);
     const key=kind+'/'+name.toUpperCase();
-    if(names.has(key))throw Error('Duplicate table '+key);
-    names.set(key,base);
+    names.set(key,names.has(key)?null:base);
     files.push({path,kind,base,end:base+bytes.length});
     bytes.forEach((byte,i)=>{
       if(owners[base+i])throw Error('Overlapping tables at '+hex(base+i));
@@ -74,6 +74,7 @@ export function linkTables(fs){
   function resolveTable(kind,name){
     const key=kind+'/'+name;
     if(!names.has(key))throw Error('Unknown table '+key);
+    if(names.get(key)===null)throw Error('Ambiguous table '+key+' · use its address');
     return names.get(key);
   }
   function access(kind,address,length){
@@ -181,20 +182,13 @@ export function openProject(text){
   const paths=new Set();
   for(const item of entries){
     if(typeof item?.data!=='string'||typeof item.path!=='string')throw Error('Invalid project file');
-    let key=item.path;
-    if(instrumentPath.test(key)){
-      item.path=key.normalize('NFC');
-      key=item.path.toLowerCase();
-    }else if(!/^\/(project\.json|index\.js|examples\/(?:[\w-]+\/)*[\w-]+\.js|sfx\/(?:[\w-]+\/)*[\w-]+\.sfx|sequences\/(?:[\w-]+\/)*[\w-]+\.seq|(?:examples|instruments|sfx|sequences)\/(?:[\w-]+\/)+\.keep|tables\/(volume|vibrato|wave|driver)\/\w+\.(vol|vib|wave|dat))$/.test(key)){
+    item.path=checkPath(item.path.normalize('NFC'));
+    const key=item.path;
+    if(!/\.(js|seq|sfx|json)$/.test(key)&&!tableKind(key)&&!(key.endsWith('/.keep')&&!item.data))
       throw Error('Invalid project file');
-    }
-    if(key.split('/').length>12||key.endsWith('/.keep')&&item.data)throw Error('Invalid Project folder');
-    if(paths.has(key))throw Error('Duplicate path '+item.path);
-    paths.add(key);
-    if(item.path.startsWith('/tables/')){
-      const [, ,kind,file]=item.path.split('/');
-      if(!file.endsWith('.'+extensions[kind]))throw Error('Invalid table extension');
-    }
+    const id=instrumentPath.test(key)?key.toLowerCase():key;
+    if(paths.has(id))throw Error('Duplicate path '+item.path);
+    paths.add(id);
   }
   const fs=createVirtualFileSystem(entries);
   const meta=JSON.parse(fs.get('/project.json')?.data??'{}');
@@ -215,7 +209,7 @@ export function saveInstrument(fs,name,attack,extra=[]){
   const added=[];
   try{
     for(const entry of extra){
-      if(!entry.path.startsWith('/tables/')||fs.get(entry.path))throw Error('Table already exists or invalid path');
+      if(!tableKind(entry.path)||fs.get(entry.path))throw Error('Table already exists or invalid path');
       fs.writeText(entry.path,entry.data);
       added.push(entry.path);
     }
