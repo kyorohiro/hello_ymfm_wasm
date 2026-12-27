@@ -549,3 +549,21 @@ Sequence の **Step PLAY** を押し、モニターの **Table reads · Volume /
 [Analyzer](index.html) で手元の GBS または ZIP を開き、曲と Window を選ぶ。解析が終わると Play / Pause / Stop / Step が表示される。最初に Step を押すと INIT を無音で表示し、以降はドライバーの PLAY 呼び出しを 1 回ずつ進める。Resume でその位置から音を出せる。窓の終端で停止し、曲・窓・画面の変更でも停止する。再生前に窓全体の音声を準備するので、長い窓では準備時間がかかる。
 
 CH1〜3 の Pitch は周期コード、CH4 は Noise 設定 NR43 の 16 進数。DAC On は発音可能な設定を示す。Trig はその呼び出しでトリガーを書いた場合の印。Register writes を開くと Wave RAM を含む各レジスターを確認できる。実際の出力音量、ドライバー内の音名や表の番地はこの表示からは確定できない。
+
+## Sa・Ga2 · Field / Battle / Town
+
+New Project → Template の初期選択。GBS は不要。Files → sequences/ で曲を選び Play。Window を Unlimited にすると停止するまで繰り返す。従来の単音は Sa・Ga2 · FFL2 · Single note で開ける。
+
+- 01-field.seq は4拍子。CH2 の主旋律が休む間に CH1 が答える。
+- 02-battle.seq は4拍子。CH3 の短い休符と CH1 の分散和音でリズムを作る。
+- 03-town.seq は3拍子。CH2 の Duty を50%にして主旋律を丸くする。
+
+まず tables/volume/melody.vol の A4 を 84 に変えて再生すると、3曲とも主旋律の初期音量だけが下がる。CH1 は echo.vol、CH3 は round.wave を共有する。効果音 confirm / cancel / strike / recover は sfx/ から個別に試せる。strike だけが CH4 を使う。[制作と測定記録](PROBES.md#journey)
+
+### Journey を Code から弾く
+
+Code → Run で /index.js（Field）を演奏する。/examples/02-battle.js と /examples/03-town.js も選べる。3曲とも `useSoundChip("square-gb")` と1つの `liveLoop` を使い、3CH に直接 `noteOn` / `noteOff` を送る。
+
+`bars` の各小節は上から CH2 主旋律、CH1 対旋律、CH3 ベース。空白区切りの1マスが16分音符。音名で発音、`-` はそのまま、`.` は離鍵。例えば `F#5 - - A5` を `F#5 - . A5` に変えて Apply すると、次の小節境界で更新後の先頭小節に戻り、A5 の手前に休みが入る。CH3 は指定音の1オクターブ下で鳴る。
+
+音色表は Sequence と共有。音符は新規作成時に別々のファイルへ展開するため、片方を書き換えても他方の譜面は変わらない。以前の Project には自動追加しない。

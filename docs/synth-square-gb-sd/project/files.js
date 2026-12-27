@@ -2,6 +2,7 @@
 import {legendPath,legendSymbols} from './legend_tables.js';
 import {createVirtualFileSystem} from '../../js/tetorica_virtual_files/filesystem.js';
 import {defaultScripts} from './code_examples.js';
+import {journeySongs} from './journey.js';
 import {legendTemplate} from './legend_template.js';
 import {compileLegend} from './legend.js';
 import {compileSong} from '../sequencer/file.js';
@@ -153,6 +154,27 @@ export function auditionProjectNote(tables,profile,note,midi){
     }
   }
   return {ticks};
+}
+
+export function journeyProject(){
+  return projectFiles('ffl2',[
+    ...journeySongs().flatMap(({name,parts,code},i)=>[
+      {path:'/sequences/'+name+'.seq',data:sequenceText(parts)},
+      {path:i===0?'/index.js':'/examples/'+name+'.js',data:code}
+    ]),
+    {path:'/sfx/confirm.sfx',data:'CH1 4 00 40 61 39 87\nCH1 9 00 40 72 7B 87\n'},
+    {path:'/sfx/cancel.sfx',data:'CH1 4 00 80 51 70 86\nCH1 8 00 80 52 E9 85\n'},
+    {path:'/sfx/strike.sfx',data:'CH1 6 00 80 61 24 85\nCH4 4 31 44\n'},
+    {path:'/sfx/recover.sfx',data:'CH1 5 00 40 41 59 86\nCH1 5 00 40 51 C4 86\nCH1 5 00 40 61 17 87\nCH1 12 00 40 62 2D 87\n'},
+    {path:tablePath('volume','melody'),data:tableText(0x4200,[64,0xa4,0,0,0x42])},
+    {path:tablePath('volume','echo'),data:tableText(0x4210,[64,0x62,0,0x10,0x42])},
+    {path:tablePath('vibrato','steady'),data:tableText(0x418c,[64,0,0,0x8c,0x41])},
+    // Delay six updates, then oscillate around the original period.
+    {path:tablePath('vibrato','shimmer'),data:tableText(0x4220,[6,0,1,1,1,0,1,255,1,0,0,0x22,0x42])},
+    {path:tablePath('wave','round'),data:tableText(0x4300,[
+      0x8a,0xbd,0xee,0xff,0xee,0xdc,0xba,0x99,0x86,0x54,0x33,0x21,0x00,0x01,0x23,0x56
+    ])}
+  ]);
 }
 
 export function newProject(profile='ffa'){

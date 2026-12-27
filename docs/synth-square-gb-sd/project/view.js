@@ -4,7 +4,7 @@ import {bindFileMenu} from './file_menu.js';
 import {bindCode} from './code_view.js';
 import {macroAddress,legendTableAt,legendSymbols} from './legend_tables.js';
 import {compileLegend} from './legend.js';
-import {saveInstrument,projectInstruments,newProject,openProject,saveProject,compileProject,createNoteLookup,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
+import {saveInstrument,projectInstruments,journeyProject,newProject,openProject,saveProject,compileProject,createNoteLookup,projectNotes,auditionProjectNote,linkTables,sequenceText,readSequence,
   sequencePath,tableText,readTable,extensions} from './files.js';
 import {bindAudition} from '../sequencer/audition.js';
 import {hex} from '../sequencer/tables.js';
@@ -559,7 +559,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   $('fromTemplate').onclick=()=>{
     sourceDialog.close();
     $('projectName').value='Untitled';
-    $('projectProfile').value='ffa';
+    $('projectProfile').value='ffl2-journey';
     dialog.showModal();$('projectName').select();
   };
   $('cancelProject').onclick=()=>dialog.close();
@@ -568,7 +568,8 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     const name=$('projectName').value.trim();
     if(!name)return;
     dialog.close();
-    addProject(newProject($('projectProfile').value),name);
+    const choice=$('projectProfile').value;
+    addProject(choice==='ffl2-journey'?journeyProject():newProject(choice),name);
   };
   if(local.data){
     for(const saved of local.data.items)addProject(saved.fs,'Untitled',null,saved);

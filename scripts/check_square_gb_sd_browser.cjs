@@ -579,7 +579,7 @@ async function check(engine){
     assert(await page.locator('#projectSource').evaluate(d=>d.scrollWidth<=d.clientWidth));
     await page.click('#fromTemplate');
     assert(!await page.isVisible('#projectSource'));
-    assert.equal(await page.inputValue('#projectProfile'),'ffa');
+    assert.equal(await page.inputValue('#projectProfile'),'ffl2-journey');
     await page.fill('#projectName','My Music');
     await page.selectOption('#projectProfile','ffl2');
     await page.click('#newDialog .primary');
@@ -809,6 +809,24 @@ async function check(engine){
     await transport('Ready',['Play','Step +1 tick']);
     await page.evaluate(()=>{delete window.starts;delete window.good;delete window.previous;});
     assert.equal(await page.locator('[data-panel]').count(),0);
+    await page.click('#newProject');
+    await page.click('#fromTemplate');
+    await page.click('#newDialog .primary');
+    assert.equal(await page.textContent('#projectSong'),'01-field.seq');
+    for(const name of ['01-field','02-battle','03-town']){
+      await page.click('[data-path="/sequences/'+name+'.seq"]');
+      await page.click('#projectPlay');
+      await page.waitForSelector('#projectTransport[data-state=Playing]');
+      await page.click('#projectStop');
+    }
+    await page.click('[aria-controls=projectCode]');
+    for(const path of ['/index.js','/examples/02-battle.js','/examples/03-town.js']){
+      await page.selectOption('#codeExample',path);
+      await page.evaluate(()=>window.good=false);
+      await page.click('#codeRun');
+      await page.waitForFunction(()=>window.good&&document.querySelector('#codeStatus').textContent==='Running');
+      await page.click('#codeStop');
+    }
     for(const profile of ['ffl1','ffl3']){
       await page.click('#newProject');
       await page.click('#fromTemplate');
