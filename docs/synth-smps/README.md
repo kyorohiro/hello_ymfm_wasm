@@ -1,0 +1,82 @@
+# Tetorica MD Sound Driver Synth — SMPS Edition
+
+Experimental instruction inspector for **Sonic 2 final** music data.
+Serve the repository's docs/ directory over HTTP and open /synth-smps/.
+The bundled synthetic probe demonstrates MOD → CALL → NOTE → RETURN → LOOP
+twice, then END. It contains no game data. This stage is silent.
+
+## Inspect a track
+
+1. Open one or more local uncompressed .sm2 files, or a ZIP with those files.
+   A ZIP can contain folders. Only SM2 entries are read. Select up to 512 files
+   and 16 MiB of input. The shared ZIP reader also limits expanded size per ZIP.
+   No game data is uploaded or persisted.
+2. Check Base. A name ending in .ABCD.sm2 supplies hexadecimal address ABCD.
+   Without it the inspector assumes the lowest track address immediately follows
+   the header. **Padding or shared data can invalidate this assumption.** Check the
+   base against the original map and enter it manually before trusting a trace.
+   Clear the field and reload to restore automatic detection. An extension alone
+   cannot identify a driver variant.
+3. Select a track and step. PC is the Z80 address of the next instruction.
+   Up to six previous steps appear above it. Rows below are a linear preview.
+   Reset or change tracks to start at the selected entry point.
+
+## Format and scope
+
+All pointers are absolute, little endian. The header contains a two-byte voice
+pointer, DAC+FM count, PSG count, divider and tempo. Four-byte records contain
+a track pointer, signed transpose and volume, starting with DAC then FM1–6.
+PSG1–3 append a skipped byte and an envelope index.
+Voice pointers are displayed without assuming a local instrument bank.
+
+00–7F reuses the event with a new duration. 80 is rest. 81–DF selects a note
+or drum. A following byte below 80 supplies the duration, otherwise it is reused.
+See [driver.js](driver.js) for all 26 command names and total sizes E0–F9.
+In the retail profile ED consumes an unused operand, EE consumes none. F0
+displays wait, speed, signed change and step parameter. F9 labels a fixed FM
+register operation, not a general track stop.
+
+Instructions steps through control flow independently of the monitor. F6 jumps, F7 repeats by slot (zero wraps to
+256), F8 calls and E3 returns. F2 ends the track. E4 halts inspection because
+it needs prior song state. FA–FF are unresolved. The 32-call guard and
+bounds checks are analyzer safeguards.
+
+## Track monitor
+
+Open folder accepts the Sonic 2 retail folder or the full smps-rips tree.
+The folder picker filters out prototype Music_* and Compressed_Data before
+applying input size limits. Select Track monitor → Run trace or Step frame.
+This silent view starts all tracks together. Switching views pauses the
+monitor. The separate instruction cursor does not seek the clock.
+
+One frame is one nominal 60 Hz music update. Tempo initializes the accumulator
+and is added before every frame. Carry advances duration counters. E5 changes
+one divider, EB all dividers, EA changes tempo without resetting the accumulator.
+Explicit duration × divider wraps to eight bits. Implicit duration reuses the
+scaled result. DAC precedes FM then PSG. Wait is the remaining tick count.
+The view omits non-duration work such as modulation and gate processing.
+No sound, register output, PAL correction, previous-song restoration or SFX yet.
+
+## Checks
+
+From the repository root, set S2 to the local Sonic 2 final music directory.
+
+    node --test docs/synth-smps/*.test.mjs
+    node scripts/check_smps_local.mjs "$S2"
+    node scripts/check_smps_browser.mjs "$S2"
+
+Omit the browser argument for synthetic-only checks. The optional retail
+browser test expects 31 files. All input stays local.
+
+2026-12-28 · 38 synthetic tests. Chromium and WebKit completed synthetic
+checks and selected all 31 retail files from the folder, stepping one frame each.
+The local audit followed 277 tracks until END (92), RESTORE (1) or repeated
+PC, call stack and nonzero loop counters (184). It checked 3,347 branch
+operands including repeat visits, 21 distinct command flags, 25-byte voice
+table alignment at EOF and FM voice indices. These are corpus checks, not
+general file constraints. Five different bases were observed. Consistency
+does not independently prove each load address. A separate clock run stopped
+at 7,200 frames per file or earlier on termination (173,258 total, no errors).
+No reference CPU trace or audio equivalence has been established.
+
+[Research and attribution](SOURCES.md) · [Next steps](TODO.md) · [BSD-3-Clause](LICENSE)

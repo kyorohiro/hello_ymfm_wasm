@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
+import {crc32} from '../vgm_analyzer/stored_zip.js';
+import {cursor, decode, hex, parseSong, step} from './driver.js';
+import {advance,startClock} from './clock.js';
+import {probe} from './demo.js';
+
+const byId = id => document.getElementById(id);
+const songs = byId('songs'), address = byId('address'), status = byId('status');
+const body = document.querySelector('tbody');
+const sources = [{path:'Instruction probe · synthetic', read:() => probe}];
+let revision = 0, song, state, history, count;
+function showError(error) {
+  status.textContent = error.message;
+}
+function row(data, index, active = false) {
+  const tr = body.insertRow();
+  if (active) tr.className = 'active';
+  for (const value of [index, '$'+hex(data.pc,4), Array.from(data.raw,x=>hex(x)).join(' '), data.name, data.detail])
+    tr.insertCell().textContent = value;
+}
+function draw() {
+  const loops = Array.from(state.loops, ([id,n])=>n ? id+'×'+n : '').filter(Boolean);
+  byId('pc').textContent = (state.stopped ? 'Halted' : 'PC $'+hex(state.pc,4)) +
+    ' · Calls '+state.stack.length+' · Loops '+(loops.join(', ') || '—');
+  byId('step').disabled = state.stopped;
+  body.replaceChildren();
+  history.forEach((data,i)=>row(data,count-history.length+i+1));
+  let pc = state.pc;
+  for (let i=0; !state.stopped && i<12; i++) {
+    try {
+      const data = decode(song,pc,state.label);
+      row(data,i ? '' : '▶',!i);
+      if (data.target != null || [0xe3,0xe4,0xf2].includes(data.op)) break;
+      pc = data.next;
+    } catch (error) {
+      if (!i) { showError(error); byId('step').disabled = true; }
+      break;
+    }
+  }
+  const scroller = body.closest('.scroll');
+  scroller.scrollTop = 0;
+  const active = body.querySelector('.active') ?? body.lastChild;
+  if (active) scroller.scrollTop = Math.max(0,active.offsetTop - body.offsetTop - scroller.clientHeight/3);
+}
+function selectTrack(t) {
+  status.textContent = '';
+  state = cursor(t);
+  history = [];
+  count = 0;
+  for (const button of byId('tracks').children)
+    button.setAttribute('aria-pressed', String(button.textContent === t.label));
+  byId('info').textContent = t.label+' · Start $'+hex(t.pc,4)+' · Transpose '+t.transpose+
+    ' · Volume $'+hex(t.volume)+(t.envelope == null ? '' : ' · PSG envelope '+t.envelope);
+  byId('reset').onclick = () => selectTrack(t);
+  draw();
+}
+byId('step').onclick = () => {
+  try {
+    const data = step(song,state);
+    history.push(data);
+    if (history.length > 6) history.shift();
+    count++;
+    draw();
+    if (data.op === 0xe4) status.textContent = 'RESTORE requires previous song state. Trace halted.';
+  } catch (error) { showError(error); byId('step').disabled = true; }
+};
+async function load() {
+  pause();
+  clock = null;
+  renderClock();
+  const token = ++revision;
+  const source = sources[songs.selectedIndex];
+  const value = address.value.trim();
+  status.textContent = '';
+  byId('tracks').replaceChildren();
+  body.replaceChildren();
+  for (const id of ['info','header','pc']) byId(id).textContent = '';
+  byId('step').disabled = byId('reset').disabled = true;
+  try {
+    if (value && !/^[0-9a-f]{1,4}$/i.test(value)) throw Error('Enter a hexadecimal Z80 address.');
+    // ZIP reader accounts for expanded bytes cumulatively, including rereads.
+    const bytes = await (source.pending ??= source.read());
+    if (token !== revision) return;
+    song = parseSong(bytes, source.path, value ? parseInt(value,16) : undefined);
+    byId('header').textContent = 'Base $'+hex(song.base,4)+' ('+song.origin+') · Divider '+song.divider+
+      ' · Tempo $'+hex(song.tempo)+' · Voice pointer $'+hex(song.voice,4);
+    for (const t of song.tracks) {
+      const button = document.createElement('button');
+      button.textContent = t.label;
+      button.onclick = () => selectTrack(t);
+      byId('tracks').append(button);
+    }
+    resetClock();
+    byId('reset').disabled = false;
+    selectTrack(song.tracks.find(t=>t.label==='FM1') ?? song.tracks[0]);
+  } catch (error) { if (token === revision) showError(error); }
+}
+function list(index) {
+  songs.replaceChildren(...sources.map(s=>new Option(s.path)));
+  songs.selectedIndex = index;
+  address.value = '';
+  load();
+}
+byId('open').onclick = () => byId('file').click();
+byId('folder').onclick = () => byId('directory').click();
+byId('directory').onchange = byId('file').onchange = async e => {
+  const folder = e.target.id === 'directory';
+  let files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  byId('open').disabled = byId('folder').disabled = true;
+  pause();
+  try {
+    const entries = [];
+    if (folder) {
+      files = files.filter(f=>isMusic(f.webkitRelativePath));
+      files.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
+    }
+    if (files.reduce((n,f)=>n+f.size,0)>16*1024*1024) throw Error('Select up to 16 MiB.');
+    for (const file of files) {
+      if (/\.zip$/i.test(file.name)) {
+        const items = await readZipEntries(new Uint8Array(await file.arrayBuffer()),crc32);
+        entries.push(...items.filter(e=>isMusic(e.path)));
+      } else if (/\.sm2$/i.test(file.name)) {
+        entries.push({path:file.name,read:async()=>new Uint8Array(await file.arrayBuffer())});
+      }
+    }
+    if (!entries.length || entries.length>512) throw Error('Select 1–512 SM2 files.');
+    sources.splice(1,Infinity,...entries);
+    list(1);
+  } catch (error) { showError(error); }
+  finally { byId('open').disabled = byId('folder').disabled = false; }
+};
+songs.onchange = () => { address.value = ''; load(); };
+byId('load').onclick = load;
+
+// Accept a full rip tree, a game folder, or an independent folder of probes.
+function isMusic(path) {
+  return /\.sm2$/i.test(path) &&
+    !/(^|\/)(Music_[^/]*|Compressed_Data|__MACOSX)\//i.test(path) &&
+    (!/(^|\/)smps-rips[^/]*\//i.test(path) ||
+      /\/Z80\/Sonic The Hedgehog 2\/[^/]+$/i.test(path));
+}
+
+let clock, timer;
+function pause() {
+  cancelAnimationFrame(timer);
+  timer = undefined;
+  byId('run').textContent = 'Run trace';
+}
+function renderClock() {
+  const tbody = document.querySelector('#clock tbody');
+  for (const id of ['run','frame']) byId(id).disabled = !clock || clock.ended;
+  byId('restart').disabled = !clock;
+  byId('time').textContent = clock ? 'Frame '+clock.frame+' · Tick '+clock.ticks+
+    ' · Tempo $'+hex(clock.tempo)+' · Acc $'+hex(clock.accumulator)+
+    (clock.restore ? ' · Restore requested' : clock.ended ? ' · Halted' : '') : '';
+  if (!clock) { tbody.replaceChildren(); return; }
+  clock.tracks.forEach((t,i)=>{
+    const tr=tbody.rows[i] ?? tbody.insertRow();
+    const event = t.last?.name ?? '—';
+    tr.classList.toggle('changed',!t.stopped && t.last && t.lastFrame===clock.frame);
+    const cells=[t.label,t.last ? '$'+hex(t.last.pc,4) : '—',event,
+      t.stopped ? '—' : t.wait || 256,t.divider,t.stopped ? '—' : '$'+hex(t.pc,4),t.stack.length];
+    cells.forEach((value,j)=>{
+      const cell=tr.cells[j] ?? tr.insertCell();
+      if(cell.textContent!==String(value)) cell.textContent=value;
+    });
+  });
+}
+function resetClock() {
+  pause();
+  status.textContent='';
+  clock=startClock(song);
+  document.querySelector('#clock tbody').replaceChildren();
+  renderClock();
+}
+function frame() {
+  try { advance(clock); }
+  catch(error) { clock.ended=true; showError(error); }
+  if(clock.ended) pause();
+  renderClock();
+}
+byId('run').onclick = () => {
+  if (timer !== undefined) return pause();
+  byId('run').textContent='Pause';
+  let previous=performance.now(), fraction=0;
+  function update(now) {
+    // Keep the nominal rate independent of display refresh. Cap background catch-up.
+    fraction += Math.min(Math.max(now-previous,0),100) * 60 / 1000;
+    previous=now;
+    while (fraction>=1 && !clock.ended) {
+      frame();
+      fraction--;
+    }
+    if (!clock.ended) timer=requestAnimationFrame(update);
+  }
+  timer=requestAnimationFrame(update);
+};
+byId('frame').onclick = () => { pause(); frame(); };
+byId('restart').onclick = resetClock;
+for (const id of ['monitor','inspect']) byId(id).onclick = () => {
+  pause();
+  const monitor = id === 'monitor';
+  byId('inspection').hidden = monitor;
+  byId('clock').hidden = !monitor;
+  byId('inspect').setAttribute('aria-pressed',String(!monitor));
+  byId('monitor').setAttribute('aria-pressed',String(monitor));
+};
+list(0);

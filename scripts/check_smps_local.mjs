@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Local only. Report counts, never sample data, note values or sequences.
+import {readFile,readdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+import {parseSong, cursor, step} from '../docs/synth-smps/driver.js';
+import {advance,startClock} from '../docs/synth-smps/clock.js';
+
+const root = process.argv[2];
+if (!root) throw Error('Pass the Sonic 2 final music directory.');
+const files = (await readdir(root)).filter(f=>/\.sm2$/i.test(f)).sort();
+assert.ok(files.length,'No SM2 files');
+const totals = {files:0,tracks:0,loop:0,end:0,restore:0,branches:0,frames:0,failed:0};
+const bases = new Map(), flags = new Set();
+for (const [index,name] of files.entries()) {
+  try {
+    const bytes = new Uint8Array(await readFile(join(root,name)));
+    const song = parseSong(bytes,name);
+    const {base,voice}=song;
+    const voiceBytes = base+bytes.length-voice;
+    assert.ok(voiceBytes>=0 && voiceBytes%25===0,'Inconsistent voice table extent');
+    bases.set(base,(bases.get(base)||0)+1);
+    for (const track of song.tracks) {
+      totals.tracks++;
+      const c=cursor(track), seen=new Set();
+      while (!c.stopped) {
+        assert.ok(seen.size<100000,'Control flow limit');
+        const key=JSON.stringify([c.pc,c.stack,[...c.loops].filter(([,n])=>n)]);
+        if (seen.has(key)) { totals.loop++; break; }
+        seen.add(key);
+        const row=step(song,c);
+        assert.ok(row.next<=voice,'Execution overlaps voice table');
+        if (row.op>=224) flags.add(row.op);
+        if (row.target!=null) {
+          song.offset(row.target);
+          assert.ok(row.target<voice,'Branch into voice table');
+          totals.branches++;
+        }
+        if (row.op===0xef && track.label.startsWith('FM'))
+          assert.ok(row.raw[1]<voiceBytes/25,'Voice outside table');
+        if (c.stopped) totals[row.op===0xe4?'restore':'end']++;
+      }
+    }
+    const clock=startClock(song);
+    while (!clock.ended && clock.frame<7200) advance(clock);
+    totals.frames+=clock.frame;
+    totals.files++;
+  } catch (error) {
+    console.error('File', index+1, error.message);
+    totals.failed++;
+  }
+}
+console.log(totals, 'unique bases',bases.size,'flags',flags.size);
+assert.equal(totals.failed,0);
+assert.equal(totals.tracks,totals.loop+totals.end+totals.restore);

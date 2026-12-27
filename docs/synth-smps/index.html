@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tetorica MD Sound Driver Synth — SMPS</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#11171e;color:#eeeadd;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1280px;margin:auto;padding:clamp(10px,3vw,36px)}
+header,nav,.line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{border-bottom:3px solid #6ccdbc;padding-bottom:14px;margin-bottom:16px}
+h1{margin:0 auto 0 0;font-size:clamp(20px,3vw,30px);letter-spacing:-.04em}
+strong,th{color:#81dacb}
+button,select,input{font:inherit;color:inherit;background:#222e3a;border:1px solid #576979;border-radius:6px;padding:6px 10px;max-width:100%}
+button{cursor:pointer}
+button:hover:enabled{border-color:#8edccf}
+button[aria-pressed=true],#step{color:#132025;background:#88ddc8;font-weight:bold}
+button:disabled{opacity:.45;cursor:default}
+select{flex:1;min-width:min(200px,100%)}
+p{color:#b5c2cd;margin:10px 0}
+nav{margin:16px 0 8px}
+#status,.pc{color:#ffc079}
+#status:empty{display:none}
+section{background:#18222c;border:1px solid #435261;border-radius:10px;padding:12px}
+table{border-collapse:collapse;width:100%;font:14px/1.55 ui-monospace,monospace;white-space:nowrap}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #314050}
+th{background:#1b2731;position:sticky;top:0}
+tr.active{background:#304c4d;color:#bcffed}
+.scroll{overflow:auto;max-height:55vh}
+#pc{font:14px monospace}
+a{color:#84d7cc}
+[hidden]{display:none}
+#clock td{min-width:6ch}
+#clock tr.changed{background:#294748}
+#time{font:14px monospace;color:#ffc079}
+</style>
+<main>
+<header><h1>Tetorica <strong>MD</strong> Sound Driver Synth</h1>SMPS Z80 · Sonic 2 · Experimental</header>
+<div class="line">
+<button id="open">Open .sm2 / ZIP…</button><input id="file" type="file" accept=".sm2,.zip" multiple hidden>
+<button id="folder">Open folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
+<select id="songs" aria-label="Music file"></select>
+<label>Base $ <input id="address" size="5" maxlength="4" placeholder="Auto" autocomplete="off"></label>
+<button id="load">Reload</button>
+</div>
+<p id="status" role="alert"></p>
+<p id="header"></p>
+<nav aria-label="View"><button id="inspect" aria-pressed="true">Instructions</button><button id="monitor" aria-pressed="false">Track monitor</button></nav>
+<div id="inspection">
+<nav id="tracks" aria-label="Track"></nav>
+<section>
+<div class="line"><button id="step">Step instruction</button><button id="reset">Reset track</button><span id="pc" class="pc"></span></div>
+<p id="info"></p>
+<div class="scroll"><table><thead><tr><th>Step</th><th>PC</th><th>Bytes</th><th>Opcode</th><th>Operands</th></tr></thead><tbody></tbody></table></div>
+</section>
+<p>Highlighted row = next instruction. Rows below preview sequential bytes up to a branch. Step follows the selected track only. No audio in this build.</p>
+</div>
+<section id="clock" hidden>
+<div class="line"><button id="run">Run trace</button><button id="frame">Step frame</button><button id="restart">Reset</button><span id="time"></span></div>
+<p>Silent · 60 updates/s · All tracks advance together. Wait counts duration ticks. Highlight shows a new event.</p>
+<div class="scroll"><table><thead><tr><th>Track</th><th>Last PC</th><th>Event</th><th>Wait</th><th>Divider</th><th>Next PC</th><th>Calls</th></tr></thead><tbody></tbody></table></div>
+</section>
+<p>Use uncompressed Sonic 2 final music files. If the estimated base is wrong, enter the four-digit Z80 address and reload. <a href="SOURCES.md">Research notes</a></p>
+</main>
+<script type="module" src="app.js"></script>
+</html>

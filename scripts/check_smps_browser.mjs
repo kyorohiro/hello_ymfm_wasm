@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {chromium,webkit} from 'playwright';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {probe} from '../docs/synth-smps/demo.js';
+import {createStoredZipBytes} from '../docs/vgm_analyzer/stored_zip.js';
+
+const zip = createStoredZipBytes([
+  {name:'test/demo.0000.sm2',data:probe},
+  {name:'test/short.sm2',data:probe.slice(0,3)},
+  {name:'test/ignore.sfx',data:probe}
+]);
+for (const engine of [chromium,webkit]) {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:720}});
+    const errors = [];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',async route=>{
+      const path = new URL(route.request().url()).pathname;
+      if (!/^\/(synth-smps|vgm_analyzer)\/[a-z_.]+$/.test(path)) return route.abort();
+      await route.fulfill({body:await readFile(new URL('../docs'+path,import.meta.url)),
+        contentType:path.endsWith('.js')?'text/javascript':'text/html'});
+    });
+    await page.goto('http://localhost/synth-smps/index.html');
+    await page.locator('.active').waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    await page.setInputFiles('#file',{name:'local.zip',mimeType:'application/zip',buffer:Buffer.from(zip)});
+    await page.waitForSelector('#header:has-text("filename")');
+    assert.equal(await page.locator('#songs option').count(),3);
+    for(let i=0;i<10;i++) await page.click('#step');
+    assert.ok(await page.isDisabled('#step'));
+    await page.click('#reset');
+    assert.match(await page.textContent('.active'),/MOD/);
+    await page.click('button:text-is("PSG1")');
+    assert.match(await page.textContent('.active'),/PSG ENV/);
+    await page.selectOption('#songs',{index:2});
+    await page.waitForSelector('#status:has-text("Expected")');
+    assert.equal(await page.locator('tbody tr').count(),0);
+    await page.setInputFiles('#file',{name:'base.sm2',mimeType:'application/octet-stream',buffer:Buffer.from(probe)});
+    await page.waitForSelector('#header:has-text("estimated")');
+    await page.fill('#address','0000');
+    await page.click('#load');
+    await page.waitForSelector('#header:has-text("manual")');
+    await page.click('#monitor');
+    await page.click('#frame');
+    assert.match(await page.textContent('#time'),/Frame 1 · Tick 1/);
+    assert.equal(await page.locator('#clock tr.changed').count(),2);
+    await page.click('#run');
+    await page.waitForSelector('#time:has-text("Halted")');
+    await page.click('#restart');
+    assert.match(await page.textContent('#time'),/Frame 0/);
+    if (process.argv[2]) {
+      await page.setInputFiles('#directory',process.argv[2]);
+      await page.waitForFunction(()=>document.querySelector('#songs').length===32);
+      for (let i=1;i<=31;i++) {
+        await page.selectOption('#songs',{index:i});
+        await page.click('#frame');
+        assert.match(await page.textContent('#time'),/Frame 1 ·/);
+        assert.equal(await page.textContent('#status'),'');
+      }
+    }
+    assert.deepEqual(errors,[]);
+    console.log(engine.name(),'passed');
+  } finally { await browser.close(); }
+}
