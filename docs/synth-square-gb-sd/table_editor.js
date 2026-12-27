@@ -63,6 +63,7 @@ export function tableGraph(root,write,resize){
     add.onclick=()=>rebuild(1);
     remove.onclick=()=>rebuild(-1);
   }
+  let playing;
   let bytes,parts,section=0,index=0,backup,drag;
   const offset=()=>parts[section].entries[index];
   const value=i=>readValue(bytes[i+1],volume);
@@ -94,6 +95,13 @@ export function tableGraph(root,write,resize){
       ctx.fillStyle=j===i?'#ffbd73':'#91d5bb';
       ctx.fillRect(x,top-4,Math.max(1,w-2),8);
       ctx.fillRect(x,0,1,180);
+      if(playing===j){
+        ctx.fillStyle='#54e6ff38';
+        ctx.fillRect(x,0,w,180);
+        ctx.fillStyle='#54e6ff';
+        ctx.fillRect(x,0,Math.max(w,3),5);
+        ctx.fillRect(x,0,3,180);
+      }
       time+=bytes[j];
     }
     const v=value(i);
@@ -113,6 +121,7 @@ export function tableGraph(root,write,resize){
   function refresh(read,address,isVolume,start=0,driver){
     profile=driver;
     base=address;volume=isVolume;
+    playing=undefined;
     drag=backup=parts=null;
     section=index=0;
     try{
@@ -199,6 +208,13 @@ export function tableGraph(root,write,resize){
   };
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
     if(drag?.id===e.pointerId)drag=null;
+  };
+  refresh.highlight=entry=>{
+    if(!parts)return;
+    const step=parts[section].entries.indexOf(entry);
+    const current=step<0?undefined:entry;
+    if(playing!==current){playing=current;draw();}
+    return step<0?null:step+1;
   };
   return refresh;
 }

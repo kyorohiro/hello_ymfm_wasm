@@ -96,3 +96,31 @@ test('Keyboard editor stops at a redirect or incomplete pair, never exposes neig
   file.end=13;
   assert.throws(read,/complete duration/);
 });
+
+for(const profile of ['ffa','ffl1','ffl2','ffl3']){
+  test(profile+' · Keyboard cursor reports driver reads without changing APU writes',()=>{
+    const fs=newProject(profile),tables=linkTables(fs);
+    const notes=runProject(fs,'/sequences/main.seq',5).notes;
+    for(const note of notes){
+      const steps={volume:[],vibrato:[]};
+      let tick=0;
+      const onTableStep=(kind,offset)=>steps[kind].push([tick,offset]);
+      const monitored=createDriverInstrument(null,profile,()=>({...tables,onTableStep}),note);
+      const plain=createDriverInstrument(null,profile,()=>tables,note);
+      for(;tick<120;tick++){
+        const run=v=>tick?v.tick():v.noteOn(60);
+        assert.deepEqual(run(monitored),run(plain));
+      }
+      if(note.ch===4)assert.deepEqual(steps.vibrato,[]);
+      if(note.ch===3&&profile!=='ffl1')assert.deepEqual(steps.volume,[]);
+      if(note.ch!==1)continue;
+      assert.deepEqual(steps.volume[0],[0,0]);
+      if(profile==='ffl1'||profile==='ffl3'){
+        const first=profile==='ffl1';
+        assert.deepEqual(steps.vibrato.slice(0,5),first?
+          [[0,0],[1,2],[4,4],[7,6],[10,0]]:[[0,0],[9,2],[18,4],[27,6],[36,0]]);
+        assert.deepEqual(steps.volume.find(([,o])=>o===2),[first?8:30,2]);
+      }else assert.deepEqual(steps.vibrato,[[0,0],[48,0],[96,0]]);
+    }
+  });
+}

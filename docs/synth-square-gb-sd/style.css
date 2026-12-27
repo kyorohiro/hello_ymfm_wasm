@@ -386,3 +386,6 @@ h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
 .voiceEdit summary{margin-top:7px;cursor:pointer;color:#095f54;font-size:13px}
 .voiceEdit svg{display:block;background:#e4eee8;width:100%;height:42px;stroke:#086458;fill:none}
 .voiceEdit [role=status]{color:#845022}
+.voiceEdit .editTables summary{position:relative;padding-right:6em;overflow-wrap:anywhere}
+.playingStep{position:absolute;right:0;top:0;width:5.5em;text-align:center;border-radius:4px;font-variant-numeric:tabular-nums;background:#164b56;color:#adf5ff}
+.playingStep:empty{display:none}

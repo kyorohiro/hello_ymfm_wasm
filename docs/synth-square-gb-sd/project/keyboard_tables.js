@@ -32,8 +32,15 @@ export function keyboardTable(note,{tables,profile},kind){
 
 export function bindKeyboardTables(root,onEdit){
   let context,bank,plan,error;
-  const dirty=new Map();
+  const dirty=new Map(),markers=new Map();
+  let version=0;
+  function clearMarkers(){
+    version++;
+    for(const mark of markers.values())mark();
+  }
   function load(note,data){
+    clearMarkers();
+    markers.clear();
     context=data;
     dirty.clear();
     bank=plan=error=null;
@@ -50,6 +57,7 @@ export function bindKeyboardTables(root,onEdit){
         const {file,base,bytes}=stream;
         title.textContent+=' · '+file.path;
         function edit(values){
+          clearMarkers();
           const original=data.tables.bank;
           // A new jump can occupy the same space as a deleted pair in I.
           // Never apply a changed loop target to the shared file.
@@ -101,11 +109,31 @@ export function bindKeyboardTables(root,onEdit){
           }catch(e){alert(e.message);}
         });
         refresh(()=>bytes,base,volume,0,data.profile);
+        const badge=document.createElement('span');
+        badge.className='playingStep';
+        title.append(badge);
+        markers.set(kind,offset=>{
+          const step=refresh.highlight(offset);
+          badge.textContent=step?'Step '+step:offset===undefined?'':'Outside';
+        });
       }catch(error){title.textContent+=' · '+error.message;}
       root.append(panel);
     }
   }
-  return {load,get dirty(){return dirty.size>0;},
+  return {load,monitor(){
+      const start=version;
+      let position={};
+      return {
+        onTableStep(kind,offset){
+          if(markers.has(kind)&&position[kind]!==offset)position={...position,[kind]:offset};
+        },
+        read:()=>position,
+        display(now={}){
+          if(start!==version)return;
+          for(const [kind,mark] of markers)mark(now[kind]);
+        }
+      };
+    },get dirty(){return dirty.size>0;},
     get resized(){return !!(plan||error);},
     get copy(){return plan;},
     get tables(){

@@ -196,6 +196,18 @@ async function check(engine){
     await keyVolumeGraph.getByLabel('Decrease value').click();
     assert(await voice.locator('.applyTables').isHidden());
     assert.match(await voice.locator('.graphs').textContent(),/Initial volume 8–9/);
+    // Playback advances independently of the entry selected for editing.
+    const editEntry=await keyVolumeGraph.locator('code').textContent();
+    const step=keyVolumeGraph.locator('.playingStep');
+    await page.keyboard.down('a');
+    await step.filter({hasText:'Step 1'}).waitFor();
+    assert.equal(await keyVolumeGraph.locator('code').textContent(),editEntry);
+    await step.filter({hasText:'Step 2'}).waitFor();
+    assert.equal(await voice.locator('.playingStep').last().textContent(),'Step 1');
+    await step.filter({hasText:'Step 1'}).waitFor();
+    await page.keyboard.up('a');
+    assert.deepEqual(await voice.locator('.playingStep').allTextContents(),['','']);
+    await page.waitForFunction(()=>window.peak()===0);
     page.once('dialog',d=>d.accept('TwoSteps'));
     await voice.locator('.save').click();
     await page.waitForSelector('[data-path="/instruments/TwoSteps.json"]');

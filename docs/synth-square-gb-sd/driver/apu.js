@@ -240,6 +240,11 @@ function startPulseWave(bytes,profile,programs,note,midi){
   let elapsed=0;
   function drain(){
     const writes=calls.flat();
+    if(programs?.onTableStep)for(const read of reads){
+      if(read.kind==='attack')programs.onTableStep('volume',0);
+      else if(read.kind==='volume'||read.kind==='vibrato')
+        programs.onTableStep(read.kind,read.address-read.base);
+    }
     calls.length=reads.length=0;
     return writes;
   }

@@ -472,3 +472,30 @@ for(const profile of ['ffa','ffl2','ffl1','ffl3']){
     }
   });
 }
+
+test('Keyboard shows only the PLAY already reached by the audio clock and cancels pending frames',t=>{
+  const keyboard=output(),shown=[];
+  let pending,position=0;
+  const old=Object.getOwnPropertyDescriptors(globalThis);
+  t.after(()=>{
+    for(const name of ['requestAnimationFrame','cancelAnimationFrame']){
+      if(old[name])Object.defineProperty(globalThis,name,old[name]);
+      else delete globalThis[name];
+    }
+  });
+  globalThis.requestAnimationFrame=fn=>{pending=fn;return 1;};
+  globalThis.cancelAnimationFrame=()=>{pending=null;};
+  const voice={noteOn:()=>[],tick(){position++;return [];},noteOff:()=>[]};
+  const stop=holdNote(keyboard,voice,60,assert.fail,{read:()=>position,display:v=>shown.push(v)});
+  t.after(stop);
+  assert.equal(position,3);
+  assert.deepEqual(shown,[]);
+  pending();
+  assert.deepEqual(shown,[0]);
+  keyboard.context.currentTime=0.034;
+  pending();
+  assert.deepEqual(shown,[0,2]);
+  stop();
+  assert.equal(pending,null);
+  assert.deepEqual(shown,[0,2,undefined]);
+});

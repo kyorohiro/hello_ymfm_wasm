@@ -158,7 +158,11 @@ export function bindInstrumentEditor(root,save,change){
   root.querySelector('.save').onclick=()=>{
     try{save(tables.copy?.attack??draft,tables.copy?.files);}catch(e){message.textContent=e.message;}
   };
-  return {instrument,get dirty(){return tables.dirty;},select(note,context){
+  return {performance(){
+    const monitor=tables.monitor();
+    const voice=data.instrument(tables.copy?.attack??draft,{...tables.tables,onTableStep:monitor.onTableStep});
+    return {voice,monitor};
+  },get dirty(){return tables.dirty;},select(note,context){
     root.hidden=!note;
     original=draft=note;data=context;
     render();

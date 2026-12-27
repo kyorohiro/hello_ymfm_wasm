@@ -57,6 +57,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false,
     for(let n=0;n<256;n++){
       const a=base+m.pos,d=read(a,role);
       if(!d){m.pos=read(a+1,role);continue;}
+      if(i<2)programs?.onTableStep?.(role,m.pos);
       m.pos=(m.pos+(i<2?2:1))&255;
       m.wait=i<2?d:d&63;
       return i<2?read(a+1,role):d;
@@ -147,6 +148,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false,
       t.pitch=cursor(t.mod);
       t.volume=cursor(t.env);
       write(call,r,wav?t.level:read(t.env+1,'volume'));
+      if(!wav)programs?.onTableStep?.('volume',0);
       t.base=noise?read(0x4619+key)|32768:word(0x4114+t.offset+key*2);
       write(call,r+1,t.base);
       write(call,r+2,wav?t.base>>8&7:t.base>>8);
@@ -176,6 +178,10 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false,
     if(--m.wait)return;
     if(!read(m.base,role))m.base=read(m.base+1,role)|read(m.base+2,role)<<8;
     m.wait=read(m.base,role);
+    if(programs?.onTableStep){
+      const n=programs.preview.note;
+      programs.onTableStep(role,m.base-(role==='volume'?n.env:n.mod));
+    }
     m.base+=2;
     return read(m.base-1,role);
   }

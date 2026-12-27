@@ -43,7 +43,18 @@ export function createPerformanceKeys(){
 
 // Schedule small batches on the audio clock. Keep the fractional frame
 // remainder across batches and cancel every queued node on key release.
-export function holdNote({context,apu},instrument,midi,fail){
+export function holdNote({context,apu},instrument,midi,fail,monitor){
+  // Driver reads happen ahead of playback. Schedule visual changes at the
+  // same sample offsets as the APU, including gaps between audio buffers.
+  const queue=[];
+  let animation,last;
+  function paint(){
+    animation=undefined;
+    let current;
+    while(queue.length&&queue[0].time<=context.currentTime)current=queue.shift();
+    if(current)monitor.display(current.position);
+    if(queue.length)animation=requestAnimationFrame(paint);
+  }
   const nodes=new Set();
   let timer,elapsed=0,next,closed=false;
   function send(writes){
@@ -53,6 +64,8 @@ export function holdNote({context,apu},instrument,midi,fail){
     if(closed)return;
     closed=true;
     clearTimeout(timer);
+    if(animation!==undefined)cancelAnimationFrame(animation);
+    monitor?.display();
     for(const node of nodes){node.onended=null;node.stop();node.disconnect();}
     nodes.clear();
     try{send(instrument.noteOff());}catch(error){fail(error);}
@@ -60,10 +73,18 @@ export function holdNote({context,apu},instrument,midi,fail){
   function pump(){
     if(closed)return;
     try{
-      const start=frame(elapsed);
+      const start=frame(elapsed),changes=[];
+
       const buffer=context.createBuffer(apu.outputs,frame(elapsed+4)-start,44100);
       for(let i=0;i<4;i++,elapsed++){
         send(elapsed?instrument.tick():instrument.noteOn(midi));
+        if(monitor){
+          const position=monitor.read();
+          if(position!==last){
+            changes.push({time:(frame(elapsed)-start)/44100,position});
+            last=position;
+          }
+        }
         apu.render(buffer,frame(elapsed+1)-frame(elapsed),frame(elapsed)-start);
       }
       const node=context.createBufferSource();
@@ -73,6 +94,12 @@ export function holdNote({context,apu},instrument,midi,fail){
       next=Math.max(next??0,context.currentTime);
       node.start(next);
       nodes.add(node);
+      if(changes.length){
+        // A background tab can suspend animation frames.
+        while(queue.length>1&&queue[1].time<=context.currentTime)queue.shift();
+        for(const change of changes){change.time+=next;queue.push(change);}
+        if(animation===undefined)animation=requestAnimationFrame(paint);
+      }
       next+=buffer.duration;
       timer=setTimeout(pump,Math.max(0,(next-context.currentTime-.05)*1000));
     }catch(error){stop();fail(error);}
@@ -157,12 +184,12 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys,sav
     function fail(error){if(token===owner){release();status.textContent=error.message;}}
     if(direct)return chip.play(midi,fail);
     try{
-      const instrument=editor?.note?editor.instrument():data.instrument(notes[choice.selectedIndex]);
+      const {voice,monitor}=editor?.note?editor.performance():{voice:data.instrument(notes[choice.selectedIndex])};
       updateExample(midi);
       const ready=await audio(()=>owner===token,2);
       if(token!==owner)return;
       if(!ready)return release();
-      token.stop=holdNote(ready,instrument,midi,fail);
+      token.stop=holdNote(ready,voice,midi,fail,monitor);
     }catch(error){fail(error);}
   }
   function render(){
