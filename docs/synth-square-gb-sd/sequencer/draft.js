@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {controlOpcode} from '../sequence.js';
 import {assemble} from '../sequence_text.js';
 import {extractChannel} from './extract.js';
 
@@ -19,7 +20,7 @@ export function compilePart({text,base,bounded,resolveTable,driverProfile},chann
   let op,line;
   for(const [pc,n] of lines){
     const i=pc-base;
-    op=bytes[i];line=n;
+    op=controlOpcode(bytes[i],channel,driverProfile);line=n;
     if([0xe1,0xe2,0xe9,0xeb].includes(op)){
       const j=i+(op===0xeb?2:1);
       if(!lines.has(bytes[j]|bytes[j+1]<<8))throw Error('Line '+n+' · Target must be a command in this channel');

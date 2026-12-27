@@ -12,6 +12,12 @@ const controls=new Map([
   [0xe4,['VIBRATO',2]],[0xe5,['DUTY',1]],[0xe6,['STEREO',1]],
   [0xe7,['TEMPO',1]],[0xe8,['WAVE',2]],[0xeb,['JUMPIF',3]],[0xff,['END',0]]
 ]);
+// Preserve raw bytes for source round trips. Only normalize verified channel pairs.
+export function controlOpcode(op,ch,profile){
+  if((profile!=='ffa'&&profile!=='ffl2')||op<0xf0||op>0xfb)return op;
+  if((op===0xf5&&ch===3)||(op===0xf7&&ch!==2)||(op===0xf8&&ch!==3))return op;
+  return op-16;
+}
 function decode(op,ch,profile){
   if(profile==='ffa'&&ch===2&&(op===0xec||op===0xfc))
     return [op===0xec?'CONTROL_EC':'CONTROL_FC',1];
@@ -29,7 +35,7 @@ export function disassemble(bytes,ch,profile='unknown',limit=Infinity){
   if(![1,2,3].includes(ch))throw Error('Select CH1–3');
   const rows=[];
   for(let pc=0;pc<bytes.length&&rows.length<limit;){
-    const op=bytes[pc];
+    const op=controlOpcode(bytes[pc],ch,profile);
     if(op===0xe7&&ch!==2){
       const name={ffa:'SELF LOOP at $4361 · decoding stopped',
         ffl2:'IGNORED · next byte starts a command',

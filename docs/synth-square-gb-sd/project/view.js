@@ -317,7 +317,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     if(legend()){
       try{return legendTableAt(linked(),current.profile,channel,line,column);}catch{return;}
     }
-    if(!/^\s*(?:[a-z_]\w*:\s*)?(?:volume|wave|vibrato)\s/i.test(line))return;
+    if(!/^\s*(?:[a-z_]\w*:\s*)?(?:F_)?(?:volume|wave|vibrato)\s/i.test(line))return;
     try{return linked().tableAt(line,channel,column);}catch{return;}
   }
   function openTable(hit){

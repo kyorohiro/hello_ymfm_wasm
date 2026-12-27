@@ -8,6 +8,9 @@ import {createDriverInstrument} from './driver/apu.js';
 for(const profile of ['ffa','ffl2','ffl1','ffl3']){
   test(profile+' · isolated attack and 44 following PLAYs match template CH1',()=>{
     const fs=newProject(profile),path='/sequences/main.seq';
+    // A held key has no score END. Keep the comparison inside the note
+    // so FFL II's whole-song reset cannot be mistaken for an envelope step.
+    if(profile==='ffl2')fs.writeText(path,fs.get(path).data.replace('NOTE C, 24','NOTE C, 96'));
     const {notes,trace}=runProject(fs,path,5);
     const note=notes[0],legend=['ffl1','ffl3'].includes(profile);
     const instrument=createDriverInstrument(null,profile,()=>linkTables(fs),note);

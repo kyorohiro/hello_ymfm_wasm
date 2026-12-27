@@ -129,7 +129,7 @@ export function legendInstructions(profile,ch){
     JZ:['target','Jump if no repeats remain.'],
     REPEAT:['target',first?'Jump and subtract one if any additional passes remain.':'Decrement the first counter and jump if nonzero.'],
     REPEAT2:['target','Decrement the second counter and jump if nonzero.'],
-    SKIP:['byte','Consume one byte. Further effects unconfirmed.'],
+    SKIP:['byte','Read one byte and advance. No change to the following attack observed.'],
     END:['','End this channel.'],
     LIMIT:['','Stop at the edge of the observed sequence. Project directive.'],
     ENTRY:['target','Start at this label. Place before all instructions. Project directive.']

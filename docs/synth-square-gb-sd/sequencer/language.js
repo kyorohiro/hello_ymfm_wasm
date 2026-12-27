@@ -19,7 +19,7 @@ export function instructions(ch,profile){
   add('REST','$xF',['length'],'Silence this channel. '+duration);
   add('OCTAVE','$D0–$D7',['octave'],'Set the octave code for following notes (0–7).');
   add('SHIFT','$D8–$DF',['shift'],'Change octave by −4 to −1 or +1 to +4.');
-  const latch='Store one byte (0–255) at $C1C8. No direct sound change observed. Its purpose is unknown.';
+  const latch='Store one byte (0–255) at $C1C8. Read on tempo carry. No change to the second tick or audio observed.';
   const definitions={
     CONTROL_EC:[['byte'],latch],
     CONTROL_FC:[['byte'],latch],
@@ -35,6 +35,11 @@ export function instructions(ch,profile){
     END:[[],'End this channel’s sequence.']
   };
   for(const [name,[op]] of commands(ch,true,profile)){
+    if(name.startsWith('F_')){
+      const base=entries.get(name.slice(2));
+      add(name,code(op),base.args,'Alternate encoding of '+base.name+' ('+base.opcode+'). '+base.description);
+      continue;
+    }
     const counter=name.endsWith('2')?'second':'first';
     if(name.startsWith('COUNTER'))add(name,code(op),['byte'],'Set the '+counter+' 8-bit repeat counter (0–255).');
     else if(name.startsWith('REPEAT'))add(name,code(op),['target'],'Decrement the '+counter+' counter (0 wraps to 255). Jump if nonzero. '+target);
@@ -81,7 +86,7 @@ export function signature(line,offset,entries){
     pitch:'Pitch in the current octave · '+names.join(', '),
     length:duration,
     target,
-    byte:name==='JUMPIF'?'First counter value to match (0–255).':entry.description
+    byte:name.endsWith('JUMPIF')?'First counter value to match (0–255).':entry.description
   };
   const parameters=entry.args.map(label=>({label,documentation:hints[label]??entry.description}));
   return {activeSignature:0,activeParameter:current.index,signatures:[{label:entry.syntax,parameters}]};

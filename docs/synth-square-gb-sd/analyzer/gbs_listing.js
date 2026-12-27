@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {controlOpcode} from '../sequence.js';
 import {readGbsHeader} from '../../vgm_analyzer/gbs/driver.js';
 import {describeInstruction,linkFetches} from './gbs_sequence.js';
 
@@ -52,7 +53,7 @@ export function bindGbsListing(play){
       const next=row.insertCell();
       next.textContent='—';
       if(event.next!==undefined){
-        const branch=op?.branch??(op&&[0xe1,0xe2,0xe9,0xeb].includes(op.data[0]));
+        const branch=op?.branch??(op&&[0xe1,0xe2,0xe9,0xeb].includes(controlOpcode(op.data[0],event.channel,profile)));
         const target=branch&&event.next===op.args.at(-1);
         next.textContent=(target?'↪ ':'')+'$'+hex(event.next,4);
         if(target)next.className='branchTarget';

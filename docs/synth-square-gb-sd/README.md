@@ -6,6 +6,10 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。配布用にはルートで `node scripts/package_itch_square_gb_sd.mjs 0.1.0` を実行。展開後の手順は ZIP 内の START.txt に記載。
 
+聖剣伝説と Sa・Ga2 の Sequence では、通常は `VOLUME` や `JUMP` を使う。
+`F_VOLUME` や `F_JUMP` は同じ動作で、元の命令バイトを F 系のまま残すための表記。
+対象 CH は Reference で確認できる。[比較と制限](PROBES.md#control-followup)
+
 ## Files
 
 ファイルやフォルダーの右クリック、または Shift+F10 でメニューを開く。Escape で閉じる。

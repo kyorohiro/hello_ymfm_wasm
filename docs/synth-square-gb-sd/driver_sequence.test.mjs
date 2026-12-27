@@ -269,3 +269,39 @@ test('FFA CH2 · EC and FC share a latch and keep their original encoding',()=>{
     for(const cmd of ['CONTROL_EC','CONTROL_FC'])assert.equal(entries.includes(cmd),profile==='ffa'&&ch===2);
   }
 });
+
+test('F forms preserve original bytes and share E command targets only on tested profiles and channels',()=>{
+  for(const profile of ['ffa','ffl2']){
+    const bytes=fixture(profile)(0xf7,128,0xf3,2,0xcf,0xf2,4,0x50,0xff);
+    const parts=copySong({bytes,track:1,sequence:{profile}});
+    assert.match(parts[2].text,/F_TEMPO \$80\nF_COUNTER \$02\nL5004:\nREST 3\nF_REPEAT L5004/);
+    assert.deepEqual(compilePart(parts[2],2).bytes,bytes.slice(112+0x1000,112+0x1009));
+    assert.deepEqual(runSequence(bytes,1,profile,10).events.filter(e=>e.channel===2).map(e=>e.call),[1,1,1,3,3,7,7]);
+    const part={base:0x5000,driverProfile:profile,text:'F_VOLUME lead\nEND',resolveTable(kind,key){
+      assert.equal(kind,'volume');assert.equal(key,'LEAD');return 0x5400;
+    }};
+    assert.deepEqual([...compilePart(part,2).bytes],[0xf0,0,84,255]);
+    assert.deepEqual(reference('loop: F_VOLUME lead',2,part.resolveTable),{kind:'volume',address:0x5400});
+    assert.throws(()=>compilePart({...part,text:'F_STEREO 4\nEND'},2),/STEREO/);
+    assert.throws(()=>compilePart({...part,text:'F_TEMPO 128\nEND'},1),/Unsupported/);
+    assert.throws(()=>compilePart({...part,driverProfile:undefined},2),/Unsupported/);
+    assert.equal(referenceEntries(profile,3).find(e=>e.name==='F_WAVE').opcode,'$F8');
+  }
+});
+
+import {streamApu} from './driver/apu.js';
+test('II · stream finishes after one postlude, FFA finishes at END',()=>{
+  for(const profile of ['ffa','ffl2']){
+    const bytes=fixture(profile)(0xe7,128,0xe6,1,0xcf,255);
+    const step=streamApu(bytes,1,profile);
+    step();step();step();
+    const end=step();
+    assert.equal(end.call,3);
+    assert.equal(end.done,profile==='ffa');
+    const post=step();
+    assert(post.done);
+    assert.equal(post.words.length,profile==='ffa'?0:39);
+    if(profile==='ffl2')assert.equal(post.words.at(-1),0x15ce);
+    assert.deepEqual(step().words,[]);
+  }
+});

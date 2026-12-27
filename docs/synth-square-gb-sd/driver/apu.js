@@ -128,13 +128,23 @@ function createDriver(bytes,profile,programs,streaming=false,bus){
       }
     }
   }
-  return {command,update,calls,reads,origins,notes};
+  // FFL II issues one more register batch the PLAY after the last END.
+  function postlude(call){
+    const wave=tracks[3].wave;
+    const samples=wave===undefined?new Uint8Array(16).fill(255):bank.subarray(wave-load,wave-load+16);
+    batch(call,silence);
+    batch(call,[[6,0],[7,16],[9,135],...loadWave(samples)]);
+    batch(call,[[0,0],[1,0],[2,16],[3,255],[4,135]]);
+    const route=bus?bus.pan(1,pan&0xee):pan&0xee;
+    if(route!==null)write(call,21,route);
+  }
+  return {command,update,postlude,calls,reads,origins,notes};
 }
 
 export function runApu(bytes,track,profile,plays,programs){
   if(profile==='ffl1'||profile==='ffl3')return runLegendApu(bytes,track,profile,plays,programs);
-  const {command,update,calls,reads,origins,notes}=createDriver(bytes,profile,programs);
-  const {events}=runSequence(bytes,track,profile,plays,{command,update},programs);
+  const {command,update,postlude,calls,reads,origins,notes}=createDriver(bytes,profile,programs);
+  const {events}=runSequence(bytes,track,profile,plays,{command,update,postlude},programs);
   return {calls,reads,origins,events,notes};
 }
 

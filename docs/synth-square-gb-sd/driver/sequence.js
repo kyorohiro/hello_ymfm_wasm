@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {songEntry,disassemble} from '../sequence.js';
+import {songEntry,disassemble,controlOpcode} from '../sequence.js';
 import {runLegendSequence} from './legend_sequence.js';
 import {lengthUnits} from '../timing.js';
 
@@ -35,9 +35,14 @@ export function createSequenceClock(bytes,track,profile,listener,programs){
   // Observed FFA CH2 latch. No audible use established.
   let controlC1C8;
   let phase=59,tempo;
-  let call=0;
+  let call=0,finished=false,postludePending=false;
   function step(){
     call++;
+    if(finished){
+      if(postludePending)listener.postlude(call);
+      postludePending=false;
+      return true;
+    }
     for(const t of tracks){
       if(t.done||Math.floor(t.units/2)*256>phase)continue;
       for(let steps=0;;steps++){
@@ -51,7 +56,7 @@ export function createSequenceClock(bytes,track,profile,listener,programs){
         let row;
         try{row=disassemble(code.subarray(offset,offset+4),channel,profile,1)[0];}
         catch(error){fail(error.message);}
-        const op=code[offset],[value,dest]=row.args;
+        const op=controlOpcode(code[offset],channel,profile),[value,dest]=row.args;
         events.push(program?{call,channel,address,instruction:row}:{call,channel,address});
         listener?.command(call,channel,address,op,value,Math.ceil(t.units/2)*256);
         t.pc+=row.data.length;
@@ -78,11 +83,12 @@ export function createSequenceClock(bytes,track,profile,listener,programs){
       }
     }
     listener?.update(call,phase);
-    const ended=tracks.every(t=>t.done);
-    if(ended&&!listener)return true;
+    finished=tracks.every(t=>t.done);
+    if(finished&&!listener)return true;
+    postludePending=finished&&profile==='ffl2'&&!!listener?.postlude;
     if(tempo===undefined)throw Error('Missing initial CH2 tempo');
     phase+=tempo;
-    return ended;
+    return finished&&!postludePending;
   }
   return {slot:starts.slot,events,step,get controlC1C8(){return controlC1C8;}};
 }
