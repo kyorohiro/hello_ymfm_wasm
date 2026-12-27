@@ -189,6 +189,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     code.stop();
     keyboard.release();audition.release();
     task=null;player?.stop();player=null;
+    effects.display(null);
     editor?.highlight(null);
     transport('Stopped');
   }
@@ -528,11 +529,9 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       const {track,profile,programs}=compileProject(fs,song),ahead=[],values=[],last=[];
       const seq=streamWithSfx(null,track,profile,programs);
       const end=unlimited?Infinity:Number(seconds.value)*44100;
-      let queued=false;
-      token.trigger=input=>{seq.start(input);queued=true;};
+      token.trigger=seq.start;
       function next(){
         const tick=seq();
-        if(queued){queued=false;effects.sent(tick.call);}
         if(!unlimited){
           tick.done=frame(tick.call+1)>=end;
           if(tick.done)tick.endSample=end;
@@ -544,6 +543,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
         for(const e of tick.events)ahead[e.channel]=programs[e.channel].lines.get(e.address);
         return {lines:ahead.slice(),snapshot:registerSnapshot(values,tick.words,tick.call?3:0,last)};
       },(state,tick)=>{
+        effects.display(tick.sfx);
         chip.update(tick.view.snapshot);
         token.call=tick.call;
         if(state==='End')stop();

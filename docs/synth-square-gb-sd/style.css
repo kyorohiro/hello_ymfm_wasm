@@ -332,3 +332,12 @@ h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
 #codeInstrument{max-width: min(280px,100%)}
 #codeStatus{overflow-wrap:anywhere}
 @media(max-width:670px),(max-height:540px){#codeEditor{flex:none;height:55dvh}}
+
+#effectMonitor{display:grid;gap:4px;margin:8px 0;font-variant-numeric:tabular-nums}
+#effectMonitor>div{display:grid;grid-template-columns:3em 13em minmax(0,1fr);align-items:center;gap:6px;background:#e7ebe6;padding:5px 8px;border-radius:5px}
+#effectMonitor .active{background:#095f54;color:white}
+#effectMonitor code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:720px){
+ #effectMonitor>div{grid-template-columns:3em minmax(0,1fr)}
+ #effectMonitor code{grid-column:1/-1;min-height:1.3em}
+}

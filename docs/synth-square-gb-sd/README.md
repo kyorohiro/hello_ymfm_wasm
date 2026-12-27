@@ -28,7 +28,9 @@ Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause �
 2. Scratch の行を編集し、次の Trigger で試す。例えば `CH4 8 91 32` は8回の PLAY にわたるノイズ。長さのみ10進、レジスター値は16進。CH1 と CH4 は同時に始まり、各 CH の行が独立に進む。
 3. **+ New** で現在の内容を `/sfx/名前.sfx` にコピーする。保存後は編集がそのファイルに反映され、Project ZIP に含まれる。Scratch は Project を切り替えると消える。
 
-[入力形式と制限](SPEC.md#project-effects) · [再要求の比較](PROBES.md#sfx-replacement)
+CH1・CH4 の表示が緑になると、効果音がその CH を制御している。Line はファイルの行番号、PLAY はその行を開始した回。BGM に戻ると、復帰した PLAY と最後の行が残る。Pause と Step で追える。編集途中も表示は Trigger 時点の内容。Stop でクリアする。
+
+[入力形式と制限](SPEC.md#project-effects) · [表示の読み方](SPEC.md#effect-monitor) · [再要求の比較](PROBES.md#sfx-replacement)
 
 ## Project → Code
 

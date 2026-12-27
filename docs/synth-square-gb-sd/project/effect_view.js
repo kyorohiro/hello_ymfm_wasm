@@ -4,14 +4,36 @@ import {compileEffect,exampleEffect} from './effects.js';
 export function bindEffects({save,trigger}){
   const $=id=>document.getElementById(id);
   const picker=$('effectFile'),text=$('effectText'),fire=$('effectTrigger'),status=$('effectStatus');
-  let profile,files,input,playing=false,draft;
+  let profile,files,input,playing=false,draft,shown,queued=false;
+  function renderChannel(node,state){
+    const active=state&&state.end==null;
+    node.classList.toggle('active',!!active);
+    const label=node.querySelector('span'),detail=node.querySelector('code');
+    label.textContent=active?'SFX · Line '+state.source.line+' · PLAY '+state.start:
+      state?'BGM · returned PLAY '+state.end:'BGM';
+    const source=state?.source;
+    detail.title=detail.textContent=source?
+      source.file+' · '+(active?'':'Line '+source.line+' · ')+source.row:'';
+  }
+  function display(snapshot){
+    if(snapshot===null)queued=false;
+    if(snapshot===shown)return;
+    if(snapshot&&snapshot.trigger!==shown?.trigger){
+      queued=false;
+      if(input)status.textContent='Triggered · PLAY '+snapshot.trigger;
+      fire.disabled=!input||!playing;
+    }
+    shown=snapshot;
+    renderChannel($('effectPulse'),snapshot?.[1]);
+    renderChannel($('effectNoise'),snapshot?.[4]);
+  }
   function update(){
     input=null;
     try{
-      input=compileEffect(text.value,profile);
-      status.textContent=playing?'Ready':'Press Play to enable Trigger';
+      input=compileEffect(text.value,profile,picker.value||'Scratch');
+      status.textContent=queued?'Queued':playing?'Ready':'Press Play to enable Trigger';
     }catch(e){status.textContent=e.message;}
-    fire.disabled=!input||!playing;
+    fire.disabled=queued||!input||!playing;
   }
   function select(path){
     picker.value=path;
@@ -40,7 +62,7 @@ export function bindEffects({save,trigger}){
     list(path);
   };
   fire.onclick=()=>{
-    try{trigger(input);status.textContent='Queued';fire.disabled=true;}
+    try{trigger(input);queued=true;status.textContent='Queued';fire.disabled=true;}
     catch(e){status.textContent=e.message;}
   };
   return {
@@ -55,9 +77,6 @@ export function bindEffects({save,trigger}){
     transport(active){
       if(active!==playing){playing=active;update();}
     },
-    sent(call){
-      if(input)status.textContent='Triggered · PLAY '+call;
-      fire.disabled=!input||!playing;
-    }
+    display
   };
 }

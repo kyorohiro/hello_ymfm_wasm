@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // One stream per hardware channel. Addresses inside a loop are CPU addresses.
-function decode({base,bytes},first,channel){
+function decode({base,bytes,sources},first,channel){
   if(!Number.isInteger(base)||base<0||!(bytes instanceof Uint8Array)||base+bytes.length>65536)
     throw RangeError('Invalid SFX stream');
   const records=[];
@@ -26,14 +26,14 @@ function decode({base,bytes},first,channel){
     }else{
       if(first&&op>=0xf0)throw Error('Unknown SFX command');
       const data=Array.from({length:channel===1?5:2},take);
-      records.push({address,duration:op,data});
+      records.push({address,duration:op,data,source:sources?.get(address)});
     }
   }
 }
 
 function voice(records,channel,first){
   let index=0,remaining=0,passes=0;
-  return function tick(write,route){
+  return function tick(write,route,onRecord){
     if(remaining>0&&--remaining>0)return true;
     const record=records[index];
     if(!record)return false;
@@ -45,6 +45,7 @@ function voice(records,channel,first){
       write(17,data[0]);write(18,data[1]);write(19,128);
     }
     if(!first)route();
+    onRecord?.(channel,record);
     remaining=duration;
     if(repeat&&++passes<repeat.count)index=repeat.index;
     else{
@@ -111,13 +112,13 @@ export function createSfx(profile,write){
         return voice(decode(stream,first,channels[i]),channels[i],first);
       });
     },
-    tick(nr51,bgm){
+    tick(nr51,bgm,onRecord){
       if(!Number.isInteger(nr51)||nr51<0||nr51>255)throw RangeError('Expected NR51 byte');
       if(bgm!=null)checkMusic(profile,bgm);
       const ended=[];
       for(const [i,ch] of channels.entries()){
         if(!voices[i])continue;
-        const active=voices[i](write,()=>write(21,nr51|=ch===1?0x11:0x88));
+        const active=voices[i](write,()=>write(21,nr51|=ch===1?0x11:0x88),onRecord);
         if(!active){
           if(bgm)nr51=restore(profile,ch,bgm,nr51,write);
           voices[i]=null;

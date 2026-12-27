@@ -647,3 +647,10 @@ GBS なしの追試は `node --test docs/synth-square-gb-sd/sfx.test.mjs docs/sy
 
 - `node --test docs/synth-square-gb-sd/effects.test.mjs` で [4版の新規 Project](effects.test.mjs) を確認。効果音なしの5秒間は以前の一括生成とサンプル位置・全 APU 書き込みが一致。自作入力は ZIP 往復後に CH1・CH4 の開始、CH1 の次行、終端と不正入力を検査する。
 - `node scripts/check_square_gb_sd_browser.cjs` で [Chromium と WebKit](../../scripts/check_square_gb_sd_browser.cjs) を確認。II のテンプレートでノイズを重ねて CH4 の出力バッファが非無音になること、Pause 中の無効化、Resume 後の再要求、再読み込み後の保存内容を確認した。実機の遅延測定は含まない。
+
+<a id="effect-monitor"></a>
+## M7.8 · 実行行の追試
+
+[自動テスト](effects.test.mjs) は M7.7 と同じコマンドで実行できる。4版でコメント・空行を含む自作入力を使い、PLAY 1 で CH1 が2行目、CH4 が4行目、PLAY 2 で CH4 が復帰、PLAY 3 で CH1 が5行目、PLAY 6 で CH1 が復帰することを検査する。6回分を先に生成してから初回の表示が変わっていないことも確認する。別ファイルの CH4 だけを PLAY 2 に要求する比較では、先行 CH1 の復帰は III だけ PLAY 4、他は PLAY 2。[版差の根拠](#sfx-replacement)。
+
+[ブラウザーテスト](../../scripts/check_square_gb_sd_browser.cjs) では II の CH4 を Pause して編集中も元の2行目が残り、Resume 後に最後の3行目と復帰が表示され、Stop で消えることを確認する。

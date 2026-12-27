@@ -40,18 +40,30 @@ export function streamWithSfx(bytes,track,profile,programs){
     }
   };
   const next=streamApu(bytes,track,profile,programs,bus);
-  let initialized=false;
+  // Keep past PLAY snapshots unchanged while the audio queue renders ahead.
+  let initialized=false,monitor;
+  function record(ch,{source,address,duration}){
+    monitor={...monitor,[ch]:{source,address,duration,start:call}};
+  }
+  let call;
   function step(){
     if(!first)claimed|=pending;
     const batch=next();
     initialized=true;
     if(first)claimed|=pending;
+    call=batch.call;
+    if(pending)monitor={...monitor,trigger:call};
     pending=0;
     if(claimed){
       words=batch.words;
-      for(const ch of fx.tick(nr51,music))claimed&=~(1<<(ch-1));
+      for(const ch of fx.tick(nr51,music,record)){
+        claimed&=~(1<<(ch-1));
+        if(monitor[ch]&&monitor[ch].end==null)
+          monitor={...monitor,[ch]:{...monitor[ch],end:call}};
+      }
       if(claimed)batch.done=false;
     }
+    if(monitor)batch.sfx=monitor;
     return batch;
   }
   step.start=input=>{
