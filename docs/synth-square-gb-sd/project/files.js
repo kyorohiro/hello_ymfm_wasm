@@ -185,9 +185,10 @@ export function openProject(text){
     if(instrumentPath.test(key)){
       item.path=key.normalize('NFC');
       key=item.path.toLowerCase();
-    }else if(!/^\/(project\.json|index\.js|examples\/[\w-]+\.js|sfx\/[\w-]+\.sfx|sequences\/[\w-]+\.seq|tables\/(volume|vibrato|wave|driver)\/\w+\.(vol|vib|wave|dat))$/.test(key)){
+    }else if(!/^\/(project\.json|index\.js|examples\/(?:[\w-]+\/)*[\w-]+\.js|sfx\/(?:[\w-]+\/)*[\w-]+\.sfx|sequences\/(?:[\w-]+\/)*[\w-]+\.seq|(?:examples|instruments|sfx|sequences)\/(?:[\w-]+\/)+\.keep|tables\/(volume|vibrato|wave|driver)\/\w+\.(vol|vib|wave|dat))$/.test(key)){
       throw Error('Invalid project file');
     }
+    if(key.split('/').length>12||key.endsWith('/.keep')&&item.data)throw Error('Invalid Project folder');
     if(paths.has(key))throw Error('Duplicate path '+item.path);
     paths.add(key);
     if(item.path.startsWith('/tables/')){

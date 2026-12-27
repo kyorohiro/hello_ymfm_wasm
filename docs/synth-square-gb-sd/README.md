@@ -6,6 +6,15 @@ Game Boy のサウンドドライバーを調べ、自作音色の演奏に生�
 
 リポジトリのルートで `python3 -m http.server 8000 --directory docs` を実行し、[ローカル版](http://localhost:8000/synth-square-gb-sd/) を開く。docs 以下の相対パスで共有モジュールを使用する。配布用にはルートで `node scripts/package_itch_square_gb_sd.mjs 0.1.0` を実行。展開後の手順は ZIP 内の START.txt に記載。
 
+## Files
+
+ファイルやフォルダーの右クリック、または Shift+F10 でメニューを開く。Escape で閉じる。
+
+- **Duplicate / Rename… / Delete** で整理する。名前を変えても Code のパスや Sequence のテーブル名は書き換えない。操作を戻すには **Undo file operation** を使う。履歴は Project ごとに直近20操作まで。操作後に対象ファイルを編集した場合は上書きしない。
+- **New instrument…** は Keyboard の音色、Sequence で試奏中の NOTE、または現在の CH の最初の NOTE から作成する。共有表の編集中は Keyboard で先に保存または反映する。
+- **New folder…** は sequences、examples、sfx、instruments 内で利用できる。ルートでは examples 内に作成する。空フォルダーは ZIP 内の空の .keep で保持する。
+- tables の分類は固定。複製時は空き番地を割り当て、Volume と Vibrato の表内ループ先を移す。driver の生データ内の番地は変えない。project.json と index.js は削除・改名できず、Sequence は1件以上必要。
+
 ## Keyboard と Reference
 
 Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause 中に試奏する。DMG Synth と同じ Guitar / Bass / Ukulele の配列で、画面のキーまたは対応する PC キーを使う。弦・フレット・オクターブ（−2〜+2）を切り替えられる。Sequence の試奏パネルと Sound Chip でも、同じ配列の PC キー（1〜0、Q〜P、A〜L、Z〜M）を使える。試奏は単音で、離鍵すると止まる。曲の再生位置やファイルは変わらない。
@@ -55,7 +64,7 @@ CH1・CH4 の表示が緑になると、効果音がその CH を制御してい
 
 **Keyboard → SFX** でファイル名の付いたボタンを押すか、表示された PC キーを押す。先頭は A。離しても最後まで鳴る。停止中と Pause 中は単独試奏で、Stop SFX または別の打鍵で止まる。曲の再生中は SFX タブの Trigger と同じ割り込みになる。
 
-**Code** から `/sfx/hit.sfx` を単独試奏する例。ファイル名は Insert path… から選べる。
+**Code** から `/sfx/hit.sfx` を単独試奏する例。playSfx の引数で引用符を入力すると Project の効果音パスを補完できる。
 
 ```js
 const gb = await useSoundChip("square-gb");
@@ -70,7 +79,7 @@ await gb.playSfx("/sfx/hit.sfx");
 
 **Sound Chip** で Code のレジスター書き込みを確認できる。音声生成時の値なので先読み分だけ音より先に表示されることがある。square-gb と gameboy を同時に使う場合、画面には直近に更新された側の APU を表示する。
 
-最初に **Code → Run** でドライバーの音を繰り返し弾ける。曲の再生は不要。Template または GBS から作成すると、`/index.js` と `/examples/square-gb.js` に同じ BPM 240 のサンプル、`/examples/sfx-noise.js` に効果音の例が入る。曲名の横の **Examples…** または Files で JS を開き、Code の **Run** で実行する。編集は選択中のファイルだけに保存される。
+最初に **Code → Run** でドライバーの音を繰り返し弾ける。曲の再生は不要。Template または GBS から作成すると、`/index.js` と `/examples/square-gb.js` に同じ BPM 240 のサンプル、`/examples/sfx-noise.js` に効果音の例が入る。**Code** のファイル選択 または Files で JS を開き、Code の **Run** で実行する。編集は選択中のファイルだけに保存される。
 
 ```js
 const gb = await useSoundChip("square-gb");
@@ -120,7 +129,7 @@ gb.noteOff(CH2, { releaseMs:0 });  // 今回だけフェードなし
 
 このフェードは Tetorica の Code 用。Stop、同じ CH の即時再発音、効果音の割り込みには適用しない。
 
-**Examples… → SFX · Noise** ではファイルを作らず効果音を試せる。次の例は2つの CH を同時に開始する。
+**Code → /examples/sfx-noise.js** ではファイルを作らず効果音を試せる。次の例は2つの CH を同時に開始する。
 
 ```js
 await gb.playSfx({
@@ -137,7 +146,7 @@ SFX の duty は NR11 の1バイト全体、frequency は11ビットの周期コ
 
 直接操作は別の APU を必要時に起動する TETORICA の機能。両方を併用しても同じ CH 番号の発音は互いに独立し、Mixer の CH ミュートと Master は共通。直接操作は短いブロックを先読みするので、サンプル単位の同期や Playground の schedule は対象外。
 
-**Run** で実行。**Stop** またはタブ移動で予約済みの音も止める。**Insert path…** はカーソル位置に引用符付きのパスを挿入する。補完と [型宣言のダウンロード](project-driver.d.ts) が使える。III の CH4 はキーによらず保存した Noise を鳴らす。
+**Run** で実行。**Stop** で予約済みの音も止める。再生中に Sound Chip タブで状態を確認できる。gb.setInstrument の第2引数、gb.instrument と gb.playSfx の第1引数で引用符を入力すると、対応する Project ファイルが候補に出る。補完と [型宣言のダウンロード](project-driver.d.ts) が使える。III の CH4 はキーによらず保存した Noise を鳴らす。
 
 コードの編集は Project に保存される。ZIP を読み込んでも自動実行しない。Run はブラウザー上で JavaScript を実行するので、信頼できる内容だけを実行すること。[実装と試験](PROBES.md#project-code)
 

@@ -4,11 +4,26 @@ import {instrumentPath} from './instruments.js';
 import {registerSnapshot} from '../analyzer/gbs_playback.js';
 import {example} from './code_examples.js';
 
+// Only offer Project files in the driver's path arguments.
+export function pathSuggestions(line,column,paths){
+  const before=line.slice(0,column-1),after=line.slice(column-1);
+  const match=/\.(setInstrument\(\s*[^,()]+,|instrument\(|playSfx\()\s*(?:(["'])([^"'\\]*))?$/.exec(before);
+  if(!match)return [];
+  const [,method,quote,prefix='']=match;
+  const end=quote?after.indexOf(quote):-1;
+  const startColumn=column-prefix.length,endColumn=column+Math.max(0,end);
+  const pattern=method==='playSfx('?/^\/sfx\/(?:[\w-]+\/)*[\w-]+\.sfx$/:instrumentPath;
+  return paths.filter(path=>pattern.test(path)).sort().map(path=>({
+    label:path,startColumn,endColumn,
+    insertText:quote?path+(end<0?quote:''):JSON.stringify(path)
+  }));
+}
+
 export function bindCode(audio,save,stopPlayback,chip,openScript,transport){
   const $=id=>document.getElementById(id);
   const apply=$('codeApply');
   const run=$('codeRun'),halt=$('codeStop'),status=$('codeStatus');
-  const input=$('codeText'),host=$('codeEditor'),paths=$('codeInstrument');
+  const input=$('codeText'),host=$('codeEditor');
   let fs,script,adapter,loading,session,switching=false;
   const value=()=>adapter?.getValue()??input.value;
   function pending(){
@@ -104,13 +119,6 @@ export function bindCode(audio,save,stopPlayback,chip,openScript,transport){
   }
   const scripts=$('codeExample');
   scripts.onchange=()=>openScript(scripts.value);
-  paths.onchange=()=>{
-    if(!paths.value)return;
-    const literal=JSON.stringify(paths.value);
-    if(adapter)adapter.insertText(literal);
-    else{input.setRangeText(literal,input.selectionStart,input.selectionEnd,'end');input.focus();changed();}
-    paths.selectedIndex=0;
-  };
   async function init(){
     const {initializePlaygroundMonaco}=await import('../../playground/playground_monaco.js');
     await initializePlaygroundMonaco({
@@ -119,7 +127,19 @@ export function bindCode(audio,save,stopPlayback,chip,openScript,transport){
       declarationsOnly:true,declarationFiles:['../synth-square-gb-sd/project-driver'],
       setEditorAdapter:a=>{adapter=a;},
       setEditorNote:message=>{if(message.includes('failed'))status.textContent=message;},
-      onMonacoEditorReady({monacoEditor}){
+      onMonacoEditorReady({monaco,monacoEditor}){
+        const provider=monaco.languages.registerCompletionItemProvider('javascript',{
+          triggerCharacters:['"', "'",'/'],
+          provideCompletionItems(model,{lineNumber,column}){
+            if(model!==monacoEditor.getModel())return;
+            const items=pathSuggestions(model.getLineContent(lineNumber),column,fs.list().map(f=>f.path));
+            return {suggestions:items.map(({label,startColumn,endColumn,insertText})=>({
+              label,insertText,kind:monaco.languages.CompletionItemKind.File,
+              range:new monaco.Range(lineNumber,startColumn,lineNumber,endColumn)
+            }))};
+          }
+        });
+        monacoEditor.onDidDispose(()=>provider.dispose());
         host.hidden=false;monacoEditor.layout();
         monacoEditor.onDidChangeModelContent(changed);
       }
@@ -127,14 +147,10 @@ export function bindCode(audio,save,stopPlayback,chip,openScript,transport){
   }
   function show(files,requested){
     if(files!==fs||requested&&requested!==script)stop();
-    script=requested??(files===fs?script:'/index.js');
+    script=requested??(files===fs&&files.get(script)?script:'/index.js');
     fs=files;
-    const names=fs.list().map(f=>f.path).filter(p=>instrumentPath.test(p)).sort();
-    names.push(...fs.list().map(f=>f.path).filter(p=>p.endsWith('.sfx')).sort());
-    paths.replaceChildren(new Option('Insert path…',''),...names.map(p=>new Option(p,p)));
-    paths.disabled=!names.length;
     if(!fs.get('/index.js'))save('/index.js',example());
-    const filesJs=fs.list().map(f=>f.path).filter(p=>p.startsWith('/examples/')).sort();
+    const filesJs=fs.list().map(f=>f.path).filter(p=>p.endsWith('.js')&&p.startsWith('/examples/')).sort();
     scripts.replaceChildren(...['/index.js',...filesJs].map(p=>new Option(p,p)));
     scripts.value=script;
     const source=fs.get(script).data;

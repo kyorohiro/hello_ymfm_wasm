@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {fileChange} from './project/file_actions.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {zipSync,unzipSync,strToU8} from '../playground/vendor/fflate.js';
@@ -59,4 +60,40 @@ test('new projects include independent scripts before opening Code and preserve 
     assert.equal(copy.get(lead).data,'// edit');
     assert.equal(copy.get('/index.js').data,source);
   }
+});
+
+
+test('Files · undo preserves unrelated edits and refuses to discard newer text',()=>{
+  const original=newProject(),from='/sequences/main.seq',to='/sequences/test.seq';
+  const {fs,undo}=fileChange(original,{action:'rename',from,to});
+  assert(!fs.get(from));
+  fs.writeText('/index.js','// edited');
+  assert.equal(undo(fs).get('/index.js').data,'// edited');
+  fs.writeText(to,fs.get(to).data+'; new edit\n');
+  assert.throws(()=>undo(fs),/Changed/);
+  assert.throws(()=>fileChange(fs,{action:'delete',from:to}),/at least one/);
+  assert.throws(()=>fileChange(fs,{action:'delete',from:'/index.js'}),/Required/);
+  assert.throws(()=>fileChange(fs,{action:'create',to:'/examples/../bad.js',data:''}));
+});
+
+test('Files · nested folders survive archive and group operations',async()=>{
+  let fs=newProject();
+  for(const to of ['/examples/band/.keep','/examples/band/lead.js','/sfx/set/hit.sfx','/sequences/empty/.keep'])
+    fs=fileChange(fs,{action:'create',to,data:''}).fs;
+  fs=(await importProject(projectZip(fs)));
+  assert(fs.get('/sequences/empty/.keep'));
+  const from='/examples/band/',to='/examples/set/';
+  const copy=fileChange(fs,{action:'duplicate',from,to}).fs;
+  assert(copy.get(to+'lead.js'));
+  assert(copy.get(from+'lead.js'));
+  const deleted=fileChange(copy,{action:'delete',from});
+  assert(!deleted.fs.get(from+'lead.js'));
+  assert(deleted.undo(deleted.fs).get(from+'lead.js'));
+});
+
+test('Files · duplicate typed table has separate storage and loops to itself',()=>{
+  const original=newProject(),from='/tables/volume/lead.vol',to='/tables/volume/copy.vol';
+  const {fs}=fileChange(original,{action:'duplicate',from,to});
+  assert.equal(fs.get(from).data,original.get(from).data);
+  assert.match(fs.get(to).data,/^@\$4000\n20 92 00 00 40/);
 });

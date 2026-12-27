@@ -80,6 +80,57 @@ async function check(engine){
     await page.click('#toggleFiles');
     await page.click('[data-path="/sequences/main.seq"]');
     await page.waitForSelector('#projectEditor .monaco-editor');
+    const action=id=>page.locator('[role=menuitem][data-file-action="'+id+'"]');
+    async function filesMenu(path){
+      await page.locator('#projectTree [data-file-path="'+path+'"]').click({button:'right'});
+      await action('duplicate').waitFor({state:'visible'});
+    }
+    await filesMenu('/project.json');
+    assert(await action('rename').isDisabled());
+    await page.keyboard.press('Escape');
+    assert(await action('duplicate').isHidden());
+    await filesMenu('/sequences/main.seq');
+    assert(await action('delete').isDisabled());
+    await action('duplicate').click();
+    assert.equal(await page.textContent('#projectSong'),'main_copy.seq');
+    await filesMenu('/sequences/main_copy.seq');
+    page.once('dialog',d=>d.accept('renamed'));
+    await action('rename').click();
+    assert.equal(await page.textContent('#projectSong'),'renamed.seq');
+    await filesMenu('/sequences/renamed.seq');
+    page.once('dialog',d=>d.accept());
+    await action('delete').click();
+    assert.equal(await page.textContent('#projectSong'),'main.seq');
+    for(const p of ['main.seq','renamed.seq','main_copy.seq']){
+      await filesMenu('/sequences/'+p);
+      await action('undo').click();
+    }
+    assert.equal(await page.locator('#projectList [data-path$=".seq"]').count(),1);
+    await filesMenu('/examples/');
+    page.once('dialog',d=>d.accept('sketches'));
+    await action('folder').click();
+    await filesMenu('/examples/sketches/');
+    page.once('dialog',d=>d.accept('demo'));
+    await action('code').click();
+    assert.equal(await page.inputValue('#codeExample'),'/examples/sketches/demo.js');
+    await filesMenu('/examples/sketches/demo.js');
+    await action('undo').click();
+    await filesMenu('/examples/sketches/');
+    await action('undo').click();
+    await page.click('[data-path="/sequences/main.seq"]');
+    await filesMenu('/instruments/');
+    page.once('dialog',d=>d.accept('MenuVoice'));
+    await action('new').click();
+    assert.equal(await page.locator('#projectKeyboard [aria-label="Note source"] option:checked').textContent(),'/instruments/MenuVoice.json');
+    await filesMenu('/instruments/MenuVoice.json');
+    await action('undo').click();
+    await filesMenu('/sfx/');
+    page.once('dialog',d=>d.accept('menu_hit'));
+    await action('effect').click();
+    assert.equal(await page.inputValue('#effectFile'),'/sfx/menu_hit.sfx');
+    await filesMenu('/sfx/menu_hit.sfx');
+    await action('undo').click();
+    await page.click('[data-path="/sequences/main.seq"]');
     async function belowPlay(prefix){
       const play=await page.locator('#'+prefix+'Play').boundingBox();
       const status=await page.locator('#'+prefix+'Status').boundingBox();
@@ -241,6 +292,18 @@ async function check(engine){
     await page.evaluate(()=>window.savedExample=monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js')).getValue());
     assert(await page.evaluate(()=>window.savedExample.includes('setBpm(240)')));
     assert.deepEqual(await page.locator('#codeExample option').allTextContents(),['/index.js','/examples/sfx-noise.js','/examples/square-gb.js']);
+    assert.equal(await page.locator('#codeInstrument').count(),0);
+    await page.evaluate(()=>{
+      const editor=monaco.editor.getEditors().find(e=>e.getDomNode().closest('#codeEditor'));
+      editor.setValue('gb.setInstrument(CH1, )');
+      editor.setPosition({lineNumber:1,column:23});
+      editor.focus();
+      editor.trigger('keyboard','type',{text:'"'});
+    });
+    const suggestion=page.locator('.suggest-widget.visible .monaco-list-row').filter({hasText:'/instruments/Lead.json'});
+    await suggestion.first().dblclick({timeout:6000});
+    await page.waitForFunction(()=>monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js')).getValue()==='gb.setInstrument(CH1, "/instruments/Lead.json")',{},{timeout:5000});
+    await page.evaluate(()=>monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js')).setValue(window.savedExample));
     await page.evaluate(()=>window.leadTrace='start');
     await page.click('#codeRun');
     await page.waitForFunction(()=>window.peak()>.0001);
@@ -588,8 +651,9 @@ async function check(engine){
     await page.waitForFunction(()=>document.querySelector('#effectNoise').textContent.includes('hit.sfx'));
     await page.click('[aria-controls=projectSourceView]');
     await page.click('#projectStop');
-    assert.deepEqual(await page.locator('#projectExamples option').allTextContents(),['Examples…','/examples/sfx-noise.js','/examples/square-gb.js']);
-    await page.selectOption('#projectExamples','/examples/square-gb.js');
+    assert.equal(await page.locator('#projectExamples').count(),0);
+    await page.click('[aria-controls=projectCode]');
+    await page.selectOption('#codeExample','/examples/square-gb.js');
     await page.waitForSelector('#codeEditor .monaco-editor');
     const scriptText=()=>page.evaluate(()=>monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js')).getValue());
     const original=await scriptText();

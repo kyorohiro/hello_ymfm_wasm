@@ -129,6 +129,7 @@ export function bindEffects({audio,save,trigger}){
         'An omitted channel ends its previous effect.';
       list(files.list().find(f=>f.path.endsWith('.sfx'))?.path??'');
     },
+    refresh(fs,path){files=fs;list(path);},
     select,
     stopPreview,
     transport(state,available){

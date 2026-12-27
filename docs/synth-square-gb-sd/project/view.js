@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {bindFileMenu} from './file_menu.js';
 import {bindCode} from './code_view.js';
 import {macroAddress,legendTableAt} from './legend_tables.js';
 import {compileLegend} from './legend.js';
@@ -82,12 +83,6 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     if(fresh)appendFile($('projectList'),script);
     current.dirty=true;label();persist();
   },stop,chip,script=>showView('projectCode',script),transport);
-  const examples=$('projectExamples');
-  examples.onchange=()=>{
-    const script=examples.value;
-    examples.selectedIndex=0;
-    if(script)showView('projectCode',script);
-  };
   const views=panel.querySelectorAll('.projectViews button');
   function showView(id,requested){
     effects.stopPreview();
@@ -401,12 +396,12 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     }catch(error){loading=null;report(error);}
   }
   text.oninput=()=>{if(!text.readOnly){saveText();refreshGraph();}};
-  function add(kind){
+  function add(kind,dir='/sequences/'){
     const name=prompt('File name without extension');
     if(!name)return;
     try{
       if(!/^[A-Za-z_]\w{0,39}$/.test(name))throw Error('Use letters, digits and underscores');
-      const next=kind==='sequences'?'/sequences/'+name+'.seq':tablePath(kind,name);
+      const next=kind==='sequences'?dir+name+'.seq':tablePath(kind,name);
       if(fs.list().some(f=>f.path.toLowerCase()===next.toLowerCase()))throw Error('Name already in use');
       let data;
       if(kind==='sequences'){
@@ -420,53 +415,76 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
         const base=parseInt(addr,16);
         data=tableText(base,kind==='driver'?[0]:kind==='wave'?new Uint8Array(16):[8,kind==='volume'?0x80:0,0,base&255,base>>8]);
       }
-      fs.writeText(next,data);
-      try{linkTables(fs);}catch(error){fs.delete(next);throw error;}
-      changed();tree(next);select(next);
+      commitFile({action:'create',to:next,data},next);
     }catch(error){report(error);}
   }
+  function openFile(p){
+    if(p.endsWith('.sfx')){showView('projectSfx');effects.select(p);}
+    else if(p.endsWith('.js'))showView('projectCode',p);
+    else if(p.startsWith('/instruments/'))showView('projectKeyboard',p);
+    else return select(p);
+    for(const b of $('projectList').querySelectorAll('[data-path]'))b.toggleAttribute('aria-current',b.dataset.path===p);
+  }
+  const commitFile=bindFileMenu($('projectTree'),{
+    project:()=>current,add,
+    attack:()=>keyboard.currentAttack()??audition.selected()??attacks().notes.find(n=>n.ch===channel),
+    update(next,focus,{action,from,to}){
+      const mapped=p=>action==='rename'&&p&&(p===from||from.endsWith('/')&&p.startsWith(from))?to+p.slice(from.length):p;
+      const effect=mapped($('effectFile').value);
+      stop();audition.close();
+      current.fs=fs=next;
+      song=mapped(song);
+      if(!fs.get(song))song=fs.list().find(f=>f.path.endsWith('.seq')).path;
+      const previous=mapped(path);
+      changed();
+      effects.refresh(fs,effect&&fs.get(effect)?effect:'');
+      tree(focus);
+      const target=focus&&!focus.endsWith('/')?focus:null;
+      if(target&&(target.endsWith('.seq')||target.startsWith('/tables/')))return select(target);
+      // Keep the underlying Sequence view valid even when opening Code or SFX.
+      $('projectSong').title=$('projectSong').textContent=song.split('/').pop();
+      select(previous&&fs.get(previous)?previous:song);
+      if(target)openFile(target);
+    }
+  });
   function appendFile(parent,p){
     const b=document.createElement('button');
-    b.dataset.path=p;b.textContent=p.split('/').pop();
-    b.onclick=()=>p.endsWith('.sfx')?(showView('projectSfx'),effects.select(p)):p.endsWith('.js')?showView('projectCode',p):p.startsWith('/instruments/')?showView('projectKeyboard',p):select(p);
+    b.dataset.path=b.dataset.filePath=p;b.textContent=p.split('/').pop();
+    b.onclick=()=>openFile(p);
     b.toggleAttribute('aria-current',p===path);
     parent.append(b);
   }
   function tree(next){
     const list=$('projectList');list.replaceChildren();
     const paths=fs.list().map(f=>f.path).sort();
-    for(const kind of ['sequences',...(legend()?['driver']:['volume','vibrato','wave'])]){
-      const prefix=kind==='sequences'?'/sequences/':'/tables/'+kind+'/';
-      const group=document.createElement('details'),label=document.createElement('summary'),plus=document.createElement('button');
-      plus.textContent='+';plus.title='Add '+kind;plus.className='addFile';
-      plus.onclick=e=>{e.preventDefault();add(kind);};
-      label.textContent=prefix.slice(1);label.append(plus);group.append(label);
-      group.dataset.folder=prefix;
-      group.open=next?.startsWith(prefix)||paths.length<12;
-      for(const p of paths)if(p.startsWith(prefix))appendFile(group,p);
-      list.append(group);
+    function folder(parent,prefix,kind){
+      const group=document.createElement('details'),label=document.createElement('summary');
+      label.textContent=parent===list?prefix.slice(1):prefix.split('/').at(-2)+'/';
+      group.dataset.folder=label.dataset.filePath=prefix;
+      if(kind){
+        const plus=document.createElement('button');
+        plus.textContent='+';plus.title='Add '+kind;plus.className='addFile';
+        plus.onclick=e=>{e.preventDefault();add(kind,prefix);};
+        label.append(plus);
+      }
+      group.append(label);
+      group.open=next?.startsWith(prefix)||!kind||paths.length<12;
+      const children=paths.filter(p=>p.startsWith(prefix));
+      const dirs=new Set();
+      for(const p of children){
+        const slash=p.indexOf('/',prefix.length);
+        if(slash>=0)dirs.add(p.slice(0,slash+1));
+      }
+      for(const dir of dirs)folder(group,dir,kind);
+      for(const p of children)if(!p.endsWith('/.keep')&&!p.slice(prefix.length).includes('/'))appendFile(group,p);
+      parent.append(group);
+      return group;
     }
-    const group=document.createElement('details');
-    group.className='instruments';
-    group.innerHTML='<summary>instruments/</summary>';
-    for(const p of paths)if(p.startsWith('/instruments/'))appendFile(group,p);
-    group.open=true;
-    list.append(group);
-    const sfx=document.createElement('details');
-    sfx.innerHTML='<summary>sfx/</summary>';
-    for(const p of paths)if(p.endsWith('.sfx'))appendFile(sfx,p);
-    sfx.open=next?.endsWith('.sfx')||sfx.children.length>1;
-    list.append(sfx);
-    const scripts=paths.filter(p=>p.startsWith('/examples/'));
-    examples.hidden=!scripts.length;
-    examples.replaceChildren(new Option('Examples…',''),...scripts.map(p=>new Option(p,p)));
-    if(scripts.length){
-      const folder=document.createElement('details');
-      folder.innerHTML='<summary>examples/</summary>';
-      folder.open=true;
-      for(const p of scripts)appendFile(folder,p);
-      list.append(folder);
-    }
+    folder(list,'/sequences/','sequences');
+    for(const kind of legend()?['driver']:['volume','vibrato','wave'])folder(list,'/tables/'+kind+'/',kind);
+    folder(list,'/instruments/').className='instruments';
+    folder(list,'/sfx/');
+    folder(list,'/examples/');
     appendFile(list,'/project.json');
     if(fs.get('/index.js'))appendFile(list,'/index.js');
   }

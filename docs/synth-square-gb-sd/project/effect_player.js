@@ -5,7 +5,7 @@ import {frame} from '../flow_player.js';
 import {compileEffect} from './effects.js';
 
 export function savedEffect(fs,profile,path){
-  if(typeof path!=='string'||!/^\/sfx\/[\w-]+\.sfx$/.test(path)||!fs.get(path))
+  if(typeof path!=='string'||!/^\/sfx\/(?:[\w-]+\/)*[\w-]+\.sfx$/.test(path)||!fs.get(path))
     throw Error('Unknown Project effect: '+String(path));
   return compileEffect(fs.get(path).data,profile,path);
 }

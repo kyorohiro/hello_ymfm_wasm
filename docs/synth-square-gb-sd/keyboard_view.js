@@ -297,7 +297,11 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys,sav
   window.addEventListener('keyup',e=>up(e.code));
   window.addEventListener('blur',release);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
-  return {show,release,transport(state){
+  return {show,release,currentAttack(){
+    if(root.closest('[hidden]')||direct||effects||!editor?.note)return;
+    if(editor.dirty)throw Error('Save or apply the table edits in Keyboard first.');
+    return editor.object().attack;
+  },transport(state){
     pads?.transport(state);
     busy=['Playing','Loading','Code'].includes(state);
     if(effects)return;

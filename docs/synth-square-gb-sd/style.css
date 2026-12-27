@@ -329,8 +329,7 @@ h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
 
 #projectCode{display:flex;flex-direction:column;flex:1;min-height:0;gap:8px}
 #codeEditor,#projectCode #codeText{flex:1;position:relative;min-height:220px;max-height:none;overflow:auto}
-#projectExamples{width:8em;max-width:100%}
-#codeExample,#codeInstrument{max-width: min(280px,100%)}
+#codeExample{max-width: min(280px,100%)}
 #codeStatus{overflow-wrap:anywhere}
 @media(max-width:670px),(max-height:540px){#codeEditor{flex:none;height:55dvh}}
 
@@ -389,3 +388,9 @@ h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
 .voiceEdit .editTables summary{position:relative;padding-right:6em;overflow-wrap:anywhere}
 .playingStep{position:absolute;right:0;top:0;width:5.5em;text-align:center;border-radius:4px;font-variant-numeric:tabular-nums;background:#164b56;color:#adf5ff}
 .playingStep:empty{display:none}
+
+.spu-file-context-menu{z-index:10000;background:#fffef8;border:1px solid #b4b8b0;border-radius:8px;padding:4px;box-shadow:0 6px 24px #24313730}
+.spu-file-context-menu button{display:block;text-align:left;width:100%;border:0;padding:4px 12px;font-size:14px}
+.spu-file-context-menu button:enabled:is(:hover,:focus){background:#095f54;color:white}
+.spu-file-context-menu button:nth-child(5){border-top:1px solid #c2c6bd}
+#projectTree details details{margin-left:12px}

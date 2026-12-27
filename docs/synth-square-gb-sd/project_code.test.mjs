@@ -506,3 +506,19 @@ test('Keyboard shows only the PLAY already reached by the audio clock and cancel
   assert.equal(pending,null);
   assert.deepEqual(shown,[0,2,undefined]);
 });
+
+test('Monaco suggests only matching Project paths and replaces the quoted argument',async()=>{
+  const {pathSuggestions}=await import('./project/code_view.js');
+  const paths=['/sfx/hit.sfx','/instruments/Lead.json','/examples/square-gb.js'];
+  function complete(line){
+    const at=line.indexOf('|'),text=line.replace('|','');
+    return pathSuggestions(text,at+1,paths).map(({insertText,startColumn,endColumn})=>
+      text.slice(0,startColumn-1)+insertText+text.slice(endColumn-1));
+  }
+  assert.deepEqual(complete('gb.setInstrument(CH1, "/ins|truments/Old.json")'),['gb.setInstrument(CH1, "/instruments/Lead.json")']);
+  assert.deepEqual(complete("gb.playSfx('|')"),["gb.playSfx('/sfx/hit.sfx')"]);
+  assert.deepEqual(complete('gb.instrument(|)'),['gb.instrument("/instruments/Lead.json")']);
+  assert.deepEqual(complete('gb.playSfx("|'),['gb.playSfx("/sfx/hit.sfx"']);
+  assert.deepEqual(complete('gb.setInstrument(|)'),[]);
+  assert.deepEqual(complete('gb.noteOn(CH1, "|")'),[]);
+});
