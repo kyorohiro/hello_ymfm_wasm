@@ -294,3 +294,39 @@ for(const profile of ['ffl1','ffl3']){
     }
   });
 }
+
+test('I · F5 saves an independent byte without changing the test attack',{skip:!process.env.FFL1_RAW},()=>{
+  const original=new Uint8Array(readFileSync(process.env.FFL1_RAW));
+  const {load}=readGbsHeader(original),at=a=>112+a-load;
+  assert(original.length<at(0x7000));
+  const bytes=new Uint8Array(at(0x8000));
+  bytes.set(original);
+  const table=at(0x4635)+(bytes[124]-1)*6;
+  for(let i=0;i<3;i++)bytes.set([0,0x70+i],table+2*i);
+  for(let i=0;i<3;i++){
+    const base=0x7000+256*i,field=0xce18+32*i;
+    for(let j=0;j<3;j++)bytes[at(0x7000+256*j)]=255;
+    let reference;
+    for(let value=0;value<256;value++){
+      bytes.set([0xe0,60,0xef,0xf2,0xf5,value,0x04,0xce,255],at(base));
+      const driver=createGbsDriver(bytes,1);
+      const writes=Array.from({length:24},()=>driver());
+      const {ram}=driver.save();
+      assert.equal(ram[field],value);
+      ram[field]=0;
+      if(!value)reference={ram,writes};
+      else{
+        assert(Buffer.from(ram.buffer).equals(reference.ram),'unexpected RAM change');
+        assert.deepEqual(writes,reference.writes);
+      }
+    }
+    for(const next of [0,1,255]){
+      bytes.set([0xe0,60,0xef,0xf2,0xf6,next,0x70,0x04,0xce,255],at(base));
+      const reads=[];
+      const driver=createGbsDriver(bytes,1,{onRomRead(a){if(a>=base&&a<base+10)reads.push(a-base);}});
+      driver();
+      assert.throws(()=>driver(),/instruction budget/);
+      assert.deepEqual(reads,[0,1,2,3,4]);
+    }
+  }
+});

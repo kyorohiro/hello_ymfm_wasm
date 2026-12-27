@@ -724,3 +724,18 @@ Project を ZIP 化し、再読込した各 .sfx をコンパイル。曲1を IN
 [FFA・II](driver/apu.js) と [I・III](driver/legend_apu.js) の REST には共通の段階的な離鍵処理を確認できない。Code の CH 指定 API では [専用の出力処理](chip_output.js) で 既定で44.1 kHz の353サンプルに線形ゲインをかける。[テスト](project_code.test.mjs) では Live / Stereo 両方で片方の CH だけを減衰し、固定設定・時間付き配列・明示ループを4版で比較する。原本の GBS と Project の Sequence 再生には適用しない。
 
 Code の releaseMs は発音時に保存し、noteOff の指定を優先する。独立した3CHで100 ms（4,410サンプル）、20 ms（882サンプル）、0 ms を同時指定し、ブロック間の位置と各 CH の終了、発音中の設定変更が次回から有効になることを確認した。
+
+## Sa・Ga I · F5 / F6 の境界
+
+[対象ファイルと既存の手順](SPEC.md)は SPEC.md の I / III 比較節を参照。
+[合成入力のテスト](legend.test.mjs)は手元の I の GBS を FFL1_RAW に指定し
+`node --test --test-name-pattern="F5 saves" legend.test.mjs` で実行する。
+[GBS 実行器](../vgm_analyzer/gbs/driver.js)で、メモリ上の複製の各パートを
+$7000 / $7100 / $7200 へ向け、1パートのみ試験する。原本は更新しない。
+
+- $F5 の直後の値を $00〜FF で変更。3CH × 256 通りで INIT と PLAY 23回を実行。
+  最終 RAM の $CE18 / $CE38 / $CE58（CH1 / CH2 / CH3）は指定値と一致。
+  対象の1バイトを除いた RAM、呼び出しごとの APU 書き込みは各 CH の $00 と一致。
+  これは単発の試験音に限った結果で、他の命令から利用される可能性は残る。
+- $F6 の次を $00、$01、$FF とした9条件すべてで、最初の PLAY が実行器の命令数上限に達した。
+  試験列の $F6 より後のバイトは読み出されなかった。実機での停止や命令長を断定せず、未対応を維持する。

@@ -113,7 +113,7 @@ export function legendInstructions(profile,ch){
     OCTAVE:['octave','Set the pitch table octave for following notes.'],
     SHIFT:['shiftCode','Codes 0–3 raise by 1–4 octaves, 4–7 lower by 1–4.'],
     MACRO:['selector','Low six bits select an index. Add $00 for level, $40 pitch, $80 duty or $C0 pan.'],
-    CONTROL_F5:['byte','Observed operand. Audio effect unknown.'],
+    CONTROL_F5:['byte','Stores a byte at $CE18, $CE38 or $CE58 on CH1, CH2 or CH3. Audio effect unknown.'],
     WAVE:first?['waveIndex','Copy 16 bytes from the indexed waveform to CH3.']:['waveLo, waveHi','Load Wave RAM from a little-endian address.'],
     WAVE_LEVEL:['level','Set CH3 NR32 output level.'],
     ENVELOPE:['envLo, envHi','Select duration / envelope register pairs by little-endian address.'],
