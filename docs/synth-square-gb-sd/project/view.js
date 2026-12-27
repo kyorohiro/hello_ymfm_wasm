@@ -58,21 +58,32 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     bar(state,message);
     effects.transport(state,!!task?.trigger);
   }
-  const code=bindCode(audio,source=>{
-    const fresh=!fs.get('/index.js');
-    fs.writeText('/index.js',source);
-    if(fresh)appendFile($('projectList'),'/index.js');
+  const code=bindCode(audio,(script,source)=>{
+    const fresh=!fs.get(script);
+    fs.writeText(script,source);
+    if(fresh)appendFile($('projectList'),script);
     current.dirty=true;label();persist();
-  },()=>{if(task)stop();});
+  },()=>{if(task)stop();},chip.channel,script=>showView('projectCode',script));
+  const examples=$('projectExamples');
+  examples.onchange=()=>{
+    const script=examples.value;
+    examples.selectedIndex=0;
+    if(script)showView('projectCode',script);
+  };
   const views=panel.querySelectorAll('.projectViews button');
   function showView(id,requested){
     effects.stopPreview();
     if(id==='projectCode'){
-      if(!$(id).hidden)return;
+      if(!$(id).hidden&&!requested)return;
       if(task)stop();
-      code.show(fs);
+      code.show(fs,requested);
     }else code.stop();
     $('projectTransport').hidden=id==='projectCode';
+    const selected=id==='projectCode'?$('codeExample').value:path;
+    for(const b of $('projectList').querySelectorAll('[data-path]')){
+      b.toggleAttribute('aria-current',b.dataset.path===selected);
+      if(selected?.startsWith('/examples/')&&selected===b.dataset.path)b.parentElement.open=true;
+    }
     const fromNote=!$('projectSourceView').hidden&&audition.selected();
     const fromChip=!$('projectChip').hidden;
     keyboard.release();audition.release();chip.release();
@@ -383,7 +394,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   function appendFile(parent,p){
     const b=document.createElement('button');
     b.dataset.path=p;b.textContent=p.split('/').pop();
-    b.onclick=()=>p.endsWith('.sfx')?(showView('projectSfx'),effects.select(p)):p==='/index.js'?showView('projectCode'):p.startsWith('/instruments/')?showView('projectKeyboard',p):select(p);
+    b.onclick=()=>p.endsWith('.sfx')?(showView('projectSfx'),effects.select(p)):p.endsWith('.js')?showView('projectCode',p):p.startsWith('/instruments/')?showView('projectKeyboard',p):select(p);
     b.toggleAttribute('aria-current',p===path);
     parent.append(b);
   }
@@ -411,6 +422,16 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     for(const p of paths)if(p.endsWith('.sfx'))appendFile(sfx,p);
     sfx.open=next?.endsWith('.sfx')||sfx.children.length>1;
     list.append(sfx);
+    const scripts=paths.filter(p=>p.startsWith('/examples/'));
+    examples.hidden=!scripts.length;
+    examples.replaceChildren(new Option('Examples…',''),...scripts.map(p=>new Option(p,p)));
+    if(scripts.length){
+      const folder=document.createElement('details');
+      folder.innerHTML='<summary>examples/</summary>';
+      folder.open=true;
+      for(const p of scripts)appendFile(folder,p);
+      list.append(folder);
+    }
     appendFile(list,'/project.json');
     if(fs.get('/index.js'))appendFile(list,'/index.js');
   }

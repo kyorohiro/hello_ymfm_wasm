@@ -1,5 +1,12 @@
 # Square GB SD Synth
 
+## Code · 楽器演奏
+
+- [x] CH 指定の発音・離鍵、音色と効果音のファイル・オブジェクト指定、複数 liveLoop と WASM の出力検証
+
+- [x] 4版で曲を使わずに鳴らせる初期音と保存音の liveLoop、聖剣伝説・II の表指定
+- [x] [DMG 直接操作と両 API のテスト](PROBES.md#direct-code)
+
 ## M7 · 効果音ドライバー
 
 - [x] [M7.1](PROBES.md#sfx) 4版の要求欄と CH1 / CH4 表、再要求、BGM との競合を計測

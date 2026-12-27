@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {codeEffect,channelVoice} from './project/code_settings.js';
+import {example} from './project/code_examples.js';
 import {projectRuntime} from './project/code.js';
 import {newProject,linkTables,runProject,saveInstrument} from './project/files.js';
 import {importProject,projectZip} from './project/archive.js';
@@ -172,4 +174,267 @@ test('SFX can be replaced and stopped without the old request stopping its succe
   await runtime.stop();
   assert(!runtime.sounding);
   assert(out.nodes.every(n=>n.stopped));
+});
+
+for(const profile of ['ffa','ffl2','ffl1','ffl3']){
+  test(profile+' · built-in driver attack works without reading a sequence',async t=>{
+    const fs=newProject(profile),out=output();
+    fs.writeText('/sequences/main.seq','not a sequence');
+    const runtime=projectRuntime(fs,out,assert.fail);
+    t.after(()=>runtime.stop());
+    await runtime.run(header+'gb.instrument().noteOn(60);');
+    assert(out.writes.some(w=>(w&0xff80)===0x480),JSON.stringify(out.writes));
+    assert(runtime.sounding);
+  });
+}
+test('named Project tables and CH2 duty selection',async t=>{
+  const fs=newProject(),out=output();
+  const runtime=projectRuntime(fs,out,assert.fail);
+  t.after(()=>runtime.stop());
+  await runtime.run(header+'gb.instrument({channel:CH2,duty:1,volume:"lead",vibrato:"steady"}).noteOn(60);');
+  assert(out.writes.includes(0x640));
+  assert(out.writes.includes(0x792));
+  await assert.rejects(runtime.run(header+'gb.instrument({volume:"missing"});'),/Unknown table/);
+});
+test('direct Game Boy and Square sound together, with independent gates and shared Stop',async t=>{
+  const out=output(),raw=output();
+  const runtime=projectRuntime(newProject(),out,assert.fail,undefined,async()=>raw);
+  t.after(()=>runtime.stop());
+  await runtime.run(header+`
+    const dmg=await useSoundChip('gameboy');
+    await dmg.pulse.setDuty(CH1,0.25);
+    await dmg.pulse.noteOn(CH1,60);
+    await dmg.wave.noteOn(60);
+    await dmg.noise.keyOn();
+    await dmg.noise.noteOff();
+    gb.instrument().noteOn(60);
+  `);
+  for(const r of [4,14,19])assert(raw.writes.some(w=>(w&0xff80)===(r<<8|128)));
+  assert(raw.writes.includes(0x1100));
+  assert(out.nodes.length&&raw.nodes.length);
+  await runtime.stop();
+  assert(!runtime.sounding);
+  assert([...out.nodes,...raw.nodes].every(n=>n.stopped));
+});
+test('CH3 uses NR32 level and the Project wave table',async t=>{
+  const out=output(),runtime=projectRuntime(newProject('ffl2'),out,assert.fail);
+  t.after(()=>runtime.stop());
+  await runtime.run(header+'gb.instrument({channel:CH3,wave:"triangle",level:64}).noteOn(60);');
+  assert(out.writes.includes(0x0c40));
+  assert(out.writes.includes(0x2001));
+});
+
+test('scale names play exactly like MIDI on all four drivers',async t=>{
+  for(const p of ['ffa','ffl1','ffl2','ffl3']){
+    const out=output(),runtime=projectRuntime(newProject(p),out,assert.fail);
+    t.after(()=>runtime.stop());
+    const play=async pitch=>{
+      await runtime.run(header+'const inst=gb.instrument();inst.noteOn('+pitch+');inst.noteOff();');
+      assert(!runtime.sounding);
+      return out.writes.slice();
+    };
+    assert.deepEqual(await play('scale("E3","minorPentatonic",2)[0]'),await play('52'));
+    assert.deepEqual(await play('"F#4"'),await play('66'));
+    await play('choose(scale("E3","minorPentatonic",2))');
+  }
+});
+
+test('DMG editorSource follows the Sound Chip channel',async t=>{
+  for(const ch of [0,1,2,3]){
+    const raw=output(),runtime=projectRuntime(newProject(),output(),assert.fail,undefined,async()=>raw,()=>ch);
+    t.after(()=>runtime.stop());
+    await runtime.run(`
+      const gb=await useSoundChip("gameboy");
+      const source=(await gb.getState()).editorSource;
+      const note=choose(scale("E3","minorPentatonic",2));
+      if(source==="noise")await gb.noise.keyOn();
+      else if(source==="wave")await gb.wave.noteOn(note);
+      else await gb.pulse.noteOn(CH1,note);
+    `);
+    assert(raw.writes.some(w=>(w&0xff80)===([4,4,14,19][ch]<<8|128)));
+  }
+});
+
+for(const profile of ['ffa','ffl1','ffl2','ffl3']){
+  test(profile+' · inline Pulse, Wave and independent CH release',async t=>{
+    const fs=newProject(profile),out=output(),runtime=projectRuntime(fs,out,assert.fail);
+    t.after(()=>runtime.stop());
+    const setup=example().split('setBpm')[0];
+    await runtime.run(setup+`
+      gb.setDuty(CH2,1);
+      gb.setWave(CH3,Array(16).fill(0x5a));
+      gb.noteOn(CH1,60);
+      gb.noteOn(CH2,64);
+      gb.noteOn(CH3,55);
+      await Promise.resolve();
+      gb.noteOff(CH1);
+    `);
+    assert(out.writes.some(w=>(w&0xff80)===0x480));
+    assert(out.writes.some(w=>(w&0xff80)===0x980));
+    assert(out.writes.includes(0x205a));
+    out.context.currentTime=.1;
+    for(let i=0;i<50&&!out.writes.includes(0x1566);i++)await new Promise(r=>setTimeout(r,10));
+    assert.equal(out.writes.filter(w=>w>>8===21).at(-1),0x1566);
+    assert(runtime.sounding);
+    await runtime.stop();
+    assert(!runtime.sounding);
+  });
+  test(profile+' · SFX settings and register bytes match the saved file',()=>{
+    const fs=newProject(profile);
+    fs.writeText('/sfx/synth.sfx','CH1 12 27 80 F2 00 86\nCH4 12 A2 43');
+    const input=codeEffect(fs,profile,{ch1:[{ticks:12,sweep:39,duty:128,envelope:242,frequency:1536}],
+      ch4:[{ticks:12,volume:10,direction:'down',pace:2,divisor:3,shift:4,width:15}]});
+    const file=codeEffect(fs,profile,'/sfx/synth.sfx');
+    for(const id of ['pulse','noise'])assert.deepEqual(input[id].bytes,file[id].bytes);
+  });
+}
+
+test('two liveLoops share an APU and a CH1 release leaves CH2 on',async t=>{
+  const out=output(),runtime=projectRuntime(newProject(),out,assert.fail);
+  t.after(()=>runtime.stop());
+  const result=await runtime.run(header+`
+    liveLoop("lead",async()=>{gb.noteOn(CH1,"C4");await beat(0.25);gb.noteOff(CH1);await beat(2);});
+    liveLoop("bass",async()=>{gb.noteOn(CH2,"C3");await beat(2);gb.noteOff(CH2);});
+  `);
+  assert.equal(result.loopNames.length,2);
+  await new Promise(resolve=>setImmediate(resolve));
+  out.context.currentTime=.3;
+  for(let i=0;i<50&&!out.writes.includes(0x1522);i++){
+    out.context.currentTime+=.01;
+    await new Promise(r=>setTimeout(r,10));
+  }
+  assert.equal(out.writes.filter(w=>w>>8===21).at(-1),0x1522);
+  assert(runtime.sounding);
+  await runtime.stop();
+  assert(out.nodes.every(node=>node.stopped));
+});
+
+test('named tables, inline tables, saved instrument and its JSON produce the same pulse',()=>{
+  const fs=newProject('ffa');
+  const path=saveInstrument(fs,'Lead',runProject(fs,'/sequences/main.seq',1).notes[0]);
+  const attack=source=>channelVoice(fs,'ffa',0,source).noteOn(60);
+  const expected=attack(path);
+  assert.deepEqual(attack(JSON.parse(fs.get(path).data)),expected);
+  assert.deepEqual(attack({volume:'/tables/volume/lead.vol',vibrato:'steady'}),expected);
+  assert.deepEqual(attack({volume:[32,0x92],vibrato:[16,0]}),expected);
+  assert.throws(()=>channelVoice(fs,'ffa',2,path),/channel type/);
+  assert.throws(()=>attack({volume:[0,1]}),/duration/);
+  assert.throws(()=>codeEffect(fs,'ffa',{ch4:[{ticks:8,pace:8}]}),/pace/);
+});
+
+test('WASM · separate non-silent output pairs for every supported music channel',async t=>{
+  const {outputEngine}=await import('./output.mjs');
+  const engine=await outputEngine(44100);
+  t.after(()=>engine.dispose());
+  for(const profile of ['ffa','ffl1','ffl2','ffl3']){
+    const out=output(),levels=[];
+    out.reset=()=>engine.reset();
+    out.apu.writeGameboyApu=(r,v)=>engine.writeGameboyApu(r,v);
+    out.apu.render=(_,count)=>{
+      const data=engine.processChannelFrames(count);
+      for(let i=0;i<8;i++){
+        const samples=data.subarray(i*count,(i+1)*count);
+        levels[i]=Math.max(...samples)-Math.min(...samples);
+      }
+    };
+    const runtime=projectRuntime(newProject(profile),out,assert.fail);
+    try{
+      await runtime.run(example().split('setBpm')[0]+
+        'gb.noteOn(CH1,60);gb.noteOn(CH2,64);gb.noteOn(CH3,55);'+
+        (profile==='ffl3'?'gb.noteOn(CH4,60);':''));
+      assert.equal(levels.length,8);
+      for(let i=0;i<8;i++)assert.equal(levels[i]>.001,i<6||profile==='ffl3',profile+' output '+i);
+    }finally{await runtime.stop();}
+  }
+});
+
+for(const profile of ['ffa','ffl1','ffl2','ffl3']){
+  test(profile+' · fixed envelope, timed rows, explicit repeat and long hold',()=>{
+    const fs=newProject(profile);
+    const env={initial:9,direction:'down',pace:2};
+    const rows=[{duration:2,...env},{duration:4,initial:7,direction:'up',pace:1}];
+    const trace=(volume,loop)=>{
+      const voice=channelVoice(fs,profile,0,{volume});
+      const attack=voice.noteOn(60,loop);
+      const later=Array.from({length:850},()=>voice.tick()).flat();
+      return {attack,later:later.filter(w=>w>>8===2||(w&0xff80)===0x480)};
+    };
+    assert.deepEqual(trace(env,true).later,[]);
+    assert.deepEqual(trace(rows),trace([2,0x92,4,0x79]));
+    assert.deepEqual(trace(rows,false),trace(rows));
+    assert.deepEqual(trace(rows).later.filter(w=>w>>8===2).map(w=>w&15),[9]);
+    assert(trace(rows,true).later.length>20);
+    assert.deepEqual(trace([12,0x92]).later,[]);
+    assert.throws(()=>trace([{...env,duration:0}]),/duration/);
+    assert.throws(()=>trace({...env,pace:8}),/pace/);
+  });
+}
+
+test('Code accepts loop options and validates the envelope before playing',async t=>{
+  const out=output(),runtime=projectRuntime(newProject('ffa'),out,assert.fail);
+  t.after(()=>runtime.stop());
+  await runtime.run(header+`
+    gb.setVolume(CH1,[{duration:1,initial:9,direction:"down",pace:2}]);
+    gb.noteOn(CH1,60,{loop:true});
+  `);
+  for(let i=0;i<30&&out.writes.filter(w=>w===0x292).length<=3;i++){
+    out.context.currentTime+=.05;
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert(out.writes.filter(w=>w===0x292).length>3);
+  await assert.rejects(runtime.run(header+'gb.noteOn(CH1,60,{loop:1});'),/boolean/);
+});
+
+test('release fades only CH1 over 8 ms in live and stereo output',async()=>{
+  const {createChannelApu}=await import('./chip_output.js');
+  for(const live of [true,false]){
+    const engine={processChannelFrames(n){
+      const data=new Float32Array(8*n);
+      data.fill(.5,0,2*n);data.fill(.25,2*n,4*n);
+      return data;
+    }};
+    const apu=await createChannelApu(async()=>engine,live);
+    const planes=Array.from({length:apu.outputs},()=>new Float32Array(735));
+    apu.render({sampleRate:44100,copyToChannel:(data,i)=>planes[i].set(data),getChannelData:i=>planes[i]},735,0,[{length:353,offset:0}]);
+    const baseline=live?0:.25;
+    for(const side of [0,1]){
+      assert.equal(planes[side][0],baseline+.5);
+      assert.equal(planes[side][176],baseline+.25);
+      assert(planes[side].slice(352).every(x=>x===baseline));
+      if(live)assert(planes[side+2].every(x=>x===.25));
+    }
+  }
+});
+
+test('releaseMs belongs to the attack, with a per-note override and immediate REST',async t=>{
+  const out=output(),tails=[];
+  out.apu.render=(_,count,start,fades)=>{if(fades)tails.push(fades.map(f=>({...f})));};
+  const runtime=projectRuntime(newProject('ffa'),out,assert.fail);
+  t.after(()=>runtime.stop());
+  await runtime.run(header+`
+    gb.setInstrument(CH1,{duty:2,releaseMs:100});
+    gb.setDuty(CH1,1);
+    gb.setInstrument(CH2,{duty:2,releaseMs:100});
+    gb.setInstrument(CH3,{releaseMs:0});
+    gb.noteOn(CH1,60);
+    gb.noteOn(CH2,64);
+    gb.noteOn(CH3,55);
+    await Promise.resolve();
+    gb.setInstrument(CH1,{releaseMs:0});
+    gb.noteOff(CH1);
+    gb.noteOff(CH2,{releaseMs:20});
+    gb.noteOff(CH3);
+  `);
+  assert.equal(out.writes.filter(w=>w>>8===21).at(-1),0x1533);
+  for(let i=0;i<50&&runtime.sounding;i++){
+    out.context.currentTime+=.05;
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert(!runtime.sounding);
+  assert.equal(tails[0][0].length,4410);
+  assert.equal(tails[0][1].length,882);
+  assert.equal(tails.filter(f=>f[1]).length,2);
+  assert.equal(tails.length,6);
+  assert.equal(tails[1][0].offset,738);
+  await assert.rejects(runtime.run(header+'gb.setInstrument(CH1,{releaseMs:-1});'),/releaseMs/);
 });

@@ -184,6 +184,7 @@
 </div>
 <label>Window <select id="projectSeconds" aria-label="Project preview window"><option value="5">5 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">120 s</option><option value="unlimited">Unlimited</option></select></label>
 <span id="projectSong"></span>
+<select id="projectExamples" aria-label="Open JavaScript example" hidden></select>
 </div>
 <nav class="projectViews" aria-label="Project views">
 <button aria-controls="projectSourceView" aria-pressed="true">Sequence</button>
@@ -223,7 +224,7 @@
 <div id="projectCode" hidden>
 <div class="row">
 <button class="primary" id="codeRun">Run</button><button id="codeStop" disabled>Stop</button>
-<code>/index.js</code><select id="codeInstrument" aria-label="Insert instrument or SFX path"></select>
+<select id="codeExample" aria-label="JavaScript file"></select> <select id="codeInstrument" aria-label="Insert instrument or SFX path"></select>
 <a href="./project-driver.d.ts" download>API .d.ts</a>
 <span id="codeStatus" role="status"></span><span id="codePending" hidden>Edits apply on next Run</span>
 </div>

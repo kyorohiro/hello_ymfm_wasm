@@ -329,7 +329,8 @@ h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
 
 #projectCode{display:flex;flex-direction:column;flex:1;min-height:0;gap:8px}
 #codeEditor,#projectCode #codeText{flex:1;position:relative;min-height:220px;max-height:none;overflow:auto}
-#codeInstrument{max-width: min(280px,100%)}
+#projectExamples{width:8em;max-width:100%}
+#codeExample,#codeInstrument{max-width: min(280px,100%)}
 #codeStatus{overflow-wrap:anywhere}
 @media(max-width:670px),(max-height:540px){#codeEditor{flex:none;height:55dvh}}
 

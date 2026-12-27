@@ -29,7 +29,7 @@ function createDriver(bytes,profile,programs,streaming=false,bus){
   if(profile==='ffl2')batch(1,silence);
   let pan=255;
   const tracks=[null,...[1,2,3].map(channel=>({
-    channel,base:channel*5-3,vibrato:profile==='ffa'?0x4192:0x418c,level:readTable(bank,load,'volume',access),pitch:readTable(bank,load,'vibrato',access)
+    channel,base:channel*5-3,vibrato:profile==='ffa'?0x4192:0x418c,level:readTable(bank,load,'volume',access,programs?.holdAt),pitch:readTable(bank,load,'vibrato',access)
   }))];
   function command(call,ch,address,op,value,ready){
     const t=tracks[ch],r=t.base;
@@ -120,7 +120,7 @@ function createDriver(bytes,profile,programs,streaming=false,bus){
         write(call,r+1,p&255);write(call,r+2,p>>8);
       }
     }
-    if(ch!==3){
+    if(ch!==3&&!programs?.fixedEnvelope){
       const v=t.level();
       if(v!==null){
         reads.push({call,ch,kind:'volume',base:t.levelBase,address:t.level.entry});
@@ -195,9 +195,9 @@ export function createDriverInstrument(bytes,profile,link,note){
     catch(error){voice=null;throw error;}
   }
   return {
-    noteOn(midi){
+    noteOn(midi,loop=false){
       voice=null;
-      const programs=link();
+      const programs=link(loop);
       voice=profile==='ffl1'||profile==='ffl3'
         ?runLegendApu(bytes,1,profile,0,{...programs,preview:{note,midi}},true)
         :startPulseWave(bytes,profile,programs,note,midi);

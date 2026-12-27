@@ -47,9 +47,11 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false,
   }
   // I uses byte offsets within four independently timed macros.
   function advance(m,i){
+    if(m.held)return;
     m.wait=(m.wait-1)&255;
     if(m.wait)return;
     const base=word(macroPointers[i]+2*m.base);
+    if(i===0&&base+m.pos===programs?.holdAt){m.held=true;return;}
     programs?.mark?.(base);
     const role=['volume','vibrato','duty','pan'][i];
     for(let n=0;n<256;n++){
@@ -170,6 +172,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false,
   }
   // III uses absolute redirects in its duration/value streams.
   function pair(m,role){
+    if(role==='volume'&&m.base===programs?.holdAt)return;
     if(--m.wait)return;
     if(!read(m.base,role))m.base=read(m.base+1,role)|read(m.base+2,role)<<8;
     m.wait=read(m.base,role);
@@ -192,7 +195,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false,
           write(call,r+2,pitch>>8&7);
         }
       }
-      if(ch!==3&&t.volume.wait!==255){
+      if(ch!==3&&!programs?.fixedEnvelope&&(t.volume.wait!==255||programs?.volumeEnd)){
         const v=pair(t.volume,'volume');
         if(v!==undefined){write(call,r,v);write(call,r+2,t.base>>8);}
       }

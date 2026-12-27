@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createVirtualFileSystem} from '../../js/tetorica_virtual_files/filesystem.js';
+import {defaultScripts} from './code_examples.js';
 import {legendTemplate} from './legend_template.js';
 import {compileLegend} from './legend.js';
 import {compileSong} from '../sequencer/file.js';
@@ -15,7 +16,7 @@ const channels=[1,2,3];
 
 export function projectFiles(profile,entries,source){
   if(!['ffa','ffl2','ffl1','ffl3'].includes(profile))throw Error('Unsupported profile');
-  return createVirtualFileSystem([{path:'/project.json',data:JSON.stringify({format,profile,source},null,2)},...entries]);
+  return createVirtualFileSystem([{path:'/project.json',data:JSON.stringify({format,profile,source},null,2)},...entries,...defaultScripts().filter(s=>!entries.some(e=>e.path===s.path))]);
 }
 export function sequenceText(parts){
   return (parts[4]?[1,2,3,4]:channels).map(ch=>{
@@ -89,7 +90,7 @@ export function linkTables(fs){
     if(file)return {...ref,path:file.path,offset:ref.address-file.base,from:token.index,end:code.length};
   }
   const find=(kind,address)=>files.find(f=>f.kind===kind&&address>=f.base&&address<f.end);
-  return {bank,access,resolveTable,tableAt,find};
+  return {bank,access,resolveTable,tableAt,find,files};
 }
 export function compileProject(fs,path){
   const {profile,format:id}=JSON.parse(fs.get('/project.json').data);
@@ -168,7 +169,7 @@ export function openProject(text){
     if(instrumentPath.test(key)){
       item.path=key.normalize('NFC');
       key=item.path.toLowerCase();
-    }else if(!/^\/(project\.json|index\.js|sfx\/[\w-]+\.sfx|sequences\/[\w-]+\.seq|tables\/(volume|vibrato|wave|driver)\/\w+\.(vol|vib|wave|dat))$/.test(key)){
+    }else if(!/^\/(project\.json|index\.js|examples\/[\w-]+\.js|sfx\/[\w-]+\.sfx|sequences\/[\w-]+\.seq|tables\/(volume|vibrato|wave|driver)\/\w+\.(vol|vib|wave|dat))$/.test(key)){
       throw Error('Invalid project file');
     }
     if(paths.has(key))throw Error('Duplicate path '+item.path);

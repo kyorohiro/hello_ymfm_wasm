@@ -46,3 +46,17 @@ test('local snapshot restores file and channel selections without original input
   raw.items[0].channel=4;
   assert.throws(()=>restore(raw),/selection/);
 });
+
+test('new projects include independent scripts before opening Code and preserve edits in ZIP',async()=>{
+  for(const profile of ['ffa','ffl1','ffl2','ffl3']){
+    const fs=newProject(profile),lead='/examples/square-gb.js',noise='/examples/sfx-noise.js';
+    const source=fs.get('/index.js').data;
+    assert.match(source,/setBpm\(240\)/);
+    assert.equal(fs.get(lead).data,source);
+    assert.match(fs.get(noise).data,/gb.playSfx/);
+    fs.writeText(lead,'// edit');
+    const copy=await importProject(projectZip(fs));
+    assert.equal(copy.get(lead).data,'// edit');
+    assert.equal(copy.get('/index.js').data,source);
+  }
+});

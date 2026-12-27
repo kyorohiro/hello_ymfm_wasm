@@ -2,28 +2,18 @@
 import {projectRuntime} from './code.js';
 import {instrumentPath} from './instruments.js';
 
-export function example(path){
-  if(path.endsWith('.sfx'))return `const gb = await useSoundChip("square-gb");
-await gb.playSfx(${JSON.stringify(path)});
-`;
-  return `const gb = await useSoundChip("square-gb");
-const instrument = gb.instrument(${JSON.stringify(path)});
-const note = instrument.noteOn(60);
-await sleep(1);
-note.noteOff();
-`;
-}
+import {example} from './code_examples.js';
 
-export function bindCode(audio,save,stopPlayback){
+export function bindCode(audio,save,stopPlayback,editorChannel,openScript){
   const $=id=>document.getElementById(id);
   const run=$('codeRun'),halt=$('codeStop'),status=$('codeStatus');
   const input=$('codeText'),host=$('codeEditor'),paths=$('codeInstrument');
-  let fs,adapter,loading,session,switching=false;
+  let fs,script,adapter,loading,session,switching=false;
   const value=()=>adapter?.getValue()??input.value;
   const changed=()=>{
     if(switching)return;
     const source=value();
-    save(source);
+    save(script,source);
     if(session)$('codePending').hidden=source===session.source;
   };
   input.oninput=changed;
@@ -51,15 +41,20 @@ export function bindCode(audio,save,stopPlayback){
       if(!current())return;
       const runtime=token.runtime=projectRuntime(fs,ready,fail,line=>{
         if(current())status.textContent=line;
-      });
+      },()=>audio(current,3),editorChannel);
       status.textContent='Running';
       const result=await runtime.run(source);
+      // Let the final queued release reach the speakers before automatic Stop.
+      while(current()&&!result.loopNames.length&&runtime.draining)
+        await new Promise(resolve=>setTimeout(resolve,16));
       if(current()&&!result.loopNames.length&&!runtime.sounding){
         const message=status.textContent;
         stop();status.textContent=message==='Running'?'Done':message;
       }
     }catch(error){fail(error);}
   };
+  const scripts=$('codeExample');
+  scripts.onchange=()=>openScript(scripts.value);
   paths.onchange=()=>{
     if(!paths.value)return;
     const literal=JSON.stringify(paths.value);
@@ -81,19 +76,24 @@ export function bindCode(audio,save,stopPlayback){
       }
     });
   }
-  function show(files){
+  function show(files,requested){
+    stop();
+    script=requested??(files===fs?script:'/index.js');
     fs=files;
     const names=fs.list().map(f=>f.path).filter(p=>instrumentPath.test(p)).sort();
     names.push(...fs.list().map(f=>f.path).filter(p=>p.endsWith('.sfx')).sort());
     paths.replaceChildren(new Option('Insert path…',''),...names.map(p=>new Option(p,p)));
     paths.disabled=!names.length;
-    const source=fs.get('/index.js')?.data??(names.length?example(names[0]):'');
-    if(!fs.get('/index.js')&&source)save(source);
+    if(!fs.get('/index.js'))save('/index.js',example());
+    const filesJs=fs.list().map(f=>f.path).filter(p=>p.startsWith('/examples/')).sort();
+    scripts.replaceChildren(...['/index.js',...filesJs].map(p=>new Option(p,p)));
+    scripts.value=script;
+    const source=fs.get(script).data;
     switching=true;
     if(adapter){if(adapter.getValue()!==source)adapter.setValue(source);}
     else input.value=source;
     switching=false;
-    status.textContent=source?'Ready':'Sequence → right-click NOTE → Audition Instrument → Save instrument…';
+    status.textContent=source?'Ready':'Choose an example or enter JavaScript.';
     loading??=init().catch(e=>{status.textContent=e.message;});
   }
   return {show,stop};

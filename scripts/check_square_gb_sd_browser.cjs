@@ -48,6 +48,14 @@ async function check(engine){
           return pcm;
         };
         const pcm=side(0);
+        if(window.leadTrace&&pcm.length>=735){
+          // The meter spans more than the 19.5 ms gap. Check the rendered tail directly.
+          const sound=pcm.some(v=>Math.abs(v)>.0001);
+          const tail=pcm.slice(64).every(v=>v===0);
+          if(sound&&tail&&window.leadTrace==='attack')window.leadTrace='release';
+          if(sound&&!tail)window.leadTrace=window.leadTrace==='release'?'repeat':
+            window.leadTrace==='start'?'attack':window.leadTrace;
+        }
         window.changed=window.previous?.some((v,i)=>pcm[i]!==v);
         window.previous=pcm.slice(0,4096);
         window.activeSides=[0,1].map(ch=>side(ch).some(x=>Math.abs(x)>.0001));
@@ -148,23 +156,25 @@ async function check(engine){
       const model=monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js'));
       const worker=await monaco.languages.typescript.getJavaScriptWorker();
       const service=await worker(model.uri);
-      const offset=model.getValue().indexOf('instrument.noteOn')+'instrument.'.length;
+      const offset=model.getValue().indexOf('gb.noteOn')+'gb.'.length;
       const result=await service.getCompletionsAtPosition(model.uri.toString(),offset);
       return result?.entries.map(e=>e.name)??[];
     });
-    assert(completions.includes('noteOn')&&completions.includes('noteOff'));
+    assert(completions.includes('setInstrument')&&completions.includes('noteOn')&&completions.includes('noteOff'));
     await page.waitForFunction(()=>window.peak()===0);
+    await page.evaluate(()=>window.savedExample=monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js')).getValue());
+    assert(await page.evaluate(()=>window.savedExample.includes('setBpm(240)')));
+    assert.deepEqual(await page.locator('#codeExample option').allTextContents(),['/index.js','/examples/sfx-noise.js','/examples/square-gb.js']);
+    await page.evaluate(()=>window.leadTrace='start');
     await page.click('#codeRun');
     await page.waitForFunction(()=>window.peak()>.0001);
-    await page.waitForFunction(()=>document.querySelector('#codeStatus').textContent==='Done');
-    await page.click('#codeRun');
-    await page.waitForFunction(()=>window.peak()>.0001);
+    await page.waitForFunction(()=>window.leadTrace==='repeat');
+    await page.evaluate(()=>window.leadTrace=null);
     await page.click('#codeStop');
     await page.waitForFunction(()=>window.peak()===0);
     await page.evaluate(()=>{
       const model=monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js'));
-      window.savedExample=model.getValue();
-      model.setValue(window.savedExample.split('await sleep')[0]+'instrument.noteOn(60);note.noteOff();');
+      model.setValue('const gb=await useSoundChip("square-gb");const instrument=gb.instrument();const note=instrument.noteOn(60);instrument.noteOn(60);note.noteOff();');
     });
     await page.click('#codeRun');
     await page.waitForFunction(()=>window.peak()>.0001);
@@ -450,9 +460,20 @@ async function check(engine){
     await page.click('.effectPads button:text-is("A · hit.sfx")');
     await page.waitForFunction(()=>document.querySelector('#effectNoise').textContent.includes('hit.sfx'));
     await page.click('#projectStop');
-    await page.click('[aria-controls=projectCode]');
+    assert.deepEqual(await page.locator('#projectExamples option').allTextContents(),['Examples…','/examples/sfx-noise.js','/examples/square-gb.js']);
+    await page.selectOption('#projectExamples','/examples/square-gb.js');
     await page.waitForSelector('#codeEditor .monaco-editor');
-    assert.match(await page.evaluate(()=>monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js')).getValue()),/playSfx/);
+    const scriptText=()=>page.evaluate(()=>monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js')).getValue());
+    const original=await scriptText();
+    assert.match(original,/setBpm\(240\)/);
+    await page.evaluate(()=>monaco.editor.getModel(monaco.Uri.parse('file:///project/index.js')).setValue('// Example edit'));
+    await page.click('[data-path="/index.js"]');
+    assert.equal(await scriptText(),original);
+    await page.selectOption('#codeExample','/examples/square-gb.js');
+    assert.equal(await scriptText(),'// Example edit');
+    await page.click('[data-path="/examples/sfx-noise.js"]');
+    assert.equal(await page.inputValue('#codeExample'),'/examples/sfx-noise.js');
+    assert.match(await scriptText(),/playSfx/);
     await page.evaluate(()=>window.noisePlayed=false);
     await page.click('#codeRun');
     await page.waitForFunction(()=>window.noisePlayed&&document.querySelector('#codeStatus').textContent==='Done');

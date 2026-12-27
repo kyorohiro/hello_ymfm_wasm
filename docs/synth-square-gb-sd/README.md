@@ -51,27 +51,84 @@ const gb = await useSoundChip("square-gb");
 await gb.playSfx("/sfx/hit.sfx");
 ```
 
-`await` は再生終了または別の発音への交代まで待つ。Code の試奏枠は Instrument と共通。保存した効果音だけがあり、まだ index.js がなければ最初の例は playSfx になる。[検証内容](PROBES.md#sfx-keys)
+`await` は再生終了または別の発音への交代まで待つ。Code の効果音は使用する CH1 / CH4 の音を置き換える。CH2 / CH3 は鳴り続ける。[検証内容](PROBES.md#sfx-keys)
 
 ## Project → Code
 
-Instrument を保存して Code を開くと、`/index.js` がない場合に名前順の先頭の音で試奏例を作る。例えば Lead を保存した場合は次のように書ける。
+最初に **Code → Run** でドライバーの音を繰り返し弾ける。曲の再生は不要。Template または GBS から作成すると、`/index.js` と `/examples/square-gb.js` に同じ BPM 240 のサンプル、`/examples/sfx-noise.js` に効果音の例が入る。曲名の横の **Examples…** または Files で JS を開き、Code の **Run** で実行する。編集は選択中のファイルだけに保存される。
 
 ```js
 const gb = await useSoundChip("square-gb");
-const instrument = gb.instrument("/instruments/Lead.json");
-const note = instrument.noteOn(60);
-await sleep(1);
-note.noteOff();
+gb.setInstrument(CH1, { duty: 2, releaseMs: 18, volume: { initial: 9, direction: "down", pace: 6 }, vibrato: [3, 0, 3, 3, 3, 0, 3, 253] });
+setBpm(240);
+liveLoop("lead", async () => {
+  const note = choose(scale("E3", "minorPentatonic", 2));
+  gb.noteOn(CH1, note);
+  await beat(0.35);
+  gb.noteOff(CH1);
+  await beat(0.15);
+});
 ```
 
-**Run** で実行。**Stop** またはタブ移動で予約済みの音も止める。**Insert path…** はカーソル位置に引用符付きのパスを挿入する。補完と [型宣言のダウンロード](project-driver.d.ts) が使える。Keyboard と同じ単音試奏で、別の音を鳴らすと先の音は止まる。III の CH4 はキーによらず保存した Noise を鳴らす。
+同じ CH で再度発音すると前の音を置き換える。CH1/2 は Pulse、CH3 は Wave。Sa・Ga3 は CH4 で Noise も鳴らせる。設定は次の発音から有効。未設定の CH は自作テンプレートの音を使う。
+
+- `gb.setInstrument(CH1, "/instruments/Lead.json")` は保存した設定を読み込む。`await file("/instruments/Lead.json", {type:"json"})` の結果も渡せる。Pulse は CH1 と CH2 の間で使える。異なる音源種別への割り当てはエラーになる。
+- 聖剣伝説・II の例は `gb.setInstrument(CH1,{duty:2, volume:"lead", vibrato:"steady"})`。各表はファイル名の拡張子を除いた名前、フルパス、配列で指定できる。I・III は /tables/driver/ の各版固有のデータを使う。取り込んだデータを使うときは関連するポインターやマクロも含む保存音から始めるのがおすすめ。
+- `gb.setDuty(CH1, 2)` は Duty コード 0〜3。`gb.setVolume(CH1,[12,0x92])` と `gb.setVibrato(CH1,[3,0,3,253])` の配列は「期間、値」の組。音量は既定で一巡、ビブラートは繰り返す。期間はドライバーの各表の更新単位。253 は符号付きの変化量 −3。I は音量マクロの倍率を level で指定できる。
+- `gb.setWave(CH3, bytes)` は 4 bit × 32 サンプルを上位から詰めた16バイト。`gb.setVolume(CH3,32)` は NR32 の値（0 / 32 / 64 / 96）。I の CH3 は 0〜15 の level を使う。III の CH4 は `gb.setInstrument(CH4,{key:3})` で Noise 表の番号（0〜11）を選ぶ。
+
+### Pulse の音量と離鍵
+
+固定設定は `gb.setVolume(CH1,{initial:9,direction:"down",pace:0})`。initial は0〜15、direction は up / down、pace は0〜7。0 は自動変化なし。2 にすれば Game Boy APU が発音中に減衰させる。Sa・Ga1 はドライバーの level による倍率も適用する。
+
+```js
+gb.setVolume(CH1, [
+  {duration:12, initial:9, direction:"down", pace:2},
+  {duration:24, initial:6, direction:"down", pace:0}
+]);
+gb.noteOn(CH1, 60, {loop:false});
+await beat(4);
+gb.noteOff(CH1);
+```
+
+duration は1〜255。Code で指定した音量配列は最後の設定を再送せず、APU の自動変化はそのまま進む。以前の自動反復を使う場合は `gb.noteOn(CH1,60,{loop:true})`。固定設定・ビブラート・保存した表のジャンプはこのオプションの対象外。III のインライン配列だけは 255 も期間として扱い、原本の表では保持を意味する。
+
+`releaseMs` は音色ごとに指定できる離鍵時の減衰時間（既定8 ms、0でフェードなし）。発音開始時の設定を使う。予約済みの出力の後、次のブロックからその CH だけを線形にフェードし、各作品の REST 処理で止める。APU の自動減衰は引き続き進む。
+
+```js
+gb.setInstrument(CH1, { duty:2, releaseMs:100 });
+gb.setInstrument(CH2, "/instruments/Lead.json", { releaseMs:40 });
+// 発音後
+gb.noteOff(CH1);                   // 100 ms
+gb.noteOff(CH2, { releaseMs:0 });  // 今回だけフェードなし
+```
+
+このフェードは Tetorica の Code 用。Stop、同じ CH の即時再発音、効果音の割り込みには適用しない。
+
+**Examples… → SFX · Noise** ではファイルを作らず効果音を試せる。次の例は2つの CH を同時に開始する。
+
+```js
+await gb.playSfx({
+  ch1: [{ ticks: 12, sweep: 0x27, duty: 0x80, envelope: 0xf2, frequency: 0x600 }],
+  ch4: [{ ticks: 12, volume: 10, direction: "down", pace: 2, divisor: 3, shift: 4, width: 15 }]
+});
+```
+
+SFX の duty は NR11 の1バイト全体、frequency は11ビットの周期コード。CH4 は envelope と polynomial の生バイトでも指定できる。ループ命令を使う場合は .sfx を指定する。Code で効果音に置き換えられた音は自動復帰しない。効果音中の同じ CH への打鍵は終了まで保留し、その前に離鍵すると取り消す。
+
+引数を `useSoundChip("gameboy")` にすると DMG Synth の Pulse、Wave、Noise を直接操作できる。
+
+両 API で `scale()` の音名と MIDI 番号を使える。`(await gb.getState()).editorSource` は Sound Chip タブで選んだ CH1/2、CH3、CH4 に応じて pulse、wave、noise を返す。音源の種類だけを参照し、レジスターの設定はコピーしない。
+
+直接操作は別の APU を必要時に起動する TETORICA の機能。両方を併用しても同じ CH 番号の発音は互いに独立し、Mixer の CH ミュートと Master は共通。直接操作は短いブロックを先読みするので、サンプル単位の同期や Playground の schedule は対象外。
+
+**Run** で実行。**Stop** またはタブ移動で予約済みの音も止める。**Insert path…** はカーソル位置に引用符付きのパスを挿入する。補完と [型宣言のダウンロード](project-driver.d.ts) が使える。III の CH4 はキーによらず保存した Noise を鳴らす。
 
 コードの編集は Project に保存される。ZIP を読み込んでも自動実行しない。Run はブラウザー上で JavaScript を実行するので、信頼できる内容だけを実行すること。[実装と試験](PROBES.md#project-code)
 
-### 再打鍵と離鍵
+### 既存コード向けの単音試奏
 
-同じ音を続けて弾くときは、`noteOn` が返す発音ごとの `noteOff()` を使うと、遅れて届いた離鍵が次の音を止めない。
+以前の `const instrument = gb.instrument()` も使用可能。この単音試奏は CH 指定の演奏と排他。ここで同じ音を続けて弾くときは、`noteOn` が返す発音ごとの `noteOff()` を使うと、遅れて届いた離鍵が次の音を止めない。
 
 ```js
 const first = instrument.noteOn(60);
@@ -160,7 +217,7 @@ GBS がなくても初期 Project の `main.seq` で始められる。CH1 の NO
 - `$4200` などの番地指定では、同じ種類の表の中から該当バイトを選択する。CH3 の `VOLUME` は直接指定なので表を開かない。未解決の名前・未取得の番地には移動先がない。
 - Files の `tables/volume/` と `tables/vibrato/` はグラフを上下にドラッグして値を調整する。左右キーで項目を選び、上下キーで値、Shift＋上下で持続時間を変更できる。`tables/wave/` は32点をドラッグして描く。矢印キーで1点ずつの変更もできる。
 - グラフと16進欄は同じファイルを編集する。Undo は直前のグラフ操作1回分。ファイルを切り替えるか16進欄を編集すると履歴は消える。共有表の変更は次の Play から参照する全曲に効く。初期曲で試す場合は CH1 の `lead.vol` と `steady.vib` を選ぶ。初期曲の CH3 は休止している。
-- **☰ → Export → Project ZIP** で選択中の Project の Files 全体を書き出す。ZIP の直下に `project.json`、`sequences/`、`tables/` と、保存した音があれば `instruments/` がある。作成済みの `index.js` も含む。旧形式の **Project JSON** も選べる。
+- **☰ → Export → Project ZIP** で選択中の Project の Files 全体を書き出す。ZIP の直下に `project.json`、`sequences/`、`tables/` と、保存した音があれば `instruments/` がある。`index.js` と `examples/` も含む。旧形式の **Project JSON** も選べる。
 - **☰ → Import → Project ZIP / JSON…** で一覧に追加する。同名の Project は上書きしない。原本 GBS は含めずに再生できる。取り込んだ演奏データと音色を含むため取り扱いに注意する。原本の解析には再度 GBS が必要。
 
 ### Project の NOTE を試奏する

@@ -26,8 +26,25 @@ export async function createChannelApu(create,live=true){
     },
     dispose(){engine.dispose();},
     writeGameboyApu(r,v){engine.writeGameboyApu(r,v);},
-    render(buffer,count,start){
-      if(live){
+    render(buffer,count,start,fades){
+      if(fades){
+        // Code only. Fade the released physical channels before stereo summing.
+        const pcm=engine.processChannelFrames(count);
+        for(let i=0;i<8;i++){
+          const samples=pcm.subarray(i*count,(i+1)*count);
+          const fade=fades[i>>1];
+          if(fade){
+            const n=Math.min(count,fade.length-fade.offset);
+            for(let j=0;j<n;j++)samples[j]*=1-(fade.offset+j)/Math.max(1,fade.length-1);
+            samples.fill(0,n);
+          }
+          if(live)buffer.copyToChannel(samples,i,start);
+          else{
+            const dest=buffer.getChannelData(i%2);
+            for(let j=0;j<count;j++)dest[start+j]+=samples[j];
+          }
+        }
+      }else if(live){
         const pcm=engine.processChannelFrames(count);
         for(let i=0;i<8;i++)buffer.copyToChannel(pcm.subarray(i*count,(i+1)*count),i,start);
       }else{

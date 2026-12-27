@@ -682,3 +682,45 @@ Project を ZIP 化し、再読込した各 .sfx をコンパイル。曲1を IN
 | Sa・Ga3 | 65 | 65 | 2915 | 3781 | 0 |
 
 聖剣伝説は両側とも即終端の ID が1件。023 の CH4 と 027 の両側はループ先が回数設定の位置で、比較区間内に終了しない。II の 057 は CH1 の1レコード直後でファイルが終わり、終端命令を確認できない。[GBS 実行器](../vgm_analyzer/gbs/driver.js) が範囲外に返す FF は原本のデータとみなさず比較対象から除外した。
+
+<a id="direct-code"></a>
+## Code の楽器演奏
+
+[Project の発音処理](project/code.js) は [Keyboard](keyboard_view.js) の holdNote と [ドライバー](driver/apu.js) を利用する。内蔵音は [I / III の自作表](project/legend_template.js) と [聖剣伝説 / II の自作表](project/files.js) から作る。音符の時刻と長さは JavaScript で決め、発音中の更新は各ドライバーが進める。
+
+[直接操作](project/direct_gameboy.js) は [DMG Synth の Code クライアント](../synth-dmg/code_endpoint.js) と [GameboySynth](../js/gameboysynth.js) を再利用し、[Project の出力](chip_output.js) に接続した。getState は書き込みの控えで、ハードウェア内部の現在音量を読む機能ではない。
+
+- [単体試験](project_code.test.mjs) で4版の main.seq を無効な文字列にして CH1 トリガーを確認。CH2 の Duty / Volume、CH3 の Wave RAM / NR32、直接操作と Square の同時発音・停止も確認する。
+- [ブラウザー試験](../../scripts/check_square_gb_sd_browser.cjs) は Chromium と WebKit で実行。Square の出力が発音、無音、再発音と変化すること、直接操作の例で発音して Stop で無音になることを出力波形で判定する。
+
+### CH 指定の演奏と SFX
+
+[設定の変換](project/code_settings.js) と [APU の共有](project/code_channels.js) は Tetorica の演奏機能。各 CH の発音処理が出したうち担当 CH のレジスター、CH3 の Wave RAM、NR51 の該当ビットだけを1台の APU へ渡す。各音の更新位相は試奏時の基準に従う。Code の割り込みと復帰は原作の BGM 実行との一致を主張しない。
+
+[project_code.test.mjs](project_code.test.mjs) で次を検査する。
+
+- 4版の自作入力を同時に鳴らし、WASM の合算前の左右出力で CH1〜3、III は CH4 も振幅があることを確認する。
+- 2つの liveLoop を開始し、CH1 の離鍵後も NR51 の CH2 の左右ビットが残ることを確認する。
+- 聖剣伝説用の自作 Pulse の保存パス、JSON、表名とパス、配列指定で初回の書き込み列を照合する。
+- [SFX コンパイラー](project/effects.js) に渡す2種類の入力（.sfx と JS オブジェクト）から CH1 / CH4 の同じ命令列が得られることを4版で確認する。
+
+### 2026-12-27 · Pulse の音符内での再トリガー
+
+[識別済みの GBS](analyzer/gbs_sequence.js) 4本、全86トラックの冒頭各30秒を [captureWindow](analyzer/gbs_playback.js) で取得し、[modelWindow / compareWrites](driver/apu.js) と照合。全窓で書き込みが一致。CH1/2 の各 NOTE の開始 PLAY（I は attackCall）から同じ CH の次の命令の直前または窓末までを調べた。HOLD をまたがず、初期化を避けるため開始から4 PLAY 後以降に同じ PLAY 内で NR12/22 と続く NR14/24 bit 7 を検出。件数は該当区間数で、聴感判定ではない。
+
+| GBS | 5 PLAY 以上の区間 | 再トリガーあり | 直前と同一の減衰設定で再トリガーあり |
+|---|---:|---:|---:|
+| FFA | 5769 | 275 | 0 |
+| FFL I | 2539 | 428 | 0 |
+| FFL II | 4663 | 366 | 145 |
+| FFL III | 4759 | 1757 | 45 |
+
+減衰は初期音量と pace が非ゼロで減少方向。FFA と II はモデルの volume 読み取り先も確認。II の145区間はすべて track 13 の CH1。再調査で、これらは NOTE 直後の直接書き込みと、遅れて実行された最初の表更新（note.call + note.delay）の組と判明。各区間の volume 読み取りは1回であり、先頭へのループの証拠にはならない。FFA と II の上記区間内では、attack を除いた volume 読み取りで同一番地を再訪した例は0件。HOLD をまたぐ長音は未集計。III は同値だけでは同じ番地とは言えない。[JS 配列の変換](project/code_settings.js) が自動で補う先頭ジャンプは Tetorica の選択。
+
+### 2026-12-27 · Pulse の休符前と Code の離鍵
+
+同じ86トラック・冒頭30秒の CH1/2 で、NOTE から最初の REST まで（HOLD を含む）にトリガーと音量設定が記録された区間を集計。新しい NOTE で開始位置を更新し、休符の PLAY 自体は除外した。最後の NR12/NR22 が初期音量正、下降、pace 非ゼロの区間は FFA 409/540、I 189/191、II 436/511、III 44/70。計 1,078/1,312。APU の自動減衰を指示する値の観測であり、実際の残音量や休符直前の意図は判定していない。
+
+[FFA・II](driver/apu.js) と [I・III](driver/legend_apu.js) の REST には共通の段階的な離鍵処理を確認できない。Code の CH 指定 API では [専用の出力処理](chip_output.js) で 既定で44.1 kHz の353サンプルに線形ゲインをかける。[テスト](project_code.test.mjs) では Live / Stereo 両方で片方の CH だけを減衰し、固定設定・時間付き配列・明示ループを4版で比較する。原本の GBS と Project の Sequence 再生には適用しない。
+
+Code の releaseMs は発音時に保存し、noteOff の指定を優先する。独立した3CHで100 ms（4,410サンプル）、20 ms（882サンプル）、0 ms を同時指定し、ブロック間の位置と各 CH の終了、発音中の設定変更が次回から有効になることを確認した。
