@@ -14,7 +14,7 @@ export function bindTransport(bar,prefix,chip,keyboard){
       pause.disabled=!playing&&!paused;
       pause.textContent=paused?'Resume':'Pause';
       pause.classList.toggle('primary',paused);
-      stop.disabled=!loading&&!playing&&!paused;
+      stop.disabled=!loading&&!playing&&!paused&&state!=='Code';
       step.disabled=loading||playing;
     }
     status.textContent=message;

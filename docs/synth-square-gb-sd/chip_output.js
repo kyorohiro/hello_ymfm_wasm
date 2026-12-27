@@ -68,7 +68,7 @@ export function bindMixer(changeMode){
   try{live=localStorage.getItem(preference)!=='false';}catch{}
   function syncMode(){
     const busy=['transport','projectTransport'].some(id=>
-      ['Loading','Playing','Paused'].includes(document.getElementById(id).dataset.state));
+      ['Loading','Playing','Paused','Code'].includes(document.getElementById(id).dataset.state));
     for(const panel of settings){
       panel.querySelectorAll('button').forEach((b,i)=>{
         b.disabled=busy;

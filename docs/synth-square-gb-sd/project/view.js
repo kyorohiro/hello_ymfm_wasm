@@ -18,7 +18,7 @@ import {streamWithSfx} from '../sfx_stream.js';
 import {bindEffectKeys} from './effect_keys.js';
 import {bindEffects} from './effect_view.js';
 import {bindPerformance,createPerformanceKeys} from '../keyboard_view.js';
-import {bindReference} from '../sequencer/reference_view.js';
+import {bindProjectReference} from './reference.js';
 import {bindChip} from '../chip.js';
 import {registerSnapshot} from '../analyzer/gbs_playback.js';
 
@@ -28,7 +28,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const play=$('projectPlay'),pause=$('projectPause'),halt=$('projectStop');
   const shortcuts=createPerformanceKeys();
   const chip=bindChip($('projectChip'),current=>audio(current,2),shortcuts);
-  const reference=bindReference($('projectReference'));
+  const reference=bindProjectReference($('projectReference'));
   const keyboard=bindPerformance($('projectKeyboard'),{chip,audio,shortcuts,
     effectKeys:root=>bindEffectKeys(root,{project:()=>current,audio,send:input=>{
       if(!task?.trigger)throw Error('Sequence ending');
@@ -56,6 +56,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   const bar=bindTransport($('projectTransport'),'project',chip,keyboard);
   function transport(state,message){
     bar(state,message);
+    $('codeStop').disabled=!task&&!code.active;
     effects.transport(state,!!task?.trigger);
   }
   const code=bindCode(audio,(script,source)=>{
@@ -63,7 +64,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     fs.writeText(script,source);
     if(fresh)appendFile($('projectList'),script);
     current.dirty=true;label();persist();
-  },()=>{if(task)stop();},chip.channel,script=>showView('projectCode',script));
+  },stop,chip,script=>showView('projectCode',script),transport);
   const examples=$('projectExamples');
   examples.onchange=()=>{
     const script=examples.value;
@@ -75,10 +76,8 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     effects.stopPreview();
     if(id==='projectCode'){
       if(!$(id).hidden&&!requested)return;
-      if(task)stop();
       code.show(fs,requested);
-    }else code.stop();
-    $('projectTransport').hidden=id==='projectCode';
+    }
     const selected=id==='projectCode'?$('codeExample').value:path;
     for(const b of $('projectList').querySelectorAll('[data-path]')){
       b.toggleAttribute('aria-current',b.dataset.path===selected);
@@ -217,7 +216,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     if(path===song)audition.close();
     else{audition.release();$('projectLimit').textContent='';}
     if(task)stop();
-    current.dirty=true;label();persist();transport('Edited');
+    current.dirty=true;label();persist();if(!code.active)transport('Edited');
   }
   $('toggleFiles').onclick=()=>{
     const tree=$('projectTree');

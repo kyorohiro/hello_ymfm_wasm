@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {readFileSync} from 'node:fs';
+import {GAMEBOY_CODE_METHODS} from '../synth-dmg/code_endpoint.js';
+import {apiGroups} from './project/reference.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {codeEffect,channelVoice} from './project/code_settings.js';
@@ -437,4 +440,16 @@ test('releaseMs belongs to the attack, with a per-note override and immediate RE
   assert.equal(tails.length,6);
   assert.equal(tails[1][0].offset,738);
   await assert.rejects(runtime.run(header+'gb.setInstrument(CH1,{releaseMs:-1});'),/releaseMs/);
+});
+
+test('JS reference covers the driver, runtime declarations and direct DMG endpoint',()=>{
+  const types=readFileSync(new URL('./project-driver.d.ts',import.meta.url),'utf8');
+  const driver=types.split('interface ProjectDriver {')[1].split('\n}')[0];
+  const docs=apiGroups.map(([,rows])=>rows.flat().join(' '));
+  for(const [,method] of driver.matchAll(/^  (\w+)\(/gm))
+    assert.ok(docs[0].includes('gb.'+method+'('),method);
+  for(const [,name] of types.matchAll(/^declare function (\w+)/gm))
+    assert.ok(docs.join(' ').includes(name+'('),name);
+  for(const method of GAMEBOY_CODE_METHODS)
+    assert.ok(docs[2].includes(method),method);
 });

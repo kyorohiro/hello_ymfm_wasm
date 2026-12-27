@@ -213,7 +213,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys}){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
   return {show,release,transport(state){
     pads?.transport(state);
-    busy=['Playing','Loading'].includes(state);
+    busy=['Playing','Loading','Code'].includes(state);
     if(effects)return;
     if(root.closest('[hidden]')||!layout)return;
     if(state==='Paused'&&!direct)show(false,true);

@@ -172,20 +172,6 @@
 </section>
 <section id="project" hidden>
 <div id="projectWork">
-<div id="projectTransport" class="row transport">
-<div class="playStack">
-<div class="transportButtons">
-<button class="primary" id="projectPlay">Play</button>
-<button disabled id="projectPause">Pause</button>
-<button disabled id="projectStop">Stop</button>
-<button id="projectStep" title="Inspect one driver call without sound. Start with INIT, then advance one PLAY call at a time.">Step +1 tick</button>
-</div>
-<span id="projectStatus" class="transportStatus"></span>
-</div>
-<label>Window <select id="projectSeconds" aria-label="Project preview window"><option value="5">5 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">120 s</option><option value="unlimited">Unlimited</option></select></label>
-<span id="projectSong"></span>
-<select id="projectExamples" aria-label="Open JavaScript example" hidden></select>
-</div>
 <nav class="projectViews" aria-label="Project views">
 <button aria-controls="projectSourceView" aria-pressed="true">Sequence</button>
 <button aria-controls="projectSfx" aria-pressed="false">SFX</button>
@@ -223,21 +209,49 @@
 </div>
 <div id="projectCode" hidden>
 <div class="row">
-<button class="primary" id="codeRun">Run</button><button id="codeStop" disabled>Stop</button>
+<button class="primary" id="codeRun">Run</button><button id="codeApply" disabled>Apply</button><button id="codeStop" disabled>Stop</button>
 <select id="codeExample" aria-label="JavaScript file"></select> <select id="codeInstrument" aria-label="Insert instrument or SFX path"></select>
 <a href="./project-driver.d.ts" download>API .d.ts</a>
-<span id="codeStatus" role="status"></span><span id="codePending" hidden>Edits apply on next Run</span>
+<span id="codeStatus" role="status"></span><span id="codePending" hidden>Unapplied edits</span>
 </div>
 <textarea id="codeText" aria-label="Project JavaScript" spellcheck="false"></textarea>
 <div id="codeEditor" hidden></div>
-<small>Only run JavaScript you trust. Leaving Code stops playback.</small>
+<small>Only run JavaScript you trust.</small>
 </div>
 <div id="projectKeyboard" class="performance analysisPane" hidden></div>
-<div id="projectReference" class="opcodes analysisPane" hidden></div>
+<div id="projectReference" class="opcodes" hidden>
+<div class="modeSwitch" role="group" aria-label="Reference">
+<button aria-controls="sequenceReference" aria-pressed="true">Sequencer</button>
+<button aria-controls="jsReference" aria-pressed="false">JS</button>
+</div>
+<div id="sequenceReference" class="analysisPane"></div>
+<div id="jsReference" class="analysisPane" hidden>
+<div class="row">
+<input type="search" aria-label="Find JavaScript API" placeholder="noteOn, volume, CH4…">
+<a href="./project-driver.d.ts" download>Download .d.ts</a>
+</div>
+<p role="status" hidden>No matching API.</p>
+<div class="apiGroups"></div>
+</div>
+</div>
 <div id="projectMixer" class="gbMixer analysisPane" hidden></div>
 <div id="projectSetting" class="gbSetting analysisPane" hidden></div>
 <div id="projectChip" class="chipPane analysisPane" hidden></div>
 <div id="projectSourceView">
+<div id="projectTransport" class="row transport">
+<div class="playStack">
+<div class="transportButtons">
+<button class="primary" id="projectPlay">Play</button>
+<button disabled id="projectPause">Pause</button>
+<button disabled id="projectStop">Stop</button>
+<button id="projectStep" title="Inspect one driver call without sound. Start with INIT, then advance one PLAY call at a time.">Step +1 tick</button>
+</div>
+<span id="projectStatus" class="transportStatus"></span>
+</div>
+<label>Window <select id="projectSeconds" aria-label="Project preview window"><option value="5">5 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">120 s</option><option value="unlimited">Unlimited</option></select></label>
+<span id="projectSong"></span>
+<select id="projectExamples" aria-label="Open JavaScript example" hidden></select>
+</div>
 <div class="row"><div id="projectChannels"><button>CH1</button><button>CH2</button><button>CH3</button><button hidden>CH4</button></div><button id="backToSequence" hidden>← Back to Sequence</button><code id="projectPath"></code></div>
 <div id="projectEditor" hidden></div>
 <div id="projectAudition" tabindex="-1" hidden>

@@ -1,58 +1,107 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {projectRuntime} from './code.js';
 import {instrumentPath} from './instruments.js';
-
+import {registerSnapshot} from '../analyzer/gbs_playback.js';
 import {example} from './code_examples.js';
 
-export function bindCode(audio,save,stopPlayback,editorChannel,openScript){
+export function bindCode(audio,save,stopPlayback,chip,openScript,transport){
   const $=id=>document.getElementById(id);
+  const apply=$('codeApply');
   const run=$('codeRun'),halt=$('codeStop'),status=$('codeStatus');
   const input=$('codeText'),host=$('codeEditor'),paths=$('codeInstrument');
   let fs,script,adapter,loading,session,switching=false;
   const value=()=>adapter?.getValue()??input.value;
+  function pending(){
+    const dirty=!!session&&value()!==session.source;
+    $('codePending').hidden=!dirty;
+    apply.disabled=!dirty||!session?.ready;
+  }
   const changed=()=>{
     if(switching)return;
     const source=value();
     save(script,source);
-    if(session)$('codePending').hidden=source===session.source;
+    pending();
   };
   input.oninput=changed;
   function stop(){
     if(!session)return;
     const old=session;
     session=null;
-    $('codePending').hidden=true;
+    pending();
     old.runtime?.stop();
     run.disabled=false;halt.disabled=true;
     status.textContent='Stopped';
+    transport('Stopped');
   }
-  halt.onclick=stop;
-  run.onclick=async()=>{
-    stopPlayback();
-    const source=value(),token=session={source},current=()=>session===token;
+  halt.onclick=stopPlayback;
+  // Mirror actual register writes without resetting the audio engine or running a second driver.
+  function observe(ready,token){
+    if(!ready||session!==token)return;
+    const {apu,context}=ready,values=[],last=[],words=[];
+    let scheduled=false;
+    chip.output(context);
+    return {...ready,apu:{...apu,writeGameboyApu(r,v){
+      apu.writeGameboyApu(r,v);
+      if(session!==token)return;
+      words.push(r<<8|v);
+      // Keep the backlog bounded when animation frames are suspended.
+      if(words.length>=256){
+        registerSnapshot(values,words,3,last);
+        words.length=0;
+      }
+      if(!scheduled){
+        scheduled=true;
+        requestAnimationFrame(()=>{
+          scheduled=false;
+          if(session===token)chip.update(registerSnapshot(values,words,3,last));
+          words.length=0;
+        });
+      }
+    }}};
+  }
+  run.onclick=()=>execute(false);
+  apply.onclick=()=>execute(true);
+  async function execute(update){
+    if(!update)stopPlayback();
+    const source=value(),token=update?session:(session={source}),current=()=>session===token;
+    token.ready=false;
+    pending();
     run.disabled=true;halt.disabled=false;
-    status.textContent='Loading audio…';
+    if(!update)transport('Code','Code running');
+    status.textContent=update?'Applying…':'Loading audio…';
     function fail(error){
       if(!current())return;
       stop();status.textContent=error.message;
     }
     try{
-      const ready=await audio(current,2);
-      if(!current())return;
-      const runtime=token.runtime=projectRuntime(fs,ready,fail,line=>{
-        if(current())status.textContent=line;
-      },()=>audio(current,3),editorChannel);
+      if(!update){
+        const ready=observe(await audio(current,2),token);
+        if(!current())return;
+        token.runtime=projectRuntime(fs,ready,fail,line=>{
+          if(current())status.textContent=line;
+        },async()=>observe(await audio(current,3),token),chip.channel);
+      }
+      const {runtime}=token;
       status.textContent='Running';
-      const result=await runtime.run(source);
+      const result=await runtime[update?'apply':'run'](source,{path:script});
+      if(!current())return;
+      token.source=source;
       // Let the final queued release reach the speakers before automatic Stop.
       while(current()&&!result.loopNames.length&&runtime.draining)
         await new Promise(resolve=>setTimeout(resolve,16));
-      if(current()&&!result.loopNames.length&&!runtime.sounding){
+      if(!current())return;
+      if(!result.loopNames.length&&!runtime.sounding){
         const message=status.textContent;
         stop();status.textContent=message==='Running'?'Done':message;
+      }else{
+        token.ready=true;pending();
       }
-    }catch(error){fail(error);}
-  };
+    }catch(error){
+      if(update&&current()){
+        token.ready=true;pending();status.textContent=error.message;
+      }else fail(error);
+    }
+  }
   const scripts=$('codeExample');
   scripts.onchange=()=>openScript(scripts.value);
   paths.onchange=()=>{
@@ -77,7 +126,7 @@ export function bindCode(audio,save,stopPlayback,editorChannel,openScript){
     });
   }
   function show(files,requested){
-    stop();
+    if(files!==fs||requested&&requested!==script)stop();
     script=requested??(files===fs?script:'/index.js');
     fs=files;
     const names=fs.list().map(f=>f.path).filter(p=>instrumentPath.test(p)).sort();
@@ -93,8 +142,8 @@ export function bindCode(audio,save,stopPlayback,editorChannel,openScript){
     if(adapter){if(adapter.getValue()!==source)adapter.setValue(source);}
     else input.value=source;
     switching=false;
-    status.textContent=source?'Ready':'Choose an example or enter JavaScript.';
+    if(!session)status.textContent=source?'Ready':'Choose an example or enter JavaScript.';
     loading??=init().catch(e=>{status.textContent=e.message;});
   }
-  return {show,stop};
+  return {show,stop,get active(){return !!session;}};
 }

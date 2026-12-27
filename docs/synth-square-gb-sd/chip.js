@@ -97,14 +97,14 @@ export function bindChip(root,audio,shortcuts){
   }
   function paint(){
     if(root.closest('[hidden]'))return;
-    const busy=state==='Playing'||state==='Loading';
+    const busy=state==='Code'||state==='Playing'||state==='Loading';
     box.disabled=busy;
     recall.disabled=!last[ch];restore.disabled=!edited;
     const dac=ch===2?v[10]&128:v[ch*5+2]&248;
-    const source=edited?'Audition copy':state==='Playing'?'Live writes':state==='Paused'?'Paused registers':'APU registers';
+    const source=edited?'Audition copy':state==='Code'?'Code writes':state==='Playing'?'Live writes':state==='Paused'?'Paused registers':'APU registers';
     title.textContent=source+' · CH'+(ch+1)+' DAC '+(dac?'On':'Off');
     info.textContent=note!==undefined?(ch===3?'Noise · fixed clock':'MIDI '+note):
-      busy?'Pause to edit and play':!(v[21]&(17<<ch))?'Output muted · select Left or Right':
+      state==='Code'?'Stop Code to edit and play':busy?'Pause to edit and play':!(v[21]&(17<<ch))?'Output muted · select Left or Right':
       ch===2&&!(v[12]&96)?'Wave muted · select a level':
       ch!==2&&!dac?'DAC off · raise Initial volume':
       ch===2&&!dac?'Keyboard enables Wave DAC':ch===3?'All keys trigger the same noise':'PC keys · layout in Keyboard';

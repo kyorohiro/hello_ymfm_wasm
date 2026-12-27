@@ -23,9 +23,10 @@ export function bindEffectKeys(root,{project,send,audio}){
     state=value;
     cancel();
     panel.querySelector('p').textContent=!pads.children.length?'Save an effect in Project → SFX first.':
+      state==='Code'?'Stop Code to audition effects.':
       state==='Playing'?'Trigger over the sequence. The driver restores BGM control at the end.':
       'Tap a key to play the whole effect. Another key replaces it.';
-    for(const pad of pads.children)pad.disabled=state==='Loading';
+    for(const pad of pads.children)pad.disabled=state==='Loading'||state==='Code';
   }
   async function press(path,pad){
     cancel();

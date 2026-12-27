@@ -14,6 +14,8 @@ Project と GBS Analyzer で **Keyboard** を開き、停止中または Pause �
 - **Sound Chip** から Keyboard を開くと、その CH のレジスター設定を使って APU を直接鳴らす。音が出ない場合は出力先、音量、Wave のレベルを確認する。未対応の GBS ではこのモードのみ使える。
 - **Reference** は対応作品ごとに CH を選び、命令名・構文・説明・表示中の Opcode 表記を検索できる。例えば聖剣伝説の CH2 では TEMPO、CH3 では WAVE が見つかる。Reference の CH 選択は編集中の CH を変えない。
 
+Project の **Reference → Sequencer** で命令を、**Reference → JS** で JavaScript API を検索できる。例えば `noteOn` でドライバー経由と APU 直接操作の違いを確認できる。JS の使用例は Code に貼り付けて Run で試せる。**Download .d.ts** は Monaco と同じ[型定義](project-driver.d.ts)。
+
 ## Project で音を保存する
 
 1. Sequence の NOTE（Sa・Ga III の CH4 は NOISE）を右クリックして **Audition Instrument** を選ぶ。繰り返しの中では PLAY を選んで試奏する。
@@ -54,6 +56,10 @@ await gb.playSfx("/sfx/hit.sfx");
 `await` は再生終了または別の発音への交代まで待つ。Code の効果音は使用する CH1 / CH4 の音を置き換える。CH2 / CH3 は鳴り続ける。[検証内容](PROBES.md#sfx-keys)
 
 ## Project → Code
+
+**Sequence** の Play と **Code** の Run は、もう一方の演奏を止めて開始する。どちらの Stop でも停止できる。タブを移動しても演奏は続く。Pause、Resume、Step は Sequence 専用。
+
+**Sound Chip** で Code のレジスター書き込みを確認できる。音声生成時の値なので先読み分だけ音より先に表示されることがある。square-gb と gameboy を同時に使う場合、画面には直近に更新された側の APU を表示する。
 
 最初に **Code → Run** でドライバーの音を繰り返し弾ける。曲の再生は不要。Template または GBS から作成すると、`/index.js` と `/examples/square-gb.js` に同じ BPM 240 のサンプル、`/examples/sfx-noise.js` に効果音の例が入る。曲名の横の **Examples…** または Files で JS を開き、Code の **Run** で実行する。編集は選択中のファイルだけに保存される。
 
@@ -140,7 +146,7 @@ second.noteOff();
 
 - `instrument.noteOff()` も引き続き使える。その楽器が現在鳴らしている音を止める。
 - Keyboard は最後に押したキーを優先する。前のキーを離しても新しい音は止まらず、新しいキーを離しても前の音は復活しない。
-- 実行中にコードを変更すると **Edits apply on next Run** が表示される。編集内容は保存される。実行内容を切り替えるには Stop → Run を押す。
+- 実行中にコードを変更すると **Unapplied edits** が表示される。**Apply** で同じ名前の liveLoop を演奏中に更新できる。最初からやり直すときは Stop → Run を使う。
 
 これらは Tetorica の演奏操作。[検証方法と制限](PROBES.md#retrigger)
 
@@ -280,7 +286,7 @@ Playback で GBS driver（初期値）と Tetorica driver（独自実装）を�
 
 - 互換層は作品・地域・版ごとに識別する。新規作成時はドライバーを選ぶ。GBS の取り込み時はファイルの SHA-256 で確認済みの版を識別する。英語版の資料に基づく静的解析と、実行した GBS の観測を別ビューにする。
 - 原本 GBS は読み取り専用、セッション限定。展開した曲と共有表は Project に保存する。GBS は [ファイル展開](../synth-dmg/gbs.js) と [SM83 簡易実行器](../vgm_analyzer/gbs/driver.js) を再利用。レジスターの書き込みをサンプル時刻付きで観測する。DMG の音色、Voice 割当、Cassette、設定を読み書きしない。
-- 音源は [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) と既存 WASM。DMG の audio.js と code_host.js はプリセット依存のため直接採用しない。自作音色の試奏は TETORICA 独自機能。Project の Code は Run を押した時だけ実行する。
+- 音源は [GameboyApuAudioEngine](../js/gameboyapuaudioengine.js) と既存 WASM。DMG の audio.js と code_host.js はプリセット依存のため直接採用しない。自作音色の試奏は TETORICA 独自機能。Project の Code は Run または Apply で実行する。
 - [Virtual Files](../js/tetorica_virtual_files/filesystem.js) の構成は [M4 Project](SPEC.md#m4-project) を参照。
 - [独自ドライバー](driver/apu.js) はトラック別 PC、待ち、音長、表カーソル、ループ状態から時刻付き書き込みを出す。比較は同じ APU に入力する前のアドレス・値・順序・時刻で行う。鍵盤試奏用の MIDI 番号は Tetorica の入力方式。
 

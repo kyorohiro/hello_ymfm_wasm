@@ -361,3 +361,15 @@ h1 small{font-size:.56em;letter-spacing:0;white-space:nowrap}
 #effectRepeatLabel{white-space:nowrap}
 #projectSfx details{overflow-x:auto}
 #effectInspector .chipEdit canvas{width:120px;height:24px;background:#e2ebe5;cursor:default;touch-action:auto;border-radius:3px}
+
+#projectReference{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:0;flex:1}
+#projectReference .analysisPane{width:100%}
+#jsReference>.row{position:sticky;top:0;background:#fafaf6;padding:4px 0}
+#jsReference h2{margin:12px 0 4px}
+#jsReference summary{cursor:pointer;color:#095f54;font-weight:600}
+#jsReference pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+#jsReference dl{margin:6px 0 16px}
+#jsReference dl>div{display:grid;grid-template-columns:40% 1fr;gap:4px 12px;border-bottom:1px solid #ced3cc;padding:7px 0;overflow-wrap:anywhere}
+#jsReference dt{font:13px/1.55 monospace;color:#095f54}
+#jsReference dd{margin:0}
+@container (max-width:590px){#jsReference dl>div{grid-template-columns:1fr}}

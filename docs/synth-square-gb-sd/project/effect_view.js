@@ -133,7 +133,7 @@ export function bindEffects({audio,save,trigger}){
     stopPreview,
     transport(state,available){
       const active=state==='Playing'&&available;
-      const locked=state==='Loading'||state==='Playing';
+      const locked=state==='Code'||state==='Loading'||state==='Playing';
       if(locked||state==='Stopped')stopPreview();
       if(active!==playing||locked!==blocked){playing=active;blocked=locked;update();}
     },
