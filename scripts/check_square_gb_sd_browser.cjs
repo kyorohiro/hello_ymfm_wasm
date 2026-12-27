@@ -161,7 +161,7 @@ async function check(engine){
     await voice.getByText('Reset',{exact:true}).click();
     assert.equal(await duty.inputValue(),oldDuty);
     await duty.selectOption(newDuty);
-    await voice.locator('summary').click();
+    await voice.locator('summary').filter({hasText:'Driver writes'}).click();
     assert.equal(await voice.locator('svg path').count(),2);
     await page.waitForFunction(()=>window.peak()===0);
     await page.keyboard.down('a');
@@ -175,6 +175,21 @@ async function check(engine){
     assert((await page.textContent('#projectKeyboard .keyExample pre')).includes('/instruments/Alternate.json'));
     await page.click('[data-path="/instruments/Lead.json"]');
     assert.equal(await duty.inputValue(),oldDuty);
+    const keyVolumeGraph=voice.locator('.editTables details').first();
+    await keyVolumeGraph.locator('summary').click();
+    await keyVolumeGraph.getByLabel('Decrease value').click();
+    assert(await voice.locator('.save').isDisabled());
+    assert.match(await voice.locator('.graphs').textContent(),/Initial volume 8/);
+    await keyVolumeGraph.getByText('Undo').click();
+    assert.match(await voice.locator('.graphs').textContent(),/Initial volume 9/);
+    for(const operation of ['Decrease value','Increase value']){
+      await keyVolumeGraph.getByLabel(operation).click();
+      page.once('dialog',d=>d.accept());
+      await voice.locator('.applyTables').click();
+      await page.click('[data-path="/instruments/Lead.json"]');
+      await keyVolumeGraph.locator('summary').click();
+      assert.match(await keyVolumeGraph.locator('code').textContent(),operation==='Decrease value'?/Level 8/:/Level 9/);
+    }
     await page.click('[aria-controls=projectCode]');
     await page.waitForSelector('#codeEditor .monaco-editor');
     assert(await page.isHidden('#projectTransport'));

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {bindKeyboardTables} from './keyboard_tables.js';
 import {hex} from '../sequencer/tables.js';
 import {macroAddress} from './legend_tables.js';
 
@@ -77,10 +78,29 @@ export function bindInstrumentEditor(root,save,change){
   let original,draft,data;
   const controls=root.querySelector('.settings'),graphs=root.querySelector('.graphs');
   const message=root.querySelector('[role=status]'),reset=root.querySelector('.reset');
+  const apply=root.querySelector('.applyTables'),saveAs=root.querySelector('.save');
+  const tables=bindKeyboardTables(root.querySelector('.editTables'),()=>{
+    update();
+    change(draft);
+  });
+  const instrument=()=>data.instrument(draft,tables.tables);
+  function update(){
+    apply.hidden=!tables.dirty;
+    reset.disabled=draft===original&&!tables.dirty;
+    saveAs.disabled=tables.dirty;
+    for(const select of controls.querySelectorAll('select'))select.disabled=tables.dirty;
+    message.textContent=tables.dirty?'Preview · apply shared changes or reset':draft===original?'':'Preview · play the next key or save a copy';
+    draw();
+  }
+  apply.onclick=()=>{
+    try{
+      if(tables.apply()){render();change(draft);}
+    }catch(e){message.textContent=e.message;}
+  };
   function draw(){
     graphs.replaceChildren();
     try{
-      const {pitch,level,wave,warning}=traceAttack(data.instrument(draft),draft.ch);
+      const {pitch,level,wave,warning}=traceAttack(instrument(),draft.ch);
       if(warning)message.textContent=warning;
       function plot(name,values,min,max){
         const line=document.createElement('div');
@@ -97,16 +117,16 @@ export function bindInstrumentEditor(root,save,change){
       if(wave)plot('Wave RAM',wave.flatMap(v=>[v,v,v]),0,15);
       plot(draft.ch===4?'NR43':'Period',pitch,Math.min(...pitch),Math.max(...pitch));
       plot(draft.ch===3?'Wave level %':'Initial volume',draft.ch===3?level.map(v=>Math.round(v*100/15)):level,0,draft.ch===3?100:15);
-    }catch(e){message.textContent=e.message;}
+    }catch(e){saveAs.disabled=true;message.textContent=e.message;}
   }
   function render(){
     controls.replaceChildren();graphs.replaceChildren();message.textContent='';
-    reset.disabled=draft===original;
+    tables.load(draft,data);
     if(!draft)return;
     try{
       let playable=true;
       try{data.instrument(draft).noteOn(60);}catch{playable=false;}
-      root.querySelector('.save').disabled=!playable;
+
       for(const field of instrumentFields(draft,data)){
         const label=document.createElement('label'),select=document.createElement('select');
         label.append(field.label,select);
@@ -127,19 +147,18 @@ export function bindInstrumentEditor(root,save,change){
           draft=field.set(draft,Number(select.value));
           select.blur();
           render();
-          if(!message.textContent)message.textContent='Preview · play the next key or save a copy';
           change(draft);
         };
         controls.append(label);
       }
-      draw();
+      update();
     }catch(e){message.textContent=e.message;}
   }
   reset.onclick=()=>{draft=original;render();change(draft);};
   root.querySelector('.save').onclick=()=>{
     try{save(draft);}catch(e){message.textContent=e.message;}
   };
-  return {select(note,context){
+  return {instrument,get dirty(){return tables.dirty;},select(note,context){
     root.hidden=!note;
     original=draft=note;data=context;
     render();

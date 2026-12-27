@@ -44,7 +44,22 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       catch(e){if(!saved.length)throw e;error='Sequence unavailable · '+e.message;}
       const selected=saved.find(n=>n.instrumentPath===requested)??audition.selected();
       return {profile:current.profile,channel,call:task?.call,notes:notes.concat(saved),selected,error,tables:linked(),
-        instrument:note=>createDriverInstrument(null,current.profile,linked,note)};
+        instrument:(note,preview)=>createDriverInstrument(null,current.profile,preview?()=>preview:linked,note),
+        applyTables(files,bank){
+          const source=linked();
+          for(const f of files){
+            if(!source.files.includes(f))throw Error('Project changed. Reopen Keyboard.');
+          }
+          for(const f of files){
+            const next=replaceBytes(fs.get(f.path).data,bank.subarray(f.base,f.end));
+            fs.writeText(f.path,next);
+            if(path===f.path){text.value=next;refreshGraph();}
+          }
+          tables=null;
+          lookupNotes.clear();
+          current.dirty=true;label();persist();
+          return linked();
+        }};
     }
   });
   const effects=bindEffects({audio,
@@ -255,12 +270,15 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
   function writeGraph(bytes){
     // Keep the address, whitespace and any untouched bytes as typed.
     if(graph.hidden&&waves.hidden)return;
+    text.value=replaceBytes(text.value,bytes);
+    saveText();
+  }
+  function replaceBytes(source,bytes){
     let i=0;
-    text.value=text.value.replace(/\b[\da-f]{2}\b/gi,token=>{
+    return source.replace(/\b[\da-f]{2}\b/gi,token=>{
       const byte=bytes[i++];
       return byte===parseInt(token,16)?token:byte.toString(16).padStart(2,'0').toUpperCase();
     });
-    saveText();
   }
   const loadGraph=tableGraph(graph,writeGraph),wave=waveGraph($,writeGraph);
   function refreshGraph(offset=0){

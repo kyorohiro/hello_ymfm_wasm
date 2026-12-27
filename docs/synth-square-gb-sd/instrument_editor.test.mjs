@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {keyboardTable} from './project/keyboard_tables.js';
+import {sections,editValue} from './table_editor.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {instrumentFields,traceAttack} from './project/instrument_editor.js';
@@ -55,4 +57,42 @@ test('CH3 preview decodes Wave RAM in playback order and shows the level separat
   assert.equal(trace.wave.length,32);
   assert.equal(trace.wave.at(-1),10);
   assert.equal(trace.level[0],7.5);
+});
+
+
+for(const profile of ['ffa','ffl1','ffl2','ffl3']){
+  test(profile+' · edit both keyboard streams on an isolated bank',()=>{
+    const fs=newProject(profile),tables=linkTables(fs);
+    const notes=runProject(fs,'/sequences/main.seq',5).notes;
+    const lead=notes.find(n=>n.ch===1);
+    const preview=bank=>traceAttack(createDriverInstrument(null,profile,()=>({...tables,bank}),lead),1);
+    const original=preview(tables.bank),bank=tables.bank.slice();
+    for(const kind of ['volume','vibrato']){
+      const {bytes,base}=keyboardTable(lead,{tables,profile},kind);
+      const [section]=sections(bytes,base,profile);
+      assert.equal(section.jump,base);
+      bytes[1]=editValue(bytes[1],kind==='volume'?5:4,kind==='volume');
+      if(kind==='volume')assert.equal(bytes[1]&15,tables.bank[base+1]&15);
+      bank.set(bytes,base);
+    }
+    const edited=preview(bank);
+    assert.notDeepEqual(edited.level,original.level);
+    assert.notDeepEqual(edited.pitch,original.pitch);
+    assert.deepEqual(preview(tables.bank),original);
+    for(const n of notes){
+      if(n.ch===3&&profile!=='ffl1')assert.equal(keyboardTable(n,{tables,profile},'volume'),undefined);
+      if(n.ch===4)assert.equal(keyboardTable(n,{tables,profile},'vibrato'),undefined);
+    }
+  });
+}
+test('Keyboard editor stops at a redirect or incomplete pair, never exposes neighboring bytes',()=>{
+  const file={base:10,end:19,kind:'volume'};
+  const tables={find:()=>file,bank:new Uint8Array(19)};
+  tables.bank.set([2,0xb2,3,0xa2,0,10,0,2,0xff],10);
+  const read=()=>keyboardTable({volume:12,ch:1},{tables,profile:'ffa'},'volume').bytes;
+  assert.deepEqual([...read()],[3,0xa2,0,10,0]);
+  file.end=16;
+  assert.deepEqual([...read()],[3,0xa2]);
+  file.end=13;
+  assert.throws(read,/complete duration/);
 });

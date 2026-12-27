@@ -98,6 +98,8 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys,sav
       <div class="row"><strong>Instrument</strong><button class="reset">Reset</button>
       <button class="save">Save as…</button><span role="status"></span></div>
       <div class="settings"></div>
+      <div class="editTables"></div>
+      <button class="applyTables" hidden>Apply shared tables…</button>
       <details><summary>Driver writes · 96 PLAY calls · MIDI 60</summary><div class="graphs"></div></details>
     </div>
     <details hidden class="keyExample"><summary>Use in Code</summary>
@@ -116,7 +118,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys,sav
   },()=>updateExample());
   function updateExample(midi){
     const note=editor?.note??notes[choice.selectedIndex];
-    example.hidden=!note?.instrumentPath||note!==notes[choice.selectedIndex];
+    example.hidden=editor?.dirty||!note?.instrumentPath||note!==notes[choice.selectedIndex];
     if(example.hidden)example.open=false;
     snippet.textContent=example.hidden?'':instrumentExample(note,midi);
     message.textContent='';
@@ -155,7 +157,7 @@ export function bindPerformance(root,{chip,audio,driver,shortcuts,effectKeys,sav
     function fail(error){if(token===owner){release();status.textContent=error.message;}}
     if(direct)return chip.play(midi,fail);
     try{
-      const instrument=data.instrument(editor?.note??notes[choice.selectedIndex]);
+      const instrument=editor?.note?editor.instrument():data.instrument(notes[choice.selectedIndex]);
       updateExample(midi);
       const ready=await audio(()=>owner===token,2);
       if(token!==owner)return;
