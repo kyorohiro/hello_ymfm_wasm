@@ -4,11 +4,12 @@ import {runLegendSequence} from './legend_sequence.js';
 export const macroPointers=[0x6870,0x68d3,0x69ae,0x692f];
 const cursor=(base=0)=>({base,pos:0,wait:1});
 const signed=n=>n<128?n:n-256;
-export function runLegendApu(bytes,track,profile,plays,programs,streaming=false){
+export function runLegendApu(bytes,track,profile,plays,programs,streaming=false,bus){
   const first=profile==='ffl1',load=programs?.bank?0:bytes[6]|bytes[7]<<8;
   const calls=[],origins=[],reads=[],notes=[];
   let origin=null,pan=first?0:255;
-  function write(call,r,value){
+  function write(call,r,value,rest=false){
+    if(bus&&!bus.write(r,value&255,rest))return;
     if(streaming&&call>0)call=1;
     (calls[call]??=[]).push(r<<8|(value&255));
     if(!streaming)(origins[call]??=[]).push(origin);
@@ -33,7 +34,8 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
   function stereo(call,ch,bits){
     const k=1<<(ch-1);
     pan=(pan&~(17*k))|bits*k;
-    write(call,21,pan);
+    const route=bus?bus.pan(ch,pan):pan;
+    if(route!==null)write(call,21,route);
   }
   function wave(call,a){
     parts[3].wave=a;
@@ -81,8 +83,8 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
         for(const x of m.slice(0,3)){x.pos=0;x.wait=1;}
       }else if(key===12)t.base=65535;
       if(t.base===65535){
-        write(call,r,8);
-        if(ch!==3)write(call,r+2,128);
+        write(call,r,8,true);
+        if(ch!==3)write(call,r+2,128,true);
       }else{
         const v=advance(m[0],0);
         if(v!==undefined){
@@ -91,7 +93,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
           if(ch!==3)write(call,r+2,t.hi|128);
         }
         const p=advance(m[1],1);
-        if(p!==undefined){
+        if(p!==undefined&&!bus?.occupied(ch)){
           const pitch=t.base+signed(p),lo=pitch&255,hi=pitch>>8&7;
           if(t.lo!==lo)write(call,r+1,t.lo=lo);
           if(t.hi!==hi)write(call,r+2,t.hi=hi);
@@ -122,6 +124,7 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
       return;
     }
     const noise=ch===4,wav=ch===3;
+    if(bus?.occupied(ch)&&(op<224||op===255))return;
     function route(n){
       if(n>3)throw Error('CH'+ch+' · Expected stereo 0–3');
       stereo(call,ch,[0,1,16,17][n]);
@@ -174,6 +177,9 @@ export function runLegendApu(bytes,track,profile,plays,programs,streaming=false)
     return read(m.base-1,role);
   }
   function update(phase,call=phase){
+    // III blocks modulation until a new attack, even between update phases.
+    if(bus?.occupied(1))parts[1].active=false;
+    if(bus?.occupied(4))parts[4].active=false;
     for(const ch of [[2],[1],[3,4]][phase%3]){
       const t=parts[ch],{r}=t;
       if(!t.active||!t.ready)continue;

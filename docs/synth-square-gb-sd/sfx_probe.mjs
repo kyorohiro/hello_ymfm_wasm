@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Local observations only. No audio, payload bytes or per-song traces exported.
+import {streamWithSfx} from './sfx_stream.mjs';
 import {createSfx} from './sfx.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -79,6 +80,7 @@ export function probe(bytes){
   return {profile,count,normal:scan(false),redirected:redirected?scan(true):null,
     size,active,timing:timing(bytes,profile),conflict:conflict(bytes,profile,count),
     durations:durations(bytes,profile),comparison:compareSfx(bytes,profile,count),
+    independent:independent(bytes,profile,count),
     split:[1,4].map(ch=>compareSfx(bytes,profile,count,ch)),
     loops:loops(bytes,profile),recovery:recovery(bytes,profile,count),
     nullRecovery:profile==='ffl3'?recovery(bytes,profile,count,true):null};
@@ -343,6 +345,40 @@ function durations(original,profile){
     assert.equal(end,3);
   }
   return max;
+}
+
+// Compare complete PLAY batches. Only the CPU side gets an injected request.
+// No CPU state, routing or observed writes enter the sequence model.
+function independent(original,profile,count){
+  const {bytes,p,n,slot}=synthetic(original,profile,true);
+  const {load}=readGbsHeader(bytes);
+  const at=a=>112+a-load;
+  const stats={cases:0,plays:0,writes:0};
+  for(const start of [16,96])for(const length of [1,2,4,8,16,32,64])for(const early of [0,1,4]){
+    bytes[at(p)]=length+(early===4?3:0);
+    bytes[at(n)]=length+(early===1?3:0);
+    const input={pulse:{base:p,bytes:bytes.slice(at(p),at(p)+7)},
+      noise:{base:n,bytes:bytes.slice(at(n),at(n)+4)}};
+    for(let track=1;track<=count;track++){
+      const cpu=prepare(bytes,track,profile==='ffl2');
+      const seq=streamWithSfx(original,track,profile);
+      for(let i=0;i<start;i++)seq();
+      for(let i=16;i<start;i++)cpu();
+      seq.start(input);
+      stats.cases++;
+      const last=length+(early?3:0)+32;
+      for(let i=0;i<=last;i++){
+        const {words}=seq();
+        const expected=(i?cpu():request(cpu,slot,1)).filter(w=>w.register!==undefined)
+          .map(w=>w.register<<8|w.value);
+        if(words.length!==expected.length||words.some((w,j)=>w!==expected[j]))
+          throw Error(`${profile} track ${track} request ${start} length ${length} early ${early} PLAY +${i}`);
+        stats.plays++;
+        stats.writes+=words.length;
+      }
+    }
+  }
+  return stats;
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

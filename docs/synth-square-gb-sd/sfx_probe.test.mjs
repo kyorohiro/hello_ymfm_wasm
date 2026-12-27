@@ -20,11 +20,13 @@ test('SFX requests, retrigger and channel contention across four revisions',{ski
   const seen=new Set();
   for(const path of paths){
     const bytes=await readFile(path),original=Buffer.from(bytes);
-    const {profile,count,normal,redirected,size,active,timing,conflict,loops,recovery,nullRecovery,durations,comparison,split}=probe(bytes);
+    const {profile,count,normal,redirected,size,active,timing,conflict,loops,recovery,nullRecovery,durations,comparison,split,independent}=probe(bytes);
     assert(bytes.equals(original));
     seen.add(profile);
     const [tracks,masks,pulse,noise,other,afterPulse,afterNoise]=expected[profile];
     assert.equal(count,tracks);
+    const writesWithMusic={ffa:107487,ffl1:99585,ffl2:74950,ffl3:85941};
+    assert.deepEqual(independent,{cases:42*count,plays:2232*count,writes:writesWithMusic[profile]});
     assert.equal(normal,profile==='ffl2'?0:tracks);
     assert.equal(redirected,profile==='ffl2'?tracks:null);
     assert.deepEqual(active,masks);

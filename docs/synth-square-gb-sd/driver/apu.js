@@ -8,7 +8,7 @@ import {loadWave,wavePitch} from '../wave.js';
 
 // Observed mixer and silence setup common to every subtune in these two GBS files.
 const silence=[[0,0],[3,255],[8,255],[11,255],[13,255],[4,7],[9,7],[14,7],[17,0],[19,128]];
-function createDriver(bytes,profile,programs,streaming=false){
+function createDriver(bytes,profile,programs,streaming=false,bus){
   const access=programs?.access;
   const load=programs?.bank?0:bytes[6]|bytes[7]<<8;
   const rom=programs?.bank??bytes.subarray(112,112+0x8000-load);
@@ -19,6 +19,7 @@ function createDriver(bytes,profile,programs,streaming=false){
   const calls=[],reads=[],origins=[],notes=[];
   let origin=null;
   function write(call,r,v){
+    if(bus&&!bus.write(r,v))return;
     if(streaming&&call>0)call=1;
     (calls[call]??=[]).push(r<<8|v);
     if(!streaming)(origins[call]??=[]).push(origin);
@@ -39,7 +40,8 @@ function createDriver(bytes,profile,programs,streaming=false){
       t.pan=value;
       const bit=1<<(ch-1);
       pan=(pan&~(17*bit))|([0,1,16,17][value]*bit);
-      write(call,21,pan);
+      const route=bus?bus.pan(ch,pan):pan;
+      if(route!==null)write(call,21,route);
     }else if(op===0xe5&&ch!==3){t.duty=value;write(call,r-1,value);}
     else if(op===0xe8&&ch===3){
       if(value<load||value+16>load+rom.length)fail('Invalid wave pointer');
@@ -61,7 +63,12 @@ function createDriver(bytes,profile,programs,streaming=false){
     }else if(op<0xd0){
       const key=op&15;
       t.ready=ready;
+      if(bus?.occupied(ch)){
+        t.active=key!==15;
+        return;
+      }
       if(key===15){
+        if(ch===1)bus?.rest();
         t.active=false;
         if(ch===3)write(call,r,0);
         else {write(call,r+1,255);write(call,r+2,7);}
@@ -71,6 +78,7 @@ function createDriver(bytes,profile,programs,streaming=false){
           duty:t.duty??0,pan:t.pan??3};
         notes.push(t.note);
         t.active=true;
+        t.initialLevelSent=false;
         t.period=pulsePeriod(t.octave,key);
         if(t.vibrato!==undefined)t.pitch.seek(t.vibrato,true);
         if(ch===3){
@@ -92,7 +100,16 @@ function createDriver(bytes,profile,programs,streaming=false){
   }
   function update(call,phase){
     const ch=[2,1,3][call%3],t=tracks[ch],r=t.base;
-    if(!t.active||phase<t.ready)return;
+    if(bus?.occupied(ch)||!t.active||phase<t.ready)return;
+    if(t.period===undefined){
+      // First score attack was suppressed before CH1 acquired a pitch.
+      if(!t.initialLevelSent){
+        write(call,r,0xf0);
+        write(call,r+2,0);
+        t.initialLevelSent=true;
+      }
+      return;
+    }
     t.note.delay??=call-t.note.call;
     origin=t.origin;
     if(t.vibrato!==undefined){
@@ -238,9 +255,9 @@ function startPulseWave(bytes,profile,programs,note,midi){
 
 // INIT and PLAY 1 can both have setup writes before the clock starts.
 // Drain each batch immediately so looping songs retain no past trace.
-export function streamApu(bytes,track,profile,programs){
+export function streamApu(bytes,track,profile,programs,bus){
   const legend=profile==='ffl1'||profile==='ffl3';
-  const driver=legend?runLegendApu(bytes,track,profile,0,programs,true):createDriver(bytes,profile,programs,true);
+  const driver=legend?runLegendApu(bytes,track,profile,0,programs,true,bus):createDriver(bytes,profile,programs,true,bus);
   const clock=legend?createLegendClock(bytes,track,profile,driver,programs?.bank?programs:null)
     :createSequenceClock(bytes,track,profile,driver,programs);
   let call=-1;
