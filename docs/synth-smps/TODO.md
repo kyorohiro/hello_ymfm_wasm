@@ -7,7 +7,9 @@
   Local DAC samples, drum selection and YM2612 streaming implemented at nominal timing.
 - M4 · Partial. Local Z80 comparison passed for 31 entries including repeated
   sections. See [counts and scope](README.md#optional-local-z80-comparison).
-  Next compare DAC enable, sample bytes, onset and spacing in Z80 cycles.
+  Initial DAC mode, trigger IRQs, transmitted prefixes and uninterrupted
+  pacing verified. Next account for onset and IRQ stalls, then compare
+  actual rendered hit lengths and subsequent DAC mode changes.
   Check remaining FM registers and order across categories separately.
 - M5 · Edit sequences, FM voices, PSG envelopes, DAC associations in independent project files.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.

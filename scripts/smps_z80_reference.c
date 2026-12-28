@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Optional local laboratory tool. stdin = final driver, then a 1 MiB ROM, then the expected SM2.
-// stdout = six-byte records (interrupt LE16, device, register, value, reserved).
+// stdout = nine-byte records (interrupt LE16, device, register, value, absolute cycle LE32).
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -8,8 +8,9 @@
 #include "z80.h"
 
 static uint8_t ram[8192], rom[1<<20];
+static unsigned stamp;
 static void emit(unsigned frame,unsigned port,unsigned reg,unsigned value) {
-    uint8_t data[]={frame,frame>>8,port,reg,value,0};
+    uint8_t data[]={frame,frame>>8,port,reg,value,stamp,stamp>>8,stamp>>16,stamp>>24};
     fwrite(data,1,sizeof data,stdout);
 }
 int main(int argc,char **argv) {
@@ -34,9 +35,10 @@ int main(int argc,char **argv) {
         for(int cycle=0;cycle<59659;cycle++) {
             if(cycle<160) pins|=Z80_INT;
             else pins&=~Z80_INT;
+            stamp++;
             pins=z80_tick(&cpu,pins);
             if((pins&(Z80_IORQ|Z80_M1))==(Z80_IORQ|Z80_M1)) {
-                if(frame>=0) irq++;
+                if(frame>=0) emit(++irq,3,0,0);
                 if(irq==2 && !(entry&32) && memcmp(ram+0x1380,song,len)) return 4;
                 Z80_SET_DATA(pins,0xff);
             }
@@ -44,6 +46,7 @@ int main(int argc,char **argv) {
             unsigned a=Z80_GET_ADDR(pins);
             if(pins&Z80_RD) {
                 uint8_t v=a<0x4000?ram[a&8191]:a>=0x8000?rom[(bank*32768+(a&32767))&0xfffff]:0;
+                if(a>=0x124f && a<0x1271 && (a&1)) emit(irq,4,0,0x81+(a-0x124f)/2);
                 Z80_SET_DATA(pins,v);
             } else if(pins&Z80_WR) {
                 unsigned v=Z80_GET_DATA(pins);

@@ -86,8 +86,7 @@ Each byte advances an unsigned 8-bit accumulator twice, high nibble first,
 starting at 128 per hit. Stream the results through YM2612 register $2A
 with $2B enabled. The disassembly estimates 295 cycles per pair at delay 1
 plus 26 per extra delay count. The local DAC.ini gives 288 base cycles.
-Use the disassembly estimate for now. Compare against a timed Z80 capture
-before claiming exact rates, interrupt behavior or sample onset latency.
+The timed Z80 capture below supersedes the initial 295-cycle estimate.
 
 ## Local Z80 comparison
 
@@ -119,3 +118,22 @@ Observed corrections in the final profile
 * E6 also changes PSG volume. Extending a PSG rest with a duration alone
   does not send another mute. Held PSG notes write base pitch plus detune
   before modulation.
+
+## DAC timing
+
+2026-12-28 · [Reproduction and results](README.md#optional-local-z80-comparison).
+The local bus harness counts z80_tick calls and marks reads of the sample
+ID byte in the 17-entry table at $124F. This separates hits independently
+of the JS clock, including adjacent repetitions of the same ID. A new lookup
+starts a fresh comparison against the decoded local sample. Initialization
+writes before the first lookup are excluded. Trigger order and IRQ numbers
+are compared separately against the SM2 track.
+
+For adjacent $2A writes in the same hit without an intervening IRQ, subtract
+13 × (delay − 1) cycles from the observed interval. The residual was always
+144 cycles, giving 288 per pair at delay 1. This agrees with the local
+DAC.ini. For intervals crossing an IRQ, report the excess over the same
+formula separately. Onset is measured from the accepted IRQ to the first
+sample write, not from host playback or the analog output. Loading can
+span multiple interrupt pulses. No fixed delay has been inferred from
+these extrema. CPU timing here is specific to the simplified bus above.

@@ -81,8 +81,9 @@ The DAC row shows the last drum number in hexadecimal and whether the sample
 is still streaming. The 17 drum numbers share seven DPCM samples. A duration
 without a new ID retriggers the previous drum and a rest lets it finish.
 A song with six FM tracks uses FM6 instead of DAC. Playback ends at clock
-termination even if a sample tail remains. Nominal DAC timing averages both
-nibbles of each byte and omits interrupt stalls.
+termination even if a sample tail remains. DAC timing uses the observed uninterrupted interval
+of 144 + 13 × (delay − 1) Z80 cycles per output byte. The browser starts
+hits at the update boundary and omits interrupt stalls.
 PAL correction, previous-song restoration,
 SFX arbitration and cycle-level register delays remain outside this pass.
 
@@ -97,7 +98,7 @@ From the repository root, set S2 to the local Sonic 2 final music directory.
 Omit the browser argument for synthetic-only checks. The optional retail
 browser test expects 31 files. All input stays local.
 
-2026-12-28 · 60 synthetic tests. Chromium and WebKit completed synthetic
+2026-12-28 · 61 synthetic tests. Chromium and WebKit completed synthetic
 checks and selected all 31 retail files from the folder, stepping one frame each.
 The local audit followed 277 tracks until END (92), RESTORE (1) or repeated
 PC, call stack and nonzero loop counters (184). It checked 3,347 branch
@@ -116,13 +117,13 @@ PSG tracks. The FM + PSG peak was 0.60654 at unity gain before the UI volume.
 Each rendered length matched the frame count × 53,267 / 60 rounded to samples.
 Chromium and WebKit also started combined playback from the folder.
 The retail DAC pass covered 173,258 frames. 30 files streamed drums,
-with 26,415,855 writes to $2A including initialization. The remaining file
-used FM6 without DAC writes. Peak absolute output was 0.75654. A synthetic
+with 26,583,951 writes to $2A including initialization. The remaining file
+used FM6 without DAC writes. Peak absolute output was 0.76679. A synthetic
 DAC-only test confirmed a varying signal on both YM2612 outputs.
 
 ## Optional local Z80 comparison
 
-Set S2 to the retail folder containing the 31 SM2 files and the final driver.
+Set S2 to the retail folder containing the 31 SM2 files, DAC/ samples and the final driver.
 Set ROM to a ZIP containing a single matching 1 MiB cartridge image.
 Place the [pinned z80.h](SOURCES.md#local-z80-comparison) in a temporary
 directory D. From the repository root run
@@ -143,8 +144,22 @@ B4) and, after the first initialization interrupt, 249,230 FM pitch writes,
 index must match within each category. Startup writes explain why totals
 differ from the render audit above. No alignment to the first note is applied.
 
-This checks selected register behavior. Cross-category ordering, DAC stream
-timing, audio equivalence, SFX arbitration and restoration of an earlier
+Recompile the helper for the nine-byte trace format. Device 3 marks an
+accepted IRQ and device 4 a drum lookup. The last four bytes are a cycle
+counter. The same run checked the initial $2B mode and 11,671 drum IDs
+and trigger IRQs. All 25,720,016 observed $2A sample bytes matched the
+corresponding decoded sample prefixes (7,127 full hits, 4,544 partial hits).
+A retrigger or the observation window can truncate a hit. This check does
+not assert equal hit lengths in the browser.
+
+All 25,605,641 consecutive intervals within a hit and IRQ matched the
+cycle formula above. Across IRQs, 102,704 intervals took an extra
+2,064–27,922 cycles. From IRQ acceptance to first byte the observed range
+was 3,760–435,558 cycles, including song loading. The nominal renderer
+therefore emits more bytes before retriggers. Its total above includes
+initialization. See [measurement notes](SOURCES.md#dac-timing).
+
+Cross-category ordering, precise DAC onset and stalls, audio equivalence, SFX arbitration and restoration of an earlier
 song remain unverified.
 
 [Research and attribution](SOURCES.md) · [Next steps](TODO.md) · [BSD-3-Clause](LICENSE)

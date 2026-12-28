@@ -4,6 +4,7 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {readFileSync,readdirSync} from 'node:fs';
 import {parseSong} from '../docs/synth-smps/driver.js';
 import {startClock,advance} from '../docs/synth-smps/clock.js';
+import {readDAC,sampleId,dacCycles} from '../docs/synth-smps/dac.js';
 import {readPSG} from '../docs/synth-smps/psg.js';
 
 const [root,archive,helper,limit='600']=process.argv.slice(2);
@@ -11,6 +12,12 @@ const frames=Number(limit);
 assert.ok(Number.isInteger(frames) && frames>0 && frames<=7200);
 const driver=readFileSync(root+'/Z80Drv_0925_Final.bin');
 const bank=readPSG(driver);
+const samples=new Map();
+for(const name of readdirSync(root+'/DAC')) {
+  const id=sampleId(name);
+  if(id) samples.set(id,readFileSync(root+'/DAC/'+name));
+}
+const drums=readDAC(driver,samples);
 const rom=execFileSync('unzip',['-p',archive],{maxBuffer:2**21});
 if(rom.length!==1048576) throw Error('Expected a ZIP containing one 1 MiB ROM');
 const files=readdirSync(root);
@@ -35,6 +42,8 @@ function trace() {
   return {keys,psg,pitch,levels,gate,write};
 }
 const totals={keys:0,pitch:0,levels:0,gate:0,psg:0};
+const dac={hits:0,complete:0,partial:0,bytes:0,continuous:0,interrupted:0,
+  minOnset:Infinity,maxOnset:0,minPause:Infinity,maxPause:0};
 let failures=0;
 for(let i=0;i<31;i++) {
   const entry=driver[0x11f5+i], prefix=(entry&128?'2-':'1-')+(entry&31).toString(16).toUpperCase().padStart(2,'0');
@@ -45,13 +54,63 @@ for(let i=0;i<31;i++) {
   const result=spawnSync(helper,[String(i+129),limit,String(song.base)],{input:Buffer.concat([driver,rom,bytes]),maxBuffer:32*1024*1024});
   assert.equal(result.status,0,prefix+' reference run failed: '+(result.error ?? result.status));
   const ref=trace(),actual=trace(),buf=result.stdout;
-  for(let j=0;j<buf.length;j+=6) {
-    const frame=buf.readUInt16LE(j);
-    if(frame>0 && frame<=frames) ref.write(frame,buf[j+2],buf[j+3],buf[j+4]);
+  song.initialTL=driver.slice(0,4); song.psg=bank; song.dac=drums;
+  let clock;
+  clock=startClock(song,(r,v,p)=>actual.write(clock?.frame??0,p,r,v),v=>actual.write(clock.frame,2,0,v));
+  const expectedHits=[],hits=[],enable=[];
+  const track=clock.tracks.find(t=>t.label==='DAC');
+  while(!clock.ended && clock.frame<frames) {
+    advance(clock);
+    if(clock.dac && track.lastFrame===clock.frame && track.last.op<0xe0 && track.event>128)
+      expectedHits.push([clock.frame,clock.dac.event]);
   }
-  song.initialTL=driver.slice(0,4); song.psg=bank;
-  const clock=startClock(song,(r,v,p)=>actual.write(clock.frame,p,r,v),v=>actual.write(clock.frame,2,0,v));
-  while(!clock.ended && clock.frame<frames) advance(clock);
+
+  // Compare the transmitted prefix of each hit. Retriggers can cut a sample short.
+  let irq=0,sample,index=0,previous=0,previousFrame=0;
+  function finishHit() {
+    if(!sample) return;
+    assert.ok(index>0,prefix+' silent DAC hit');
+    if(index===sample.pcm.length) dac.complete++;
+    else dac.partial++;
+  }
+  assert.equal(buf.length%9,0,'Rebuild the Z80 helper');
+  for(let j=0;j<buf.length;j+=9) {
+    const frame=buf.readUInt16LE(j), port=buf[j+2],reg=buf[j+3],v=buf[j+4],stamp=buf.readUInt32LE(j+5);
+    if(!frame || frame>clock.frame) continue;
+    if(port===3) irq=stamp;
+    else if(port===4) {
+      finishHit();
+      hits.push([frame,v]);
+      sample=drums.get(v);
+      assert.ok(sample);
+      index=0;
+      dac.hits++;
+    } else if(port===0 && reg===0x2a && sample) {
+      if(v!==sample.pcm[index]) throw Error(prefix+' DAC mismatch at IRQ '+frame+' byte '+index);
+      if(!index) {
+        dac.minOnset=Math.min(dac.minOnset,stamp-irq);
+        dac.maxOnset=Math.max(dac.maxOnset,stamp-irq);
+      } else {
+        const extra=stamp-previous-dacCycles(sample.delay);
+        if(previousFrame===frame) {
+          if(extra) throw Error(prefix+' unexpected DAC interval at IRQ '+frame+' delta '+extra);
+          dac.continuous++;
+        } else {
+          dac.interrupted++;
+          dac.minPause=Math.min(dac.minPause,extra);
+          dac.maxPause=Math.max(dac.maxPause,extra);
+        }
+      }
+      previous=stamp;
+      previousFrame=frame;
+      index++;
+      dac.bytes++;
+    } else if(port===0 && reg===0x2b) enable.push([frame,v]);
+    else ref.write(frame,port,reg,v);
+  }
+  finishHit();
+  assert.equal(enable[0]?.[1],clock.dac?128:0,prefix+' initial DAC mode');
+  if(JSON.stringify(hits)!==JSON.stringify(expectedHits)) throw Error(prefix+' DAC trigger mismatch');
   for(const field of Object.keys(totals)) {
     const expected=ref[field].filter(e=>e[0]<=clock.frame);
     const got=actual[field];
@@ -63,5 +122,5 @@ for(let i=0;i<31;i++) {
     }
   }
 }
-console.log({frames,totals,failures});
+console.log({frames,totals,dac,failures});
 if(failures) process.exitCode=1;

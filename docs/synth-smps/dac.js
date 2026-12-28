@@ -67,11 +67,15 @@ export function triggerDAC(d,event) {
   d.active=true;
 }
 
-// Count twice the Z80 clock to retain the half-cycle in the average period.
+// Uninterrupted Z80 cycles between successive $2A writes, excluding IRQ work.
+export function dacCycles(delay) {
+  return 144+13*(delay-1);
+}
+
 // Split generation at DAC writes. WASM views are reused on every call.
 export function renderDAC(d,chip,n,rate) {
-  const hz2=2*3579545;
-  const interval=rate*(295+26*(d.sample.delay-1));
+  const hz=3579545;
+  const interval=rate*dacCycles(d.sample.delay);
   if(!d.out || d.out.left.length<n)
     d.out={left:new Float32Array(n),right:new Float32Array(n)};
   for(let offset=0;offset<n;) {
@@ -80,14 +84,14 @@ export function renderDAC(d,chip,n,rate) {
       d.remaining+=interval;
       if(d.index===d.sample.pcm.length) d.active=false;
     }
-    const size=d.active ? Math.min(n-offset,Math.ceil(d.remaining/hz2)) : n-offset;
+    const size=d.active ? Math.min(n-offset,Math.ceil(d.remaining/hz)) : n-offset;
     const {left,right}=chip.generateStereoView(size);
     for(let i=0;i<size;i++) {
       d.out.left[offset+i]=left[i];
       d.out.right[offset+i]=right[i];
     }
     offset+=size;
-    d.remaining-=size*hz2;
+    d.remaining-=size*hz;
   }
   return d.out;
 }

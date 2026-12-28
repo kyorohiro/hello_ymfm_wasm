@@ -67,3 +67,22 @@ test('isolated drum reaches both YM2612 outputs and finishes',async()=>{
     assert.equal(clock.dac.active,false);
   } finally { chip.dispose(); }
 });
+
+test('uninterrupted DAC writes follow the measured Z80 cycle intervals',()=>{
+  for(const [delay,cycles] of [[1,144],[2,157],[23,430],[29,508]]) {
+    const times=[];
+    let time=0;
+    const d=initDAC(fixture(),(reg)=>{ if(reg===0x2a) times.push(time); });
+    times.length=0;
+    triggerDAC(d,129);
+    d.sample.delay=delay;
+    const chip={generateStereoView(size) {
+      time+=size;
+      return {left:new Float32Array(size),right:new Float32Array(size)};
+    }};
+    // One output frame per CPU cycle. Split exactly at a pending write.
+    renderDAC(d,chip,cycles,3579545);
+    renderDAC(d,chip,cycles+1,3579545);
+    assert.deepEqual(times,[0,cycles,2*cycles]);
+  }
+});
