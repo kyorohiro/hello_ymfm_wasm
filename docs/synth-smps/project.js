@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {assembleSource,disassembleSource} from './source.js';
 import {instructionView} from './instructions.js';
 import {hex,parseSong} from './driver.js';
 
@@ -33,15 +34,19 @@ export function createProject(original, samplePool) {
   const files=new Map();
   const project={song:original,files,selected:'sequence.hex',apply,selectTrack,listing:null};
   const {voice,base,bytes,tracks}=original;
-  const split=voice && voice<=base+bytes.length && tracks.every(t=>t.pc<voice) &&
+  let split=voice && voice<=base+bytes.length && tracks.every(t=>t.pc<voice) &&
     (base+bytes.length-voice)%25===0 ? voice-base : bytes.length;
   function region(path,offset,end,hint,render) {
     const text=render(bytes.subarray(offset,end),base+offset);
+    const bankOffset=offset-split;
     files.set(path,{text,draft:text,hint,update(song,data) {
-      if(data.length!==end-offset) throw Error('Keep exactly '+(end-offset)+' bytes to preserve addresses.');
+      const isSequence=offset===0;
+      const expected=isSequence ? split : end-offset;
+      if(data.length!==expected) throw Error('Keep exactly '+expected+' bytes to preserve addresses.');
       const next=new Uint8Array(song.bytes);
-      next.set(data,offset);
-      if(next.subarray(0,4).some((b,i)=>b!==bytes[i]))
+      // Voice positions follow the bank, even for drafts opened before relocation.
+      next.set(data,isSequence ? 0 : split+bankOffset);
+      if(next.subarray(0,4).some((b,i)=>b!==song.bytes[i]))
         throw Error('Keep the voice pointer and track counts (first four bytes) unchanged.');
       const parsed=parseSong(next,'',base);
       if(parsed.tracks.some(t=>t.pc>=base+split)) throw Error('Track starts inside the FM bank.');
@@ -79,12 +84,26 @@ export function createProject(original, samplePool) {
     const seq=files.get('sequence.hex');
     const current=project.listing ?? seq;
     if(current.draft!==current.text) throw Error('Apply or discard the sequence draft first.');
+    if(label==='Source') {
+      const text=project.source ?? disassembleSource(project.song,split);
+      project.listing={label,text,draft:text,hint:'All tracks · add or remove instructions · use labels for JUMP, CALL and LOOP · keep track labels'};
+      return;
+    }
     project.listing=label ? instructionView(project.song,label,split) : null;
   }
   function apply() {
     const file=files.get(project.selected);
     const view=project.listing;
     if(view && project.selected==='sequence.hex') {
+      if(view.label==='Source') {
+        const next=assembleSource(project.song,split,view.draft);
+        if(split!==next.length || next.song.bytes.some((b,i)=>b!==project.song.bytes[i]))
+          file.text=file.draft=sequenceText(next.song.bytes.subarray(0,next.length),base);
+        split=next.length;
+        project.source=view.text=view.draft;
+        project.song=next.song;
+        return project.song;
+      }
       const data=view.assemble(view.draft);
       const next=file.update(project.song,data);
       const listing=instructionView(next,view.label,split);
@@ -95,11 +114,14 @@ export function createProject(original, samplePool) {
         const value=data[i++];
         return value===project.song.bytes[i-1] ? token : hex(value);
       });
+      if(data.some((b,i)=>b!==project.song.bytes[i])) delete project.source;
       project.listing=listing;
       project.song=next;
       return next;
     }
-    project.song=file.update(project.song,readHex(file.draft));
+    const next=file.update(project.song,readHex(file.draft));
+    if(project.selected==='sequence.hex' && next.bytes.some((b,i)=>b!==project.song.bytes[i])) delete project.source;
+    project.song=next;
     file.text=file.draft;
     return project.song;
   }

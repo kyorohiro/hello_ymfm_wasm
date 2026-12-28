@@ -30,6 +30,41 @@ preserves drafts. Opening a regular SM2 collection or closing the page discards 
 **Export SM2** writes applied sequence and FM bytes with the base in the
 filename. Original files on disk are untouched.
 
+### Add or remove instructions
+
+**New project** starts in **Source**. For imported music select
+**Project → sequence.hex → Source**. This view assembles all tracks in
+one address space. Each header entry needs its own label (such as
+`DAC:`, `FM1:` or `PSG1:`). The existing track count and order stay fixed.
+
+Use one instruction per line. Put a label before the instruction or on
+its own line. Names are case insensitive and accept letters, digits and
+underscores, with no leading digit. For example, try a silent loop in
+place of a track body while retaining its entry label.
+
+```text
+repeat:
+    REST 12
+    LOOP 0, 2, repeat
+    END
+```
+
+Use labels for `JUMP`, `CALL` and the last operand of `LOOP`. **Apply**
+resolves forward and backward references and rewrites the track pointers
+and local FM bank pointer. Shared code occurs once. A label such as
+`L1234` is a symbolic name even when its address changes. Use the
+individual track views to see the new addresses.
+
+Unreached bytes are preserved as `DATA`. The assembler cannot relocate
+unknown pointers inside opaque data. Execution into DATA, overlapping
+instruction layouts, missing targets, ambiguous durations and overflowing
+addresses are rejected. The assembler does not prove stack or loop safety.
+
+Project ZIP keeps applied Source labels and comments in `sequence.seq`.
+Changing sequence bytes in Hex or an individual track regenerates Source
+and drops custom source names and comments. Applying changed Source
+regenerates Hex comments. Save the ZIP before switching editing styles.
+
 ### Edit instructions by track
 
 Select `sequence.hex` and choose FM1, DAC or another track above the editor.
@@ -74,8 +109,12 @@ The archive size limit is 16 MiB.
 
 The local check in `scripts/check_smps_local.mjs` reapplies every file and track listing,
 saves and reopens a ZIP, and compares SM2 bytes, both banks and initial TL
-before rendering the restored song. All 31 local entries
-passed across 277 tracks and 173,258 frames. See [source notes](SOURCES.md)
+after removing an inserted padding byte. With that byte present before
+the first track, all entries, branch destinations and local banks move
+by one. The original and relocated stereo PCM matched byte for byte over
+173,258 frames (up to 7,200 frames per song, 31 entries, 277 tracks).
+Both renders use the same player. This tests relocation independently
+of the Z80 comparison. See [source notes](SOURCES.md)
 for the profile and observations behind the file layout.
 
 ## Inspect a track

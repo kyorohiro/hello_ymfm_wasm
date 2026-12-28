@@ -87,6 +87,18 @@ for (const engine of [chromium,webkit]) {
       }
     }
     await page.click('#newProject');
+    await page.waitForSelector('#sequenceModes button[aria-pressed=true]:text-is("Source")');
+    const source=await page.inputValue('#editor');
+    assert.match(source,/FM1:/);
+    await page.fill('#editor',source.replace('FM1:', 'FM1:\n    JUMP lead\nlead:'));
+    await page.click('#apply');
+    assert.match(await page.textContent('#status'),/Applied/);
+    await page.click('#sequenceModes button:text-is("FM1")');
+    assert.match(await page.inputValue('#editor'),/JUMP \$0012/);
+    await page.click('#sequenceModes button:text-is("Source")');
+    assert.match(await page.inputValue('#editor'),/lead:/);
+    await page.fill('#editor',source);
+    await page.click('#apply');
     await page.click('#sequenceModes button:text-is("FM1")');
     const listing=await page.inputValue('#editor');
     assert.match(listing,/VOICE/);

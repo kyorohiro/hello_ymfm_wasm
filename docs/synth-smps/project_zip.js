@@ -2,6 +2,7 @@
 import {createStoredZipBytes} from '../vgm_analyzer/stored_zip.js';
 import {MAX_CASSETTE_BYTES} from '../vgm_analyzer/zip_reader.js';
 import {parseSong,hex} from './driver.js';
+import {assembleSource} from './source.js';
 import {createProject,readHex} from './project.js';
 
 export const manifestPath='smps-project.json';
@@ -28,6 +29,7 @@ export function exportProject(project) {
     add(path,file.text);
     if(file.draft!==file.text) add('drafts/'+path,file.draft);
   }
+  if(project.source!==undefined) add('sequence.seq',project.source);
   if(project.listing && project.listing.text!==project.listing.draft)
     add('drafts/sequence.seq',project.listing.draft);
   for(const [id,pcm] of samples ?? []) add('samples/'+hex(id)+'.pcm',pcm);
@@ -108,6 +110,13 @@ export async function importProject(entries) {
   for(const [path,file] of project.files) {
     file.text=applied.get(path);
     file.draft=pending.has('drafts/'+path) ? await text('drafts/'+path) : file.text;
+  }
+  if(pending.has('sequence.seq')) {
+    const source=await text('sequence.seq');
+    const rebuilt=assembleSource(song,seq.length,source);
+    if(rebuilt.length!==seq.length || bytes.some((b,i)=>b!==rebuilt.song.bytes[i]))
+      throw Error('Sequence source does not match applied bytes.');
+    project.source=source;
   }
   if(meta.track!==undefined) {
     project.selectTrack(meta.track);

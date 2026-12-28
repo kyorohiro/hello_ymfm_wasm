@@ -19,6 +19,8 @@
   per-song drafts, audition, SM2 export and Project ZIP implemented.
   Fixed-size per-track mnemonic editing and ZIP drafts implemented.
   Checked byte round trips, reopen and rendering for 31 local entries
-  covering 277 tracks. Next, add labels and relocation for variable sizes.
+  covering 277 tracks. Source supports labels and variable-length edits.
+  One-byte relocation passed stereo comparison over 173,258 frames.
+  Track creation and resizing the FM voice count remain future work.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

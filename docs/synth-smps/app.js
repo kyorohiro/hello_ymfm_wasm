@@ -300,14 +300,18 @@ for(const id of Object.keys(views)) byId(id).onclick=()=>{
 };
 let serial=0;
 byId('newProject').onclick=()=>{
-  sources.push({path:'Tone '+(++serial)+'.0000.sm2',read:()=>fmProbe()});
+  sources.push({path:'Tone '+(++serial)+'.0000.sm2',read:()=>fmProbe(),newTone:true});
   list(sources.length-1);
   byId('project').click();
 };
 function openProject() {
   const source=sources[songs.selectedIndex];
   source.projects ??= new Map();
-  if(!source.projects.has(song.base)) source.projects.set(song.base,createProject(song));
+  if(!source.projects.has(song.base)) {
+    const fresh=createProject(song);
+    if(source.newTone) fresh.selectTrack('Source');
+    source.projects.set(song.base,fresh);
+  }
   const project=source.projects.get(song.base);
   const editor=byId('editor'), files=byId('files');
   byId('workspace').hidden=false;
@@ -330,7 +334,7 @@ function openProject() {
       modes.hidden=!sequence;
       if(sequence) {
         modes.replaceChildren();
-        for(const label of ['',...song.tracks.map(t=>t.label)]) {
+        for(const label of ['','Source',...song.tracks.map(t=>t.label)]) {
           const mode=document.createElement('button');
           mode.textContent=label || 'Hex';
           mode.setAttribute('aria-pressed',String(label===(project.listing?.label ?? '')));

@@ -22,7 +22,8 @@ if (!root) throw Error('Pass the Sonic 2 final music directory.');
 const files = (await readdir(root)).filter(f=>/\.sm2$/i.test(f)).sort();
 assert.ok(files.length,'No SM2 files');
 const totals = {files:0,tracks:0,loop:0,end:0,restore:0,branches:0,frames:0,failed:0};
-const chip=await createYm2612(factory,{wasmBinary:await readFile(new URL('../docs/generated/ym2612_wasm.wasm',import.meta.url))});
+const makeChip=async()=>createYm2612(factory,{wasmBinary:await readFile(new URL('../docs/generated/ym2612_wasm.wasm',import.meta.url))});
+const chip=await makeChip(), reference=await makeChip();
 const driver=await readFile(join(root,'Z80Drv_0925_Final.bin')).catch(e=>{
   if(e.code!=='ENOENT') throw e;
 });
@@ -36,8 +37,9 @@ if(driver) {
 }
 const dac=raw.size ? readDAC(driver,raw) : null;
 let dacFiles=0,dacWrites=0;
-const psg=bank && await SegaPSG.create({moduleFactory,sampleRate:chip.sampleRate(),
+const makePSG=async()=>bank && SegaPSG.create({moduleFactory,sampleRate:chip.sampleRate(),
   moduleOptions:{wasmBinary:await readFile(new URL('../docs/generated/segapsg_wasm.wasm',import.meta.url))}});
+const psg=await makePSG(), referencePSG=await makePSG();
 let peak=0,writes=0,psgWrites=0,psgFiles=0;
 const bases = new Map(), flags = new Set();
 for (const [index,name] of files.entries()) {
@@ -85,12 +87,28 @@ for (const [index,name] of files.entries()) {
     }
     assert.ok(Buffer.from(project.song.bytes).equals(bytes),'SM2 edit round trip changed bytes');
     assert.deepEqual(project.song.psg,bank);
+    project.selectTrack('Source');
+    project.apply();
+    assert.ok(Buffer.from(project.song.bytes).equals(bytes),'Source round trip changed bytes');
+    // One unreachable byte moves every entry, branch target and local FM bank.
+    const source=project.listing.text;
+    project.listing.draft='    DATA $00\n'+source;
+    project.apply();
+    assert.equal(project.song.voice,voice+1);
+    for(const [i,track] of song.tracks.entries()) assert.equal(project.song.tracks[i].pc,track.pc+1);
+    const relocated=project.song;
+    project.listing.draft=source;
+    project.apply();
+    assert.ok(Buffer.from(project.song.bytes).equals(bytes),'Removing padding failed');
     const restored=await importProject(await readZipEntries(exportProject(project),crc32));
     assert.ok(Buffer.from(restored.song.bytes).equals(bytes),'ZIP changed SM2 bytes');
     assert.deepEqual(restored.song.psg,bank,'ZIP changed PSG bank');
     assert.deepEqual(restored.song.dac ?? null,song.dac,'ZIP changed DAC bank');
     assert.deepEqual(restored.song.initialTL,song.initialTL,'ZIP changed initial TL');
-    song=restored.song;
+    reference.reset();
+    referencePSG?.reset();
+    const baseline=startClock(song,(...args)=>reference.writeRegister(...args),referencePSG ? x=>referencePSG.write(x) : null);
+    song=relocated;
     const before=dacWrites;
     psg?.reset();
     const clock=startClock(song,(...args)=>{ if(args[0]===0x2a) dacWrites++; else writes++; chip.writeRegister(...args); },psg ? x=>{psgWrites++;psg.write(x);} : null);
@@ -98,6 +116,13 @@ for (const [index,name] of files.entries()) {
     while (!clock.ended && clock.frame<7200) {
       const {left,right,tone}=renderFrame(clock,chip,psg);
 
+      const expected=renderFrame(baseline,reference,referencePSG);
+      assert.ok(Buffer.from(left.buffer,left.byteOffset,left.byteLength).equals(
+        Buffer.from(expected.left.buffer,expected.left.byteOffset,expected.left.byteLength)) &&
+        Buffer.from(right.buffer,right.byteOffset,right.byteLength).equals(
+        Buffer.from(expected.right.buffer,expected.right.byteOffset,expected.right.byteLength)),
+        'Relocation changed stereo PCM at frame '+clock.frame);
+      assert.equal(clock.ended,baseline.ended);
       samples+=left.length;
       if(tone) for(const x of tone) psgPeak=Math.max(psgPeak,Math.abs(x));
       for(let i=0;i<left.length;i++) level=Math.max(level,Math.abs(left[i]),Math.abs(right[i]));
@@ -115,6 +140,8 @@ for (const [index,name] of files.entries()) {
     totals.failed++;
   }
 }
+reference.dispose();
+referencePSG?.dispose();
 chip.dispose();
 psg?.dispose();
 console.log({peak,writes,psgWrites,psgFiles,dacFiles,dacWrites});

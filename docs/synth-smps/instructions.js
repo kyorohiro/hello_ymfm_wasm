@@ -7,7 +7,7 @@ const byte=n=>'$'+hex(n);
 
 // Follow both loop edges and both the callee and continuation of a call.
 // One row per address, even for recursive or endlessly looping input.
-function reachable(song,track,limit) {
+export function reachable(song,track,limit) {
   const rows=new Map(), pending=[track.pc];
   while(pending.length) {
     const pc=pending.pop();
@@ -21,25 +21,25 @@ function reachable(song,track,limit) {
   return rows;
 }
 
-function format({pc,op,raw,target,name}) {
+export function formatInstruction({op,raw,target,name},resolve=address) {
   const args=Array.from(raw.slice(1),byte);
-  if(target!=null) args.splice(-2,2,address(target));
+  if(target!=null) args.splice(-2,2,resolve(target));
   if(op<128) args.push(String(op));
   else if(op<224) {
     if(args.length) args[0]=String(raw[1]);
     if(op!==128) args.unshift(byte(op));
   }
-  return address(pc)+'  '+name.replaceAll(' ','_')+(args.length?' '+args.join(', '):'');
+  return name.replaceAll(' ','_')+(args.length?' '+args.join(', '):'');
 }
 
-function number(token,max=255) {
+export function number(token,max=255) {
   const n=/^\$[0-9a-f]+$/i.test(token) ? parseInt(token.slice(1),16)
     : /^\d+$/.test(token) ? Number(token) : NaN;
   if(!Number.isInteger(n) || n>max) throw Error('Expected 0–'+max+' or $hex.');
   return n;
 }
 
-function encode(command,args,label) {
+export function encode(command,args,label) {
   const index=names.indexOf(command);
   if(index>=0) {
     const op=224+index;
@@ -75,7 +75,7 @@ export function instructionView(song,label,length) {
   const rows=[...selected.values()].sort((a,b)=>a.pc-b.pc);
   const text=rows.map(row=>{
     const shared=owners.get(row.pc).filter(t=>t!==label);
-    return format(row)+(shared.length?'  ; shared with '+shared.join(', '):'');
+    return address(row.pc)+'  '+formatInstruction(row)+(shared.length?'  ; shared with '+shared.join(', '):'');
   }).join('\n');
   return {label,text,draft:text,assemble};
 
