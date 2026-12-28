@@ -141,13 +141,17 @@ export function renderDAC(d,chip,n,rate) {
     d.remaining+=rate*d.pauseCycles;
     d.pauseCycles=0;
   }
-  const interval=rate*(d.sample.cycles ?? dacCycles(d.sample.delay));
+  // Sonic 1 decodes two nibbles per loop. Crossing a byte boundary
+  // costs 77 more Z80 cycles. Keep the mean for rate display only.
+  const mean=d.sample.cycles ?? dacCycles(d.sample.delay);
+  const skew=d.sample.cycles==null ? 0 : 77/2;
+  const withinByte=rate*(mean-skew), nextByte=rate*(mean+skew);
   if(!d.out || d.out.left.length<n)
     d.out={left:new Float32Array(n),right:new Float32Array(n)};
   for(let offset=0;offset<n;) {
     if(d.active && d.remaining<=0) {
       d.write(0x2a,d.sample.pcm[d.index++],0);
-      d.remaining+=interval;
+      d.remaining+=(d.index&1) ? withinByte : nextByte;
       if(d.index===d.sample.pcm.length) d.active=false;
     }
     const size=d.active ? Math.min(n-offset,Math.ceil(d.remaining/hz)) : n-offset;

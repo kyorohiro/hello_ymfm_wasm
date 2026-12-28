@@ -338,3 +338,21 @@ test('68000 standalone E4 leaves DAC mode unchanged',()=>{
   assert.ok(clock.ended && clock.restore);
   assert.deepEqual(modes,[128]);
 });
+
+test('Sonic 1 DAC alternates nibble intervals across chunks and restarts on a high nibble',()=>{
+  const bank=sonic1DAC([850,1904,4118].map(n=>new Uint8Array(n).fill(0x19)));
+  let cycle=0;
+  const writes=[];
+  const stream={bank,write:(_,v)=>writes.push([cycle,v])};
+  const left=new Float32Array(301),right=new Float32Array(301);
+  const chip={generateStereoView(n) { cycle+=n; return {left,right}; }};
+  const run=n=>renderDAC(stream,chip,n,3579545);
+  triggerDAC(stream,0x82);
+  run(112);
+  run(189);
+  run(1);
+  triggerDAC(stream,0x81);
+  run(301);
+  run(98);
+  assert.deepEqual(writes,[[0,129],[112,128],[301,129],[302,129],[700,128]]);
+});

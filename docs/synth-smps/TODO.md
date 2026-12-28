@@ -71,7 +71,8 @@
 - [x] Independently compare those tone writes against a matching 68000 trace.
 - [x] Test [68000 modulation and key timing](SOURCES.md#sonic-1-modulation-and-key-timing) across holds, rests and gate expiry.
 - [x] Verify FM operator order, modulation and PSG envelopes in the 19-song comparison window.
-- [ ] Compare Z80 DAC sample timing independently. Startup, PAL compensation and previous-song restore also need separate traces.
+- [x] Compare [Z80 DAC values and intervals](SOURCES.md#sonic-1-z80-dac-intervals) for seven uninterrupted drum events.
+- [ ] Measure first-write latency, retriggers during playback and 68000 bus stalls. Startup, PAL compensation and previous-song restore also need separate traces.
 - [x] Edit a selected retail song, relocate 68000 branches and save SMP or a single-song Project ZIP.
 - [x] Open retail songs together with shared PSG and DAC banks and restore the active song from ZIP.
 - [x] Read standalone Sonic 1 regular effects, step commands, preview, overlay on music and preserve in Project ZIP (synthetic tests).

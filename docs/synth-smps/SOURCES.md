@@ -604,8 +604,8 @@ See [adjacent reads](#sonic-1-adjacent-psg-reads) for the supported retail indic
 Pointers.txt describes the little-endian Z80 table at $D6. Only the
 7110-byte retail image (CRC32 92ADFE73) is accepted as a fallback data
 source. No binary executes. DAC.ini gives 301 base cycles plus 26 per
-additional delay unit per two samples. We space both nibbles evenly and
-omit Sonic 2 music IRQ stalls. DefDrum.txt maps $88–$8B to the third
+additional delay unit per two samples. The [measured intervals](#sonic-1-z80-dac-intervals) alternate.
+Sonic 2 music IRQ stalls do not apply. DefDrum.txt maps $88–$8B to the third
 sample with four delays. Keep the last speed for $83 per player as in
 [DAC dispatch](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L280-L325).
 No PCM logo playback or prototype support.
@@ -762,3 +762,39 @@ has one fewer return address than FM. [F2](https://github.com/sonicretro/s1disas
 therefore ends that entire update on DAC. Finally the
 [E4 DAC mode write](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2166-L2184)
 is conditional on a bug fix absent from this ROM.
+
+## Sonic 1 Z80 DAC intervals
+
+The [local test helper](../../scripts/smps_sonic1_z80.c) uses Andre Weissflog's
+[chips Z80](https://github.com/floooh/chips/blob/0949766ad765c7e1303d6539300f95d6515a2294/chips/z80.h)
+(zlib/libpng license, test only). It runs the supplied 7,110-byte Z80Drv.bin
+(CRC32 92ADFE73) in isolated RAM. The [68000 dispatch](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L306-L345)
+selects a sample via $1FFF and retunes $83 via $EA for $88–$8B.
+The helper records YM2612 $2A bus writes in a pipe. No sample bytes
+or driver binaries are stored in the test suite.
+
+From the repository root with zlib and the pinned external header:
+
+```sh
+cc -O2 -I"<directory containing z80.h>" scripts/smps_sonic1_z80.c -lz -o /tmp/smps1z
+node scripts/check_smps_sonic1_dac.mjs "<retail SMP folder>" /tmp/smps1z
+```
+
+| Event | Writes | High to low nibble (cycles) | Low to next high (cycles) |
+| --- | ---: | ---: | ---: |
+| $81 | 1700 | 398 | 475 |
+| $82 | 3808 | 112 | 189 |
+| $83 | 8236 | 450 | 527 |
+| $88 | 8236 | 333 | 410 |
+| $89 | 8236 | 372 | 449 |
+| $8A | 8236 | 463 | 540 |
+| $8B | 8236 | 476 | 553 |
+
+The second interval is 77 cycles longer. Around the existing mean this
+gives offsets of −38.5 and +38.5 cycles. From the first write all 46,688
+values and relative times matched at Z80 cycle resolution. At 44.1 and
+48 kHz the renderer matched the first output sample at or after each
+write, including across 257-sample chunks. Requests at cycles 10,000 and
+10,017 gave first-write delays of 411 and 415 cycles, respectively.
+The renderer still starts immediately. These isolated tests exclude bus
+contention, mid-stream requests and analog output.
