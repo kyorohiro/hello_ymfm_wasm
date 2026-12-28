@@ -115,7 +115,9 @@ for (const engine of [chromium,webkit]) {
       await page.waitForSelector('#effectSlots:has-text("1UP")');
       assert.ok(await page.isDisabled('#triggerEffect'));
       await page.waitForSelector('#effectSlots:has-text("fade-in")');
-      assert.ok(await page.isDisabled('#playOneUp'));
+      await page.click('#playOneUp');
+      await page.waitForSelector('#effectSlots:has-text("1UP")');
+      await page.waitForSelector('#effectSlots:has-text("fade-in")');
       await page.waitForSelector('#triggerEffect:enabled');
       assert.equal(await page.textContent('#status'),'');
       await page.click('#monitor');

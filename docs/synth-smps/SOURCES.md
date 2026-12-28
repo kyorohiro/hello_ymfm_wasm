@@ -473,6 +473,28 @@ data before suppressing volume writes on resting tracks. See
 marks active tracks resting, reloads FM voices, mutes PSG and adds 40
 attenuation units. The [fade](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L2724-L2791)
 removes one unit on the first resumed update and every third update
-thereafter. Drum triggers are suppressed until the fade clears. The player
-drops any partially played drum on return. DAC sample continuity, exact
-cycle timing, repeated 1UP and edited jingles are outside this comparison.
+thereafter. Drum triggers are suppressed until the fade clears.
+
+### Repeated 1UP and DAC continuity
+
+    for gap in 0 1 210 211 212 213 240 329 330 331; do
+      node scripts/check_smps_restore.mjs /path/to/final-folder /path/to/final-rom.zip /path/to/helper 30 "$gap"
+    done
+
+Gap zero is the single-request control. Other values inject another $98
+that many interrupts after the first. The [backup guard](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1671-L1725)
+keeps the first saved tracks while the jingle is playing. During fade-in
+the [music reset](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L2580-L2625)
+and RESTORE retain the remaining attenuation and fade delay separately.
+The previous fade advances before the request. Gaps 211, 212 and 213
+leave 2, 1 and 0 updates before the usual 121-update fade schedule.
+
+Across 30 backgrounds and nine repeat timings, 351,490 non-sample writes
+matched in order and IRQ from the final RESTORE through 150 updates later.
+The separate $2A comparison runs the player at 53,267 Hz with a silent chip
+sink. From 30 interrupts before the final RESTORE to 120 after (exclusive),
+all 5,994 bytes of the last drum matched in order in each case. The driver
+keeps writing even if $2B switches back to FM6. That does not imply the
+drum remains audible on FM6. At the boundary the remaining byte count
+differed by up to 11. IRQ cost is estimated. These checks do not establish
+cycle accuracy, edited jingle timing or the full pre-RESTORE write order.

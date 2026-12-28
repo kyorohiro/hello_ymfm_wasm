@@ -262,10 +262,9 @@ function renderClock() {
   byId('effectPlay').disabled=play.disabled;
   byId('effectPlay').textContent=busy?'Loading…':!player?'Play BGM':paused?'Resume':'Pause';
   byId('effectStop').disabled=!player;
-  const blocked=clock?.oneUp || clock?.fadeFrames;
   const oneUpButton=byId('playOneUp');
   oneUpButton.hidden=!song?.psg || song.musicId===0x98 || !sources.some(s=>s.musicId===0x98 && s.psg===song.psg);
-  oneUpButton.disabled=!player || paused || busy || !!blocked || cueSession===player;
+  oneUpButton.disabled=!player || paused || busy || cueSession===player;
   effects.sync(!!player && !paused && !busy,clock?.slots,clock?.oneUp,clock?.fadeFrames);
   byId('time').textContent = clock ? 'Frame '+clock.frame+' · Tick '+clock.ticks+
     ' · Tempo $'+hex(clock.tempo)+' · Acc $'+hex(clock.accumulator)+

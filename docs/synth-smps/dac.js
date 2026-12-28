@@ -93,7 +93,7 @@ export function dacCycles(delay) {
 
 // Approximate IRQ work from local traces. See SOURCES.md for the fit and limits.
 // The sequencer starts after loading, so no ROM decompression time is added.
-export function estimateDACPause({dac,tracks,frame},carry) {
+export function estimateDACPause({dac,tracks,frame,fadeFrames},carry) {
   let cycles=1970+(carry?0:360)+313*dac.fmWrites+42*dac.psgWrites;
   for(const t of tracks) {
     const event=t.lastFrame===frame;
@@ -107,7 +107,7 @@ export function estimateDACPause({dac,tracks,frame},carry) {
       if(t.psg.voiceId && t.psg.key) cycles+=234;
     } else if(t.label==='DAC' && event) {
       cycles+=279;
-      if(t.last.op<0xe0 && t.event>128) cycles+=349+10*dac.sample.delay;
+      if(!fadeFrames && t.last.op<0xe0 && t.event>128) cycles+=349+10*dac.sample.delay;
     }
   }
   return cycles;

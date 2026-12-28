@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import {execFileSync,spawnSync} from 'node:child_process';
 import {readFileSync,readdirSync} from 'node:fs';
 import {parseSong} from '../docs/synth-smps/driver.js';
-import {startClock,advance,startOneUp} from '../docs/synth-smps/clock.js';
+import {startClock,startOneUp} from '../docs/synth-smps/clock.js';
 import {readDAC,sampleId,musicCommand} from '../docs/synth-smps/dac.js';
+import {renderFrame} from '../docs/synth-smps/audio.js';
 import {readPSG} from '../docs/synth-smps/psg.js';
 
-const [root,archive,helper,limit='30']=process.argv.slice(2);
-const when=Number(limit), frames=when+360;
-assert.ok(Number.isInteger(frames) && when>1 && frames<=7200);
+const [root,archive,helper,limit='30',repeat='0']=process.argv.slice(2);
+const when=Number(limit), gap=Number(repeat), frames=when+gap+360;
+assert.ok(Number.isInteger(gap) && gap>=0 && Number.isInteger(frames) && when>1 && frames<=7200);
 const driver=readFileSync(root+'/Z80Drv_0925_Final.bin');
 const bank=readPSG(driver);
 const samples=new Map();
@@ -29,35 +30,54 @@ for(const name of files.filter(n=>n.endsWith('.sm2'))) {
   songs.set(musicId,{...parseSong(bytes,name),musicId,psg:bank,dac:drums,initialTL:driver.slice(0,4)});
 }
 assert.equal(songs.size,31);
+const silence={left:new Float32Array(900),right:new Float32Array(900)};
+const chip={sampleRate:()=>53267,generateStereoView:()=>silence};
+let bytes=0,maxTailDiff=0;
 let matched=0,total=0,ended=0;
 for(const [id,song] of songs) {
   if(id===0x98) continue;
-  const run=spawnSync(helper,[id,frames,song.base,0,0x98,when].map(String),{
+  const run=spawnSync(helper,[id,frames,song.base,0,0x98,when,...(gap?[0x98,when+gap]:[])].map(String),{
     input:Buffer.concat([driver,rom,song.bytes]),maxBuffer:32*1024*1024});
   assert.equal(run.status,0);
   const ref=[],actual=[],buf=run.stdout;
-  const boundary=when+210;
+  const boundary=when+gap+210;
+  const expectedDAC=[],actualDAC=[];
+  let refTail=0,tail=0;
+  // Last drum begins 30 IRQs before RESTORE. Stop before BGM drums resume.
   for(let i=0;i<buf.length;i+=9) {
     const f=buf.readUInt16LE(i),p=buf[i+2],r=buf[i+3];
+    if(f>=boundary-30 && f<boundary+120 && p===0 && r===42) {
+      expectedDAC.push(buf[i+4]);
+      if(f>=boundary) refTail++;
+    }
     if(f>=boundary && f<=frames && p<=2 && r!==42) ref.push([f,p,r,buf[i+4]]);
   }
   let clock;
   function emit(r,v,p) {
+    if(clock?.frame>=boundary-30 && clock.frame<boundary+120 && p===0 && r===42) {
+      actualDAC.push(v);
+      if(clock.frame>=boundary) tail++;
+    }
     if(clock?.frame>=boundary && r!==42) actual.push([clock.frame,p,r,v]);
   }
   clock=startClock(song,emit,v=>emit(0,v,2));
   for(let i=1;i<=frames;i++) {
     if(i===when && clock.ended) break;
-    if(i===when) startOneUp(clock,songs.get(0x98));
-    advance(clock);
+    if(i===when || i===when+gap) startOneUp(clock,songs.get(0x98));
+    renderFrame(clock,chip);
   }
   if(clock.frame<when) { ended++; continue; }
   assert.equal(clock.song,song);
+  assert.ok(refTail>0 && tail>0);
+  assert.equal(actualDAC.length,expectedDAC.length);
+  assert.equal(actualDAC.findIndex((v,i)=>v!==expectedDAC[i]),-1);
+  bytes+=actualDAC.length;
+  maxTailDiff=Math.max(maxTailDiff,Math.abs(tail-refTail));
   const diff=ref.findIndex((row,i)=>row.some((v,j)=>actual[i]?.[j]!==v));
   if(diff<0 && actual.length===ref.length) matched++;
   else console.log(id,diff,ref.length,actual.length,ref[diff],actual[diff]);
   total+=ref.length;
 }
-console.log({when,matched,total,ended});
+console.log({when,gap,matched,total,ended,bytes,maxTailDiff});
 assert.ok(matched>0);
 assert.equal(matched+ended,30);

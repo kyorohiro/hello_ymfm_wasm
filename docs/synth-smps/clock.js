@@ -85,36 +85,53 @@ export function advanceEffectQueue(clock) {
 
 // Keep the original track objects frozen, including loops and modulation.
 export function startOneUp(clock,cue) {
-  if(clock.ended || clock.oneUp || clock.fadeFrames || cue.musicId!==0x98)
-    throw Error('1UP requires a playing BGM outside fade-in.');
+  if(clock.ended || (clock.oneUp && !clock.saved) || cue.musicId!==0x98)
+    throw Error('1UP requires a playing BGM.');
+  // The IRQ services the previous fade before dispatching the music request.
+  if(clock.fadeFrames) {
+    clock.fadeFrames--;
+    updateFade(clock);
+  }
+  const phase=Math.max(0,clock.fadeFrames-1);
   const next=startClock(cue,clock.output.ym,clock.output.psg);
   changeEffectMusic(clock,0x98);
-  const saved={...clock};
-  Object.assign(clock,next,{saved,frame:clock.frame,requests:clock.requests});
+  const saved=clock.saved ?? {...clock,fadePhase:phase%3,fadeUnits:Math.floor(phase/3)};
+  Object.assign(clock,next,{saved,tail:null,frame:clock.frame,requests:clock.requests});
 }
 
 function resumeBGM(clock) {
-  const {saved,frame}=clock;
+  const {saved,frame,dac}=clock;
   Object.assign(clock,saved,{frame,saved:null,oneUp:false,restore:false});
   restoreEffectMusic(clock);
+  clock.fadeFrames+=saved.fadePhase;
+  const attenuation=40-saved.fadeUnits;
   for(const t of clock.tracks) {
     if(t.stopped) continue;
     if(t.fm) {
       t.fm.key=false;
-      t.fm.volume=(t.fm.volume+40)&255;
+      t.fm.volume=(t.fm.volume+attenuation)&255;
       commandFM(clock.song,t,{op:0xef,raw:[0xef,t.fm.voiceId??0]},clock.write);
     }
     if(t.psg) {
       t.psg.write=clock.writePSG;
       if(clock.writePSG) commandPSG(t.psg,{op:0xf2,raw:[0xf2]});
-      t.psg.volume=(t.psg.volume+40)&255;
+      t.psg.volume=(t.psg.volume+attenuation)&255;
     }
   }
+  // The DAC stream belongs to the running driver, not the frozen tracks.
+  clock.tail=null;
   if(clock.dac) clock.dac.active=false;
+  if(dac?.active) {
+    if(clock.dac) {
+      const {event,sample,index,remaining}=dac;
+      Object.assign(clock.dac,{event,sample,index,remaining,active:true,pauseCycles:0});
+    } else clock.tail=dac;
+  }
   clock.write?.(0x2b,clock.tracks.some(t=>t.label==='FM6')?0:128,0);
 }
 
-function fadeStep(clock) {
+function updateFade(clock) {
+  if(!clock.fadeFrames || clock.fadeFrames>120 || clock.fadeFrames%3) return;
   for(const t of clock.tracks) {
     if(t.stopped) continue;
     if(t.fm) commandFM(clock.song,t,{op:0xe6,raw:[0xe6,255]},clock.write);
@@ -135,7 +152,7 @@ export function advance(clock) {
   if(clock.dac) clock.dac.fmWrites=clock.dac.psgWrites=clock.dac.pauseCycles=0;
   advanceEffectQueue(clock);
   clock.frame++;
-  if(clock.fadeFrames && clock.fadeFrames%3===0) fadeStep(clock);
+  updateFade(clock);
   if(clock.muteNoiseSlot) {
     clock.writePSG(0xdf);
     clock.writePSG(0xff);

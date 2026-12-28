@@ -8,7 +8,8 @@ export function renderFrame(clock,chip,psg) {
   advance(clock);
   const rate=chip.sampleRate();
   const n=Math.round(clock.frame*rate/60)-Math.round((clock.frame-1)*rate/60);
-  const out=clock.dac?.active ? renderDAC(clock.dac,chip,n,rate) : chip.generateStereoView(n);
+  const stream=clock.dac ?? clock.tail;
+  const out=stream?.active ? renderDAC(stream,chip,n,rate) : chip.generateStereoView(n);
   // Chip views expose capacity, including a stale tail on shorter frames.
   const tone=psg?.generateStereoView(n);
   if(tone) {

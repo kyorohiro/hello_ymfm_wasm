@@ -50,6 +50,7 @@
   [Music changes](SOURCES.md#music-changes-and-1up)
   verified for SFX dispatch and queue contents. Standalone 1UP blocks SFX.
   [BGM resume and fade](SOURCES.md#resuming-music-after-1up) matched
-  119 live interruptions. Next check DAC sample continuity around RESTORE
-  and requests for another 1UP during the jingle or fade.
+  119 live interruptions. [Repeated 1UP](SOURCES.md#repeated-1up-and-dac-continuity)
+  matched 270 cases including the final drum bytes. DAC timing at RESTORE
+  still differs by up to 11 sample writes.
 - M7 · JavaScript instruments, keyboard and original project templates.

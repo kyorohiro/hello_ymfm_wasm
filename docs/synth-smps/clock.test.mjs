@@ -70,7 +70,8 @@ test('1UP freezes music time and restores the voice at +40 attenuation without k
   advance(clock);
   const track=clock.tracks[1], wait=track.wait, ticks=clock.ticks;
   startOneUp(clock,cue);
-  assert.throws(()=>startOneUp(clock,cue),/1UP/);
+  startOneUp(clock,cue);
+  assert.throws(()=>startOneUp(startClock(cue),cue),/1UP/);
   for(let i=0;i<4;i++) advance(clock);
   assert.equal(clock.song,cue);
   writes.length=0;
@@ -102,4 +103,45 @@ test('muted PSG keeps advancing the envelope while waiting for a held duration',
   advance(clock);
   assert.equal(p.index,1);
   assert.equal(p.level,15);
+});
+
+test('another 1UP during fade preserves its delay without accumulating attenuation',()=>{
+  const cue={...init(0x80,2,0xe4).song,musicId:0x98};
+  for(const elapsed of [0,1,2,3,30,118,119,120]) {
+    const clock=startClock(parseSong(fmProbe()),()=>{});
+    advance(clock);
+    const track=clock.tracks[1];
+    startOneUp(clock,cue);
+    for(let i=0;i<5+elapsed;i++) advance(clock);
+    const wait=track.wait;
+    startOneUp(clock,cue);
+    for(let i=0;i<5;i++) advance(clock);
+    assert.equal(clock.tracks[1],track);
+    assert.equal(track.wait,wait);
+    assert.equal(track.fm.volume,40);
+    const delay=Math.max(0,119-elapsed)%3;
+    assert.equal(clock.fadeFrames,121+delay);
+    for(let i=0;i<delay;i++) advance(clock);
+    assert.equal(track.fm.volume,40);
+    advance(clock);
+    assert.equal(track.fm.volume,39);
+  }
+});
+
+test('RESTORE keeps the running drum position and discards the frozen drum',()=>{
+  const cue={...init(0x81,2,0xe4).song,musicId:0x98,
+    dac:new Map([[129,{pcm:new Uint8Array(32),delay:2}]])};
+  const bgm={...init(0x81,10,0xf2).song,dac:new Map([[129,{pcm:new Uint8Array(8),delay:1}]])};
+  const clock=startClock(bgm,()=>{});
+  advance(clock);
+  startOneUp(clock,cue);
+  for(let i=0;i<4;i++) advance(clock);
+  clock.dac.index=7;
+  clock.dac.remaining=100;
+  advance(clock);
+  assert.equal(clock.dac.bank,bgm.dac);
+  assert.equal(clock.dac.sample,cue.dac.get(129));
+  assert.equal(clock.dac.index,7);
+  assert.equal(clock.dac.remaining,100);
+  assert.ok(clock.dac.active);
 });

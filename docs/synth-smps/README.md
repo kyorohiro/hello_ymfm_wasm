@@ -30,7 +30,9 @@ With the final driver and original numbered SM2 filenames, command $98
 is the 1UP jingle. Load it together with a BGM in the same folder import.
 In **SFX**, start **Play BGM**, then press **Play 1UP**. The player suspends
 the BGM, plays the jingle and resumes the saved tracks with a two-second
-fade-in. SFX and repeated 1UP requests are disabled until the fade ends.
+fade-in. Press **Play 1UP** again to restart the jingle. During the jingle,
+the original BGM position stays frozen. During fade-in, a new request saves
+the resumed position. Ordinary SFX remain disabled until the fade ends.
 Opening the jingle by itself stops at RESTORE because there is no saved song.
 
 Without the driver priority table, FM effects can still replace occupied slots
