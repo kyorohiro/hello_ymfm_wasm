@@ -596,11 +596,11 @@ unverified. Standalone .smp files advance PSG and DAC tracks silently.
 Local retail layout from [smps-rips metadata](https://github.com/sonicretro/smps-rips/tree/d7a49cb91932c99db013b880639f9d9eecb287a5/68k/Sonic%20The%20Hedgehog).
 PSG.lst has a seven-byte LST_ENV signature, nine records and big-endian
 lengths including the final $80 hold. Compare
-[PSG update order](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1728-L1890)
-and [tuning](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1951-L1968).
+[PSG update order](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1816-L1912)
+and [tuning](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2050-L2063).
 Dividers use rounded 3579545 / (32 × Hz). The masked index can exceed
 the 70 listed periods. SMP lacks the adjacent machine code read there.
-Mute that trigger and count it instead of guessing a ROM-dependent pitch.
+See [adjacent reads](#sonic-1-adjacent-psg-reads) for the supported retail indices.
 
 Pointers.txt describes the little-endian Z80 table at $D6. Only the
 7110-byte retail image (CRC32 92ADFE73) is accepted as a fallback data
@@ -611,7 +611,7 @@ sample with four delays. Keep the last speed for $83 per player as in
 [DAC dispatch](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L280-L325).
 No PCM logo playback or prototype support.
 
-With both banks, the same local checker produced 101,142 PSG writes
+Before modeling adjacent reads, the local checker produced 101,142 PSG writes
 (including startup), 10,040,478 streamed DAC bytes at a synthetic 44.1 kHz
 output rate and 31 skipped PSG pitches across 19 songs. The checker counts
 writes with a silent sink and a 7200-frame cap per song. These are coverage
@@ -645,7 +645,7 @@ All 19 SMP files matched byte for byte after one in-memory collection ZIP
 round trip. The collection format `tetorica-smps-sonic1-game-1` stores the
 optional trailing byte per song and the PSG/DAC banks once. This layout
 is an editor choice. The check also verifies the selected song and excludes
-DAC assignments from FM6 songs. The 31 skipped PSG triggers remain unresolved.
+DAC assignments from FM6 songs. PSG coverage was extended below.
 
 ## Sonic 1 regular effects
 
@@ -673,3 +673,38 @@ checks import, stepping, preview and collection scope. Actual game effects,
 priority arbitration, special effects, ring alternation, push suppression
 and exact write timing have not been verified. File names do not select
 Sonic 2 dispatch rules in a Sonic 1 project.
+
+## Sonic 1 adjacent PSG reads
+
+The retail layout in Sonic Retro's s1disasm AS revision
+`8fb2443cb65388f7db07bd476db2fae8114a2a78` places the 70-word
+[period table and command dispatcher](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2056-L2130)
+next to each other. [Note lookup and output](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1844-L1912)
+use a seven-bit index, so a transposed note can read beyond the table.
+Duration-only events reuse the previous frequency. Read a big-endian word
+at $729CE + 2 × index. All five observed words have a clear sign bit.
+Only the low ten bits affect the emitted tone after adding detune and
+modulation. Zero here is a divider code and still produces both writes.
+
+| Index | Address | Source of value | Divider before detune | Triggers |
+|---|---|---|---:|---:|
+| 70 | $72A5A | First instruction of CoordFlag | 69 | 16 |
+| 75 | $72A64 | First word of E0 branch | 0 | 3 |
+| 125 | $72AC8 | First word of F9 branch | 0 | 4 |
+| 126 | $72ACA | F9 relative displacement | 922 | 4 |
+| 127 | $72ACC | First instruction of cfPanningAMSFMS | 540 | 4 |
+
+For 126 subtract $72ACA from the [F9 handler address $72E64](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2619-L2626).
+Checked the inferred instruction encodings and branch destinations with
+[Capstone 5.0.6](https://pypi.org/project/capstone/5.0.6/) in M68K 000 mode
+as a one-off development check. No decoder dependency or driver binary
+is shipped. This is a static derivation for this layout only. A different
+build may move the handler. No independent ROM or hardware trace was used.
+
+Run `node scripts/check_smps_sonic1.mjs "<retail folder>" --check-retail`
+with PSG.lst. In 83,522 frames across 19 files, 03 and 11 used PSG3
+noise (19 triggers), 05 and 11 used PSG1 (12 triggers). Counts include
+two duration reuses at index 75. Skipped triggers fell from 31 to zero,
+and PSG writes rose to 101,428 including initialization and volume updates.
+The optional check locks these counts for this corpus. Unobserved indices
+outside the normal table still mute and increment the skipped count.

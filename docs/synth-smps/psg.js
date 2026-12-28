@@ -69,6 +69,11 @@ function volume(p) {
   p.level=attenuation(p.volume,delta);
   p.write(p.latch|16|p.level);
 }
+// Sonic 1 retail reads beyond its 70 periods into the 68000 dispatcher.
+// Only the observed indices are modeled. All five words are nonnegative.
+// Store the low ten PSG bits, not a copy of the driver. See SOURCES.md.
+const retailDividers=new Map([[70,69],[75,0],[125,0],[126,922],[127,540]]);
+
 export function updatePSG(t,trigger) {
   const p=t.psg;
   if(trigger) {
@@ -81,12 +86,17 @@ export function updatePSG(t,trigger) {
       if(t.last.op===128) mute(p);
       return;
     }
-    const i=(t.event-129+p.transpose)&127;
-    p.period=p.bank.periods[i] ?? p.bank.overflow?.[i-70];
-    if(p.bank.sonic1 && p.period==null) {
-      // Out-of-table reads depend on adjacent 68000 code, absent from SMP.
-      p.skipped=(p.skipped??0)+1;
-      return mute(p);
+    // A duration without a new note reuses the saved frequency on 68000.
+    const reuse=p.bank.sonic1 && t.last?.op<128 && p.pitchIndex!=null;
+    const i=reuse?p.pitchIndex:(t.event-129+p.transpose)&127;
+    p.pitchIndex=i;
+    p.period=p.bank.periods[i] ?? (p.bank.sonic1?retailDividers.get(i):p.bank.overflow?.[i-70]);
+    if(p.bank.sonic1 && i>=70) {
+      if(p.period==null) {
+        p.skipped=(p.skipped??0)+1;
+        return mute(p);
+      }
+      p.outOfTable=(p.outOfTable??0)+1;
     }
     if(p.period&0x8000) { p.key=false; return; }
     if(p.period==null) throw Error(t.label+' pitch outside PSG table: '+i);

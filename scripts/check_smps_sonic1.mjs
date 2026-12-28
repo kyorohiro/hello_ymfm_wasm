@@ -39,7 +39,7 @@ for(const [i,entry] of restored.collection.entries.entries()) {
 }
 const empty={left:new Float32Array(735),right:new Float32Array(735)};
 const chip={generateStereoView:()=>empty};
-const counts={collectionRoundTrips:restored.collection.entries.length,roundTrips:0,psgWrites:0,skipped:0,dacBytes:0,files:files.length,tracks:0,ended:0,repeated:0,jumps:0,calls:0,loops:0,frames:0,fmKeyOns:0,voices:0};
+const counts={outOfTable:{},collectionRoundTrips:restored.collection.entries.length,roundTrips:0,psgWrites:0,skipped:0,dacBytes:0,files:files.length,tracks:0,ended:0,repeated:0,jumps:0,calls:0,loops:0,frames:0,fmKeyOns:0,voices:0};
 for(const file of files) {
   try {
     const song=parseSonic1(await readFile(join(dir,file)));
@@ -59,8 +59,16 @@ for(const file of files) {
       if(reg===0x28 && (value&240)) counts.fmKeyOns++;
       if(reg>=0xb0 && reg<=0xb2) counts.voices++;
     },banks.psg?()=>counts.psgWrites++:null);
+    const previous=new Map();
     while(!clock.ended && clock.frame<7200) {
       advance(clock);
+      for(const track of clock.tracks) {
+        const p=track.psg;
+        if(!p?.outOfTable || previous.get(p)===p.outOfTable) continue;
+        previous.set(p,p.outOfTable);
+        const key=track.label+' / '+p.pitchIndex;
+        counts.outOfTable[key]=(counts.outOfTable[key]??0)+1;
+      }
       if(clock.dac?.active) renderDAC(clock.dac,chip,735,44100);
     }
     for(const t of clock.tracks) counts.skipped+=t.psg?.skipped??0;
@@ -91,3 +99,13 @@ for(const file of files) {
   }
 }
 console.log(counts);
+if(process.argv.includes('--check-retail')) {
+  assert.equal(counts.files,19);
+  assert.equal(counts.frames,83522);
+  assert.deepEqual(counts.outOfTable,{
+    'PSG3 / 70':16,'PSG3 / 75':3,
+    'PSG1 / 125':4,'PSG1 / 126':4,'PSG1 / 127':4
+  });
+  assert.equal(counts.skipped,0);
+  assert.equal(counts.psgWrites,101428);
+}

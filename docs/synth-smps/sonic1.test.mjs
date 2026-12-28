@@ -89,7 +89,7 @@ test('retail PSG list uses big-endian lengths and holds the last level',()=>{
   updatePSG(t,false);
   updatePSG(t,false);
   assert.deepEqual(writes,[134,53,147,150]);
-  t.psg.transpose=-1;
+  t.psg.transpose=-4;
   updatePSG(t,true);
   assert.equal(writes.at(-1),159);
   assert.equal(t.psg.skipped,1);
@@ -248,4 +248,22 @@ test('Sonic 1 SFX validate offsets, relative jumps and driver profile',()=>{
   assert.equal(step(fx,t).name,'END');
   assert.throws(()=>read([...header.slice(0,6),10,0,0,0,242]),/offset/);
   assert.throws(()=>triggerEffect(startClock({tracks:[]}),fx,{}),/mismatch/);
+});
+
+test('retail PSG adjacent words use ten-bit tone writes including zero and detune wrap',()=>{
+  const bank=sonic1PSG(Uint8Array.of(76,83,84,95,69,78,86,9,...Array(9).fill([0,2,1,128]).flat()));
+  for(const [transpose,low,high] of [[70,5,4],[75,0,0],[-3,0,0],[-2,10,57],[-1,12,33]]) {
+    const writes=[];
+    const t={label:'PSG1',event:129,transpose,envelope:0,volume:2,last:{op:129}};
+    const p=t.psg=initPSG(t,bank,v=>writes.push(v));
+    updatePSG(t,true);
+    assert.equal(p.outOfTable,1);
+    assert.deepEqual(writes,[128|low,high,146]);
+    p.transpose=0;
+    p.detune=-1;
+    t.last={op:3};
+    updatePSG(t,true);
+    const adjusted=((high*16+low)-1)&1023;
+    assert.deepEqual(writes.slice(-3),[128|(adjusted&15),adjusted>>4,146]);
+  }
 });

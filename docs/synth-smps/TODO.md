@@ -67,7 +67,8 @@
 - [x] Implement timeout, first frame, tempo reload and operator mapping in a separate FM preview.
 - [ ] Compare timing and FM register writes with independent 68000 traces.
 - [x] Preview retail PSG.lst and DAC samples from a local Sonic 1 folder.
-- [ ] Compare out-of-range PSG reads against a 68000 trace (31 skipped triggers).
+- [x] Model the five [retail PSG indices](SOURCES.md#sonic-1-adjacent-psg-reads) used by 31 previously muted triggers.
+- [ ] Independently compare those tone writes against a matching 68000 trace.
 - [ ] Verify FM operator order, modulation, PSG envelopes and DAC timing.
 - [x] Edit a selected retail song, relocate 68000 branches and save SMP or a single-song Project ZIP.
 - [x] Open retail songs together with shared PSG and DAC banks and restore the active song from ZIP.

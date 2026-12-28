@@ -28,8 +28,9 @@ or select a voice, envelope or drum in Files and choose **Apply & play**.
 with **Open .sm2 / ZIP / driver…**. **Export SMP** contains the applied
 sequence and FM voices only. Use the original banks for unmodified
 PSG and DAC data.
-Playback uses nominal 60 Hz timing. Out-of-range PSG pitches are muted
-and counted. See [playback notes](SOURCES.md#sonic-1-psg-and-dac).
+Playback uses nominal 60 Hz timing. The five out-of-table PSG indices used by the
+tested retail songs use dividers derived from the 68000 layout. Other
+unrecognized indices are muted and counted. See [playback notes](SOURCES.md#sonic-1-psg-and-dac).
 
 ## First sound
 
