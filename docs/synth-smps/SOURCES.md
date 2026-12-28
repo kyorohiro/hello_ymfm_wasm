@@ -391,6 +391,26 @@ Three more pairs bracket the $E0 timeout at 59, 60 and 61 interrupts.
   interrupts since the last accepted request. See special requests above
   and the [transpose adjustment](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L2297-L2309).
 
-The reference helper injects at most one request per IRQ into $1B89.
-The UI submits clicks in order. Same-IRQ arbitration across multiple
-host queue slots has not been verified.
+### Multiple host requests
+
+The [interrupt handler](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L420-L429)
+checks three bytes at $1B89–$1B8B before music updates. The
+[queue scan](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1496-L1550)
+skips empty slots and consumes the first SFX request even if priority
+rejects it. Higher numbered slots stay pending. The host can overwrite
+a pending byte or refill slot 0 before slot 2 runs. Assigning clicks to
+free slots and warning when full are Tetorica UI choices.
+
+Rebuild the helper and run
+
+    node scripts/check_smps_sfx.mjs /path/to/SFX_Final /path/to/final-rom.zip /path/to/helper --overlap --queue
+
+The helper accepts pairs of (ID + 256 × slot, IRQ). Port 6 records pending
+nonzero bytes before host writes. Port 5 records actual dispatch. Compare
+both streams and chip writes. For each of 81 IDs, test three occupied slots,
+slots 1 and 2 with a hole, and slot 0 refill with slot 2 replacement.
+
+With BGM $81, all 573 cases (330 previous plus 243 queue cases) matched
+through IRQ 600, including 1,481,990 chip writes under the same exclusions.
+All effects finished. This covers SFX requests during ordinary music.
+Music changes, special commands and the 1-up restore path are separate cases.

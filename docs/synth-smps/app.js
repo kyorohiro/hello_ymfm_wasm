@@ -306,7 +306,7 @@ byId('run').onclick = () => {
 };
 byId('frame').onclick = () => { pause(); frame(); };
 byId('restart').onclick = resetClock;
-const effects=mountEffects(byId('effectPanel'),()=>clock?song:null,(fx,bank)=>player.trigger(fx,bank));
+const effects=mountEffects(byId('effectPanel'),()=>clock?song:null,(fx,bank,report)=>player.trigger(fx,bank,report));
 byId('effectPlay').onclick=()=>play.click();
 byId('effectStop').onclick=()=>byId('restart').click();
 const views={effects:'effectPanel',monitor:'clock',inspect:'inspection',project:'projectPanel'};

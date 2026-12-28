@@ -21,6 +21,10 @@ Watch the active slots while the effect borrows channels from the song.
 The song advances behind the effect. On return, listen for the next music
 note. With the local final driver loaded, a lower-priority request
 can be skipped even if its channel is free. Equal priority can retrigger.
+Fast clicks fill the first free request slot (0–2). The driver checks one
+request per interrupt, starting at the lowest occupied slot. A skipped
+request still consumes that turn. A fourth click while all slots are full
+reports an error and preserves the pending requests.
 Select files with their original hexadecimal IDs for special repeat rules.
 Without the driver priority table, FM effects can still replace occupied slots
 without priority filtering. Load the driver again after opening a project ZIP.

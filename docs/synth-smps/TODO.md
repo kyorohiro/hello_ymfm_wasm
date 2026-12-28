@@ -45,6 +45,7 @@
   Live takeover and restoration implemented. [Single-request checks](SOURCES.md#single-request-playback)
   matched all 81 effects over BGM $81. [Overlap checks](SOURCES.md#repeated-and-overlapping-effects)
   matched 330 cases including singles, priority, ring, Gloop and spin dash.
-  Next compare queue slots 0–2 written on the same interrupt, including
-  requests left pending across interrupts.
+  [Queue checks](SOURCES.md#multiple-host-requests)
+  matched 573 cases including pending requests and slot replacement.
+  Next check pending SFX during music changes and 1-up restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

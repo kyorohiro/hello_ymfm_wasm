@@ -48,7 +48,7 @@ if(process.argv[4]) {
   const {spawnSync}=await import('node:child_process');
   const {parseSong}=await import('../docs/synth-smps/driver.js');
   const {readPSG}=await import('../docs/synth-smps/psg.js');
-  const {startClock,advance,triggerEffect}=await import('../docs/synth-smps/clock.js');
+  const {startClock,advance,queueEffect}=await import('../docs/synth-smps/clock.js');
   const root=join(folder,'..');
   const driver=await readFile(join(root,'Z80Drv_0925_Final.bin'));
   const id=129, entry=driver[0x11f5];
@@ -70,14 +70,22 @@ if(process.argv[4]) {
       cases.push(Array.from({length:14},(_,i)=>[id,30+i*5]));
     for(const gap of [59,60,61]) cases.push([[0xe0,30],[0xe0,30+gap]]);
   }
+  if(process.argv.includes('--queue')) {
+    for(const id of byId.keys()) {
+      cases.push([[id,30,2],[0xda,30,1],[0xec,30,0]],
+                 [[id,30,1],[0xa0,30,2]],
+                 [[0xda,30,2],[0xb5,30,0],[id,31,0],[0xe0,31,2]]);
+    }
+  }
   for(const requests of cases) {
     const when=30, frames=600;
-    const dispatch=[],selected=[];
-    const run=spawnSync(process.argv[4],[id,frames,music.base,0,...requests.flat()].map(String),{input,maxBuffer:16*1024*1024});
+    const dispatch=[],selected=[],pending=[],remaining=[];
+    const run=spawnSync(process.argv[4],[id,frames,music.base,0,...requests.flatMap(([id,f,s=0])=>[id+256*s,f])].map(String),{input,maxBuffer:16*1024*1024});
     assert.equal(run.status,0);
     const ref=[],actual=[],buf=run.stdout;
     for(let i=0;i<buf.length;i+=9){
       const f=buf.readUInt16LE(i),p=buf[i+2],r=buf[i+3];
+      if(p===6 && f>=when) pending.push([f,r,buf[i+4]]);
       if(p===5) dispatch.push([f,buf[i+4]]);
       if(f>=when && f<=frames && p<=2 && r!==42) ref.push([f,p,r,buf[i+4]]);
     }
@@ -86,12 +94,18 @@ if(process.argv[4]) {
     clock=startClock(music,emit,v=>emit(0,v,2));
     try {
       for(let i=0;i<frames;i++){
-        for(const [id,frame] of requests) if(i===frame-1) {
-          const name=triggerEffect(clock,byId.get(id),bank);
-          if(name) selected.push([frame,parseInt(name,16)]);
+        clock.requests.forEach((req,slot)=>{
+          if(req) remaining.push([i+1,slot,parseInt(req.effect.name,16)]);
+        });
+        for(const [id,frame,slot=0] of requests) if(i===frame-1) {
+          queueEffect(clock,byId.get(id),bank,slot,(name,error)=>{
+            if(error) throw error;
+            if(name) selected.push([clock.frame+1,parseInt(name,16)]);
+          });
         }
         advance(clock);
       }
+      assert.deepEqual(remaining,pending);
       assert.deepEqual(selected,dispatch);
       writes+=ref.length;
       if(!clock.effects.size) finished++;

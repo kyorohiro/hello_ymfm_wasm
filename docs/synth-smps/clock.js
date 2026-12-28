@@ -35,7 +35,7 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
     if(psg) writePSG=value=>{ dac.psgWrites++; psg(value); };
   }
   return {
-    song, write, writePSG, effects:new Map(), sfxPriority:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
+    song, write, writePSG, effects:new Map(), requests:[null,null,null], sfxPriority:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
       ...cursor(t), fm:write && initFM(t), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
@@ -48,6 +48,19 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
 export function advance(clock) {
   if (clock.ended) return;
   if(clock.dac) clock.dac.fmWrites=clock.dac.psgWrites=clock.dac.pauseCycles=0;
+  const slot=clock.requests.findIndex(Boolean);
+  if(slot>=0) {
+    const {effect,bank,report}=clock.requests[slot];
+    clock.requests[slot]=null;
+    let name;
+    try {
+      name=triggerEffect(clock,effect,bank);
+    } catch(error) {
+      if(!report) throw error;
+      report(null,error);
+    }
+    if(name!==undefined) report?.(name);
+  }
   clock.frame++;
   if(clock.muteNoiseSlot) {
     clock.writePSG(0xdf);
@@ -72,7 +85,7 @@ export function advance(clock) {
     if(fx.stopped) releaseSlot(clock,label);
   }
   if(clock.dac?.active) clock.dac.pauseCycles=estimateDACPause(clock,carry);
-  clock.ended = !clock.effects.size && clock.tracks.every(t=>t.stopped);
+  clock.ended = !clock.requests.some(Boolean) && !clock.effects.size && clock.tracks.every(t=>t.stopped);
 }
 
 function updateTrack(clock,track,carry,song,write) {
@@ -124,6 +137,15 @@ function updateTrack(clock,track,carry,song,write) {
 
 const slots=['FM3','FM4','FM5','PSG1','PSG2','PSG3'];
 const silent=()=>{};
+
+// Host writes can replace a pending byte. UI callers use the first free slot.
+export function queueEffect(clock,effect,bank,slot=clock.requests.indexOf(null),report) {
+  if(clock.ended) throw Error('Start music before triggering an effect.');
+  if(slot===-1) throw Error('All three SFX request slots are full.');
+  if(!Number.isInteger(slot) || slot<0 || slot>2) throw Error('Invalid SFX request slot.');
+  clock.requests[slot]={effect,bank,report};
+  return slot;
+}
 
 // One host request before the next interrupt. Priority is global across slots.
 export function triggerEffect(clock,effect,bank) {

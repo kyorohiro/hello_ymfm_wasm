@@ -2,7 +2,7 @@
 import {createYm2612} from '../js/ym2612.js';
 import {SegaPSG} from '../js/segapsg.js';
 import {initDAC,triggerDAC,renderDAC} from './dac.js';
-import {advance,startClock,triggerEffect} from './clock.js';
+import {advance,startClock,queueEffect} from './clock.js';
 
 export function renderFrame(clock,chip,psg) {
   advance(clock);
@@ -104,6 +104,6 @@ export function audition(song,volume,display,finish,drum=null) {
     timer=setInterval(pump,16);
     pump();
   }
-  return {start,close,trigger:(effect,bank)=>triggerEffect(clock,effect,bank),pause:()=>ctx.suspend(),resume:()=>ctx.resume(),
+  return {start,close,trigger:(effect,bank,report)=>queueEffect(clock,effect,bank,undefined,report),pause:()=>ctx.suspend(),resume:()=>ctx.resume(),
     volume:value=>gain.gain.setTargetAtTime(value,ctx.currentTime,0.01)};
 }

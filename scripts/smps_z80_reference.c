@@ -27,12 +27,12 @@ int main(int argc,char **argv) {
     unsigned address=(entry&32) ? (0x8000 | (off-base)) : 0x1380;
     if(address!=strtoul(argv[3],NULL,10)) return 6;
     if(!len || (entry&32 ? off+len>sizeof rom || memcmp(rom+off,song,len) : len>2048)) return 3;
-    // Optional ordered pairs of SFX ID and interrupt for queue slot 0.
-    uint8_t requests[7201]={0};
+    // Optional ordered pairs of SFX ID + 256 * slot and interrupt.
+    uint8_t requests[7201][3]={0};
     for(int i=5;i<argc;i+=2) {
-        int id=atoi(argv[i]), when=atoi(argv[i+1]);
-        if(id<160 || id>240 || when<1 || when>=frames || requests[when]) return 8;
-        requests[when]=id;
+        int code=atoi(argv[i]), slot=code/256, id=code%256, when=atoi(argv[i+1]);
+        if(id<160 || id>240 || slot>2 || when<1 || when>=frames || requests[when][slot]) return 8;
+        requests[when][slot]=id;
     }
     int previous=argc>=5?atoi(argv[4]):0;
     if(previous && (previous<129 || previous>159)) return 7;
@@ -49,7 +49,14 @@ int main(int argc,char **argv) {
             pins=z80_tick(&cpu,pins);
             if((pins&(Z80_IORQ|Z80_M1))==(Z80_IORQ|Z80_M1)) {
                 if(frame>=0) emit(++irq,3,0,0);
-                if(irq>0 && irq<frames && requests[irq]) ram[0x1b89]=requests[irq];
+                if(argc>5 && irq>0 && irq<=frames) {
+                    for(int slot=0;slot<3;slot++) {
+                        unsigned addr=0x1b89+slot;
+                        // Observe what survived the previous interrupt before new host writes.
+                        if(ram[addr]) emit(irq,6,slot,ram[addr]);
+                        if(requests[irq][slot]) ram[addr]=requests[irq][slot];
+                    }
+                }
                 if(irq==2 && !(entry&32) && memcmp(ram+0x1380,song,len)) return 4;
                 Z80_SET_DATA(pins,0xff);
             }

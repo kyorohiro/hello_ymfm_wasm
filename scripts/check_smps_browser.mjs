@@ -91,7 +91,8 @@ for (const engine of [chromium,webkit]) {
         fire.click();
         return document.querySelector('#effectStatus').textContent;
       });
-      assert.match(result,/Skipped by driver/);
+      assert.match(result,/Queued DA.sfx · Slot 1/);
+      await page.waitForSelector('#effectStatus:has-text("Skipped by driver")');
       await page.waitForSelector('#effectSlots:has-text("FM5")');
       await page.click('#effectPlay');
       await page.waitForSelector('#effectPlay:has-text("Resume")');

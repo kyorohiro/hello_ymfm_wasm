@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseEffect,effectBank} from './sfx.js';
 import {cursor,step,parseSong} from './driver.js';
-import {advance,startClock,triggerEffect} from './clock.js';
+import {advance,startClock,triggerEffect,queueEffect} from './clock.js';
 import {fmProbe} from './demo.js';
 
 test('SFX header uses physical slots and can place a voice before the first instruction',()=>{
@@ -98,11 +98,12 @@ function requestFixture() {
   priority[1]=8;
   song.psg={sfxPriority:priority};
   const clock=startClock(song,()=>{});
-  function request(name,channel=5) {
+  function request(name,channel=5,enqueue=false,slot) {
     const fx=parseEffect(Uint8Array.of(0,0,1,1,128,channel,10,128,0,0,0x80,3,242),name+'.sfx');
+    if(enqueue) return queueEffect(clock,fx,effectBank([fx]),slot);
     return triggerEffect(clock,fx,effectBank([fx]));
   }
-  return {clock,request};
+  return {clock,request,enqueue:(name,channel,slot)=>request(name,channel,true,slot)};
 }
 
 test('priority blocks even a free slot, accepts equal rank, and clears at track END',()=>{
@@ -139,4 +140,46 @@ test('spin dash pitch saturates and the timeout is measured from the latest requ
   clock.frame++;
   request('E0');
   assert.equal(clock.effects.get('FM5').fm.transpose,0);
+});
+
+test('one request per interrupt even on priority rejection',()=>{
+  const {clock,enqueue}=requestFixture();
+  assert.equal(enqueue('A1',5),0);
+  assert.equal(enqueue('A2',4),1);
+  assert.equal(enqueue('A0',2),2);
+  assert.throws(()=>enqueue('A2',2),/full/);
+  advance(clock);
+  assert.deepEqual([...clock.effects.keys()],['FM5']);
+  advance(clock);
+  assert.deepEqual([...clock.effects.keys()],['FM5']);
+  assert.equal(clock.requests[2].effect.name,'A0.sfx');
+  advance(clock);
+  assert.deepEqual([...clock.effects.keys()],['FM5','FM3']);
+});
+
+test('host slots skip holes, accept replacement and favor refilled lower indices',()=>{
+  const {clock,enqueue}=requestFixture();
+  enqueue('A2',4,2);
+  enqueue('A2',5,1);
+  advance(clock);
+  assert.deepEqual([...clock.effects.keys()],['FM5']);
+  enqueue('A2',2,2);
+  enqueue('A2',4,0);
+  advance(clock);
+  assert.deepEqual([...clock.effects.keys()],['FM5','FM4']);
+  advance(clock);
+  assert.deepEqual([...clock.effects.keys()],['FM5','FM4','FM3']);
+  assert.throws(()=>enqueue('A2',5,3),/Invalid/);
+});
+
+test('bad queued effect reports its error without stopping playback or losing later requests',()=>{
+  const {clock,enqueue}=requestFixture();
+  const fx=parseEffect(Uint8Array.of(0,0,1,1,128,192,10,128,0,0,242));
+  let failure;
+  queueEffect(clock,fx,effectBank([fx]),0,(_,error)=>failure=error);
+  enqueue('A2',5);
+  advance(clock);
+  assert.match(failure.message,/PSG/);
+  advance(clock);
+  assert.ok(clock.effects.has('FM5'));
 });

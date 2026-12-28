@@ -7,7 +7,9 @@ export function mountEffects(root,getMusic,trigger) {
   const input=find('sfxFiles'), select=find('effect'), status=find('effectStatus');
   const body=root.querySelector('tbody');
   let effects=[],bank;
+  let requestVersion=0;
   function render() {
+    requestVersion++;
     const effect=effects[select.selectedIndex];
     if(!effect) return;
     body.replaceChildren();
@@ -60,8 +62,14 @@ export function mountEffects(root,getMusic,trigger) {
   const fire=find('triggerEffect');
   fire.onclick=()=>{
     try {
-      const name=trigger(effects[select.selectedIndex],bank);
-      status.textContent=name?'Triggered '+name:'Skipped by driver priority or repeat rule.';
+      const version=++requestVersion;
+      const effect=effects[select.selectedIndex];
+      const slot=trigger(effect,bank,(name,error)=>{
+        if(version!==requestVersion) return;
+        status.textContent=error ? error.message : name ? 'Triggered '+name :
+          'Skipped by driver priority or repeat rule. '+effect.name;
+      });
+      status.textContent='Queued '+effect.name+' · Slot '+slot;
     } catch(error) { status.textContent=error.message; }
   };
   input.onchange=async()=>{
