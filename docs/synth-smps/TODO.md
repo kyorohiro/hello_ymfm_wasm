@@ -23,6 +23,9 @@
   Source and Instructions accept note names. All 95 event codes round-trip
   on both FM and PSG. DAC keeps numeric drum codes.
   One-byte relocation passed stereo comparison over 173,258 frames.
-  Track creation and resizing the FM voice count remain future work.
+  Added FM and PSG track creation, FM voice duplication and removal of
+  unused trailing voices. Verified byte-identical duplicate/remove cycles
+  for 31 local banks and PSG playback from a driver-only import in both browsers.
+  Track removal and editing header parameters in Source remain future work.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

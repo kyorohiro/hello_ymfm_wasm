@@ -149,6 +149,28 @@ for (const engine of [chromium,webkit]) {
     await page.click('#listen');
     await page.waitForSelector('#play:has-text("Pause")');
     await page.click('#restart');
+    await page.click('#project');
+    await page.click('button:text-is("Duplicate as VOICE $01")');
+    assert.equal(await page.textContent('#path'),'fm/01.hex');
+    await page.click('button:text-is("Remove VOICE $01")');
+    await page.click('#files button:text-is("sequence.hex")');
+    await page.click('#sequenceModes button:text-is("Source")');
+    await page.click('button:text-is("+ PSG1")');
+    await page.click('button:text-is("+ FM2")');
+    assert.match(await page.inputValue('#editor'),/FM2:\s+VOICE \$00\s+END/);
+    assert.equal(await page.locator('#tracks button').count(),4);
+    if(process.argv[2]) {
+      await page.setInputFiles('#file',process.argv[2]+'/Z80Drv_0925_Final.bin');
+      await page.waitForSelector('#header:has-text("PSG bank loaded")');
+      await page.click('button:text-is("+ PSG1")');
+      const draft=await page.inputValue('#editor');
+      assert.match(draft,/PSG1:\s+END/);
+      await page.fill('#editor',draft.replace('PSG1:', 'PSG1: NOTE C2, 96'));
+      await page.click('#listen');
+      await page.waitForSelector('#play:has-text("Pause")');
+      await page.waitForFunction(()=>document.querySelector('#clock tbody tr:last-child td:nth-child(5)')?.textContent==='On');
+      await page.click('#restart');
+    }
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'passed');
   } finally { await browser.close(); }

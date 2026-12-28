@@ -169,6 +169,10 @@ byId('directory').onchange = byId('file').onchange = async e => {
         entries.push({path:file.name,read:async()=>new Uint8Array(await file.arrayBuffer())});
       }
     }
+    if(!entries.length && driverBytes && files.length===1) {
+      newTone(readPSG(driverBytes));
+      return;
+    }
     if (!entries.length || entries.length>512) throw Error('Select 1–512 SM2 files.');
     const psg=driverBytes && readPSG(driverBytes);
     const dac=driverBytes && samples.size===7 ? readDAC(driverBytes,samples) : null;
@@ -299,11 +303,12 @@ for(const id of Object.keys(views)) byId(id).onclick=()=>{
   if(id==='project' && clock) openProject();
 };
 let serial=0;
-byId('newProject').onclick=()=>{
-  sources.push({path:'Tone '+(++serial)+'.0000.sm2',read:()=>fmProbe(),newTone:true});
+byId('newProject').onclick=()=>newTone();
+function newTone(psg) {
+  sources.push({path:'Tone '+(++serial)+'.0000.sm2',read:()=>fmProbe(),newTone:true,psg});
   list(sources.length-1);
   byId('project').click();
-};
+}
 function openProject() {
   const source=sources[songs.selectedIndex];
   source.projects ??= new Map();
@@ -317,6 +322,29 @@ function openProject() {
   byId('workspace').hidden=false;
   files.replaceChildren();
   const modes=byId('sequenceModes');
+  function changeStructure(action) {
+    try {
+      const label=action();
+      source.modified=true;
+      song=project.song;
+      displaySong();
+      if(label) {
+        const pos=editor.value.lastIndexOf('    END');
+        editor.focus();
+        editor.setSelectionRange(pos,pos);
+        editor.scrollTop=editor.scrollHeight;
+        status.textContent=label+' added · insert events before END'+
+          (label.startsWith('PSG') && !song.psg?' · PSG playback needs the driver period table':'');
+      } else status.textContent='Selected '+project.selected;
+    } catch(error) { showError(error); }
+  }
+  function actionButton(title,action,disabled=false) {
+    const button=document.createElement('button');
+    button.textContent=title;
+    button.disabled=disabled;
+    button.onclick=()=>changeStructure(action);
+    modes.append(button);
+  }
   for(const [path,original] of project.files) {
     const sequence=path==='sequence.hex';
     let file=sequence && project.listing || original;
@@ -331,9 +359,9 @@ function openProject() {
       button.setAttribute('aria-pressed','true');
       project.selected=path;
       byId('path').textContent=path;
-      modes.hidden=!sequence;
+      modes.hidden=!sequence && !path.startsWith('fm/');
+      modes.replaceChildren();
       if(sequence) {
-        modes.replaceChildren();
         for(const label of ['','Source',...song.tracks.map(t=>t.label)]) {
           const mode=document.createElement('button');
           mode.textContent=label || 'Hex';
@@ -348,6 +376,16 @@ function openProject() {
           };
           modes.append(mode);
         }
+        if(project.listing?.label==='Source') {
+          const fm=song.bytes[2], psg=song.bytes[3];
+          if(fm && fm<7) actionButton('+ FM'+fm,()=>project.addTrack('FM'));
+          if(psg<3) actionButton('+ PSG'+(psg+1),()=>project.addTrack('PSG'));
+        }
+      } else if(path.startsWith('fm/')) {
+        const count=(song.base+song.bytes.length-song.voice)/25;
+        actionButton('Duplicate as VOICE $'+hex(count),project.duplicateVoice,count>=256);
+        if(count>1 && path==='fm/'+hex(count-1)+'.hex')
+          actionButton('Remove VOICE $'+hex(count-1),project.removeVoice);
       }
       const hint=file.hint ?? 'Keep byte lengths · shared edits affect all listed tracks';
       byId('hint').textContent=sequence && project.listing && project.listing.label!=='DAC'

@@ -39,10 +39,24 @@ export function disassembleSource(song,length) {
   return lines.join('\n');
 }
 
-export function assembleSource(song,length,text) {
+export function assembleSource(song,length,text,addTrack) {
   const {base,bytes,voice}=song;
   if(voice && voice!==base+length) throw Error('Cannot relocate an external or ambiguous FM bank.');
   const output=Array.from(bytes.subarray(0,headerSize(song)));
+  const tracks=song.tracks.map(t=>t.label);
+  if(addTrack) {
+    const fm=output[2], psg=output[3];
+    if(addTrack==='FM' && fm>0 && fm<7) {
+      if(fm===6 && song.dac) throw Error('FM6 replaces DAC. Keep this project at five FM tracks.');
+      output.splice(6+4*fm,0,0,0,0,0);
+      output[2]++;
+      tracks.splice(fm,0,'FM'+fm);
+    } else if(addTrack==='PSG' && psg<3) {
+      output.push(0,0,0,0,0,0);
+      output[3]++;
+      tracks.push('PSG'+(psg+1));
+    } else throw Error('No available '+addTrack+' slot.');
+  }
   const labels=new Map(), refs=[], sizes=new Map();
   const bank=bytes.subarray(length);
   const identifier=/^[A-Z_][A-Z_0-9]*$/;
@@ -82,9 +96,9 @@ export function assembleSource(song,length,text) {
     output[index+1]=value>>8;
   }
   let index=6;
-  for(const track of song.tracks) {
-    refs.push({name:track.label,index});
-    index+=track.label.startsWith('PSG')?6:4;
+  for(const name of tracks) {
+    refs.push({name,index});
+    index+=name.startsWith('PSG')?6:4;
   }
   for(const {name,index,line} of refs) {
     const target=labels.get(name);

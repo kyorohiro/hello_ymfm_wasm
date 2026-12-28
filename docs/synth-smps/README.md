@@ -30,12 +30,30 @@ preserves drafts. Opening a regular SM2 collection or closing the page discards 
 **Export SM2** writes applied sequence and FM bytes with the base in the
 filename. Original files on disk are untouched.
 
+### Add tracks and FM voices
+
+In **Source**, select **+ FM2** or **+ PSG1** to append the next channel.
+The new track starts silent. Insert events before its `END` and press
+**Apply & play**. FM tracks start with `VOICE $00` when a local bank exists.
+Adding a track immediately rebuilds header entries, branch addresses and
+the FM bank pointer. Save a ZIP first if you need the old layout or Hex comments.
+Apply or discard the sequence draft before changing the layout.
+
+- Up to three PSG channels are available. Open your own
+  `Z80Drv_0925_Final.bin` alone to start a new project with the PSG period
+  table and envelopes. Without that table PSG tracks can be edited but are silent.
+- FM6 replaces DAC. The editor blocks FM6 when a DAC bank is loaded.
+- Select `fm/00.hex` or another applied FM voice, then **Duplicate**.
+  Edit the new file and apply it. Use the displayed ID in Source, for example
+  `VOICE $01`. Only the last extra voice can be removed. A reachable FM
+  instruction referencing it blocks removal. IDs of other voices stay fixed.
+
 ### Add or remove instructions
 
 **New project** starts in **Source**. For imported music select
 **Project → sequence.hex → Source**. This view assembles all tracks in
 one address space. Each header entry needs its own label (such as
-`DAC:`, `FM1:` or `PSG1:`). The existing track count and order stay fixed.
+`DAC:`, `FM1:` or `PSG1:`). Use the add buttons to create header entries. Typing a label alone does not add a track.
 
 Use one instruction per line. Put a label before the instruction or on
 its own line. Names are case insensitive and accept letters, digits and

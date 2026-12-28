@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {assembleSource,disassembleSource} from './source.js';
-import {instructionView} from './instructions.js';
+import {instructionView,reachable} from './instructions.js';
 import {hex,parseSong} from './driver.js';
 
 const format = bytes => Array.from(bytes,b=>hex(b)).join(' ');
@@ -32,12 +32,12 @@ function voiceText(bytes) {
 // Each project owns its edits. Imported driver tables may be shared by many songs.
 export function createProject(original, samplePool) {
   const files=new Map();
-  const project={song:original,files,selected:'sequence.hex',apply,selectTrack,listing:null};
+  const project={song:original,files,selected:'sequence.hex',apply,selectTrack,addTrack,duplicateVoice,removeVoice,listing:null};
   const {voice,base,bytes,tracks}=original;
   let split=voice && voice<=base+bytes.length && tracks.every(t=>t.pc<voice) &&
     (base+bytes.length-voice)%25===0 ? voice-base : bytes.length;
-  function region(path,offset,end,hint,render) {
-    const text=render(bytes.subarray(offset,end),base+offset);
+  function region(path,offset,end,hint,render,input=bytes.subarray(offset,end)) {
+    const text=render(input,base+offset);
     const bankOffset=offset-split;
     files.set(path,{text,draft:text,hint,update(song,data) {
       const isSequence=offset===0;
@@ -91,6 +91,54 @@ export function createProject(original, samplePool) {
     }
     project.listing=label ? instructionView(project.song,label,split) : null;
   }
+  function requireCleanSequence() {
+    const current=project.listing ?? files.get('sequence.hex');
+    if(current.text!==current.draft) throw Error('Apply or discard the sequence draft first.');
+  }
+  function addTrack(kind) {
+    requireCleanSequence();
+    const song=project.song;
+    const label=kind+(kind==='FM'?song.bytes[2]:song.bytes[3]+1);
+    const source=project.source ?? disassembleSource(song,split);
+    const init=kind==='FM' && files.has('fm/00.hex')?'    VOICE $00\n':'';
+    const text=source+'\n\n'+label+':\n'+init+'    END';
+    const next=assembleSource(song,split,text,kind);
+    split=next.length;
+    project.song=next.song;
+    project.source=text;
+    const seq=files.get('sequence.hex');
+    seq.text=seq.draft=sequenceText(next.song.bytes.subarray(0,split),base);
+    project.selected='sequence.hex';
+    selectTrack('Source');
+    return label;
+  }
+  function changeBank(remove) {
+    requireCleanSequence();
+    const {bytes,voice,tracks}=project.song;
+    const count=(bytes.length-split)/25;
+    const last='fm/'+hex(count-1)+'.hex';
+    const file=files.get(project.selected);
+    if(!count || voice!==base+split || !project.selected.startsWith('fm/'))
+      throw Error('Select a local FM voice.');
+    if(file.draft!==file.text) throw Error('Apply or discard this voice draft first.');
+    if(remove) {
+      if(count===1 || project.selected!==last) throw Error('Only the last extra voice can be removed.');
+      for(const track of tracks.filter(t=>t.label.startsWith('FM'))) {
+        for(const row of reachable(project.song,track,voice).values())
+          if(row.op===0xef && row.raw[1]===count-1) throw Error(track.label+' uses VOICE $'+hex(count-1)+'.');
+      }
+    } else if(count>=256 || base+bytes.length+25>65536) throw Error('No space for another FM voice.');
+    const next=new Uint8Array(bytes.length+(remove?-25:25));
+    next.set(bytes.subarray(0,next.length));
+    if(!remove) next.set(readHex(file.text),bytes.length);
+    const parsed=parseSong(next,'',base);
+    project.song={...project.song,...parsed,origin:original.origin};
+    project.selected='fm/'+hex(remove?count-2:count)+'.hex';
+    if(remove) files.delete(last);
+    else region(project.selected,bytes.length,next.length,'FM voice · operator order 1, 3, 2, 4',voiceText,next.subarray(bytes.length));
+  }
+  function duplicateVoice() { changeBank(false); }
+  function removeVoice() { changeBank(true); }
   function apply() {
     const file=files.get(project.selected);
     const view=project.listing;
