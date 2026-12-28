@@ -38,6 +38,27 @@ a{color:#84d7cc}
 #files button{text-align:left;font:14px monospace}
 #editor{display:block;width:100%;height:42vh;background:#101820;color:#eef5ff;font:15px/1.65 monospace;padding:10px;border:1px solid #576979;border-radius:6px}
 @media(max-width:640px){#workspace{grid-template-columns:minmax(0,1fr)}#files{max-height:118px}}
+#voicePanel{container-type:inline-size}
+#editor[hidden]{display:none}
+#voicePanel .line{font:13px monospace}
+[data-common]{display:flex;gap:8px}
+[data-operators]>div{display:grid;grid-template-columns:54px repeat(10,minmax(0,1fr));gap:4px;align-items:end;padding:5px 0;border-bottom:1px solid #354552}
+#voicePanel .param-control{display:grid;grid-template-columns:1fr 2fr 1fr;background:#243641;border:1px solid #496175;border-radius:6px;overflow:hidden;text-align:center;min-width:0}
+[data-common] .param-control{width:106px}
+#voicePanel button{padding:3px;font-size:13px}
+#voicePanel .param-control button{padding:2px 0;background:transparent;border:0;font:14px/1.6 monospace}
+#voicePanel .param-control button:hover,#voicePanel .param-control .is-on{background:#32655f}
+#voicePanel .param-label{grid-column:1/-1;color:#aac5ce;font-size:12px}
+#voicePanel .param-value{cursor:ew-resize;touch-action:none}
+#voicePanel .is-boolean button{grid-column:1/-1;cursor:pointer}
+#voicePanel .curve{position:relative;margin:8px 0}
+#voicePanel canvas{display:block;width:100%;height:clamp(126px,19cqi,190px);touch-action:none}
+#voicePanel [data-envelope-handle]{position:absolute;transform:translate(-50%,-50%);border:none;background:transparent;width:24px;height:24px;cursor:move;touch-action:none}
+[data-envelope-readout]{font:13px monospace;color:#c7dadf}
+@container(max-width:800px){
+  [data-operators]>div{grid-template-columns:repeat(5,minmax(0,1fr))}
+  [data-operators] strong{grid-column:1/-1}
+}
 </style>
 <main>
 <header><h1>Tetorica <strong>MD</strong> Sound Driver Synth</h1>SMPS Z80 · Sonic 2 · Experimental</header>
@@ -58,6 +79,24 @@ a{color:#84d7cc}
 <div class="line"><strong id="path"></strong><button id="apply">Apply</button><button id="listen">Apply &amp; play</button><button id="revert">Discard draft</button><button id="saveProject">Save Project ZIP</button><button id="download">Export SM2</button></div>
 <div class="line" id="sequenceModes" aria-label="Sequence view" style="margin-top:8px"></div>
 <p id="hint"></p>
+<div id="voicePanel" hidden>
+<div class="line"><div data-common></div><span data-route></span></div>
+<div data-operators></div>
+<div class="line" style="margin-top:8px">
+<button data-envelope-operator="1">OP1</button>
+<button data-envelope-operator="2">OP2</button>
+<button data-envelope-operator="3">OP3</button>
+<button data-envelope-operator="4">OP4</button>
+<output data-envelope-readout></output>
+</div>
+<div class="curve">
+<canvas data-operator-envelope width="720" height="144" aria-label="Operator envelope guides"></canvas>
+<button data-envelope-handle="attack" aria-label="Attack"></button>
+<button data-envelope-handle="decay" aria-label="Decay"></button>
+<button data-envelope-handle="sustain" aria-label="Sustain"></button>
+<button data-envelope-handle="release" aria-label="Release"></button>
+</div>
+</div>
 <textarea id="editor" aria-labelledby="path" wrap="off" spellcheck="false" maxlength="5000000"></textarea>
 <p>Use ; for comments. Project ZIP includes drafts and loaded samples. SM2 includes applied sequence and FM edits only.</p>
 </div></section></div>

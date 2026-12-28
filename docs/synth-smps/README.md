@@ -30,6 +30,20 @@ preserves drafts. Opening a regular SM2 collection or closing the page discards 
 **Export SM2** writes applied sequence and FM bytes with the base in the
 filename. Original files on disk are untouched.
 
+### Edit an FM voice
+
+Choose `fm/00.hex` or another voice under **Files**. **Parameters** and
+**Hex** share one draft. Drag numbers sideways or click − / +. The view
+shows OP1 through OP4 in logical order. The 25-byte record stores OP1,
+OP3, OP2, OP4. Editing a field preserves other bits and Hex comments.
+Malformed drafts open in Hex so you can correct them or discard changes.
+
+Select an operator above the graph. Drag a point sideways to change rate,
+or vertically on attack and decay for TL and SL. Focus a point and use
+the arrow keys for fine edits. The curves show relative settings, not
+measured chip output. **Apply & play** restarts the sequence. You will hear
+a change when a track uses this VOICE number.
+
 ### Add tracks and FM voices
 
 In **Source**, select **+ FM2** or **+ PSG1** to append the next channel.

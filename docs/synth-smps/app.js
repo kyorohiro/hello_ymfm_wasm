@@ -8,6 +8,8 @@ import {readPSG} from './psg.js';
 import {audition} from './audio.js';
 import {manifestPath,exportProject,importProject} from './project_zip.js';
 import {createProject} from './project.js';
+import {voiceDraft} from './voice.js';
+import {mountVoice} from './voice_editor.js';
 import {probe,fmProbe} from './demo.js';
 
 const byId = id => document.getElementById(id);
@@ -309,6 +311,7 @@ function newTone(psg) {
   list(sources.length-1);
   byId('project').click();
 }
+let disposeVoice;
 function openProject() {
   const source=sources[songs.selectedIndex];
   source.projects ??= new Map();
@@ -359,6 +362,11 @@ function openProject() {
       button.setAttribute('aria-pressed','true');
       project.selected=path;
       byId('path').textContent=path;
+      disposeVoice?.();
+      disposeVoice=null;
+      const panel=byId('voicePanel');
+      panel.hidden=true;
+      editor.hidden=false;
       modes.hidden=!sequence && !path.startsWith('fm/');
       modes.replaceChildren();
       if(sequence) {
@@ -382,6 +390,17 @@ function openProject() {
           if(psg<3) actionButton('+ PSG'+(psg+1),()=>project.addTrack('PSG'));
         }
       } else if(path.startsWith('fm/')) {
+        for(const name of ['Parameters','Hex']) {
+          const mode=document.createElement('button');
+          mode.textContent=name;
+          mode.setAttribute('aria-pressed',String((name==='Hex')===!!project.voiceHex));
+          mode.onclick=()=>{
+            project.voiceHex=name==='Hex';
+            status.textContent='';
+            select();
+          };
+          modes.append(mode);
+        }
         const count=(song.base+song.bytes.length-song.voice)/25;
         actionButton('Duplicate as VOICE $'+hex(count),project.duplicateVoice,count>=256);
         if(count>1 && path==='fm/'+hex(count-1)+'.hex')
@@ -400,7 +419,25 @@ function openProject() {
         editor.value=file.draft=file.text;
         status.textContent='';
         mark();
+        if(!panel.hidden) select();
       };
+      if(path.startsWith('fm/') && !project.voiceHex) {
+        let draft;
+        try { draft=voiceDraft(file.draft); }
+        catch(error) {
+          project.voiceHex=true;
+          select();
+          showError(error);
+          return;
+        }
+        editor.hidden=true;
+        panel.hidden=false;
+        byId('hint').textContent='Drag values or use − / +. Select OP1–OP4 to edit its envelope guide. Apply to update the voice.';
+        disposeVoice=mountVoice(panel,draft,text=>{
+          editor.value=text;
+          editor.oninput();
+        });
+      }
     };
     button.onclick=()=>{ status.textContent=''; select(); };
     if(project.selected===path) select();

@@ -18,7 +18,7 @@ for (const engine of [chromium,webkit]) {
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',async route=>{
       const path = new URL(route.request().url()).pathname;
-      if (!/^\/(synth-smps|vgm_analyzer|js|generated)\/[a-z0-9_.]+$/.test(path)) return route.abort();
+      if (!/^\/(synth-smps|synth|vgm_analyzer|js|generated)\/[a-z0-9_.]+$/.test(path)) return route.abort();
       await route.fulfill({body:await readFile(new URL('../docs'+path,import.meta.url)),
         contentType:path.endsWith('.wasm')?'application/wasm':path.endsWith('.js')?'text/javascript':'text/html'});
     });
@@ -114,7 +114,22 @@ for (const engine of [chromium,webkit]) {
     await page.click('#sequenceModes button:text-is("Hex")');
     assert.match(await page.inputValue('#editor'),/B2 48/);
     await page.click('#files button:has-text("fm/00.hex")');
+    await page.waitForSelector('#voicePanel');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     const voice=await page.inputValue('#editor');
+    await page.click('[aria-label="Decrease Algorithm"]');
+    await page.click('[aria-label="Increase OP2 TL"]');
+    await page.click('[data-envelope-operator="2"]');
+    await page.waitForSelector('[data-envelope-operator="2"][aria-pressed=true]');
+    await page.locator('[data-envelope-handle="attack"]').press('ArrowRight');
+    assert.equal(await page.textContent('[aria-label="OP2 AR"]'),'30');
+    await page.click('#sequenceModes button:text-is("Hex")');
+    assert.match(await page.inputValue('#editor'),/^06[\s\S]*1F 1F 1E 1F[\s\S]*18 2F 39 40/);
+    await page.click('#sequenceModes button:text-is("Parameters")');
+    assert.equal(await page.textContent('[aria-label="OP2 TL"]'),'57');
+    await page.click('#revert');
+    assert.equal(await page.textContent('[aria-label="OP2 TL"]'),'56');
+    await page.click('#sequenceModes button:text-is("Hex")');
     await page.fill('#editor','XX');
     await page.click('#apply');
     assert.match(await page.textContent('#status'),/Line 1/);

@@ -26,6 +26,9 @@
   Added FM and PSG track creation, FM voice duplication and removal of
   unused trailing voices. Verified byte-identical duplicate/remove cycles
   for 31 local banks and PSG playback from a driver-only import in both browsers.
+  FM Parameters and Hex share a draft. Verified all 42 field edits and
+  reversals on 183 voices in 31 local files. Browser checks cover operator
+  selection, envelope key edits, Hex switching and discard.
   Track removal and editing header parameters in Source remain future work.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

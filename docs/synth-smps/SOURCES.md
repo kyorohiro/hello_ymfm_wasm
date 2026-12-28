@@ -230,3 +230,17 @@ use the same zero latch. These cases still need an independent reference.
 
 This compares logical data writes at interrupt resolution. It does not
 test address-only bus transactions or the cycle of each write.
+
+## FM voice editor
+
+The [field map](voice.js) follows the 25-byte record consumed by
+[commandFM and levels](fm.js) and the instrument loading reference above.
+The GUI reuses Tetorica's [number controls](../synth/synth_controls.js)
+and [operator envelope guides](../synth/synth_operator_envelope.js).
+The graph is an editing aid. SMPS track attenuation still applies at playback.
+
+Local round trip · For every fm/ file returned by createProject, toggle
+bit zero of each decoded field and restore the initial value. Compare
+all 25 bytes after each restoration. 7,686 comparisons passed across 31
+files. [Synthetic checks](voice.test.mjs) also verify reserved bits and
+distinct OP2 and OP3 YM2612 writes.
