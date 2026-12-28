@@ -51,7 +51,14 @@ for (const engine of [chromium,webkit]) {
     await page.check('#guide input');
     await page.click('#listen');
     await page.waitForSelector('#guide output:has-text("NOTE")');
+    await page.click('#play:has-text("Pause"):enabled');
+    await page.waitForSelector('#play:has-text("Resume")');
+    const pausedTime=await page.textContent('#time');
+    await page.waitForTimeout(100);
+    assert.equal(await page.textContent('#time'),pausedTime);
     await page.click('#play');
+    await page.waitForFunction(t=>document.querySelector('#time').textContent!==t,pausedTime);
+    await page.click('#play:has-text("Pause"):enabled');
     await page.waitForSelector('#play:has-text("Resume")');
     assert.match(await page.textContent('#guide output'),new RegExp('^L'+longSource.split('NOTE C3')[0].split('\n').length+' '));
     assert.ok(await page.locator('#editor').evaluate(el=>el.scrollTop>0 && el.style.backgroundImage.includes('gradient')));
@@ -620,6 +627,35 @@ for (const engine of [chromium,webkit]) {
     await page.click('#goUse');
     assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'PSG1 Envelope');
     assert.equal(await page.inputValue('[aria-label="PSG1 Envelope"]'),'1');
+    // Code-only edits must survive cancelling an SM2 import, even from another project.
+    await page.reload();
+    await page.click('#code');
+    await page.waitForSelector('#jsMonaco[data-ready=true]',{timeout:15000});
+    const ownCode='log("saved, never auto-run");';
+    await page.evaluate(text=>monaco.editor.getEditors()[0].setValue(text),ownCode);
+    await page.click('#newProject');
+    await page.click('[data-template="empty"]');
+    await page.waitForSelector('#guide');
+    const beforeImport=await page.inputValue('#songs');
+    let prompt='';
+    page.once('dialog',async dialog=>{prompt=dialog.message();await dialog.dismiss();});
+    await page.setInputFiles('#file',{name:'replacement.0000.sm2',mimeType:'application/octet-stream',buffer:Buffer.from(fmProbe())});
+    await page.waitForSelector('#open:enabled');
+    assert.match(prompt,/Replace all/);
+    assert.equal(await page.inputValue('#songs'),beforeImport);
+    await page.selectOption('#songs',{index:1});
+    await page.click('#code');
+    assert.equal(await page.inputValue('#jsSource'),ownCode);
+    const codeDownload=page.waitForEvent('download');
+    await page.click('#saveProject');
+    const savedCode=await codeDownload;
+    await page.setInputFiles('#file',{name:savedCode.suggestedFilename(),mimeType:'application/zip',
+      buffer:await readFile(await savedCode.path())});
+    await page.waitForFunction(()=>document.querySelector('#songs').selectedIndex===3);
+    await page.click('#code');
+    assert.equal(await page.evaluate(()=>monaco.editor.getEditors()[0].getValue()),ownCode);
+    assert.equal(await page.textContent('#jsState'),'Idle');
+    assert.equal(await page.textContent('#jsLog'),'');
     // A missing local Monaco bundle must not block editing or live playback.
     await page.route('**/vs/loader.js',route=>route.abort());
     await page.reload();

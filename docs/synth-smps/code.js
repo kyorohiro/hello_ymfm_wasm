@@ -20,7 +20,7 @@ liveLoop("lead", async () => {
 export function mountCode({volume,mix,pause,renderClock}) {
   const get=id=>document.getElementById(id);
   const editor=get('jsSource'),log=get('jsLog'),state=get('jsState');
-  let project,session;
+  let project,session,onEdit;
   function report(line){ log.textContent=(log.textContent+line+'\n').slice(-4096); log.scrollTop=log.scrollHeight; }
   function stop() {
     if(!session) return;
@@ -113,14 +113,19 @@ export function mountCode({volume,mix,pause,renderClock}) {
     s.runtime.apply(editor.value).catch(e=>{if(s===session) report(e.message);});
   };
   const view=codeEditor(editor,()=>project.files.keys(),
-    apply=>get(apply?'jsApply':'jsRun').click(),()=>{project.code=editor.value;});
-  return {stop,show:view.show,get active(){return !!session;},bind(p) {
+    apply=>get(apply?'jsApply':'jsRun').click(),()=>{
+      if(project.code===editor.value) return;
+      project.code=editor.value;
+      onEdit();
+    });
+  return {stop,show:view.show,get active(){return !!session;},bind(p,changed) {
     if(project!==p) {
       log.textContent='';
       state.textContent='Idle';
     }
     const reset=project!==p;
     project=p;
+    onEdit=changed;
     p.code??=starter;
     view.set(p.code,reset);
     get('code').disabled=false;

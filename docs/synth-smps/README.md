@@ -441,8 +441,12 @@ Tracks with undecodable branches can still be examined in Hex.
 
 ### Save and reopen one project
 
-Choose **Save Project ZIP** to keep the current song including PSG and DAC.
-Use **Open .sm2 / ZIP…** with just that archive to append a separate project
+Choose **Save Project ZIP** to keep the current song, PSG, DAC, index.js
+and unfinished edits. **Export SM2** saves the applied sequence and FM
+bank only. Opening a regular SM2 collection asks before replacing edited
+projects, including projects where only index.js changed. Cancel to keep
+all projects and save the ones you need before continuing.
+Use **Open .sm2 / ZIP / driver…** with just that archive to append a separate project
 and return to its selected file. The last applied version plays even if a
 draft contains a syntax error. Other songs and alternate bases are separate.
 

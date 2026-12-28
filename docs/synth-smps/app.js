@@ -731,7 +731,7 @@ function openProject() {
   js.textContent='index.js';
   js.onclick=()=>showView('code');
   files.prepend(js);
-  code.bind(project);
+  code.bind(project,()=>{source.modified=true;});
   keyboard.bind(project,buttons);
   selectInitial?.();
   const apply=listen=>{
