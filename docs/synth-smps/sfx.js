@@ -44,5 +44,5 @@ export function effectBank(effects) {
     if(!region) throw Error('Missing SFX data at $'+hex(pc,4)+'. Open related .sfx files together.');
     return region;
   }
-  return {regionAt,offset:pc=>regionAt(pc).offset(pc)};
+  return {regionAt,ringLeft:regions.find(r=>/^ce\.sfx$/i.test(r.name)),offset:pc=>regionAt(pc).offset(pc)};
 }

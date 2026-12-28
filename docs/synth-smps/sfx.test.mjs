@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseEffect,effectBank} from './sfx.js';
-import {cursor,step} from './driver.js';
+import {cursor,step,parseSong} from './driver.js';
+import {advance,startClock,triggerEffect} from './clock.js';
+import {fmProbe} from './demo.js';
 
 test('SFX header uses physical slots and can place a voice before the first instruction',()=>{
   const fx=parseEffect(Uint8Array.of(10,128,2,1,128,5,35,128,251,9,...new Uint8Array(25),242));
@@ -35,4 +37,56 @@ test('invalid SFX headers, duplicate hardware slots and truncated commands are r
   assert.throws(()=>parseEffect(Uint8Array.of(0,0,1,2,128,192,16,0,0,0,128,224,16,0,0,0,242)),/slot/);
   const fx=parseEffect(Uint8Array.of(0,0,1,1,128,2,10,0,0,0,248));
   assert.throws(()=>step(effectBank([fx]),cursor(fx.tracks[0])),/Truncated/);
+});
+
+
+test('FM override advances BGM silently, restores its current voice and waits for the next note',()=>{
+  const patch=fmProbe().slice(-25);
+  const song=parseSong(Uint8Array.of(32,0,4,0,1,128,
+    22,0,0,0,22,0,0,0,22,0,0,0,23,0,0,0,242,239,0,0x94,1,0x95,2,0x96,1,242,...patch));
+  const writes=[];
+  const clock=startClock(song,(r,v,p)=>writes.push([r,v,p]));
+  advance(clock);
+  const track=clock.tracks.at(-1);
+  const fx=parseEffect(Uint8Array.of(15,128,1,1,128,2,10,128,0,0,239,0,0x90,2,242,...patch));
+  triggerEffect(clock,fx,effectBank([fx]));
+  advance(clock);
+  assert.equal(clock.effects.size,1);
+  writes.length=0;
+  advance(clock);
+  assert.equal(track.event,0x95);
+  assert.deepEqual(writes,[]);
+  advance(clock);
+  assert.equal(clock.effects.size,0);
+  assert.equal(track.fm.key,false);
+  assert.deepEqual(writes.slice(0,2),[[40,2,0],[0xb2,7,0]]);
+  assert.ok(!writes.some(([r,v])=>r===40 && v===242));
+  advance(clock);advance(clock);advance(clock);
+  assert.equal(track.fm.key,true);
+});
+
+test('PSG3 noise returns on END independently of the music tempo',()=>{
+  const song=parseSong(Uint8Array.of(0,0,0,3,1,128,
+    24,0,0,0,0,0,24,0,0,0,0,0,25,0,0,0,0,0,242,243,231,129,8,242));
+  song.psg={periods:[64]};
+  const writes=[];
+  const clock=startClock(song,null,v=>writes.push(v));
+  advance(clock);
+  clock.tempo=0;
+  const fx=parseEffect(Uint8Array.of(0,0,1,1,128,192,10,128,0,0,129,1,242));
+  triggerEffect(clock,fx,effectBank([fx]));
+  writes.length=0;
+  advance(clock);
+  assert.deepEqual(writes.slice(0,2),[223,255]);
+  advance(clock);
+  assert.deepEqual(writes.slice(-2),[223,231]);
+  assert.equal(clock.tracks[2].wait,8);
+  assert.equal(clock.effects.size,0);
+});
+
+test('missing PSG bank rejects a multi-channel request before taking an FM slot',()=>{
+  const fx=parseEffect(Uint8Array.of(0,0,1,2,128,5,16,128,0,0,128,192,16,128,0,0,242));
+  const clock=startClock(parseSong(fmProbe()),()=>{});
+  assert.throws(()=>triggerEffect(clock,fx,effectBank([fx])),/PSG/);
+  assert.equal(clock.effects.size,0);
 });

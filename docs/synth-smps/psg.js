@@ -14,7 +14,10 @@ export function readPSG(bytes) {
     if(end<start) throw Error('Unterminated PSG envelope');
     envelopes.push(bytes.slice(start,end));
   }
-  return {periods,envelopes};
+  // Some noise effects index past the nominal table. Only the low
+  // address byte changes. Keep these reads local to the supplied driver.
+  const overflow=Array.from({length:10},(_,i)=>view.getUint16(0x300+((0x59+2*(70+i))&255),true));
+  return {periods,envelopes,overflow};
 }
 
 export function initPSG(t,bank,write) {
@@ -41,7 +44,7 @@ export function commandPSG(p,{op,raw}) {
     case 0xf0: p.enabled=true; p.mod=raw; restartMod(p); break;
     case 0xf1: p.enabled=true; break;
     case 0xf2: mute(p); break;
-    case 0xf3: p.latch=0xe0; p.write(a); break;
+    case 0xf3: p.noise=a; p.latch=0xe0; p.write(a); break;
     case 0xf4: p.enabled=false; break;
     case 0xf5: p.voiceId=a; break;
   }
@@ -79,7 +82,8 @@ export function updatePSG(t,trigger) {
       return;
     }
     const i=(t.event-129+p.transpose)&127;
-    p.period=p.bank.periods[i];
+    p.period=p.bank.periods[i] ?? p.bank.overflow?.[i-70];
+    if(p.period&0x8000) { p.key=false; return; }
     if(p.period==null) throw Error(t.label+' pitch outside PSG table: '+i);
     p.key=true;
     pitch(p);

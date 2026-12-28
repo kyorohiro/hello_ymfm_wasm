@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {reachable} from './instructions.js';
 import {cursor, step} from './driver.js';
 
 import {initDAC,triggerDAC,estimateDACPause} from './dac.js';
-import {initFM, commandFM, updateFM} from './fm.js';
+import {readVoice,initFM, commandFM, updateFM} from './fm.js';
 
 import {initPSG,commandPSG,updatePSG} from './psg.js';
 
@@ -34,7 +35,7 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
     if(psg) writePSG=value=>{ dac.psgWrites++; psg(value); };
   }
   return {
-    song, write, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
+    song, write, writePSG, effects:new Map(), dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
       ...cursor(t), fm:write && initFM(t), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
@@ -42,62 +43,133 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
   };
 }
 
-// One retail music update, excluding PAL compensation and SFX.
+// One retail music update, excluding PAL compensation.
 // No carry means TempoWait's increment cancels the track decrement.
 export function advance(clock) {
   if (clock.ended) return;
   if(clock.dac) clock.dac.fmWrites=clock.dac.psgWrites=clock.dac.pauseCycles=0;
   clock.frame++;
+  if(clock.muteNoiseSlot) {
+    clock.writePSG(0xdf);
+    clock.writePSG(0xff);
+    clock.muteNoiseSlot=false;
+  }
   const sum = clock.accumulator + clock.tempo;
   clock.accumulator = sum & 255;
   const carry = sum >= 256;
   if (carry) clock.ticks++;
-  for (const track of clock.tracks) {
-    if (track.stopped) continue;
-    if (carry) track.wait = (track.wait - 1) & 255;
-    if (!carry || track.wait) {
-      if (track.fm) updateFM(track,clock.write,false);
-      if (track.psg) updatePSG(track,false);
-      continue;
-    }
-    if (track.fm) track.fm.hold=false;
-    if (track.psg) track.psg.hold=false;
-    for (let budget=1024; ; budget--) {
-      if (!budget) throw Error(track.label+' exceeded the per-tick instruction limit');
-      const row = step(clock.song,track);
-      const {op,raw} = row;
-      track.last = row;
-      track.lastFrame = clock.frame;
-      if (clock.dac && track.label==='DAC' && op===0xe0) clock.write(0xb6,raw[1],1);
-      if (track.fm) commandFM(clock.song,track,row,clock.write);
-      if (track.psg) commandPSG(track.psg,row);
-      if (op === 0xe4) {
-        clock.ended = true;
-        clock.restore = true;
-        // Restore only the shared output mode. Resuming the prior song
-        // requires its saved tracks, which the standalone player lacks.
-        if(clock.dac) {
-          // The Z80 can still feed $2A after $2B disconnects the DAC.
-          clock.write(0x2b,clock.previousDAC ? 128 : 0,0);
-        }
-        return;
-      }
-      if (track.stopped) break;
-      if (op < 0xe0) {
-        if (op >= 128) track.event = op;
-        const duration = op < 128 ? op : raw[1];
-        if (duration !== undefined) track.saved = duration * track.divider & 255;
-        track.wait = track.saved;
-        if (clock.dac && track.label==='DAC') triggerDAC(clock.dac,track.event);
-        if (track.fm) updateFM(track,clock.write,true);
-        if (track.psg) updatePSG(track,true);
-        break;
-      }
-      if (op === 0xe5) track.divider = raw[1];
-      if (op === 0xea) clock.tempo = raw[1];
-      if (op === 0xeb) for (const t of clock.tracks) t.divider = raw[1];
-    }
+  for(const track of clock.tracks) {
+    const overridden=clock.effects.has(track.label);
+    if(track.psg) track.psg.write=overridden?silent:clock.writePSG;
+    updateTrack(clock,track,carry,clock.song,overridden?silent:clock.write);
+    if(clock.restore) return;
+  }
+  // SFX slots update after music, even on frames without a tempo carry.
+  for(const label of slots) {
+    const fx=clock.effects.get(label);
+    if(!fx) continue;
+    updateTrack(clock,fx,true,fx.song,clock.write);
+    if(fx.stopped) releaseSlot(clock,label);
   }
   if(clock.dac?.active) clock.dac.pauseCycles=estimateDACPause(clock,carry);
-  clock.ended = clock.tracks.every(t=>t.stopped);
+  clock.ended = !clock.effects.size && clock.tracks.every(t=>t.stopped);
+}
+
+function updateTrack(clock,track,carry,song,write) {
+  if (track.stopped) return;
+  if (carry) track.wait = (track.wait - 1) & 255;
+  if (!carry || track.wait) {
+    if (track.fm) updateFM(track,write,false);
+    if (track.psg) updatePSG(track,false);
+    return;
+  }
+  if (track.fm) track.fm.hold=false;
+  if (track.psg) track.psg.hold=false;
+  for (let budget=1024; ; budget--) {
+    if (!budget) throw Error(track.label+' exceeded the per-tick instruction limit');
+    const row = step(song,track);
+    const {op,raw} = row;
+    track.last = row;
+    track.lastFrame = clock.frame;
+    if (clock.dac && track.label==='DAC' && op===0xe0) write(0xb6,raw[1],1);
+    if (track.fm) commandFM(song,track,row,write);
+    if (track.psg) commandPSG(track.psg,row);
+    if (op === 0xe4) {
+      clock.ended = true;
+      clock.restore = true;
+      // Restore only the shared output mode. Resuming the prior song
+      // requires its saved tracks, which the standalone player lacks.
+      if(clock.dac) {
+        // The Z80 can still feed $2A after $2B disconnects the DAC.
+        write(0x2b,clock.previousDAC ? 128 : 0,0);
+      }
+      return;
+    }
+    if (track.stopped) break;
+    if (op < 0xe0) {
+      if (op >= 128) track.event = op;
+      const duration = op < 128 ? op : raw[1];
+      if (duration !== undefined) track.saved = duration * track.divider & 255;
+      track.wait = track.saved;
+      if (clock.dac && track.label==='DAC') triggerDAC(clock.dac,track.event);
+      if (track.fm) updateFM(track,write,true);
+      if (track.psg) updatePSG(track,true);
+      break;
+    }
+    if (op === 0xe5) track.divider = raw[1];
+    if (op === 0xea) clock.tempo = raw[1];
+    if (op === 0xeb) for (const t of clock.tracks) t.divider = raw[1];
+  }
+}
+
+const slots=['FM3','FM4','FM5','PSG1','PSG2','PSG3'];
+const silent=()=>{};
+
+// An accepted effect request. No emulation of the host priority queue.
+export function triggerEffect(clock,effect,bank) {
+  if(clock.ended) throw Error('Start music before triggering an effect.');
+  const ring=bank.ringLeft && /^b5\.sfx$/i.test(effect.name);
+  if(ring && !clock.ringRight) effect=bank.ringLeft;
+  const song={...bank,initialTL:clock.song.initialTL};
+  const tracks=effect.tracks.map(t=>{
+    const fm=initFM(t);
+    if(fm && !clock.write) throw Error('FM output unavailable.');
+    if(!fm && (!clock.song.psg || !clock.writePSG))
+      throw Error('Open the music with Z80Drv_0925_Final.bin for PSG effects.');
+    // Resolve shared references before overriding any music slot.
+    const rows=reachable(song,t,65536);
+    for(const {op,raw} of rows.values()) {
+      if(op===0xef && fm) {
+        const region=bank.regionAt(effect.voice);
+        Object.assign(song,{bytes:region.bytes,base:region.base,voice:effect.voice});
+        readVoice(song,raw[1]);
+      }
+      if(op===0xf5 && !fm && raw[1] && !clock.song.psg.envelopes[raw[1]])
+        throw Error('Missing PSG envelope '+raw[1]);
+      if([0xe4,0xea,0xeb].includes(op)) throw Error('Unsupported global command in SFX.');
+    }
+    const psg=initPSG({...t,envelope:0},clock.song.psg,clock.writePSG);
+    return {...cursor(t),song,fm,psg,divider:effect.divider,wait:1,saved:0,event:null};
+  });
+  if(ring) clock.ringRight=!clock.ringRight;
+  for(const track of tracks) {
+    if(track.label==='PSG3') clock.muteNoiseSlot=true;
+    clock.effects.set(track.label,track);
+  }
+  return effect.name;
+}
+
+function releaseSlot(clock,label) {
+  clock.effects.delete(label);
+  const t=clock.tracks.find(t=>t.label===label);
+  if(t?.fm) {
+    t.fm.key=false;
+    if(t.fm.voice) commandFM(clock.song,t,{op:0xef,raw:[0xef,t.fm.voiceId]},clock.write);
+  }
+  if(t?.psg) {
+    t.psg.key=false;
+    t.psg.level=15;
+    t.psg.write=clock.writePSG;
+    if(t.psg.latch===0xe0) clock.writePSG(t.psg.noise);
+  }
 }

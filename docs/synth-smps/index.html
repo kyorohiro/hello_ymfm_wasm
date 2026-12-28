@@ -188,10 +188,14 @@ a{color:#84d7cc}
 <select id="effect" aria-label="Sound effect" disabled></select>
 <button id="resetEffect" disabled>Reset tracks</button>
 </div>
+<div class="line">
+<button id="effectPlay">Play BGM</button><button id="effectStop" disabled>Stop</button>
+<button id="triggerEffect" disabled>Trigger SFX</button><output id="effectSlots"></output>
+</div>
 <p id="effectHeader">Select files together from SFX_Final to resolve shared tracks and voices.</p>
 <div class="scroll"><table><thead><tr><th>Channel</th><th>Slot</th><th>In BGM</th><th>Start</th><th>Source</th><th>Transpose</th><th>Att.</th><th>Next instruction</th><th>Trace</th></tr></thead><tbody></tbody></table></div>
 <p role="status" id="effectStatus"></p>
-<p>Step follows one channel silently. In BGM marks channels present in the selected music header. An accepted effect takes over those slots until its tracks end. This view does not simulate priority or playback.</p>
+<p>Step follows one channel silently. In BGM marks channels present in the selected music header. An accepted effect takes over those slots until its tracks end. Start BGM, then trigger an effect. Open music with Z80Drv_0925_Final.bin for PSG. Requests bypass priority.</p>
 </section>
 <p>Use uncompressed Sonic 2 final music files. If the estimated base is wrong, enter the four-digit Z80 address and reload. <a href="SOURCES.md">Research notes</a></p>
 </main>

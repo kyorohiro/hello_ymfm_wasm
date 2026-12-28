@@ -336,9 +336,37 @@ All 81 matched. The static walker found a reachable END for each of 118
 entries (FM3/4/5 = 5/20/60, PSG1/2/3 = 2/4/27). This does not prove every
 execution terminates. No reference data is bundled.
 
-Static reading only, pending Z80 trace verification: accepted effects mark
+Accepted effects mark
 the corresponding BGM slots overridden. At normal effect END the driver
 marks the music track resting, clears its override and restores FM voice
 settings or the saved PSG3 noise setting where applicable. Do not assume
-immediate retrigger of the interrupted note. Priority, special pitch offsets
-and runtime interaction are not simulated by the inspector.
+immediate retrigger of the interrupted note. The silent inspector steps
+individual tracks independently of the live player.
+
+### Single-request playback
+
+Rebuild the Z80 helper from `scripts/smps_z80_reference.c`, then run
+
+    node scripts/check_smps_sfx.mjs /path/to/SFX_Final /path/to/final-rom.zip /path/to/helper
+
+Keep the final driver and music folders beside SFX_Final. Each test starts
+BGM $81 afresh and injects one request ($A0–$F0) at IRQ 30. The helper
+records the dispatched table entry. From IRQ 30 through 600 inclusive,
+81/81 dispatches matched, all effects ended, and 193,001 YM2612 (excluding
+DAC data $2A) and PSG writes matched by interrupt, port, register, value
+and order. This does not establish CPU cycle timing or audio equivalence.
+
+Pinned Sonic Retro driver observations
+
+- [Update order](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L411-L494).
+  FM3–5 and PSG1–3 effects advance after music, even without a music tempo carry.
+- [PSG index](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1175-L1208).
+  $A2, $B6 and $EE reach beyond the usual 70 entries. Live playback reads
+  through index 79 from the supplied driver. Reopen the driver if a saved
+  project only contains the standard pitch table.
+- [Special requests](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L2116-L2175).
+  With both files available, $B5 alternates starting at $CE. Only the first
+  request was checked here. Repeated Gloop and spin dash handling, queue
+  and priority arbitration remain open.
+- [Effect voice pointer](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3270-L3304).
+  FM effects use their own voice source during takeover.

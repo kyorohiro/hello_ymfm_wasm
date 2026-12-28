@@ -79,7 +79,7 @@ byId('step').onclick = () => {
 async function load() {
   pause();
   clock = null;
-  refreshEffects();
+  effects.render();
   byId('workspace').hidden=true;
   renderClock();
   const token = ++revision;
@@ -119,7 +119,7 @@ function displaySong() {
     byId('tracks').append(button);
   }
   resetClock();
-  refreshEffects();
+  effects.render();
   byId('reset').disabled = false;
   selectTrack(song.tracks.find(t=>t.label==='FM1') ?? song.tracks[0]);
   if(!byId('projectPanel').hidden) openProject();
@@ -255,6 +255,10 @@ function renderClock() {
   play.textContent=busy?'Loading…':!player?(clock && song.dac?'Play FM + PSG + DAC':clock && song.psg?'Play FM + PSG':'Play FM'):paused?'Resume':'Pause';
   for (const id of ['run','frame']) byId(id).disabled = !!player || !clock || clock.ended;
   byId('restart').disabled = !clock;
+  byId('effectPlay').disabled=play.disabled;
+  byId('effectPlay').textContent=busy?'Loading…':!player?'Play BGM':paused?'Resume':'Pause';
+  byId('effectStop').disabled=!player;
+  effects.sync(!!player && !paused && !busy,clock?.slots);
   byId('time').textContent = clock ? 'Frame '+clock.frame+' · Tick '+clock.ticks+
     ' · Tempo $'+hex(clock.tempo)+' · Acc $'+hex(clock.accumulator)+
     (clock.restore ? ' · Restore requested' : clock.ended ? ' · Halted' : '') : '';
@@ -302,10 +306,12 @@ byId('run').onclick = () => {
 };
 byId('frame').onclick = () => { pause(); frame(); };
 byId('restart').onclick = resetClock;
-const refreshEffects=mountEffects(byId('effectPanel'),()=>clock?song:null);
+const effects=mountEffects(byId('effectPanel'),()=>clock?song:null,(fx,bank)=>player.trigger(fx,bank));
+byId('effectPlay').onclick=()=>play.click();
+byId('effectStop').onclick=()=>byId('restart').click();
 const views={effects:'effectPanel',monitor:'clock',inspect:'inspection',project:'projectPanel'};
 for(const id of Object.keys(views)) byId(id).onclick=()=>{
-  pause();
+  if(!player || !['effects','monitor'].includes(id)) pause();
   for(const [tab,panel] of Object.entries(views)) {
     byId(panel).hidden=id!==tab;
     byId(tab).setAttribute('aria-pressed',String(id===tab));

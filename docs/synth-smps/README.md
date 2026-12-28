@@ -13,7 +13,14 @@ music project. **In BGM** compares hardware slots with the selected song
 header. It does not indicate whether a note is sounding. **Source** names
 the file containing the entry point. A different name indicates shared code.
 Use **Step** on a row to follow that channel silently, or **Reset tracks**
-to return to all entry points. No SFX audio or live takeover yet.
+to return to all entry points.
+
+Load a local music project with its FM voices and `Z80Drv_0925_Final.bin`
+for PSG. In **SFX**, start **Play BGM**, then press **Trigger SFX**.
+Watch the active slots while the effect borrows channels from the song.
+The song advances behind the effect. On return, listen for the next music
+note. Triggering a second effect currently replaces overlapping slots
+without checking driver priority.
 
 The base is estimated for final rips. A filename ending in `.HHHH.sfx`
 supplies a hexadecimal Z80 address instead. Keep files from different

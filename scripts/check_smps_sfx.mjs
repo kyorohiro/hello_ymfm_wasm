@@ -42,3 +42,53 @@ for(const effect of effects) {
   }
 }
 console.log(totals);
+
+// Optional Z80 trace comparison for a fixed BGM and request interrupt.
+if(process.argv[4]) {
+  const {spawnSync}=await import('node:child_process');
+  const {parseSong}=await import('../docs/synth-smps/driver.js');
+  const {readPSG}=await import('../docs/synth-smps/psg.js');
+  const {startClock,advance,triggerEffect}=await import('../docs/synth-smps/clock.js');
+  const root=join(folder,'..');
+  const driver=await readFile(join(root,'Z80Drv_0925_Final.bin'));
+  const id=129, entry=driver[0x11f5];
+  const prefix=(entry&128?'2-':'1-')+(entry&31).toString(16).toUpperCase().padStart(2,'0');
+  const name=(await readdir(root)).find(n=>n.startsWith(prefix)&&n.endsWith('.sm2'));
+  const bytes=await readFile(join(root,name));
+  const music=parseSong(bytes,name);
+  music.psg=readPSG(driver);
+  music.initialTL=driver.slice(0,4);
+  const input=Buffer.concat([driver,rom,bytes]);
+  let matched=0,finished=0,writes=0;
+  for(const fx of effects) {
+    const when=30, frames=600;
+    let dispatch,selected;
+    const run=spawnSync(process.argv[4],[id,frames,music.base,0,parseInt(fx.name,16),when].map(String),{input,maxBuffer:16*1024*1024});
+    assert.equal(run.status,0);
+    const ref=[],actual=[],buf=run.stdout;
+    for(let i=0;i<buf.length;i+=9){
+      const f=buf.readUInt16LE(i),p=buf[i+2],r=buf[i+3];
+      if(p===5) dispatch=buf[i+4];
+      if(f>=when && f<=frames && p<=2 && r!==42) ref.push([f,p,r,buf[i+4]]);
+    }
+    let clock;
+    const emit=(r,v,p)=>{if(clock?.frame>=when && r!==42) actual.push([clock.frame,p,r,v]);};
+    clock=startClock(music,emit,v=>emit(0,v,2));
+    try {
+      for(let i=0;i<frames;i++){
+        if(i===when-1) selected=triggerEffect(clock,fx,bank);
+        advance(clock);
+      }
+      assert.equal(parseInt(selected,16),dispatch);
+      writes+=ref.length;
+      if(!clock.effects.size) finished++;
+      const diff=ref.findIndex((row,i)=>row.some((v,j)=>actual[i]?.[j]!==v));
+      if(diff<0 && ref.length===actual.length) matched++;
+      else console.log(fx.name,diff,ref.length,actual.length,ref[diff]?.slice(0,3),actual[diff]?.slice(0,3));
+    } catch(error){console.log(fx.name,error.message);}
+  }
+  console.log({matched,finished,writes});
+  assert.ok(writes>0);
+  assert.equal(finished,effects.length);
+  assert.equal(matched,effects.length);
+}

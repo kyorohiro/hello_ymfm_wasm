@@ -2,7 +2,7 @@
 import {cursor,decode,hex,step} from './driver.js';
 import {parseEffect,effectBank} from './sfx.js';
 
-export function mountEffects(root,getMusic) {
+export function mountEffects(root,getMusic,trigger) {
   const find=id=>root.querySelector('#'+id);
   const input=find('sfxFiles'), select=find('effect'), status=find('effectStatus');
   const body=root.querySelector('tbody');
@@ -57,6 +57,12 @@ export function mountEffects(root,getMusic) {
   }
   select.onchange=find('resetEffect').onclick=render;
   find('openEffects').onclick=()=>input.click();
+  const fire=find('triggerEffect');
+  fire.onclick=()=>{
+    try {
+      status.textContent='Triggered '+trigger(effects[select.selectedIndex],bank);
+    } catch(error) { status.textContent=error.message; }
+  };
   input.onchange=async()=>{
     const files=Array.from(input.files);
     input.value='';
@@ -71,9 +77,16 @@ export function mountEffects(root,getMusic) {
       bank=loaded;
       select.replaceChildren(...effects.map(e=>new Option(e.name)));
       select.disabled=find('resetEffect').disabled=false;
+      fire.disabled=!playing;
       render();
     } catch(error) { status.textContent=error.message; }
     finally { find('openEffects').disabled=false; }
   };
-  return render;
+  let playing=false;
+  function sync(enabled,slots) {
+    playing=enabled;
+    fire.disabled=!playing || !bank;
+    find('effectSlots').textContent=slots?.length?'SFX · '+slots.join(' + '):'';
+  }
+  return {render,sync};
 }

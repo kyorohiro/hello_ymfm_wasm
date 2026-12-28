@@ -42,6 +42,7 @@
 - M6 · SFX header parsing, cross-file entry resolution, BGM slot comparison
   and silent instruction stepping implemented. All 81 final files matched
   local ROM pointers and bytes. All 118 track graphs reach an END.
-  Next compare Z80 takeover, channel writes and restoration with BGM,
-  including PSG3 noise, simultaneous slots and priority. Audio pending.
+  Live takeover and restoration implemented. [Single-request checks](SOURCES.md#single-request-playback)
+  matched all 81 effects over BGM $81. Next compare repeated and overlapping
+  requests, priority, queue handling, ring alternation, Gloop and spin dash.
 - M7 · JavaScript instruments, keyboard and original project templates.
