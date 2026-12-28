@@ -14,6 +14,7 @@ tone.psg={periods:Array(70).fill(254),envelopes:[null,...Array.from({length:13},
 const samples=new Map([129,130].map(id=>[id,Uint8Array.from({length:4096},(_,i)=>128+(i%16-8)*id/32)]));
 tone.dac=new Map(Array.from({length:17},(_,i)=>[129+i,{id:129,delay:255,pcm:samples.get(129)}]));
 const testProject=createProject(tone,samples);
+testProject.addTrack('PSG');
 testProject.selected='psg/01.hex';
 const zip = createStoredZipBytes([
   {name:'test/demo.0000.sm2',data:probe},
@@ -73,6 +74,12 @@ for (const engine of [chromium,webkit]) {
     await page.click('#backSequence');
     assert.equal(await page.inputValue('#editor'),initial+'\n; draft');
     assert.equal((await selection()).trim(),'VOICE $00');
+    await page.fill('#editor',initial+'\n    VOICE $00 ; second use');
+    await page.click('#files button:has-text("fm/00.hex")');
+    assert.equal(await page.locator('#useList option').count(),2);
+    await page.selectOption('#useList',{index:1});
+    await page.click('#goUse');
+    assert.equal((await selection()).trim(),'VOICE $00 ; second use');
     await page.fill('#editor',initial.replace('VOICE $00','VOICE $FF'));
     assert.ok(await page.isDisabled('#openSound'));
     assert.match(await page.textContent('#soundLinks'),/missing/);
@@ -332,6 +339,7 @@ for (const engine of [chromium,webkit]) {
     await page.click('#project');
     await page.click('button:text-is("Duplicate as VOICE $01")');
     assert.equal(await page.textContent('#path'),'fm/01.hex');
+    assert.ok(await page.isDisabled('#goUse'));
     await page.click('button:text-is("Remove VOICE $01")');
     await page.click('#files button:text-is("sequence.hex")');
     await page.click('#sequenceModes button:text-is("Source")');
@@ -470,6 +478,14 @@ for (const engine of [chromium,webkit]) {
     await page.waitForSelector('[data-head]:visible');
     await page.click('#dacPanel [data-stop]');
     assert.equal(await page.inputValue('#editor'),'82 FF');
+    await page.click('#files button:has-text("sequence.hex")');
+    await page.click('#sequenceModes button:text-is("Header")');
+    await page.selectOption('[aria-label="PSG1 Envelope"]','1');
+    await page.click('#files button:has-text("psg/01.hex")');
+    assert.match(await page.textContent('#useList'),/Header · PSG1/);
+    await page.click('#goUse');
+    assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'PSG1 Envelope');
+    assert.equal(await page.inputValue('[aria-label="PSG1 Envelope"]'),'1');
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'passed');
   } finally { await browser.close(); }

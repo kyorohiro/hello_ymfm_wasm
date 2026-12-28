@@ -89,6 +89,7 @@ export function createProject(original, samplePool) {
       }});
     }
   }
+  project.sourceText=()=>project.source ?? disassembleSource(project.song,split);
   function selectTrack(label) {
     // Header and Hex are two presentations of the same draft.
     const raw=!label || label==='Header';
@@ -99,7 +100,7 @@ export function createProject(original, samplePool) {
       return;
     }
     if(label==='Source') {
-      const text=project.source ?? disassembleSource(project.song,split);
+      const text=project.sourceText();
       project.listing={label,text,draft:text,hint:'All tracks · add or remove instructions · use labels for JUMP, CALL and LOOP · keep track labels'};
       return;
     }
@@ -121,7 +122,7 @@ export function createProject(original, samplePool) {
   }
   function removeTrack(label) {
     requireCleanSequence();
-    const text=project.source ?? disassembleSource(project.song,split);
+    const text=project.sourceText();
     const next=removeTrackSource(project.song,split,text,label);
     rebuild(next,next.source);
   }

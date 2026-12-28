@@ -40,6 +40,16 @@ choose it from the list. **Go to line** selects that line. **Edit sound**
 opens its project file, even with Files hidden. The back button restores
 the sequence draft, selection and scroll position.
 
+From an FM voice, PSG envelope or DAC drum, choose a line in **References**
+and press **Go to reference** to select its command. PSG references also
+include initial assignments in **Header**. These links follow drum events,
+so two drums mapped to the same sample have separate reference lists.
+
+The search uses Source, including unapplied text. While editing a single
+track with unsaved changes, only that track is searched. Apply or discard
+Header or Hex changes before searching Source. Header links can still
+follow a valid draft. The back button keeps its original return position.
+
 A missing file disables **Edit sound**. `PSG_ENV $00` turns off the envelope.
 The list does not infer a sound for each NOTE. A shared routine may use
 different voices depending on its caller, and a PSG track can start with

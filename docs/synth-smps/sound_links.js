@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {readHex} from './project.js';
 import {hex} from './driver.js';
 import {encode} from './instructions.js';
 
@@ -24,4 +25,46 @@ export function soundLinks(text,source) {
     links.push({line:i+1,start,end:start+line.length,command:command+' $'+id,path});
   }
   return links;
+}
+
+// Read the active draft without switching editors or committing any edits.
+export function soundReferences(project,path) {
+  const raw=project.files.get('sequence.hex');
+  const view=project.listing;
+  const dirty=view && view.draft!==view.text;
+  const refs=[];
+  let scope='Source';
+  if(raw.draft!==raw.text) {
+    scope='Apply sequence edits to search Source';
+  } else {
+    let text;
+    if(dirty || view?.label==='Source') {
+      scope=view.label;
+      text=view.draft;
+    } else {
+      try { text=project.sourceText(); }
+      catch {
+        scope=view?.label ?? 'Source unavailable';
+        text=view?.draft;
+      }
+    }
+    if(text!==undefined) {
+      for(const [index,link] of soundLinks(text,scope==='Source').entries()) {
+        if(link.path===path) refs.push({view:scope,index,
+          title:scope+' · L'+link.line+' · '+link.command});
+      }
+    }
+  }
+  if(!dirty && path.startsWith('psg/')) {
+    let song=project.song;
+    if(raw.draft!==raw.text) {
+      try { song=raw.update(song,readHex(raw.draft)); }
+      catch { return {scope,refs}; }
+    }
+    for(const t of song.tracks) {
+      if(t.envelope && path==='psg/'+hex(t.envelope)+'.hex')
+        refs.push({view:'Header',track:t.label,title:'Header · '+t.label+' · Initial envelope'});
+    }
+  }
+  return {scope,refs};
 }

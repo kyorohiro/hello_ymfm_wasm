@@ -7,7 +7,7 @@ import {readDAC,sampleId,musicCommand} from './dac.js';
 import {readPSG} from './psg.js';
 import {audition} from './audio.js';
 import {manifestPath,exportProject,importProject} from './project_zip.js';
-import {soundLinks} from './sound_links.js';
+import {soundLinks,soundReferences} from './sound_links.js';
 import {createProject} from './project.js';
 import {headerDraft,mountHeader} from './header_editor.js';
 import {mountDrum,drumDraft} from './dac_editor.js';
@@ -502,6 +502,7 @@ function openProject() {
     const select=()=>{
       files.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
       button.setAttribute('aria-pressed','true');
+      if(sequence) file=project.listing ?? original;
       project.selected=path;
       byId('path').textContent=path;
       disposeEditor?.();
@@ -563,6 +564,30 @@ function openProject() {
         ? 'Play the tone, edit NOTE and press Apply & play. Open fm/00.hex to change VOICE $00.'
         : sequence && project.listing && project.listing.label!=='DAC'
         ? 'NOTE C4, 12 · F#4 or Gb4 · before transpose · '+hint : hint;
+      const uses=byId('uses'), list=byId('useList'), go=byId('goUse');
+      uses.hidden=sequence;
+      go.onclick=null;
+      if(!sequence) {
+        const {refs,scope}=soundReferences(project,path);
+        list.replaceChildren(...refs.map(ref=>new Option(ref.title)));
+        if(!refs.length) list.add(new Option(scope==='Source' || song.tracks.some(t=>t.label===scope)
+          ? 'No explicit references in '+scope : scope));
+        list.disabled=go.disabled=!refs.length;
+        go.onclick=()=>{
+          const ref=refs[list.selectedIndex];
+          try {
+            if(ref.view!==project.listing?.label) project.selectTrack(ref.view);
+            buttons.get('sequence.hex').click();
+            if(ref.track) {
+              byId('headerPanel').querySelector('[aria-label="'+ref.track+' Envelope"]').focus();
+            } else {
+              const menu=byId('soundLinks');
+              menu.selectedIndex=ref.index;
+              byId('findSound').click();
+            }
+          } catch(error) { showError(error); }
+        };
+      }
       editor.value=file.draft;
       const listing=sequence && project.listing;
       const refresh=bindSoundLinks(editor,listing,buttons);
