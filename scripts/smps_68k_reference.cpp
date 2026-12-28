@@ -7,7 +7,8 @@
 #include "m68kops.h"
 
 static unsigned char rom[524288], ram[65536], latch[2];
-static bool recording, busTrace;
+static bool recording, busTrace, watchRelease, released;
+static unsigned grantPolls, pending;
 static unsigned busAddress, busValue;
 static void emitBus(unsigned cycles) {
     if (!busAddress) return;
@@ -21,6 +22,7 @@ static void emitBus(unsigned cycles) {
 }
 static void fail() { std::exit(2); }
 unsigned M68k_Read8(void*,unsigned a) {
+    if (a==0xa11100 && pending) { --pending; return 1; }
     if (a<sizeof rom) return rom[a];
     if (a>=0xff0000) return ram[a&65535];
     return 0; // bus granted, YM ready, DAC request accepted
@@ -38,6 +40,8 @@ static void emit(unsigned port,unsigned reg,unsigned v) {
     putchar(v);
 }
 void M68k_Write8(void*,unsigned a,unsigned v) {
+    if (watchRelease && a==0xa11100 && !v) released=true;
+    if (a==0xa11100 && v==1) pending=grantPolls;
     if (busTrace && (a==0xa11100 || a==0xa01fff || a==0xa000ea)) {
         if (busAddress) fail();
         busAddress=a;
@@ -64,9 +68,12 @@ int M68k_TrapN_Callback(void*,int) { fail(); return 0; }
 void M68k_Reset_Callback(void*) { fail(); }
 
 int main(int argc,char** argv) {
-    busTrace=argc==4 && !std::strcmp(argv[3],"--bus");
+    const bool transition=argc==5 && !std::strcmp(argv[3],"--startup");
+    const bool vblank=argc==5 && !std::strcmp(argv[3],"--vblank");
+    busTrace=(argc==4 || argc==5) && !std::strcmp(argv[3],"--bus");
+    if (busTrace && argc==5) grantPolls=atoi(argv[4]);
     const bool effects=argc>=5 && !std::strcmp(argv[3],"--sfx");
-    if ((!busTrace && !effects && argc!=3) || fread(rom,1,sizeof rom,stdin)!=sizeof rom ||
+    if ((!vblank && !transition && !busTrace && !effects && argc!=3) || fread(rom,1,sizeof rom,stdin)!=sizeof rom ||
         crc32(0,rom,sizeof rom)!=0xafe05eee) return 1;
     int id=atoi(argv[1]), frames=atoi(argv[2]);
     if (id<1 || id>19 || frames<1 || frames>7200) return 1;
@@ -84,12 +91,36 @@ int main(int argc,char** argv) {
             }
         }
         unsigned cycles=0;
-        recording=frame>=0;
+        recording=vblank || transition || frame>=0;
+        if (transition && frame>=0 && frame==atoi(argv[4])) ram[0xf009]=0x88;
         cpu.m68k_set_reg(M68K_REG_SP,0xffe000);
-        cpu.MemWrite32(0xffe000,0x80000);
-        cpu.m68k_set_reg(M68K_REG_PC,0x71b4c);
+        if (vblank) {
+            ram[0xfff8]=atoi(argv[4]) ? 0x40 : 0;
+            ram[0xf62a]=6;
+            cpu.MemWrite16(0xffe000,0x2700);
+            cpu.MemWrite32(0xffe002,0x80000);
+            cpu.m68k_set_reg(M68K_REG_PC,M68k_Read32(nullptr,0x78));
+        } else {
+            cpu.MemWrite32(0xffe000,0x80000);
+            cpu.m68k_set_reg(M68K_REG_PC,0x71b4c);
+        }
+        unsigned entry=0, calls=0, returns=0;
+        // VBlank routine 6 releases the bus before calling UpdateMusic.
+        watchRelease=vblank;
+        released=false;
         for (int i=0;;i++) {
             unsigned pc=cpu.m68k_get_reg(M68K_REG_PC);
+            if (vblank && pc==0x71b4c) {
+                if (!released) return 4;
+                released=false;
+                entry=cycles;
+                calls++;
+            }
+            if (vblank && pc==0xb64) returns++;
+            if (vblank && pc==0x80000) {
+                if (calls!=1 || returns!=1) return 3;
+                fprintf(stderr,"%u %u\n",entry,unsigned(released));
+            }
             if (pc==0x80000) break;
             if (i>=100000 || pc>=sizeof rom) {
                 fprintf(stderr,"Unexpected PC %x on frame %d\n",pc,frame+1);

@@ -922,6 +922,21 @@ for (const engine of [chromium,webkit]) {
         await page.waitForSelector('#effectOwners .active:has-text("D0.sfx")');
         await page.click('#restart');
       }
+      await add('08 1-Up.smp',sonic1Probe([0xef,0,0x80,25,0xe4]));
+      page.once('dialog',dialog=>dialog.accept());
+      await page.setInputFiles('#s1Folder',root);
+      await page.waitForFunction(()=>document.querySelector('#songs').value==='08 1-Up.smp');
+      await page.selectOption('#songs',{label:'test.smp'});
+      await page.click('#effects');
+      await page.click('#exampleEffect');
+      await page.click('#play');
+      await page.waitForSelector('#triggerEffect:enabled');
+      await page.click('#playOneUp:enabled');
+      await page.waitForSelector('#effectSlots:has-text("1UP")');
+      assert.ok(await page.isDisabled('#playOneUp'));
+      assert.ok(await page.isDisabled('#triggerEffect'));
+      await page.waitForSelector('#effectSlots:has-text("fade-in")');
+      await page.click('#restart');
       await page.setInputFiles('#s1Files',join(root,'other.smp'));
       await page.waitForFunction(()=>document.querySelector('#songLabel').textContent==='Project');
       await page.waitForSelector('#editor');

@@ -966,4 +966,42 @@ absolute errors per file against round((release − assertion) × 7 / 15).
 This checks the pause duration only. The renderer places the pause at
 the frame boundary, without the first 20 cycles before assertion. It
 does not simulate arbitration, concurrent instruction timing or an
-unmeasured release after DAC F2. The one-frame cap is a rendering guard.
+sub-frame release after DAC F2. The one-frame cap is a rendering guard.
+
+## Sonic 1 startup, VBlank and 1UP
+
+Rebuild the [68000 helper](#sonic-1-retail-68000-comparison) and run
+the [transition checker](../../scripts/check_smps_sonic1_transitions.mjs)
+with the same local Japanese ROM (CRC32 AFE05EEE) and numbered SMP files.
+See also the annotated [driver dispatch](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L149-L198)
+and [restore handler](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2166-L2226).
+
+```sh
+node scripts/check_smps_sonic1_transitions.mjs "<retail SMP folder>" "<single ROM zip>" /tmp/smps68k
+```
+
+- Startup here begins with a music request in cleared RAM. It excludes
+  console boot. The 68000 silences 24 operator TLs across both ports.
+  Loading a DAC song gives 49 writes. The comparison separately checks
+  and excludes the renderer’s two DAC priming writes ($2A and $2B).
+- For IDs $81–$93, enter vector $78 with $FFF62A = 6 and follow it
+  through RTE. With $FFFFF8 bit 6 clear (7,200 updates per entry) or
+  set (360 updates), each interrupt calls $71B4C once. Writes match
+  direct calls at equal update counts. The flag adds 17,940 emulated
+  68000 cycles before entry. No extra music tick was observed here.
+  This does not establish timing for a PAL release or other callers.
+  Browser playback still uses nominal 60 Hz.
+- On load and nine DAC END ($F2) returns the bus remains requested
+  through RTE. The next tested interrupt releases it before UpdateMusic.
+  Model a full-frame Z80 hold on cue load and DAC END while YM/PSG run.
+  Forcing one or two additional busy reads at $A11100 shifts subsequent
+  timestamps by 30 or 60 CPU cycles (282,446 comparisons). This measures
+  polling cost. Actual grant latency and concurrent DAC sample timing
+  during restore remain unmeasured.
+- Request $88 at offsets 1, 5, 13, 30, 60 and 103 in each of the other
+  18 songs. The tempo countdown advances before saving the tracks.
+  The load consumes one update. Restoration starts at offset +211
+  without an extra $2B write. Check through the fade or song end.
+  All 108 cases plus standalone cue startup matched in order and by
+  update (51,446 comparisons, 197,789 YM/PSG writes). This is a
+  register comparison, not a waveform or cycle-exact hardware test.

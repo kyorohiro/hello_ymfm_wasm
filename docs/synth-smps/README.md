@@ -296,6 +296,15 @@ It uses the sequence driver's pitch and voice writes without track effects.
 The latest key takes priority. Release tails are limited to two seconds.
 Leaving the editor stops the preview. **Apply** updates the project voice.
 
+## Sonic 1 · interrupt music with 1UP
+
+Import the Sonic 1 folder with `PSG.lst`, `08 1-Up.smp` and the other
+songs. Select another song, start **Play**, then choose **SFX → Play 1UP**.
+This uses the project's current cue, including edits. Keep a reachable
+`RESTORE` in the cue so the saved tracks can resume and fade in.
+The button stays disabled during the jingle. You can try another 1UP
+after the music returns. No effect ROM import is needed for this test.
+
 ## Sonic 1 · try a regular sound effect
 
 Open a Sonic 1 Project, choose **SFX → Add FM3 test sound**, then **Play SFX**.

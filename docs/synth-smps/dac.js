@@ -67,7 +67,9 @@ export function initDAC(song,write) {
     return null;
   }
   write(0x28,6,0);
-  for(let reg=0x42;reg<=0x4e;reg+=4) write(reg,255,1);
+  if(song.profile==='sonic1') {
+    for(const reg of [0x42,0x4a,0x46,0x4e]) write(reg,127,1);
+  } else for(let reg=0x42;reg<=0x4e;reg+=4) write(reg,255,1);
   write(0xb6,0xc0,1);
   write(0x2a,128,0);
   write(0x2b,128,0);

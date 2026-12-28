@@ -76,7 +76,8 @@
 - [x] Measure [68000 bus request windows](SOURCES.md#sonic-1-68000-bus-requests) and compare DAC commands across all 19 entries.
 - [x] Compare [isolated Z80 holds](SOURCES.md#sonic-1-isolated-z80-holds) with unpaused controls and the renderer across 3,140 distinct probes.
 - [x] Apply a [variable DAC pause](SOURCES.md#sonic-1-browser-dac-pause) during Sonic 1 music playback and check errors per song.
-- [ ] Check grant latency and the caller after DAC F2 separately. Startup, PAL compensation and previous-song restore also need separate traces.
+- [x] Compare song load, VBlank region flags, simulated bus delays and [108 Sonic 1 interruptions](SOURCES.md#sonic-1-startup-vblank-and-1up).
+- [ ] Measure actual bus arbitration on hardware and check other VBlank paths and PAL builds.
 - [x] Edit a selected retail song, relocate 68000 branches and save SMP or a single-song Project ZIP.
 - [x] Open retail songs together with shared PSG and DAC banks and restore the active song from ZIP.
 - [x] Read standalone Sonic 1 regular effects, step commands, preview, overlay on music and preserve in Project ZIP (synthetic tests).

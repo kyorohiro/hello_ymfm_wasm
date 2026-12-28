@@ -13,10 +13,13 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
     throw Error('Expected Sonic 1 banks.');
   const output={ym:write,psg:writePSG};
   // Startup writes precede the first music update and do not count
-  // toward that update's DAC pause. The driver sweeps unused addresses too.
+  // toward that update's DAC pause. Only Sonic 2 sweeps unused addresses.
   if(write) {
     for(const code of [2,6,1,5,0,4]) write(0x28,code,0);
-    for(let reg=0x30;reg<=0x8f;reg++) {
+    if(sonic1) {
+      for(let ch=0;ch<3;ch++) for(let op=0;op<4;op++)
+        for(let port=0;port<2;port++) write(0x40+ch+4*op,127,port);
+    } else for(let reg=0x30;reg<=0x8f;reg++) {
       write(reg,255,0);
       write(reg,255,1);
     }
@@ -42,7 +45,7 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
     if(psg) writePSG=value=>{ counters.psgWrites++; psg(value); };
   }
   return {
-    song, write, writePSG, output, counters, effects:new Map(), specialFM4:null, specialBank:null, requests:[null,null,null], sfxPriority:0, oneUp:song.musicId===0x98, fadeFrames:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
+    song, write, writePSG, output, counters, effects:new Map(), specialFM4:null, specialBank:null, requests:[null,null,null], sfxPriority:0, oneUp:song.musicId===(sonic1?0x88:0x98), fadeFrames:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
       ...cursor(t), fm:write && initFM(t,sonic1), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
@@ -58,8 +61,9 @@ export function changeEffectMusic(clock,musicId) {
   clock.specialFM4=null;
   clock.sfxPriority=0;
   clock.muteNoiseSlot=false;
-  if(musicId===0x98 && !clock.oneUp) clock.savedRequests=clock.requests.slice();
-  clock.oneUp=musicId===0x98;
+  const oneUp=musicId===(clock.song.profile==='sonic1'?0x88:0x98);
+  if(oneUp && !clock.oneUp) clock.savedRequests=clock.requests.slice();
+  clock.oneUp=oneUp;
   if(!clock.oneUp) clock.savedRequests=null;
   clock.fadeFrames=0;
   clock.requests[2]=null;
@@ -93,23 +97,35 @@ export function advanceEffectQueue(clock) {
 
 // Keep the original track objects frozen, including loops and modulation.
 export function startOneUp(clock,cue) {
-  if(clock.ended || (clock.oneUp && !clock.saved) || cue.musicId!==0x98)
+  const sonic1=clock.song.profile==='sonic1';
+  if(clock.ended || (clock.oneUp && !clock.saved) || sonic1!==(cue.profile==='sonic1') ||
+     cue.musicId!==(sonic1?0x88:0x98))
     throw Error('1UP requires a playing BGM.');
+  if(sonic1 && clock.oneUp) return;
   // The IRQ services the previous fade before dispatching the music request.
   if(clock.fadeFrames) {
     clock.fadeFrames--;
     updateFade(clock);
   }
   const phase=Math.max(0,clock.fadeFrames-1);
+  if(sonic1) {
+    // TempoWait runs before the host command saves the prior tracks.
+    clock.accumulator=(clock.accumulator-1)&255;
+    if(!clock.accumulator) {
+      clock.accumulator=clock.tempo;
+      for(const t of clock.tracks) t.wait=(t.wait+1)&255;
+    }
+  }
   const next=startClock(cue,clock.output.ym,clock.output.psg);
-  changeEffectMusic(clock,0x98);
+  if(sonic1) next.cueLoadPending=true;
+  changeEffectMusic(clock,cue.musicId);
   const saved=clock.saved ?? {...clock,fadePhase:phase%3,fadeUnits:Math.floor(phase/3)};
   Object.assign(clock,next,{saved,tail:null,frame:clock.frame,requests:clock.requests});
 }
 
 function resumeBGM(clock) {
   const {saved,frame,dac}=clock;
-  Object.assign(clock,saved,{frame,saved:null,oneUp:false,restore:false});
+  Object.assign(clock,saved,{frame,saved:null,oneUp:false,restore:false,dacBusHeld:false});
   restoreEffectMusic(clock);
   clock.fadeFrames+=saved.fadePhase;
   const attenuation=40-saved.fadeUnits;
@@ -138,7 +154,7 @@ function resumeBGM(clock) {
     }
     (clock.dac ?? clock.tail).pauseCycles=estimateRestorePause(clock.tracks);
   }
-  clock.write?.(0x2b,clock.tracks.some(t=>t.label==='FM6')?0:128,0);
+  if(clock.song.profile!=='sonic1') clock.write?.(0x2b,clock.tracks.some(t=>t.label==='FM6')?0:128,0);
 }
 
 function updateFade(clock) {
@@ -160,8 +176,17 @@ function updateFade(clock) {
 // No carry means TempoWait's increment cancels the track decrement.
 export function advance(clock) {
   if (clock.ended) return;
+  if(clock.cueLoadPending) {
+    clock.cueLoadPending=false;
+    clock.frame++;
+    clock.dacBusHeld=true;
+    return;
+  }
   clock.counters.fmWrites=clock.counters.psgWrites=0;
-  if(clock.song.profile==='sonic1') clock.counters.commands=clock.counters.voiceLoads=0;
+  if(clock.song.profile==='sonic1') {
+    clock.dacBusHeld=false;
+    clock.counters.commands=clock.counters.voiceLoads=0;
+  }
   const stream=clock.dac ?? clock.tail;
   if(stream) stream.pauseCycles=0;
   advanceEffectQueue(clock);
@@ -193,6 +218,7 @@ export function advance(clock) {
     // both addresses and returns from UpdateMusic for this frame.
     if(clock.song.profile==='sonic1' && track.label==='DAC' &&
        track.lastFrame===clock.frame && track.last.op===0xf2) {
+      clock.dacBusHeld=true;
       clock.ended=!clock.requests.some(Boolean) && !clock.effects.size && !clock.specialFM4 && clock.tracks.every(t=>t.stopped);
       return;
     }

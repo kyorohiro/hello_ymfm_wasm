@@ -14,8 +14,11 @@ export function renderFrame(clock,chip,psg,{fm=1,psg:level=1}={}) {
   // Render the extra time without advancing music, SFX or the fade twice.
   const periods=clock.fadeFrames && stream?.active && stream.pauseCycles>dacClock/60 ? 2 : 1;
   const n=Math.round((clock.frame-1+periods)*rate/60)-Math.round((clock.frame-1)*rate/60);
-  if(stream && !stream.active && clock.song.profile==='sonic1') advanceDACIdle(stream,n,rate);
-  const out=stream?.active ? renderDAC(stream,chip,n,rate) : chip.generateStereoView(n);
+  // In the tested VBlank path the bus stays requested through RTE on
+  // music load and DAC END. Freeze the Z80, but keep the YM and PSG running.
+  const held=clock.dacBusHeld;
+  if(!held && stream && !stream.active && clock.song.profile==='sonic1') advanceDACIdle(stream,n,rate);
+  const out=!held && stream?.active ? renderDAC(stream,chip,n,rate) : chip.generateStereoView(n);
   // Chip views expose capacity, including a stale tail on shorter frames.
   const tone=psg?.generateStereoView(n);
   if(tone || fm!==1) {

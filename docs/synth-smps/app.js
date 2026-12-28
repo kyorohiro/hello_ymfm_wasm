@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {reachable} from './instructions.js';
 import {sonic1Banks} from './sonic1_banks.js';
 import {openCollection,checkSonic1Bank} from './collection.js';
 import {projectPath} from './workspace.js';
@@ -405,6 +406,17 @@ function pause() {
   timer = undefined;
   byId('run').textContent = 'Run trace';
 }
+// The 68000 rip has no music IDs in its SMP header. Resolve the retail
+// filename only within this collection, including after a ZIP round trip.
+function oneUpSource() {
+  if(!song?.psg) return;
+  if(song.profile==='sonic1') {
+    const current=sources[songs.selectedIndex];
+    if(!current?.collection) return;
+    return sources.find(s=>s!==current && s.collection===current.collection && /^08 1-Up\.smp$/i.test(s.path));
+  }
+  if(song.musicId!==0x98) return sources.find(s=>s.musicId===0x98 && s.psg===song.psg);
+}
 function renderClock() {
   playbackGuide?.update(clock);
   const tbody = document.querySelector('#clock tbody');
@@ -416,8 +428,8 @@ function renderClock() {
   byId('restart').disabled = !code.active && !keyboard.active && (!clock || (!player && !clock.frame && timer===undefined));
   if(!byId('chipPanel').hidden) showWrites();
   const oneUpButton=byId('playOneUp');
-  oneUpButton.hidden=!song?.psg || song.musicId===0x98 || !sources.some(s=>s.musicId===0x98 && s.psg===song.psg);
-  oneUpButton.disabled=!player || paused || busy || cueSession===player;
+  oneUpButton.hidden=!oneUpSource();
+  oneUpButton.disabled=!player || paused || busy || cueSession===player || (song?.profile==='sonic1' && !!clock?.oneUp);
   effects.sync(!!player && !paused && !busy,clock?.ended?undefined:clock?.slots,clock?.oneUp,clock?.fadeFrames);
   byId('time').textContent = clock ? 'Frame '+clock.frame+' · Tick '+clock.ticks+
     ' · Tempo $'+hex(clock.tempo)+(song.profile==='sonic1'?' · Countdown $':' · Acc $')+hex(clock.accumulator)+
@@ -470,18 +482,25 @@ byId('restart').onclick = resetClock;
 let cueSession=null;
 byId('playOneUp').onclick=async()=>{
   const session=player;
-  const source=sources.find(s=>s.musicId===0x98 && s.psg===song.psg);
+  const source=oneUpSource();
   if(!source || !session || paused || busy || cueSession===session) return;
   cueSession=session;
   renderClock();
   try {
+    if(song.profile==='sonic1') {
+      const cue=source.project.song;
+      if(!cue.tracks.some(t=>[...reachable(cue,t,cue.voice).values()].some(row=>row.op===0xe4)))
+        throw Error('The 1UP cue needs a reachable RESTORE command.');
+      session.oneUp({...cue,musicId:0x88});
+      return;
+    }
     const bytes=await (source.pending ??=source.read());
     if(player!==session || paused || busy) return;
     const cue=parseSong(bytes,source.path);
     Object.assign(cue,{musicId:source.musicId,psg:source.psg,dac:source.dac,initialTL:source.initialTL});
     session.oneUp(source.projects?.get(cue.base)?.song ?? cue);
   } catch(error) {
-    if(player===session) showError(error);
+    if(player===session) byId('effectStatus').textContent=error.message;
   } finally {
     if(cueSession===session) cueSession=null;
     if(player===session) renderClock();

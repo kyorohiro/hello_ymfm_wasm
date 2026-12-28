@@ -71,6 +71,7 @@ function compareBus(bytes,offset,clock,carry,id,songErrors) {
   // F2 on DAC bypasses the normal bus release on this call. The caller
   // outside UpdateMusic is not emulated, so do not invent an end time.
   assert.equal(start!==undefined,earlyReturn);
+  assert.equal(!!clock.dacBusHeld,earlyReturn);
   if(earlyReturn) openFrames++;
   else assert.ok(release>20);
   assert.equal(code,event>=136 ? 131 : event);

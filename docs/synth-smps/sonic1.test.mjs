@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseSonic1,decode,step,cursor} from './driver.js';
 import {reachable} from './instructions.js';
-import {advance,startClock} from './clock.js';
+import {advance,startClock,startOneUp} from './clock.js';
 
 import {sonic1Probe} from './demo.js';
 import {createYm2612} from '../js/ym2612.js';
@@ -475,4 +475,46 @@ test('Sonic 1 ROM import refuses other revisions and ambiguous ZIPs',async()=>{
   const zip=createStoredZipBytes(['one.bin','two.md'].map(name=>({name,data:Uint8Array.of(0)})));
   await assert.rejects(readSonic1Effects({name:'test.ZIP',size:zip.length,arrayBuffer:()=>zip}),/just one/);
   await assert.rejects(readSonic1Effects({size:1024*1024+1}),/1 MiB/);
+});
+
+test('68000 startup clears TL only and DAC END holds the Z80 until the next update',()=>{
+  const song=parseSonic1(sonic1Probe());
+  song.dac=sonic1DAC([850,1904,4118].map(n=>new Uint8Array(n)));
+  const writes=[];
+  const clock=startClock(song,(r,v,p)=>writes.push([r,v,p]),v=>writes.push([v]));
+  assert.equal(writes.length,51); // 49 driver writes and two renderer writes
+  assert.deepEqual(writes.slice(6,30),[0,1,2].flatMap(ch=>
+    [0,4,8,12].flatMap(op=>[0,1].map(p=>[0x40+ch+op,127,p]))));
+  assert.deepEqual(writes.slice(35,39).map(w=>w[0]),[0x42,0x4a,0x46,0x4e]);
+  const chip={sampleRate:()=>44100,generateStereoView:n=>({left:new Float32Array(n),right:new Float32Array(n)})};
+  triggerDAC(clock.dac,129);
+  renderFrame(clock,chip);
+  assert.equal(clock.dac.index,0);
+  renderFrame(clock,chip);
+  assert.ok(clock.dac.index>0);
+});
+
+test('68000 1UP saves after TempoWait and fades back without a DAC mode write',()=>{
+  const writes=[];
+  const bgm=parseSonic1(sonic1Probe(undefined,3));
+  const clock=startClock(bgm,(r,v)=>writes.push([r,v]));
+  advance(clock);
+  advance(clock);
+  const prior=clock.tracks[1],wait=prior.wait;
+  const cue={...parseSonic1(sonic1Probe([0xe4])),musicId:0x88};
+  assert.throws(()=>startOneUp(clock,{...cue,musicId:0x98}),/1UP/);
+  startOneUp(clock,cue);
+  assert.equal(prior.wait,wait+1);
+  advance(clock); // load
+  assert.equal(clock.ticks,0);
+  advance(clock); // DAC END
+  startOneUp(clock,cue); // repeat is ignored
+  writes.length=0;
+  advance(clock);
+  assert.equal(clock.tracks[1],prior);
+  assert.equal(clock.accumulator,3);
+  assert.equal(clock.fadeFrames,121);
+  assert.ok(!writes.some(([r])=>r===0x2b));
+  for(let i=0;i<121;i++) advance(clock);
+  assert.equal(clock.fadeFrames,0);
 });
