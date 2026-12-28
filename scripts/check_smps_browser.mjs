@@ -39,12 +39,26 @@ for (const engine of [chromium,webkit]) {
     assert.match(await page.inputValue('#editor'),/NOTE C3/);
     assert.match(await page.textContent('#soundLinks'),/VOICE \$00 → fm\/00.hex/);
     const initial=await page.inputValue('#editor');
+    await page.fill('#editor',initial+'\n    voi');
+    await page.press('#editor','Control+Space');
+    await page.waitForSelector('#suggestions:visible');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.inputValue('#editor'),initial+'\n    VOICE ');
+    await page.click('#complete');
+    assert.match(await page.textContent('#suggestions'),/fm\/00.hex/);
+    await page.keyboard.press('Enter');
+    assert.equal(await page.inputValue('#editor'),initial+'\n    VOICE $00');
+    assert.equal(await page.locator('#soundLinks option').count(),2);
+    await page.click('#complete');
+    await page.keyboard.press('Escape');
+    assert.ok(await page.isHidden('#suggestions'));
     await page.fill('#editor',initial+'\n; draft');
     await page.click('#findSound');
     const selection=()=>page.locator('#editor').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd));
     assert.equal((await selection()).trim(),'VOICE $00');
     await page.click('#openSound');
     assert.ok(await page.isVisible('#voicePanel'));
+    assert.ok(await page.isHidden('#complete'));
     await page.evaluate(()=>{
       const original=AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start=function(...args){

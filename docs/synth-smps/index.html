@@ -42,6 +42,9 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #files{display:grid;gap:4px}
 #files strong{font-size:13px;margin-top:8px}
 #files button{text-align:left;font:14px monospace;overflow-wrap:anywhere}
+#editArea:not([hidden]){display:flex;flex:1;position:relative}
+#suggestions{position:absolute;left:10px;max-width:calc(100% - 20px);font:14px monospace;padding:4px;border-color:#81dacb}
+#suggestions option{padding:3px 8px}
 #editor{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/1.65 monospace;padding:10px;border:1px solid #576979;border-radius:6px}
 #content,#sequenceView,#projectPanel{display:flex;flex-direction:column}
 #sequenceView,#projectPanel{flex:1}
@@ -151,7 +154,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div id="sequenceView">
 <nav aria-label="Sequence tools"><button id="edit" aria-pressed="true">Edit</button><button id="inspect">Disassembly</button></nav>
 <section id="projectPanel">
-<div class="line"><button id="backSequence" hidden></button><strong id="path"></strong><button id="apply">Apply</button><button id="listen">Apply &amp; play</button><button id="revert">Discard draft</button></div>
+<div class="line"><button id="backSequence" hidden></button><strong id="path"></strong><button id="apply">Apply</button><button id="listen">Apply &amp; play</button><button id="revert">Discard draft</button><button id="complete" title="Complete at cursor (Ctrl+Space)" hidden>Complete…</button></div>
 <div class="line" id="sequenceModes" aria-label="Sequence view" style="margin-top:8px"></div>
 <div id="sounds" class="line" hidden>
 <label for="soundLinks">Sounds</label><select id="soundLinks"></select>
@@ -229,7 +232,8 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <button data-envelope-handle="release" aria-label="Release"></button>
 </div>
 </div>
-<textarea id="editor" aria-labelledby="path" wrap="off" spellcheck="false" maxlength="5000000"></textarea>
+<div id="editArea"><select id="suggestions" size="6" aria-label="Source suggestions" hidden></select>
+<textarea id="editor" aria-labelledby="path" wrap="off" spellcheck="false" maxlength="5000000"></textarea></div>
 </section>
 <div id="inspection" hidden>
 <nav id="tracks" aria-label="Track"></nav>
@@ -286,7 +290,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <p>Open an uncompressed Sonic 2 final SM2 for FM. Open its folder with Z80Drv_0925_Final.bin for PSG and DAC_81.bin through DAC_87.bin for drums.</p>
 <p>Monitor follows all tracks. Sequence → Disassembly steps one track independently. SFX lets you load effects and trigger them over playback.</p>
 <strong>Sequence commands</strong>
-<p>Use ; for comments, $ for hexadecimal and labels for branches. NOTE and REST can reuse the previous duration.</p>
+<p>Use ; for comments, $ for hexadecimal and labels for branches. NOTE and REST can reuse the previous duration. In Source, press Ctrl+Space or choose Complete… for commands, notes, sound files and branch labels.</p>
 <table><thead><tr><th>Byte</th><th>Source</th><th>Bytes</th></tr></thead><tbody id="opcodes"></tbody></table>
 <p><a href="README.md">User guide</a> · <a href="SOURCES.md">Research notes</a></p>
 </section>

@@ -7,6 +7,7 @@ import {readDAC,sampleId,musicCommand} from './dac.js';
 import {readPSG} from './psg.js';
 import {audition} from './audio.js';
 import {manifestPath,exportProject,importProject} from './project_zip.js';
+import {bindCompletion} from './completion.js';
 import {soundLinks,soundReferences} from './sound_links.js';
 import {createProject} from './project.js';
 import {headerDraft,mountHeader} from './header_editor.js';
@@ -509,7 +510,7 @@ function openProject() {
       disposeEditor=null;
       const panel=byId(dac?'dacPanel':psg?'psgPanel':'voicePanel');
       byId('headerPanel').hidden=byId('voicePanel').hidden=byId('psgPanel').hidden=byId('dacPanel').hidden=true;
-      editor.hidden=false;
+      byId('editArea').hidden=editor.hidden=false;
       modes.hidden=!sequence && !fm && !psg && !dac;
       modes.replaceChildren();
       if(sequence) {
@@ -590,6 +591,7 @@ function openProject() {
       }
       editor.value=file.draft;
       const listing=sequence && project.listing;
+      bindCompletion(editor,byId('complete'),byId('suggestions'),listing?.label==='Source'?project.files:null);
       const refresh=bindSoundLinks(editor,listing,buttons);
       back.hidden=sequence;
       back.textContent='← '+(project.listing?.label ?? 'Sequence');
@@ -627,7 +629,7 @@ function openProject() {
           showError(error);
           return;
         }
-        editor.hidden=true;
+        byId('editArea').hidden=editor.hidden=true;
         const header=byId('headerPanel');
         header.hidden=false;
         byId('hint').textContent='Initial values · transpose in semitones · attenuation 0 = loudest. Track commands can change these during playback.';
@@ -642,7 +644,7 @@ function openProject() {
           showError(error);
           return;
         }
-        editor.hidden=true;
+        byId('editArea').hidden=editor.hidden=true;
         panel.hidden=false;
         byId('hint').textContent=dac
           ? 'DRUM $'+path.slice(4,6)+' · preview the draft here, then Apply to use it in the sequence.'

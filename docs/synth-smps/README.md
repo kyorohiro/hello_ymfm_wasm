@@ -32,6 +32,19 @@ data. **Stop** rewinds. You can switch tabs while listening.
 The bundled synthetic probe demonstrates MOD → CALL → NOTE → RETURN → LOOP
 twice, then END. It contains no game data. This probe has no FM bank and is silent.
 
+## Complete a Source command
+
+In **Sequence → Edit → Source**, press **Ctrl+Space** or click **Complete…**.
+Use ↑ and ↓ to choose, Enter or Tab to insert, and Esc to cancel.
+Type a prefix such as `VOI` to filter commands. After `VOICE `, `PSG_ENV `
+or `DRUM `, the list shows available IDs alongside their project paths.
+Select an existing ID before opening the list to see all replacements.
+The duration and any trailing comment stay in place.
+
+`NOTE` offers pitches before transposition. `CALL`, `JUMP` and the third
+operand of `LOOP` offer labels in the current draft, including forward
+references. Apply checks the assembled sequence.
+
 ## Find a sound in the sequence
 
 In Source or a track listing, **Sounds** lists explicit `VOICE`, `PSG_ENV`
