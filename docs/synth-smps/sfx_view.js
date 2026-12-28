@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {cursor,decode,hex,step} from './driver.js';
+import {parseEffect,effectBank} from './sfx.js';
+
+export function mountEffects(root,getMusic) {
+  const find=id=>root.querySelector('#'+id);
+  const input=find('sfxFiles'), select=find('effect'), status=find('effectStatus');
+  const body=root.querySelector('tbody');
+  let effects=[],bank;
+  function render() {
+    const effect=effects[select.selectedIndex];
+    if(!effect) return;
+    body.replaceChildren();
+    status.textContent='';
+    const where=pc=>{
+      try {return bank.regionAt(pc).name;}
+      catch {return 'not loaded';}
+    };
+    const fm=effect.tracks.some(t=>t.label.startsWith('FM'));
+    find('effectHeader').textContent='Base $'+hex(effect.base,4)+(effect.estimated?' (estimated)':'')+
+      ' · Divider '+effect.divider+' · '+effect.tracks.length+' tracks'+
+      (fm?' · FM bank '+(effect.voice?'$'+hex(effect.voice,4)+' · '+where(effect.voice):'—'):'');
+    for(const t of effect.tracks) {
+      const row=body.insertRow();
+      const bgm=getMusic()?.tracks.some(track=>track.label===t.label);
+      for(const value of [t.label,'$'+hex(t.channel),bgm?'Yes':'—','$'+hex(t.pc,4),where(t.pc),t.transpose,'$'+hex(t.volume)])
+        row.insertCell().textContent=value;
+      const state=cursor(t);
+      const cell=row.insertCell(), button=document.createElement('button');
+      button.textContent='Step';
+      button.setAttribute('aria-label','Step '+t.label);
+      row.insertCell().append(button);
+      function draw() {
+        if(state.stopped) {
+          cell.textContent='Halted';
+          button.disabled=true;
+          return;
+        }
+        const r=decode(bank,state.pc,t.label);
+        cell.textContent='$'+hex(state.pc,4)+' · '+r.name+' '+r.detail;
+      }
+      function update(run) {
+        try {
+          if(run) {
+            const r=step(bank,state);
+            status.textContent=t.label+' · $'+hex(r.pc,4)+' · '+r.name+' '+r.detail;
+          }
+          draw();
+        } catch(error) {
+          cell.textContent=error.message;
+          button.disabled=true;
+        }
+      }
+      button.onclick=()=>update(true);
+      update(false);
+    }
+  }
+  select.onchange=find('resetEffect').onclick=render;
+  find('openEffects').onclick=()=>input.click();
+  input.onchange=async()=>{
+    const files=Array.from(input.files);
+    input.value='';
+    if(!files.length) return;
+    find('openEffects').disabled=true;
+    try {
+      if(files.length>256 || files.some(f=>f.size>65536 || !/\.sfx$/i.test(f.name)))
+        throw Error('Select up to 256 .sfx files of at most 64 KiB each.');
+      const next=await Promise.all(files.map(async f=>parseEffect(new Uint8Array(await f.arrayBuffer()),f.name)));
+      const loaded=effectBank(next);
+      effects=next;
+      bank=loaded;
+      select.replaceChildren(...effects.map(e=>new Option(e.name)));
+      select.disabled=find('resetEffect').disabled=false;
+      render();
+    } catch(error) { status.textContent=error.message; }
+    finally { find('openEffects').disabled=false; }
+  };
+  return render;
+}

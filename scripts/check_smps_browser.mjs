@@ -278,6 +278,23 @@ for (const engine of [chromium,webkit]) {
       await page.waitForFunction(()=>document.querySelector('#clock tbody tr:first-child td:nth-child(4)')?.textContent==='$81');
       await page.click('#restart');
     }
+    await page.click('#effects');
+    await page.setInputFiles('#sfxFiles',{name:'probe.sfx',mimeType:'application/octet-stream',
+      buffer:Buffer.from([0,0,1,1,128,5,10,0,0,2,0xf2])});
+    await page.waitForSelector('#effectPanel tbody tr');
+    await page.click('[aria-label="Step FM5"]');
+    assert.match(await page.textContent('#effectStatus'),/END/);
+    assert.ok(await page.isDisabled('[aria-label="Step FM5"]'));
+    await page.click('#resetEffect');
+    assert.ok(await page.isEnabled('[aria-label="Step FM5"]'));
+    if(process.argv[2]) {
+      const dir=process.argv[2]+'/SFX_Final/';
+      await page.setInputFiles('#sfxFiles',Array.from({length:81},(_,i)=>dir+(160+i).toString(16).toUpperCase()+'.sfx'));
+      await page.selectOption('#effect',{label:'EC.sfx'});
+      await page.waitForSelector('#effectPanel tbody tr:nth-child(4)');
+      assert.equal(await page.locator('#effectPanel tbody button:enabled').count(),4);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    }
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'passed');
   } finally { await browser.close(); }

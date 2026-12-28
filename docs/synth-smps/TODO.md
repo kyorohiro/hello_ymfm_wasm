@@ -39,5 +39,9 @@
   Removed trailing FM and PSG tracks while preserving shared code.
   Checked 61 removals and 487 surviving track graphs across 31 local files.
   See [verification scope](SOURCES.md#track-removal-checks).
-- M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
+- M6 · SFX header parsing, cross-file entry resolution, BGM slot comparison
+  and silent instruction stepping implemented. All 81 final files matched
+  local ROM pointers and bytes. All 118 track graphs reach an END.
+  Next compare Z80 takeover, channel writes and restoration with BGM,
+  including PSG3 noise, simultaneous slots and priority. Audio pending.
 - M7 · JavaScript instruments, keyboard and original project templates.

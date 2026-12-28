@@ -301,3 +301,44 @@ bytes, branch target indices, and fall-through indices except after RETURN,
 RESTORE, END and JUMP. Compare the local FM bank byte for byte. All 61
 removals passed across 487 remaining tracks. This verifies structure only.
 Removing a track may remove global commands or change chip write timing.
+
+## Sound effects · Sonic 2 final
+
+Sonic Retro Z80 disassembly, same pinned revision and license caveat as above.
+[Slot tables](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L747-L758),
+[priority](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1502-L1538),
+[effect setup](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L2192-L2326),
+[track end](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3514-L3595).
+[Pointer list](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%202/Pointers.txt)
+gives the retail ROM table offset.
+
+The first four bytes are the little-endian FM bank pointer, duration divider
+and channel count. Each six-byte record gives playback control ($80 in this
+set), hardware selector, little-endian PC, signed transpose and attenuation.
+$02/$04/$05 select FM3/4/5. $80/$A0/$C0 select PSG1/2/3. The driver also
+maps $E0 to the PSG3 slot. It did not occur in these headers.
+
+The [parser](sfx.js) estimates the first local payload address from pointers
+within one payload length of the highest track PC, including an earlier
+nonzero voice pointer. This assumes the highest entry is local and the
+payload has no leading padding. A1 has a voice before code. EC references
+two earlier PSG entries. Nine FM effects point to other files for voices.
+PSG-only effects may have unused nonzero voice pointers.
+
+Run locally from the repository root with your own inputs:
+
+    node scripts/check_smps_sfx.mjs /path/to/SFX_Final /path/to/final-rom.zip
+
+The optional second argument accepts a raw 1 MiB image or single-file ZIP.
+For IDs $A0–$F0, compare the estimated base against the little-endian word
+at $FEE91 + 2 × (ID − $A0), then compare all file bytes at $F0000 + base.
+All 81 matched. The static walker found a reachable END for each of 118
+entries (FM3/4/5 = 5/20/60, PSG1/2/3 = 2/4/27). This does not prove every
+execution terminates. No reference data is bundled.
+
+Static reading only, pending Z80 trace verification: accepted effects mark
+the corresponding BGM slots overridden. At normal effect END the driver
+marks the music track resting, clears its override and restores FM voice
+settings or the saved PSG3 noise setting where applicable. Do not assume
+immediate retrigger of the interrupted note. Priority, special pitch offsets
+and runtime interaction are not simulated by the inspector.

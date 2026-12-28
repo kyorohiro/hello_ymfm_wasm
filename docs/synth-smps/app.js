@@ -13,6 +13,7 @@ import {mountDrum,drumDraft} from './dac_editor.js';
 import {voiceDraft} from './voice.js';
 import {envelopeDraft,mountEnvelope} from './psg_editor.js';
 import {mountVoice} from './voice_editor.js';
+import {mountEffects} from './sfx_view.js';
 import {probe,fmProbe} from './demo.js';
 
 const byId = id => document.getElementById(id);
@@ -78,6 +79,7 @@ byId('step').onclick = () => {
 async function load() {
   pause();
   clock = null;
+  refreshEffects();
   byId('workspace').hidden=true;
   renderClock();
   const token = ++revision;
@@ -117,6 +119,7 @@ function displaySong() {
     byId('tracks').append(button);
   }
   resetClock();
+  refreshEffects();
   byId('reset').disabled = false;
   selectTrack(song.tracks.find(t=>t.label==='FM1') ?? song.tracks[0]);
   if(!byId('projectPanel').hidden) openProject();
@@ -299,7 +302,8 @@ byId('run').onclick = () => {
 };
 byId('frame').onclick = () => { pause(); frame(); };
 byId('restart').onclick = resetClock;
-const views={monitor:'clock',inspect:'inspection',project:'projectPanel'};
+const refreshEffects=mountEffects(byId('effectPanel'),()=>clock?song:null);
+const views={effects:'effectPanel',monitor:'clock',inspect:'inspection',project:'projectPanel'};
 for(const id of Object.keys(views)) byId(id).onclick=()=>{
   pause();
   for(const [tab,panel] of Object.entries(views)) {

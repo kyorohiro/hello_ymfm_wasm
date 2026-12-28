@@ -5,6 +5,20 @@ Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 The bundled synthetic probe demonstrates MOD → CALL → NOTE → RETURN → LOOP
 twice, then END. It contains no game data. This probe has no FM bank and is silent.
 
+## Inspect sound effects
+
+Select **SFX → Open .sfx files…** and select the files in your local
+`SFX_Final` folder together. The effect selector is independent of the
+music project. **In BGM** compares hardware slots with the selected song
+header. It does not indicate whether a note is sounding. **Source** names
+the file containing the entry point. A different name indicates shared code.
+Use **Step** on a row to follow that channel silently, or **Reset tracks**
+to return to all entry points. No SFX audio or live takeover yet.
+
+The base is estimated for final rips. A filename ending in `.HHHH.sfx`
+supplies a hexadecimal Z80 address instead. Keep files from different
+revisions separate. See [SFX checks](SOURCES.md#sound-effects--sonic-2-final).
+
 ## Edit a project
 
 Open **Project** after loading a song, or select **New project** for a single

@@ -54,6 +54,7 @@ export const flags = [
 ];
 
 export function decode(song, pc, label) {
+  if(song.regionAt) song=song.regionAt(pc);
   const b = song.bytes, p = song.offset(pc), op = b[p];
   if (op >= 0xfa) throw Error('Unknown $' + hex(op) + ' at $' + hex(pc,4));
   let [name, size] = op >= 0xe0 ? flags[op-0xe0]
