@@ -32,7 +32,7 @@ test('ambiguous duration, wrong size, invalid operand and address changes are at
   const p=open(fmProbe([0x81,0x82,0xf2]));
   const old=p.song;
   for(const replacement of ['DURATION 4','NOTE $82, 5','NOTE $80','DRUM $81','NOTE 300','END, 1']) {
-    p.listing.draft=p.listing.text.replace('NOTE $82',replacement);
+    p.listing.draft=p.listing.text.replace('NOTE C#0',replacement);
     assert.throws(()=>p.apply());
     assert.equal(p.song,old);
   }
@@ -66,4 +66,41 @@ test('ZIP restores a mnemonic draft without applying its errors',async()=>{
   assert.equal(restored.listing.draft,'unfinished');
   assert.equal(restored.selected,p.selected);
   assert.deepEqual(restored.song.bytes,fmProbe());
+});
+
+test('all 95 pitched events round trip by name in FM and PSG views',()=>{
+  for(const [label,bytes] of [['FM1',fmProbe()],['PSG1',probe]]) {
+    for(let op=0x81;op<=0xdf;op++) {
+      const input=bytes.slice();
+      const offset=label==='FM1'?17:40;
+      input[offset]=op;
+      const p=open(input,label);
+      assert.match(p.listing.text,/NOTE [A-G]#?[0-7],/);
+      assert.deepEqual(p.apply().bytes,input);
+    }
+  }
+});
+
+test('natural, sharp, flat and numeric notes share codes and preserve omitted durations',()=>{
+  const p=open(fmProbe([0x81,0xf2]));
+  const text=p.listing.text;
+  for(const [name,op] of [['C0',129],['c4',177],['C#4',178],['Db4',178],['bb3',175],
+    ['B3',176],['A#7',223],['$B1',177],['177',177]]) {
+    p.listing.draft=text.replace('NOTE C0','NOTE '+name);
+    assert.equal(p.apply().bytes[15],op);
+    assert.equal(p.song.bytes[16],0xf2);
+  }
+  for(const name of ['Cb0','B7','C8','H4','C##4','D','']) {
+    p.listing.draft=text.replace('NOTE C0','NOTE '+name);
+    assert.throws(()=>p.apply(),/Line 1/);
+  }
+});
+
+test('DAC events stay numeric even when a track shares FM bytes',()=>{
+  const bytes=fmProbe([0x81,1,0xf2]);
+  bytes[6]=15;
+  const p=open(bytes,'DAC');
+  assert.match(p.listing.text,/DRUM \$81/);
+  p.listing.draft=p.listing.text.replace('$81','C0');
+  assert.throws(()=>p.apply(),/Line 1/);
 });

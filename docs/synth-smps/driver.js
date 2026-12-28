@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Sonic 2 retail music profile. Addresses are Z80 addresses, not file offsets.
 export const hex = (n, width = 2) => n.toString(16).toUpperCase().padStart(width, '0');
+// Written pitch before track transposition. PSG has its own period table.
+export const pitchClasses = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+export function noteName(op) {
+  if(!Number.isInteger(op) || op<0x81 || op>0xdf) throw Error('Not a pitched event.');
+  const index=op-0x81;
+  return pitchClasses[index%12]+Math.floor(index/12);
+}
 const word = (b, i) => b[i] | b[i+1] << 8;
 const signed = n => n > 127 ? n - 256 : n;
 
@@ -57,7 +64,8 @@ export function decode(song, pc, label) {
   let detail = Array.from(raw.slice(1), x => '$' + hex(x)).join(' ');
   let target;
   if (op < 128) detail = op + ' · reuse event';
-  else if (op < 224) detail = (op === 128 ? '' : '$' + hex(op) + ' · ') +
+  else if (op < 224) detail = (name==='NOTE' ? noteName(op)+' ' : '') +
+    (op === 128 ? '' : '$' + hex(op) + ' · ') +
     (size === 2 ? 'duration ' + raw[1] : 'reuse duration');
   else if (op === 0xf0) detail = 'wait ' + raw[1] + ' · speed ' + raw[2] +
     ' · delta ' + signed(raw[3]) + ' · steps ' + raw[4];

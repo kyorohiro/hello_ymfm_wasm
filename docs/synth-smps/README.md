@@ -80,7 +80,12 @@ Existing Hex comments are preserved.
 
 - Operands are decimal or prefixed with `$` for hexadecimal. Names follow
   Instructions with spaces replaced by underscores, such as `FM_VOL`.
-- `NOTE` and `DRUM` take a raw event code ($81–$DF) and optional duration.
+- In Source and Instructions, write FM and PSG notes as `NOTE C4, 12`.
+  `C#4` and `Db4` encode the same byte. Generated text uses sharps.
+  The names run from C0 ($81) through C4 ($B1) to A#7 ($DF) before
+  transposition. The actual pitch depends on the track and chip.
+  `NOTE $B1, 12` and `NOTE 177, 12` still work.
+- DAC uses numeric `DRUM` codes ($81–$DF). Both events take an optional duration.
   `REST` takes just the optional duration. Omit duration to reuse the saved
   length. `DURATION` takes one byte in the range 0–127 and reuses the event.
 - `CALL` and `JUMP` take a Z80 address. `LOOP` takes slot, count and address.

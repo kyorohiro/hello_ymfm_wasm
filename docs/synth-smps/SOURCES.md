@@ -41,6 +41,12 @@ The silent trace models duration changes only, with FixDriverBugs disabled.
 - [Instrument loading](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3300-L3456)
 - [Modulation setup](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3467-L3509)
 
+Tetorica's [note names](driver.js) label the encoded event before
+transposition. C0 for $81 is an editor convention. See [the parser](instructions.js)
+and [round-trip tests](instructions.test.mjs). The [FM](fm.js) and [PSG](psg.js)
+drivers use different pitch tables and offsets. A valid event byte alone
+does not guarantee an in-range period after transposition.
+
 Local check on Z80Drv_0925_Final.bin · Compare the 96 pitchWord results
 against little-endian words starting at file offset 0x534. All 96 matched.
 The formula uses a 7,670,454 Hz chip clock, divider 144 and rounded F-numbers.

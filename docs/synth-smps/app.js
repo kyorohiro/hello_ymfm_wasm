@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
 import {crc32} from '../vgm_analyzer/stored_zip.js';
-import {cursor, decode, hex, parseSong, step} from './driver.js';
+import {cursor, decode, hex, noteName, parseSong, step} from './driver.js';
 import {advance,startClock} from './clock.js';
 import {readDAC,sampleId} from './dac.js';
 import {readPSG} from './psg.js';
@@ -248,7 +248,7 @@ function renderClock() {
   if (!clock) { tbody.replaceChildren(); return; }
   clock.tracks.forEach((t,i)=>{
     const tr=tbody.rows[i] ?? tbody.insertRow();
-    const event = t.last?.name ?? '—';
+    const event = t.last?.name==='NOTE' ? 'NOTE '+noteName(t.last.op) : t.last?.name ?? '—';
     tr.classList.toggle('changed',!t.stopped && t.last && t.lastFrame===clock.frame);
     const cells=[t.noise?'Noise':t.label,t.last ? '$'+hex(t.last.pc,4) : '—',event,t.drum?'$'+hex(t.drum):t.voice ?? '—',t.key==null?'—':t.key?'On':'Off',t.level ?? '—',
       t.stopped ? '—' : t.wait || 256,t.divider,t.stopped ? '—' : '$'+hex(t.pc,4),t.depth ?? t.stack.length];
@@ -349,7 +349,9 @@ function openProject() {
           modes.append(mode);
         }
       }
-      byId('hint').textContent=file.hint ?? 'Edit one instruction per address · $hex or decimal · keep byte lengths · shared edits affect all listed tracks';
+      const hint=file.hint ?? 'Keep byte lengths · shared edits affect all listed tracks';
+      byId('hint').textContent=sequence && project.listing && project.listing.label!=='DAC'
+        ? 'NOTE C4, 12 · F#4 or Gb4 · before transpose · '+hint : hint;
       editor.value=file.draft;
       editor.oninput=()=>{
         file.draft=editor.value;

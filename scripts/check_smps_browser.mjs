@@ -90,6 +90,7 @@ for (const engine of [chromium,webkit]) {
     await page.waitForSelector('#sequenceModes button[aria-pressed=true]:text-is("Source")');
     const source=await page.inputValue('#editor');
     assert.match(source,/FM1:/);
+    assert.match(source,/NOTE C3, 96/);
     await page.fill('#editor',source.replace('FM1:', 'FM1:\n    JUMP lead\nlead:'));
     await page.click('#apply');
     assert.match(await page.textContent('#status'),/Applied/);
@@ -97,11 +98,12 @@ for (const engine of [chromium,webkit]) {
     assert.match(await page.inputValue('#editor'),/JUMP \$0012/);
     await page.click('#sequenceModes button:text-is("Source")');
     assert.match(await page.inputValue('#editor'),/lead:/);
-    await page.fill('#editor',source);
+    await page.fill('#editor',source.replace('NOTE C3','NOTE Db4'));
     await page.click('#apply');
     await page.click('#sequenceModes button:text-is("FM1")');
     const listing=await page.inputValue('#editor');
     assert.match(listing,/VOICE/);
+    assert.match(listing,/NOTE C#4, 96/);
     await page.fill('#editor',listing.replace(', 96',''));
     await page.click('#apply');
     assert.match(await page.textContent('#status'),/Keep 2 bytes/);
@@ -110,7 +112,7 @@ for (const engine of [chromium,webkit]) {
     await page.click('#apply');
     assert.match(await page.inputValue('#editor'),/, 72/);
     await page.click('#sequenceModes button:text-is("Hex")');
-    assert.match(await page.inputValue('#editor'),/A5 48/);
+    assert.match(await page.inputValue('#editor'),/B2 48/);
     await page.click('#files button:has-text("fm/00.hex")');
     const voice=await page.inputValue('#editor');
     await page.fill('#editor','XX');

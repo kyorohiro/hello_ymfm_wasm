@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {decode,flags,hex} from './driver.js';
+import {decode,flags,hex,noteName,pitchClasses} from './driver.js';
 
 const names=flags.map(([name])=>name.replaceAll(' ','_'));
 const address=pc=>'$'+hex(pc,4);
@@ -27,7 +27,7 @@ export function formatInstruction({op,raw,target,name},resolve=address) {
   if(op<128) args.push(String(op));
   else if(op<224) {
     if(args.length) args[0]=String(raw[1]);
-    if(op!==128) args.unshift(byte(op));
+    if(op!==128) args.unshift(name==='NOTE' ? noteName(op) : byte(op));
   }
   return name.replaceAll(' ','_')+(args.length?' '+args.join(', '):'');
 }
@@ -37,6 +37,18 @@ export function number(token,max=255) {
     : /^\d+$/.test(token) ? Number(token) : NaN;
   if(!Number.isInteger(n) || n>max) throw Error('Expected 0–'+max+' or $hex.');
   return n;
+}
+
+function noteCode(token) {
+  if(/^[$0-9]/.test(token)) return number(token,223);
+  const match=/^([A-G])([#B]?)([0-7])$/i.exec(token);
+  if(match) {
+    const [,letter,accidental,octave]=match;
+    const delta=accidental==='#'?1:accidental?-1:0;
+    const op=0x81+12*Number(octave)+pitchClasses.indexOf(letter.toUpperCase())+delta;
+    if(op>=0x81 && op<=0xdf) return op;
+  }
+  throw Error('Expected a note from C0 to A#7 (C4, F#4, Bb3) or $81–$DF.');
 }
 
 export function encode(command,args,label) {
@@ -53,7 +65,7 @@ export function encode(command,args,label) {
   if(command==='DURATION' && args.length===1) return [number(args[0],127)];
   const event=label==='DAC'?'DRUM':'NOTE';
   if(command!=='REST' && command!==event) throw Error('Unknown or invalid command '+command+' on '+label);
-  const op=command==='REST'?128:number(args.shift(),223);
+  const op=command==='REST'?128:command==='NOTE'?noteCode(args.shift()):number(args.shift(),223);
   if(op<129 && command!=='REST') throw Error(event+' requires $81–$DF.');
   if(args.length>1) throw Error('Expected at most one duration.');
   return args.length ? [op,number(args[0],127)] : [op];
