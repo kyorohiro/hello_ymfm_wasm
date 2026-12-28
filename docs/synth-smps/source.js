@@ -5,7 +5,7 @@ import {reachable,formatInstruction,encode,number} from './instructions.js';
 export const headerSize=song=>6+4*song.bytes[2]+6*song.bytes[3];
 
 // A track is an entry point. Shared subroutines must occupy only one range.
-export function disassembleSource(song,length) {
+export function disassembleSource(song,length,linesByPC) {
   const rows=new Map(), labels=new Map(), targets=new Set();
   for(const track of song.tracks) {
     if(!labels.has(track.pc)) labels.set(track.pc,[]);
@@ -32,6 +32,7 @@ export function disassembleSource(song,length) {
       if(lines.length) lines.push('');
       for(const name of labels.get(pc)) lines.push(name+':');
     }
+    linesByPC?.set(pc,lines.length+1);
     lines.push('    '+formatInstruction(row,target=>labels.get(target)[0]));
     offset=row.next-song.base;
   }
@@ -140,7 +141,7 @@ export function assembleSource(song,length,text,addTrack,removeTrack) {
     const {command,line}=sizes.get(pc);
     if(!names.has(command.replaceAll('_',' '))) throw Error('Line '+line+' · Expected '+[...names].join(' or '));
   }
-  return {song:next,length:output.length,linePC,labels};
+  return {song:next,length:output.length,linePC,labels,linesByPC:new Map([...sizes].map(([pc,row])=>[pc,row.line]))};
 }
 
 // A channel is an entry point, not a contiguous span of source. Keep code

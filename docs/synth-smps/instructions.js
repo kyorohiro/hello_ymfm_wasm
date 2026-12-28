@@ -89,7 +89,7 @@ export function instructionView(song,label,length) {
     const shared=owners.get(row.pc).filter(t=>t!==label);
     return address(row.pc)+'  '+formatInstruction(row)+(shared.length?'  ; shared with '+shared.join(', '):'');
   }).join('\n');
-  return {label,text,draft:text,assemble};
+  return {label,text,draft:text,assemble,linesByPC:new Map(rows.map((row,i)=>[row.pc,i+1]))};
 
   function assemble(input) {
     const bytes=new Uint8Array(song.bytes);

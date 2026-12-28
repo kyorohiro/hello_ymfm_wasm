@@ -45,7 +45,11 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #editArea:not([hidden]){display:flex;flex:1;position:relative}
 #suggestions{position:absolute;left:10px;max-width:calc(100% - 20px);font:14px monospace;padding:4px;border-color:#81dacb}
 #suggestions option{padding:3px 8px}
-#editor{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/1.65 monospace;padding:10px;border:1px solid #576979;border-radius:6px}
+#guide{font-size:13px;margin-bottom:5px;gap:6px}
+#guide select{flex:none;min-width:0;padding:1px 4px}
+#guide output{font:13px monospace;color:#81dacb;width:21ch;white-space:nowrap}
+#guide span{flex:1 1 22em;min-width:0;white-space:nowrap;overflow-x:auto;scrollbar-width:none;color:#c0d2df}
+#editor{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/25px monospace;padding:10px;border:1px solid #576979;border-radius:6px}
 #content,#sequenceView,#projectPanel{display:flex;flex-direction:column}
 #sequenceView,#projectPanel{flex:1}
 #content>nav{position:sticky;top:0;z-index:2;background:#11171e;padding-bottom:5px;border-bottom:1px solid #435261}
@@ -64,6 +68,8 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #sequenceModes button{padding:3px 7px}
 #content section{min-width:0}
 #content nav{gap:4px}
+#referencePanel{overflow-x:auto}
+#referencePanel td:last-child{white-space:normal;min-width:18em}
 #referencePanel code{color:#ffc079}
 #chipPanel pre{line-height:1.6;overflow:auto}
 @media(max-width:760px){
@@ -232,6 +238,10 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <button data-envelope-handle="release" aria-label="Release"></button>
 </div>
 </div>
+<div id="guide" class="line" hidden>
+<select aria-label="Playback track"></select><label><input type="checkbox"> Follow</label>
+<output aria-label="Last instruction"></output><span></span>
+</div>
 <div id="editArea"><select id="suggestions" size="6" aria-label="Source suggestions" hidden></select>
 <textarea id="editor" aria-labelledby="path" wrap="off" spellcheck="false" maxlength="5000000"></textarea></div>
 </section>
@@ -291,7 +301,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <p>Monitor follows all tracks. Sequence → Disassembly steps one track independently. SFX lets you load effects and trigger them over playback.</p>
 <strong>Sequence commands</strong>
 <p>Use ; for comments, $ for hexadecimal and labels for branches. NOTE and REST can reuse the previous duration. In Source, press Ctrl+Space or choose Complete… for commands, notes, sound files and branch labels.</p>
-<table><thead><tr><th>Byte</th><th>Source</th><th>Bytes</th></tr></thead><tbody id="opcodes"></tbody></table>
+<table><thead><tr><th>Byte</th><th>Source</th><th>Bytes</th><th>Operands and effect</th></tr></thead><tbody id="opcodes"></tbody></table>
 <p><a href="README.md">User guide</a> · <a href="SOURCES.md">Research notes</a></p>
 </section>
 </div></div>

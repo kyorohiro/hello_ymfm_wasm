@@ -100,8 +100,10 @@ export function createProject(original, samplePool) {
       return;
     }
     if(label==='Source') {
-      const text=project.sourceText();
-      project.listing={label,text,draft:text,hint:'All tracks · add or remove instructions · use labels for JUMP, CALL and LOOP · keep track labels'};
+      const linesByPC=project.source===undefined ? new Map()
+        : assembleSource(project.song,split,project.source).linesByPC;
+      const text=project.source ?? disassembleSource(project.song,split,linesByPC);
+      project.listing={label,text,linesByPC,draft:text,hint:'All tracks · add or remove instructions · use labels for JUMP, CALL and LOOP · keep track labels'};
       return;
     }
     project.listing=instructionView(project.song,label,split);
@@ -171,6 +173,7 @@ export function createProject(original, samplePool) {
         if(split!==next.length || next.song.bytes.some((b,i)=>b!==project.song.bytes[i]))
           file.text=file.draft=sequenceText(next.song.bytes.subarray(0,next.length),base);
         split=next.length;
+        view.linesByPC=next.linesByPC;
         project.source=view.text=view.draft;
         project.song=next.song;
         return project.song;

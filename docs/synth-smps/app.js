@@ -7,6 +7,7 @@ import {readDAC,sampleId,musicCommand} from './dac.js';
 import {readPSG} from './psg.js';
 import {audition} from './audio.js';
 import {manifestPath,exportProject,importProject} from './project_zip.js';
+import {bindGuide,guide} from './guide.js';
 import {bindCompletion} from './completion.js';
 import {soundLinks,soundReferences} from './sound_links.js';
 import {createProject} from './project.js';
@@ -80,6 +81,7 @@ byId('step').onclick = () => {
 };
 async function load() {
   pause();
+  playbackGuide=null;
   clock = null;
   effects.render();
   disposeEditor?.();
@@ -269,6 +271,7 @@ function pause() {
   byId('run').textContent = 'Run trace';
 }
 function renderClock() {
+  playbackGuide?.update(clock);
   const tbody = document.querySelector('#clock tbody');
   play.disabled=busy || !clock || !song.voice;
   play.textContent=busy?'Loading…':!player?'Play':paused?'Resume':'Pause';
@@ -365,6 +368,7 @@ function showView(id) {
   }
   byId('content').scrollTop=0;
   if(id==='chip') showWrites();
+  if(id==='project') playbackGuide?.update(clock,true);
 }
 function showEditor(edit) {
   if(!edit) disposeEditor?.stop?.();
@@ -372,6 +376,7 @@ function showEditor(edit) {
   byId('projectPanel').hidden=!edit;
   byId('edit').setAttribute('aria-pressed',String(edit));
   byId('inspect').setAttribute('aria-pressed',String(!edit));
+  if(edit) playbackGuide?.update(clock,true);
 }
 for(const id of Object.keys(views)) byId(id).onclick=()=>showView(id);
 byId('inspect').onclick=()=>showEditor(false);
@@ -380,10 +385,10 @@ byId('toggleFiles').onclick=()=>{
   const hidden=byId('workspace').classList.toggle('compact');
   byId('toggleFiles').setAttribute('aria-pressed',String(!hidden));
 };
-for(const row of [['$00–7F','DURATION',1],['$80','REST','1–2'],['$81–DF','NOTE / DRUM','1–2'],
+for(const row of [['$00–7F','DURATION',1],['$80','REST','1–2'],['$81–DF','NOTE','1–2'],['$81–DF','DRUM','1–2'],
   ...flags.map(([name,n],i)=>['$'+hex(i+224),name.replaceAll(' ','_'),n])]) {
   const tr=byId('opcodes').insertRow();
-  for(const value of row) tr.insertCell().textContent=value;
+  for(const value of [...row,guide[row[1]]]) tr.insertCell().textContent=value;
 }
 let serial=0;
 byId('newProject').onclick=()=>newTone();
@@ -434,7 +439,7 @@ function bindSoundLinks(editor,listing,buttons) {
   return refresh;
 }
 
-let disposeEditor;
+let disposeEditor, playbackGuide;
 function openProject() {
   const source=sources[songs.selectedIndex];
   source.projects ??= new Map();
@@ -591,6 +596,7 @@ function openProject() {
       }
       editor.value=file.draft;
       const listing=sequence && project.listing;
+      byId('hint').hidden=!!listing;
       bindCompletion(editor,byId('complete'),byId('suggestions'),listing?.label==='Source'?project.files:null);
       const refresh=bindSoundLinks(editor,listing,buttons);
       back.hidden=sequence;
@@ -603,15 +609,19 @@ function openProject() {
         editor.scrollTop=top;
         editor.scrollLeft=left;
       }
+      playbackGuide=bindGuide(byId('guide'),editor,listing,song,byId('hint').textContent);
+      playbackGuide?.update(clock,true);
       editor.oninput=()=>{
         file.draft=editor.value;
         refresh();
+        playbackGuide?.refresh();
         source.modified=true;
         mark();
       };
       byId('revert').onclick=()=>{
         editor.value=file.draft=file.text;
         refresh();
+        playbackGuide?.refresh();
         status.textContent='';
         mark();
         if(!panel.hidden || (sequence && project.header)) select();
@@ -680,7 +690,10 @@ function openProject() {
       if(listen) {
         play.click();
       } else status.textContent='Applied '+project.selected;
-    } catch(error) { showError(error); }
+    } catch(error) {
+      showError(error);
+      playbackGuide?.error(error.message);
+    }
   };
   byId('apply').onclick=()=>apply(false);
   byId('listen').disabled=!song.voice;

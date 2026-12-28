@@ -32,6 +32,24 @@ data. **Stop** rewinds. You can switch tabs while listening.
 The bundled synthetic probe demonstrates MOD → CALL → NOTE → RETURN → LOOP
 twice, then END. It contains no game data. This probe has no FM bank and is silent.
 
+## Follow playback in the editor
+
+In **Sequence → Edit → Source**, choose a track above the editor. The
+green line shows its most recent instruction, with the line number and
+Z80 address. Turn on **Follow** to scroll when the line moves out of view.
+It starts off so you can edit elsewhere without moving the viewport.
+Single-track listings follow their own channel. Pause keeps the marker,
+and Stop clears it.
+
+Several commands can run in one tick. The marker stays on the last one,
+usually the event that waits for a duration. Use **Disassembly → Step instruction**
+to inspect each command separately. This steps an independent cursor.
+
+Place the caret on a command for an operand hint. **Reference** lists
+the commands and their effects. A changed draft suspends highlighting
+until Apply or Discard draft. When Apply reports a line number, the
+editor selects that line in red. Other errors appear in the status area.
+
 ## Complete a Source command
 
 In **Sequence → Edit → Source**, press **Ctrl+Space** or click **Complete…**.
