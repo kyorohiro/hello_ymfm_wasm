@@ -97,21 +97,20 @@ From the repository root, set S2 to the local Sonic 2 final music directory.
 Omit the browser argument for synthetic-only checks. The optional retail
 browser test expects 31 files. All input stays local.
 
-2026-12-28 · 56 synthetic tests. Chromium and WebKit completed synthetic
+2026-12-28 · 60 synthetic tests. Chromium and WebKit completed synthetic
 checks and selected all 31 retail files from the folder, stepping one frame each.
 The local audit followed 277 tracks until END (92), RESTORE (1) or repeated
 PC, call stack and nonzero loop counters (184). It checked 3,347 branch
 operands including repeat visits, 21 distinct command flags, 25-byte voice
 table alignment at EOF and FM voice indices. These are corpus checks, not
-general file constraints. Five different bases were observed. Consistency
-does not independently prove each load address. A separate clock run stopped
+general file constraints. Five different bases were observed. The local Z80 check below verifies each load address. A separate clock run stopped
 at 7,200 frames per file or earlier on termination (173,258 total, no errors).
-The FM run rendered stereo in memory for those same intervals, with 373,759
+The FM run rendered stereo in memory for those same intervals, with 375,866
 register writes and peak absolute sample 0.32306. Each file exceeded 0.001.
 Browser transport checks used a synthetic single tone, including pause,
 resume, reset and song change. No audio or game files are saved.
 
-With the local final driver, the same run produced 217,287 PSG writes.
+With the local final driver, the same run produced 217,236 PSG writes.
 26 files generated PSG audio. Four only muted the channels and one had no
 PSG tracks. The FM + PSG peak was 0.60654 at unity gain before the UI volume.
 Each rendered length matched the frame count × 53,267 / 60 rounded to samples.
@@ -120,6 +119,32 @@ The retail DAC pass covered 173,258 frames. 30 files streamed drums,
 with 26,415,855 writes to $2A including initialization. The remaining file
 used FM6 without DAC writes. Peak absolute output was 0.75654. A synthetic
 DAC-only test confirmed a varying signal on both YM2612 outputs.
-No reference CPU trace or audio equivalence has been established.
+
+## Optional local Z80 comparison
+
+Set S2 to the retail folder containing the 31 SM2 files and the final driver.
+Set ROM to a ZIP containing a single matching 1 MiB cartridge image.
+Place the [pinned z80.h](SOURCES.md#local-z80-comparison) in a temporary
+directory D. From the repository root run
+
+    cc -O2 -I"$D" scripts/smps_z80_reference.c -o "$D/ref"
+    node scripts/check_smps_reference.mjs "$S2" "$ROM" "$D/ref" 7200
+
+This developer test needs unzip. It passes local inputs and traces through
+pipes and reports counts. The browser does not need a ROM or a CPU emulator.
+The helper checks the base and the entire supplied SM2 byte range against
+banked ROM (4 entries) or decompressed Z80 RAM (27 entries).
+
+2026-12-28 · All 31 comparisons passed up to 7,200 accepted interrupts per
+entry or earlier termination, including the RESTORE boundary. The test
+compares 38,608 FM key-on snapshots (channel, pitch, four effective TLs and
+B4) and, after the first initialization interrupt, 249,230 FM pitch writes,
+8,276 TL writes, 91,838 key writes and 217,140 PSG bytes. Order and interrupt
+index must match within each category. Startup writes explain why totals
+differ from the render audit above. No alignment to the first note is applied.
+
+This checks selected register behavior. Cross-category ordering, DAC stream
+timing, audio equivalence, SFX arbitration and restoration of an earlier
+song remain unverified.
 
 [Research and attribution](SOURCES.md) · [Next steps](TODO.md) · [BSD-3-Clause](LICENSE)

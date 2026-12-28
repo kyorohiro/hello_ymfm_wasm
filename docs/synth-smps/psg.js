@@ -36,6 +36,7 @@ export function commandPSG(p,{op,raw}) {
     case 0xe7: p.hold=true; break;
     case 0xe8: p.gate=p.fill=a; break;
     case 0xe9: p.transpose=signed(p.transpose+a); break;
+    case 0xe6:
     case 0xec: p.volume=(p.volume+a)&255; break;
     case 0xf0: p.enabled=true; p.mod=raw; restartMod(p); break;
     case 0xf1: p.enabled=true; break;
@@ -45,8 +46,8 @@ export function commandPSG(p,{op,raw}) {
     case 0xf5: p.voiceId=a; break;
   }
 }
-function pitch(p) {
-  const period=(p.period+p.detune+p.bend)&1023;
+function pitch(p,modulated=false) {
+  const period=(p.period+p.detune+(modulated?p.bend:0))&1023;
   p.write(Math.min(p.latch,0xc0)|(period&15));
   p.write(period>>4);
 }
@@ -70,7 +71,10 @@ export function updatePSG(t,trigger) {
       p.gate=p.fill;
       restartMod(p);
     }
-    if(t.event==null || t.event===128) return mute(p);
+    if(t.event==null || t.event===128) {
+      if(t.last.op===128) mute(p);
+      return;
+    }
     const i=(t.event-129+p.transpose)&127;
     p.period=p.bank.periods[i];
     if(p.period==null) throw Error(t.label+' pitch outside PSG table: '+i);
@@ -79,5 +83,5 @@ export function updatePSG(t,trigger) {
   } else if(p.gate && !--p.gate) return mute(p);
   if(!p.key) return;
   if(trigger || p.voiceId) volume(p);
-  if(advanceMod(p)) pitch(p);
+  if(advanceMod(p)) pitch(p,true);
 }

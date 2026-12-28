@@ -87,6 +87,7 @@ async function load() {
     if (token !== revision) return;
     song = parseSong(bytes, source.path, value ? parseInt(value,16) : undefined);
     song.psg=source.psg;
+    song.initialTL=source.initialTL;
     source.dacInfo ??= '';
     song.dac=song.tracks.some(t=>t.label==='FM6') ? null : source.dac;
     byId('header').textContent = 'Base $'+hex(song.base,4)+' ('+song.origin+') · Divider '+song.divider+
@@ -150,7 +151,7 @@ byId('directory').onchange = byId('file').onchange = async e => {
     const psg=driverBytes && readPSG(driverBytes);
     const dac=driverBytes && samples.size===7 ? readDAC(driverBytes,samples) : null;
     const dacInfo=driverBytes ? ' · DAC files '+samples.size+'/7' : ' · FM only';
-    for(const entry of entries) Object.assign(entry,{psg,dac,dacInfo});
+    for(const entry of entries) Object.assign(entry,{psg,dac,dacInfo,initialTL:driverBytes?.slice(0,4)});
     sources.splice(1,Infinity,...entries);
     list(1);
   } catch (error) { showError(error); }

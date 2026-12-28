@@ -88,3 +88,34 @@ with $2B enabled. The disassembly estimates 295 cycles per pair at delay 1
 plus 26 per extra delay count. The local DAC.ini gives 288 base cycles.
 Use the disassembly estimate for now. Compare against a timed Z80 capture
 before claiming exact rates, interrupt behavior or sample onset latency.
+
+## Local Z80 comparison
+
+* Andre Weissflog, [chips/Z80](https://github.com/floooh/chips/blob/0949766ad765c7e1303d6539300f95d6515a2294/chips/z80.h)
+  (zlib/libpng license, external test-only header). The [bus harness](../../scripts/smps_z80_reference.c)
+  runs a user-supplied final driver (4,872 bytes, CRC32 75fb2442).
+  The [comparison script](../../scripts/check_smps_reference.mjs) reports
+  the first mismatching interrupt by file and category.
+* Sonic Retro, [command queue](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L420),
+  [FM event processing](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L820),
+  [PSG processing](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1080)
+  and [volume processing](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3172).
+
+After two warm-up frames enqueue one ID ($81–$9F) at $1B89 per fresh run.
+Use the driver's ID table at $11F5 to select bank and file. For compressed
+entries check RAM at $1380 on the second accepted interrupt. The harness
+asserts INT for 160 of every 59,659 cycles. It models bank writes but no
+YM busy time or bus stalls. Loading may skip pulses. Use accepted interrupts
+as the comparison clock, without inferring exact wall-clock timing.
+
+Observed corrections in the final profile
+
+* HOLD suppresses FM key-off but still sends key-on. Pitch starts at base
+  plus detune before the next modulation update. A non-held rest resets
+  the note-fill counter.
+* E6 skips immediate FM TL refresh if the resulting volume has bit 7 set.
+  Before VOICE the TL pointer and mask can both be zero. Read those four
+  bytes from the validated local driver only when available.
+* E6 also changes PSG volume. Extending a PSG rest with a duration alone
+  does not send another mute. Held PSG notes write base pitch plus detune
+  before modulation.

@@ -49,3 +49,8 @@ test('ignore unused WASM buffer capacity on shorter frames',()=>{
   for(let i=0;i<60;i++) n+=renderFrame(clock,chip,chip).left.length;
   assert.equal(n,53267);
 });
+test('FM volume command affects PSG and duration after rest does not mute twice',()=>{
+  const {clock,writes}=fixture([0xe6,2,129,1,128,1,2,0xf2]);
+  for(let i=0;i<5;i++) advance(clock);
+  assert.deepEqual(writes,[0x83,0x12,0x95,0x9f]);
+});

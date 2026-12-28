@@ -31,9 +31,9 @@ function levels(t,write) {
   for(let slot=0;slot<4;slot++)
     output(t,0x40+4*slot,f.voice[21+slot]+((mask>>slot)&1)*f.volume,write);
 }
-function frequency(t,write) {
+function frequency(t,write,modulated=false) {
   const f=t.fm;
-  const value=(f.pitch+f.detune+f.bend)&65535;
+  const value=(f.pitch+f.detune+(modulated?f.bend:0))&65535;
   output(t,0xa4,value>>8,write);
   output(t,0xa0,value,write);
 }
@@ -53,7 +53,14 @@ export function commandFM(song,t,row,write) {
   switch(op) {
     case 0xe0: f.pan=(f.pan&0x37)|arg; output(t,0xb4,f.pan,write); break;
     case 0xe1: f.detune=signed(arg); break;
-    case 0xe6: f.volume=(f.volume+arg)&255; levels(t,write); break;
+    case 0xe6:
+      f.volume=(f.volume+arg)&255;
+      if(f.volume>=128) break;
+      // Before the first VOICE the retail TL pointer and mask are zero.
+      if(!f.voice && song.initialTL) {
+        for(let i=0;i<4;i++) output(t,0x40+i*4,song.initialTL[i],write);
+      } else levels(t,write);
+      break;
     case 0xe7: f.hold=true; break;
     case 0xe8: f.fill=f.gate=arg; break;
     case 0xe9: f.transpose=signed(f.transpose+arg); break;
@@ -81,21 +88,21 @@ export function updateFM(t,write,trigger) {
   const f=t.fm;
   if (trigger) {
     if (!f.hold) key(t,false,write);
+    if (!f.hold) f.gate=f.fill;
     if (t.event == null || t.event===0x80) {
       f.pitch=0;
       return;
     }
     f.pitch=pitchWord((t.event-128+f.transpose)&127);
     if (!f.hold) {
-      f.gate=f.fill;
       f.bend=0;
       restartMod(f);
     }
     frequency(t,write);
-    if (!f.hold) key(t,true,write);
+    key(t,true,write);
   } else if (f.gate && !--f.gate) {
     key(t,false,write);
     return;
   }
-  if (f.key && f.pitch && advanceMod(f)) frequency(t,write);
+  if (f.key && f.pitch && advanceMod(f)) frequency(t,write,true);
 }

@@ -2,11 +2,13 @@
 
 - M1 · Documented Sonic 2 final header and event sizes. Other drivers need separate profiles.
 - M2 · SM2 and ZIP import, disassembly and control-flow stepping implemented.
-  31 local retail files passed structural checks. Independent base verification pending.
+  31 local retail files passed structural checks. All 31 bases verified against the local ROM or decompressed RAM.
 - M3 · Track monitor, YM2612 and Sega PSG tone, noise and envelopes implemented.
   Local DAC samples, drum selection and YM2612 streaming implemented at nominal timing.
-- M4 · Compare time-stamped writes against an authorized local reference run.
-  Record revision and timing assumptions. Check loops and hardware DAC separately.
+- M4 · Partial. Local Z80 comparison passed for 31 entries including repeated
+  sections. See [counts and scope](README.md#optional-local-z80-comparison).
+  Next compare DAC enable, sample bytes, onset and spacing in Z80 cycles.
+  Check remaining FM registers and order across categories separately.
 - M5 · Edit sequences, FM voices, PSG envelopes, DAC associations in independent project files.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

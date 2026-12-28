@@ -37,17 +37,40 @@ test('modulation and gate advance between duration ticks',()=>{
   advance(clock);
   assert.equal(f.key,false);
 });
-test('hold changes pitch without retrigger and rest releases',()=>{
+test('hold repeats key on without key off and rest releases',()=>{
   const {clock,writes,f}=setup([0xef,0,0xa5,1,0xe7,0xa6,1,0x80,1,0xf2]);
   advance(clock);
   writes.length=0;
   advance(clock); advance(clock);
   assert.equal(f.pitch,pitchWord(38));
-  assert.deepEqual(writes.map(w=>w[0]),[0xa4,0xa0]);
+  assert.deepEqual(writes.map(w=>w[0]),[0xa4,0xa0,0x28]);
   advance(clock); advance(clock);
   assert.equal(f.key,false);
 });
 test('missing voice fails without reading beyond the local bank',()=>{
   const {clock}=setup([0xef,1,0xf2]);
   assert.throws(()=>advance(clock),/Missing local FM voice/);
+});
+test('held note writes base pitch before modulation and does not key off',()=>{
+  const {clock,writes,f}=setup([0xef,0,0xf0,0,1,2,10,0xa5,1,0xe7,0xa5,2,0xf2]);
+  advance(clock); advance(clock);
+  assert.equal(f.bend,4);
+  writes.length=0;
+  advance(clock);
+  assert.deepEqual(writes.map(w=>w[0]),[0xa4,0xa0,0x28,0xa4,0xa0]);
+  assert.equal(writes[1][1],pitchWord(37)&255);
+  assert.equal(writes[4][1],(pitchWord(37)+6)&255);
+});
+test('fill timeout reloads on rest and sends a later key off',()=>{
+  const {clock,writes}=setup([0xe8,1,0xa5,1,128,3,0xf2]);
+  advance(clock); advance(clock); advance(clock);
+  writes.length=0;
+  advance(clock);
+  assert.deepEqual(writes,[[40,0,0]]);
+});
+test('volume before VOICE reads the zero pointer, negative volume skips refresh',()=>{
+  const {clock,writes}=setup([0xe6,1,0xef,0,0xe6,254,0xa5,1,0xf2]);
+  clock.song.initialTL=[7,8,9,10];
+  advance(clock);
+  assert.deepEqual(writes.filter(w=>w[0]>=64 && w[0]<80).map(w=>w[1]),[7,8,9,10,25,48,57,65]);
 });

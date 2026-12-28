@@ -66,7 +66,7 @@ for (const [index,name] of files.entries()) {
       }
     }
     chip.reset();
-    song.psg=bank;
+    song.initialTL=driver?.slice(0,4); song.psg=bank;
     song.dac=dac;
     const before=dacWrites;
     psg?.reset();
