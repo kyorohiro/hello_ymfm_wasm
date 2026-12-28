@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
+import {advanceDACIdle,triggerDAC,renderDAC,dacClock} from '../docs/synth-smps/dac.js';
 import {parseSonic1} from '../docs/synth-smps/driver.js';
 import {startClock,advance} from '../docs/synth-smps/clock.js';
 import {sonic1PSG,sonic1DAC} from '../docs/synth-smps/sonic1_banks.js';
 
-const [root,archive,helper,limit='7200']=process.argv.slice(2);
+const [root,archive,helper,limit='7200',z80]=process.argv.slice(2);
 const frames=Number(limit);
 assert.ok(Number.isInteger(frames) && frames>0 && frames<=7200);
 const rom=execFileSync('unzip',['-p',archive],{maxBuffer:524289});
@@ -20,6 +21,7 @@ const categories=['key','pitch','psg','other','ordered'];
 const totals=Object.fromEntries(categories.map(k=>[k,{reference:0,actual:0,differentFrames:0}]));
 let compared=0;
 const held=[],requests=[],afterRequest=[];
+const windows=[];
 let openFrames=0,retunes=0;
 function compareBus(bytes,offset,clock) {
   const track=clock.tracks[0];
@@ -41,6 +43,7 @@ function compareBus(bytes,offset,clock) {
         assert.equal(value,0);
         release=cycle;
         held.push(cycle-start);
+        if(z80) windows.push({start,request,release});
         if(request!==undefined) afterRequest.push(cycle-request);
         start=request=undefined;
       } else if(type===1) {
@@ -126,3 +129,69 @@ if(frames===7200) {
   assert.equal(retunes,392);
   assert.equal(totals.ordered.reference,292826);
 }
+
+// Exercise the existing renderer at cycle resolution. While frozen the Z80
+// cannot observe a new request, so its idle phase stops at bus assertion.
+function checkNextWrite(playing,mailbox,release,expected) {
+  const pause=release-10510;
+  let now=playing ? 10000 : pause ? 10510 : mailbox;
+  let first;
+  const stream={bank:dac,write() { if(now>=10510) first??=now; }};
+  const output={left:new Float32Array(257),right:new Float32Array(257)};
+  const chip={generateStereoView(n) { now+=n; return output; }};
+  function until(end) {
+    while(now<end) renderDAC(stream,chip,Math.min(257,end-now),dacClock);
+  }
+  advanceDACIdle(stream,now,dacClock);
+  triggerDAC(stream,playing ? 129 : 130);
+  if(playing) until(10510);
+  stream.pauseCycles=pause;
+  until(expected+1);
+  assert.equal(first,expected);
+}
+
+// Optional isolated timing probes. Never replay a song's drum sequence.
+// Reset the Z80 for each distinct case, then weight by observed occurrences.
+function measureHolds() {
+  const cases=new Map();
+  const onset=[],ongoing=[];
+  function probe(playing,mailbox,release) {
+    const key=[playing,mailbox,release].join(' ');
+    if(!cases.has(key)) cases.set(key,cases.size);
+    return cases.get(key);
+  }
+  // $81 requested at 10000 has its first pair at 10411 and 10809.
+  // Assert the bus between those two writes in every active-stream probe.
+  const cycle=c=>10500+Math.ceil(c*7/15);
+  const activeControl=probe(1,0,10510);
+  for(const {start,request,release} of windows) {
+    assert.equal(cycle(start),10510);
+    const end=cycle(release);
+    ongoing.push([probe(1,0,end),end]);
+    if(request!==undefined) {
+      const at=cycle(request);
+      onset.push([probe(0,at,end),probe(0,at,10510),end]);
+    }
+  }
+  const input=Buffer.concat([readFileSync(join(root,'Z80Drv.bin')),Buffer.from([...cases.keys()].join('\n')+'\n')]);
+  const times=execFileSync(z80,['--holds'],{input,encoding:'utf8'}).trim().split(/\s+/).map(Number);
+  assert.equal(times.length,cases.size);
+  for(const [key,index] of cases) checkNextWrite(...key.split(' ').map(Number),times[index]);
+  assert.equal(times[activeControl],10809);
+  const playing=ongoing.map(([index,end])=>{
+    const extra=times[index]-times[activeControl];
+    assert.equal(extra,end-10510);
+    return extra;
+  });
+  const idle=onset.map(([index,control,end])=>{
+    assert.equal(times[index]-end,410+((5-10510)%21+21)%21);
+    return times[index]-times[control];
+  });
+  const extraZ80Cycles={idle:stats(idle),playing:stats(playing)};
+  console.log({distinctProbes:cases.size,extraZ80Cycles});
+  if(frames===7200) {
+    assert.deepEqual(extraZ80Cycles.idle,{count:4040,min:687,median:3324,p95:5298,max:26349});
+    assert.deepEqual(extraZ80Cycles.playing,{count:83526,min:522,median:1601,p95:3205,max:26811});
+  }
+}
+if(z80) measureHolds();

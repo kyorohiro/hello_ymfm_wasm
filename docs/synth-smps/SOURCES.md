@@ -850,3 +850,34 @@ substantially, so the idle polling delay alone cannot predict DAC onset.
 Bus grants and YM readiness are immediate in this model. The helper does
 not execute the caller or Z80 concurrently. These are requested intervals,
 not measured hardware stalls. No fixed pause is added to browser playback.
+
+### Sonic 1 isolated Z80 holds
+
+Build both helpers above, then run the optional timing comparison:
+
+```sh
+node scripts/check_smps_68k.mjs "<retail SMP folder>" "<single ROM zip>" /tmp/smps68k 7200 /tmp/smps1z
+```
+
+The [checker](../../scripts/check_smps_68k.mjs) maps each 68000 offset
+to the first Z80 clock at or after it, using ceil(offset × 7 / 15).
+See MAME's [NTSC 68000](https://github.com/mamedev/mame/blob/master/src/mame/sega/megadriv.cpp#L710)
+and [Z80](https://github.com/mamedev/mame/blob/master/src/mame/sega/megadriv.cpp#L796)
+clock divisors. Each independent test places UpdateMusic entry at Z80
+cycle 10,500. The [Z80 helper](../../scripts/smps_sonic1_z80.c) skips ticks
+from 10,510 inclusive to release exclusive. RAM remains writable during
+the hold. Each control uses identical inputs with no skipped ticks.
+
+| Extra Z80 cycles to next $2A write | Windows | Min | Median | P95 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Idle, inject $82 at the observed mailbox offset | 4,040 | 687 | 3,324 | 5,298 | 26,349 |
+| Playing $81 from cycle 10,000, no new request | 83,526 | 522 | 1,601 | 3,205 | 26,811 |
+
+The first case includes the change in idle poll phase. The second puts
+each hold between the first two writes, delaying the second by exactly
+the skipped cycles. The nine open intervals have no assumed release.
+All 3,140 distinct probes including controls matched the JS renderer's
+next write with the measured pause supplied explicitly. Repeated windows
+count toward the quantiles. The two rows are separate experiments, not
+additive delays or a continuous song trace. Real grant timing, CPU phase
+and other bus users remain unmeasured. Browser playback is unchanged.
