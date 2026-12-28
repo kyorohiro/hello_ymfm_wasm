@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {advanceDACIdle,triggerDAC,renderDAC,dacClock} from '../docs/synth-smps/dac.js';
+import {estimateSonic1Hold,advanceDACIdle,triggerDAC,renderDAC,dacClock} from '../docs/synth-smps/dac.js';
 import {parseSonic1} from '../docs/synth-smps/driver.js';
 import {startClock,advance} from '../docs/synth-smps/clock.js';
 import {sonic1PSG,sonic1DAC} from '../docs/synth-smps/sonic1_banks.js';
@@ -23,7 +23,8 @@ let compared=0;
 const held=[],requests=[],afterRequest=[];
 const windows=[];
 let openFrames=0,retunes=0;
-function compareBus(bytes,offset,clock) {
+const errors=[],validation=[],onsets=[];
+function compareBus(bytes,offset,clock,carry,id,songErrors) {
   const track=clock.tracks[0];
   const earlyReturn=track.label==='DAC' && track.lastFrame===clock.frame && track.last?.op===0xf2;
   const event=clock.dac?.event;
@@ -43,6 +44,13 @@ function compareBus(bytes,offset,clock) {
         assert.equal(value,0);
         release=cycle;
         held.push(cycle-start);
+        const estimate=estimateSonic1Hold(clock,carry);
+        if(clock.dac && !clock.restore) assert.equal(clock.dac.pauseCycles,estimate);
+        const error=Math.abs(estimate-Math.round((cycle-start)*7/15));
+        errors.push(error);
+        songErrors.push(error);
+        if(id>12) validation.push(error);
+        if(request!==undefined) onsets.push(error);
         if(z80) windows.push({start,request,release});
         if(request!==undefined) afterRequest.push(cycle-request);
         start=request=undefined;
@@ -87,7 +95,7 @@ for(let id=1;id<=19;id++) {
   let pos=0,busPos=0;
   const actual=[];
   const clock=startClock(song,(reg,v,port)=>actual.push(port<<16|reg<<8|v),v=>actual.push(2<<16|v));
-  const first={};
+  const first={},songErrors=[];
   for(let i=1;i<=frames && !clock.ended;i++) {
     const ref=[];
     while(trace[pos]!==255) {
@@ -97,8 +105,9 @@ for(let id=1;id<=19;id++) {
     pos++;
     actual.length=0;
     if(clock.dac) clock.dac.event=undefined;
+    const carry=clock.accumulator!==1;
     advance(clock);
-    busPos=compareBus(bus,busPos,clock);
+    busPos=compareBus(bus,busPos,clock,carry,id,songErrors);
     compared++;
     for(const k of categories) {
       const filter=w=>{
@@ -115,14 +124,18 @@ for(let id=1;id<=19;id++) {
       }
     }
   }
+  if(songErrors.length) console.log(prefix,'absolute hold error (Z80 cycles)',stats(songErrors));
   if(first.ordered) console.log(prefix,first);
 }
+console.log({errors:stats(errors),validation:stats(validation),onsets:stats(onsets)});
 console.log({compared,totals});
 console.log({openFrames,held:stats(held),requests:stats(requests),afterRequest:stats(afterRequest),retunes});
 assert.equal(totals.ordered.differentFrames,0);
 if(frames===7200) {
   assert.equal(compared,83535);
   assert.equal(openFrames,9);
+  assert.ok(stats(validation).p95<=100,"Sonic 1 validation hold error exceeded 100 Z80 cycles at P95");
+  assert.ok(stats(onsets).p95<=260,"Sonic 1 request frame hold error exceeded 260 Z80 cycles at P95");
   assert.deepEqual(stats(held),{count:83526,min:1118,median:3432,p95:6868,max:57452});
   assert.deepEqual(stats(requests),{count:4040,min:568,median:620,p95:860,max:1126});
   assert.deepEqual(stats(afterRequest),{count:4040,min:1442,median:7118,p95:11338,max:56470});

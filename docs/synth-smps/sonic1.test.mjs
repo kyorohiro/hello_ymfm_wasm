@@ -361,3 +361,32 @@ test('Sonic 1 DAC retriggers at the next byte check, even across render chunks',
   assert.deepEqual(retrigger(559),[[411,129],[523,128],[1004,129],[1402,128]]);
   assert.deepEqual(retrigger(560),[[411,129],[523,128],[712,129],[824,128],[1305,129]]);
 });
+
+test('Sonic 1 music pauses the DAC clock once per update, including idle poll time',()=>{
+  const song=make(0x80,1,0x82,4,0xf2);
+  song.dac=sonic1DAC([850,1904,4118].map(n=>new Uint8Array(n)));
+  const writes=[];
+  let time=0;
+  const clock=startClock(song,reg=>{ if(reg===0x2a) writes.push(time); });
+  writes.length=0;
+  const rate=3579545;
+  const out={left:new Float32Array(257),right:new Float32Array(257)};
+  const chip={generateStereoView(n) { time+=n; return out; }};
+  const d=clock.dac;
+  advance(clock);
+  const hold=d.pauseCycles;
+  assert.ok(hold>0 && !d.active);
+  advanceDACIdle(d,10000,rate);
+  assert.equal(d.pauseCycles,0);
+  assert.equal(d.remaining,(hold-10000)*rate);
+  advance(clock);
+  const first=d.pauseCycles+410+((5+hold-10000)%21+21)%21;
+  while(time<first+1) renderDAC(d,chip,Math.min(257,first+1-time),rate);
+  assert.deepEqual(writes,[first]);
+  advance(clock);
+  const next=first+112+d.pauseCycles;
+  assert.ok(d.pauseCycles>0);
+  while(time<next+1) renderDAC(d,chip,Math.min(257,next+1-time),rate);
+  assert.deepEqual(writes,[first,next]);
+  assert.equal(d.pauseCycles,0);
+});

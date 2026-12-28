@@ -77,7 +77,8 @@ export function initDAC(song,write) {
 // Keep the idle poll phase even on frames that bypass renderDAC.
 export function advanceDACIdle(d,n,rate) {
   d.rate=rate;
-  d.remaining=(d.remaining??0)-n*dacClock;
+  d.remaining=(d.remaining??0)-n*dacClock+(d.pauseCycles??0)*rate;
+  d.pauseCycles=0;
 }
 
 function requestSonic1(d,sample) {
@@ -125,6 +126,29 @@ export function triggerDAC(d,event) {
 export const dacClock=3579545;
 export function dacCycles(delay) {
   return 144+13*(delay-1);
+}
+
+// Fitted UpdateMusic bus hold, not instruction costs. The YM write count
+// already includes key-ons and voice batches, hence the two corrections.
+// See SOURCES.md for the 68000 reference and validation split.
+export function estimateSonic1Hold({counters,tracks,frame},carry) {
+  let cycles=1107+(carry?0:397)+296*counters.fmWrites+12*counters.psgWrites
+    +221*counters.commands-1861*counters.voiceLoads;
+  for(const t of tracks) {
+    const event=t.lastFrame===frame;
+    if(t.fm) {
+      if(!t.stopped) cycles+=133+(t.fm.enabled?78:0);
+      if(event) cycles+=t.fm.key?122:457;
+    } else if(t.psg) {
+      if(!t.stopped) cycles+=164+(t.psg.enabled?183:0)+(t.psg.voiceId?243:0)+(t.psg.key?67:0);
+      if(event) cycles+=505;
+    } else if(t.label==='DAC') {
+      if(!t.stopped) cycles+=101;
+      if(event) cycles+=217;
+    }
+  }
+  // One output frame is the upper limit of this single-update model.
+  return Math.min(Math.floor(dacClock/60),Math.max(0,Math.round(cycles*7/15)));
 }
 
 // Approximate IRQ work from local traces. See SOURCES.md for the fit and limits.

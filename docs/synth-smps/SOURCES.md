@@ -849,7 +849,7 @@ substantially, so the idle polling delay alone cannot predict DAC onset.
 
 Bus grants and YM readiness are immediate in this model. The helper does
 not execute the caller or Z80 concurrently. These are requested intervals,
-not measured hardware stalls. No fixed pause is added to browser playback.
+not measured hardware stalls. The browser uses the variable estimate below.
 
 ### Sonic 1 isolated Z80 holds
 
@@ -880,4 +880,34 @@ All 3,140 distinct probes including controls matched the JS renderer's
 next write with the measured pause supplied explicitly. Repeated windows
 count toward the quantiles. The two rows are separate experiments, not
 additive delays or a continuous song trace. Real grant timing, CPU phase
-and other bus users remain unmeasured. Browser playback is unchanged.
+and other bus users remain unmeasured.
+
+### Sonic 1 browser DAC pause
+
+The [music clock](clock.js) counts commands ($E0 and above), FM voice
+loads ($EF), and chip writes. [estimateSonic1Hold](dac.js) combines these
+with per-track state after each update. The renderer holds the previous
+DAC value or freezes the idle poll phase for that interval. The original
+Sonic 2 IRQ estimate and standalone drum preview are unchanged.
+
+Coefficients are a least-squares fit in 68000 cycles using closed windows
+from IDs $81–$8C, one row per frame, including a constant term. Each
+additive term in the function is one feature (FM key-on subtracts 335
+from the 457 event term). Coefficients were rounded to integers before
+conversion to Z80 cycles. They describe correlated costs, not instruction
+timings. IDs $8D–$93 were excluded from fitting but inspected during
+model selection. No song-specific timings are shipped.
+
+Run the [68000 comparison](#sonic-1-retail-68000-comparison) to report
+absolute errors per file against round((release − assertion) × 7 / 15).
+
+| Frames | Count | Median | P95 | Max (Z80 cycles) |
+| --- | ---: | ---: | ---: | ---: |
+| All closed intervals | 83,526 | 22 | 101 | 1,652 |
+| Seven comparison songs | 16,894 | 15 | 88 | 1,427 |
+| DAC request frames across all songs | 4,040 | 65 | 242 | 1,427 |
+
+This checks the pause duration only. The renderer places the pause at
+the frame boundary, without the first 20 cycles before assertion. It
+does not simulate arbitration, concurrent instruction timing or an
+unmeasured release after DAC F2. The one-frame cap is a rendering guard.

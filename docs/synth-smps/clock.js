@@ -2,7 +2,7 @@
 import {reachable} from './instructions.js';
 import {cursor, step} from './driver.js';
 
-import {initDAC,triggerDAC,estimateDACPause,estimateRestorePause} from './dac.js';
+import {initDAC,triggerDAC,estimateSonic1Hold,estimateDACPause,estimateRestorePause} from './dac.js';
 import {readVoice,initFM, commandFM, updateFM} from './fm.js';
 
 import {initPSG,commandPSG,updatePSG} from './psg.js';
@@ -159,6 +159,7 @@ function updateFade(clock) {
 export function advance(clock) {
   if (clock.ended) return;
   clock.counters.fmWrites=clock.counters.psgWrites=0;
+  if(clock.song.profile==='sonic1') clock.counters.commands=clock.counters.voiceLoads=0;
   const stream=clock.dac ?? clock.tail;
   if(stream) stream.pauseCycles=0;
   advanceEffectQueue(clock);
@@ -205,7 +206,8 @@ export function advance(clock) {
     updateTrack(clock,fx,true,fx.song,clock.write);
     if(fx.stopped) releaseSlot(clock,label);
   }
-  if(stream?.active && clock.song.profile!=='sonic1') stream.pauseCycles=estimateDACPause(clock,carry);
+  if(stream && clock.song.profile==='sonic1') stream.pauseCycles=estimateSonic1Hold(clock,carry);
+  else if(stream?.active) stream.pauseCycles=estimateDACPause(clock,carry);
   clock.ended = !clock.requests.some(Boolean) && !clock.effects.size && clock.tracks.every(t=>t.stopped);
 }
 
@@ -223,6 +225,10 @@ function updateTrack(clock,track,carry,song,write) {
     if (!budget) throw Error(track.label+' exceeded the per-tick instruction limit');
     const row = step(song,track);
     const {op,raw} = row;
+    if(op>=0xe0 && song.profile==='sonic1') {
+      clock.counters.commands++;
+      if(op===0xef) clock.counters.voiceLoads++;
+    }
     track.last = row;
     track.lastFrame = clock.frame;
     if (clock.dac && track.label==='DAC' && op===0xe0) write(0xb6,raw[1],1);
