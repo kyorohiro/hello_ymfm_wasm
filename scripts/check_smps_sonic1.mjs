@@ -108,14 +108,14 @@ for(const file of files) {
 console.log(counts);
 if(process.argv.includes('--check-retail')) {
   assert.equal(counts.files,19);
-  assert.equal(counts.frames,83522);
+  assert.equal(counts.frames,83535);
   assert.deepEqual(counts.outOfTable,{
     'PSG3 / 70':16,'PSG3 / 75':3,
     'PSG1 / 125':4,'PSG1 / 126':4,'PSG1 / 127':4
   });
   assert.equal(counts.skipped,0);
-  assert.equal(counts.psgWrites,101428);
-  assert.equal(counts.fmPitchWrites,70940);
-  assert.equal(counts.fmKeyOffModWrites,19364);
-  assert.equal(counts.fmKeyOns,16885);
+  assert.equal(counts.psgWrites,101394);
+  assert.equal(counts.fmPitchWrites,70922);
+  assert.equal(counts.fmKeyOffModWrites,19367);
+  assert.equal(counts.fmKeyOns,16863);
 }

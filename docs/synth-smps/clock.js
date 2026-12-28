@@ -171,10 +171,10 @@ export function advance(clock) {
   }
   let carry;
   if(clock.song.profile==='sonic1') {
-    // Song dispatch follows the timeout check, so frame 1 runs immediately.
+    // Song loading returns before track processing. Count down on frame 1.
     // Expiry delays duration counters only. Gate and modulation still run.
-    if(clock.frame>1) clock.accumulator=(clock.accumulator-1)&255;
-    carry=clock.frame===1 || clock.accumulator!==0;
+    clock.accumulator=(clock.accumulator-1)&255;
+    carry=clock.accumulator!==0;
     if(!carry) clock.accumulator=clock.tempo;
   } else {
     const sum = clock.accumulator + clock.tempo;
@@ -186,6 +186,13 @@ export function advance(clock) {
     const overridden=clock.effects.has(track.label);
     if(track.psg) track.psg.write=overridden?silent:clock.writePSG;
     updateTrack(clock,track,carry,clock.song,overridden?silent:clock.write);
+    // DAC dispatch has one fewer return address than FM/PSG. F2 pops
+    // both addresses and returns from UpdateMusic for this frame.
+    if(clock.song.profile==='sonic1' && track.label==='DAC' &&
+       track.lastFrame===clock.frame && track.last.op===0xf2) {
+      clock.ended=!clock.requests.some(Boolean) && !clock.effects.size && clock.tracks.every(t=>t.stopped);
+      return;
+    }
     if(clock.restore) {
       if(clock.saved) resumeBGM(clock);
       return;
@@ -226,7 +233,8 @@ function updateTrack(clock,track,carry,song,write) {
       clock.restore = true;
       // Restore only the shared output mode. Resuming the prior song
       // requires its saved tracks, which the standalone player lacks.
-      if(clock.dac && !clock.saved) {
+      // Sonic 1 retail E4 leaves the DAC enable register untouched.
+      if(clock.dac && !clock.saved && song.profile!=='sonic1') {
         // The Z80 can still feed $2A after $2B disconnects the DAC.
         write(0x2b,clock.previousDAC ? 128 : 0,0);
       }

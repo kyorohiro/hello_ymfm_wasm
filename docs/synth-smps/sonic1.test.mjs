@@ -35,15 +35,15 @@ test('Sonic 1 special FM4 stop ends analysis and cannot fall into FM data',()=>{
   assert.throws(()=>reachable(make(0xf6,0,1),song.tracks[0],13),/outside/);
 });
 
-test('initial dispatch precedes countdown, EA reloads and zero wraps after 256 updates',()=>{
+test('DAC stop ends the update, EA reloads and zero wraps after 256 updates',()=>{
   const clock=startClock(parseSonic1(sonic1Probe([0xea,2,0x80,10,0xf2],6)));
-  for(const [ticks,remaining] of [[1,2],[2,1],[2,2],[3,1],[3,2]]) {
+  for(const [ticks,remaining] of [[1,5],[2,2],[3,1],[3,2],[4,1]]) {
     advance(clock);
     assert.deepEqual([clock.ticks,clock.accumulator],[ticks,remaining]);
   }
   const zero=startClock(parseSonic1(sonic1Probe([0x80,0,0xf2],0)));
-  for(let i=0;i<257;i++) advance(zero);
-  assert.equal(zero.ticks,256);
+  for(let i=0;i<258;i++) advance(zero);
+  assert.equal(zero.ticks,257);
   assert.equal(zero.tracks[1].wait,1);
   advance(zero);
   assert.ok(zero.ended);
@@ -57,6 +57,8 @@ test('68000 voice byte order, algorithm 4 carriers and TL before pan',()=>{
   const clock=startClock(parseSonic1(bytes),(reg,value)=>writes.push([reg,value]));
   writes.length=0;
   advance(clock);
+  assert.deepEqual(writes,[]); // F2 in the synthetic DAC track
+  advance(clock);
   assert.deepEqual(writes.slice(1,5),[[0x30,1],[0x38,2],[0x34,3],[0x3c,4]]);
   assert.deepEqual(writes.slice(21,26),[[0x40,24],[0x48,50],[0x44,56],[0x4c,67],[0xb4,192]]);
   writes.length=0;
@@ -69,6 +71,7 @@ test('Sonic 1 FM drives the YM2612 WASM output',async()=>{
   try {
     chip.reset();
     const clock=startClock(parseSonic1(sonic1Probe()),(r,v,p)=>chip.writeRegister(r,v,p));
+    renderFrame(clock,chip); // DAC stop
     const {left,right}=renderFrame(clock,chip);
     for(const out of [left,right]) assert.ok(out.some(v=>Math.abs(v)>0.001));
   } finally {chip.dispose();}
@@ -81,6 +84,7 @@ import {triggerDAC,renderDAC} from './dac.js';
 test('retail PSG list uses big-endian lengths and holds the last level',()=>{
   const bytes=Uint8Array.of(76,83,84,95,69,78,86,9,...Array(9).fill([0,3,1,4,128]).flat());
   const bank=sonic1PSG(bytes);
+  assert.equal(bank.periods[69],0);
   assert.throws(()=>sonic1PSG(bytes.slice(0,-1)),/Invalid/);
   const writes=[];
   const t={label:'PSG1',event:129,transpose:0,envelope:1,volume:2};
@@ -271,6 +275,7 @@ test('retail PSG adjacent words use ten-bit tone writes including zero and detun
 function fmFrames(events,tempo=0) {
   const writes=[];
   const clock=startClock(parseSonic1(sonic1Probe(events,tempo)),(reg,value)=>writes.push([reg,value]));
+  advance(clock); // synthetic DAC track stops on the first update
   return ()=>{
     writes.length=0;
     advance(clock);
@@ -279,7 +284,7 @@ function fmFrames(events,tempo=0) {
 }
 
 test('68000 gate expiry skips modulation once, later FM writes do not re-key',()=>{
-  const frame=fmFrames([0xf0,1,1,2,4,0xe8,4,0xa5,9,0xf2],2);
+  const frame=fmFrames([0xf0,1,1,2,4,0xe8,4,0xa5,9,0xf2],4);
   assert.deepEqual(frame(),[[0x28,0],[0xa4,26],[0xa0,132],[0x28,240]]);
   assert.deepEqual(frame(),[]); // wait
   assert.deepEqual(frame(),[[0xa4,26],[0xa0,134]]); // duration stalled
@@ -321,4 +326,15 @@ test('68000 PSG rests advance the envelope and modulation without a pitch write'
   updatePSG(t,true);
   updatePSG(t,false);
   assert.deepEqual(writes.slice(1),[0x80,16,0x93,0x84,16]);
+});
+
+test('68000 standalone E4 leaves DAC mode unchanged',()=>{
+  const song=parseSonic1(sonic1Probe([0xe4]));
+  song.dac=sonic1DAC([850,1904,4118].map(n=>new Uint8Array(n)));
+  const modes=[];
+  const clock=startClock(song,(r,v)=>{ if(r===0x2b) modes.push(v); });
+  advance(clock);
+  advance(clock);
+  assert.ok(clock.ended && clock.restore);
+  assert.deepEqual(modes,[128]);
 });

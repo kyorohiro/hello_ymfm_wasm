@@ -572,8 +572,8 @@ Sonic Retro contributors, s1disasm AS (revision above). Follow the
 [timeout before command dispatch](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L163-L209),
 [song setup](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L764-L776)
 and [tempo command](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2150-L2153).
-Frame one evaluates the first events with the initial timeout intact.
-Later frames decrement an unsigned byte. At zero, reload and cancel the
+The load call returns before track processing. Starting with frame one,
+the driver decrements an unsigned byte. At zero, reload and cancel the
 duration decrement. Zero periods wrap over 256 frames. EA resets both values.
 [Held FM frames](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L349-L361)
 still update modulation and gate while durations are delayed.
@@ -584,12 +584,11 @@ then pan. Algorithm 4 attenuates the second and fourth stored TL bytes.
 Subsequent volume changes update carriers only and skip byte overflow.
 
 The local checker above now also runs each song until end/restore or 7200
-nominal frames, whichever comes first. 19 files yielded 83,522 updates,
-272 algorithm writes and 16,885 FM key-on writes including held events.
+nominal frames, whichever comes first. 19 files yielded 83,535 updates,
+272 algorithm writes and 16,863 FM key-on writes including held events.
 Every file issued key-ons. Synthetic tests exercise stereo WASM output.
-No independent trace match claimed. Startup writes and pitch calibration
-reuse Sonic 2 defaults. Exact modulation, fades, PAL timing and SFX remain
-unverified. Standalone .smp files advance PSG and DAC tracks silently.
+See the [68000 comparison](#sonic-1-retail-68000-comparison) for coverage.
+Startup writes, fades, PAL timing and SFX remain unverified. Standalone .smp files advance PSG and DAC tracks silently.
 
 ## Sonic 1 PSG and DAC
 
@@ -598,7 +597,7 @@ PSG.lst has a seven-byte LST_ENV signature, nine records and big-endian
 lengths including the final $80 hold. Compare
 [PSG update order](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1816-L1912)
 and [tuning](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2050-L2063).
-Dividers use rounded 3579545 / (32 × Hz). The masked index can exceed
+Dividers use rounded 3579545 / (32 × Hz) except index 69, zero in the tested ROM. The masked index can exceed
 the 70 listed periods. SMP lacks the adjacent machine code read there.
 See [adjacent reads](#sonic-1-adjacent-psg-reads) for the supported retail indices.
 
@@ -699,13 +698,13 @@ Checked the inferred instruction encodings and branch destinations with
 [Capstone 5.0.6](https://pypi.org/project/capstone/5.0.6/) in M68K 000 mode
 as a one-off development check. No decoder dependency or driver binary
 is shipped. This is a static derivation for this layout only. A different
-build may move the handler. No independent ROM or hardware trace was used.
+build may move the handler. The later 68000 comparison below covers these triggers.
 
 Run `node scripts/check_smps_sonic1.mjs "<retail folder>" --check-retail`
-with PSG.lst. In 83,522 frames across 19 files, 03 and 11 used PSG3
+with PSG.lst. In 83,535 frames across 19 files, 03 and 11 used PSG3
 noise (19 triggers), 05 and 11 used PSG1 (12 triggers). Counts include
 two duration reuses at index 75. Skipped triggers fell from 31 to zero,
-and PSG writes rose to 101,428 including initialization and volume updates.
+and PSG writes rose to 101,394 including initialization and volume updates.
 The optional check locks these counts for this corpus. Unobserved indices
 outside the normal table still mute and increment the skipped count.
 
@@ -725,8 +724,41 @@ and [F0 setup](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07b
   PSG advances modulation and the envelope cursor but suppresses output at rest.
 - Run `node --test docs/synth-smps/sonic1.test.mjs` for synthetic frame
   traces. The retail check above counts one pitch update per A0–A2 write
-  across both ports. Updates increased from 51,576 to 70,940. All 19,364
-  additional updates are accounted for by key-off frames excluding event
-  frames (which also write pitch before key-on). Key-ons stayed at 16,885.
-  Key-off does not imply silence during release. These are emulator regression
-  counts, pending independent 68000 register capture.
+  across both ports. The corrected clock yields 70,922 pitch updates, including
+  19,367 during key-off outside event frames. Key-off does not imply silence
+  during release. The independent comparison below counts both pitch bytes.
+
+## Sonic 1 retail 68000 comparison
+
+Local-only test using the existing [Musashi CPU core](../../third_party/atari-audio/src/external/Musashi/m68k.h)
+by Karl Stenerud, as adapted in atari-audio. It runs the original routine
+from a user-supplied Japanese 512 KiB ROM (CRC32 AFE05EEE). No game data
+is bundled. From the repository root with a C++17 compiler, zlib and unzip:
+
+```sh
+D=third_party/atari-audio/src/external/Musashi
+c++ -std=c++17 -O2 -I"$D" scripts/smps_68k_reference.cpp "$D/m68k.cpp" "$D/m68kcpu.cpp" "$D/m68kops.cpp" -lz -o /tmp/smps68k
+node scripts/check_smps_68k.mjs "<retail SMP folder>" "<single ROM zip>" /tmp/smps68k
+```
+
+Each ID $81–$93 starts with cleared RAM and a request at $FFF009.
+Call UpdateMusic at $71B4C once for loading, then once per frame. Compare
+all YM2612 port/register/value and PSG writes in order, including frames
+without writes, up to 7,200 frames per song or the standalone player's end.
+The checker verifies each SMP occurs in the ROM. No resynchronization.
+Bus and DAC status always report ready. This measures frame timing only,
+excluding initialization, Z80 DAC streaming, previous BGM, SFX and PAL.
+
+Observed 83,535 frames with zero mismatches across 292,826 writes
+(41,736 key, 141,844 frequency, 7,985 other YM2612 and 101,261 PSG).
+The structural checker also counts startup writes. Its key-on count
+excludes key-offs.
+
+Three details explain timing and register differences beyond the PSG
+divider correction. The [loader returns early](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L937-L962),
+so the first track update already decrements tempo. The
+[DAC call path](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L203-L220)
+has one fewer return address than FM. [F2](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2489-L2564)
+therefore ends that entire update on DAC. Finally the
+[E4 DAC mode write](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2166-L2184)
+is conditional on a bug fix absent from this ROM.

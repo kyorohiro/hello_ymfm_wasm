@@ -65,12 +65,13 @@
 ## Sonic 1 retail
 - [x] [Read-only header, command and branch analysis](SOURCES.md#sonic-1-retail--structural-comparison-2026-12-29) for local SMP files.
 - [x] Implement timeout, first frame, tempo reload and operator mapping in a separate FM preview.
-- [ ] Compare timing and FM register writes with independent 68000 traces.
+- [x] Compare per-frame FM register writes with [68000 traces](SOURCES.md#sonic-1-retail-68000-comparison).
 - [x] Preview retail PSG.lst and DAC samples from a local Sonic 1 folder.
 - [x] Model the five [retail PSG indices](SOURCES.md#sonic-1-adjacent-psg-reads) used by 31 previously muted triggers.
-- [ ] Independently compare those tone writes against a matching 68000 trace.
+- [x] Independently compare those tone writes against a matching 68000 trace.
 - [x] Test [68000 modulation and key timing](SOURCES.md#sonic-1-modulation-and-key-timing) across holds, rests and gate expiry.
-- [ ] Verify FM operator order, modulation, PSG envelopes and DAC timing against independent traces.
+- [x] Verify FM operator order, modulation and PSG envelopes in the 19-song comparison window.
+- [ ] Compare Z80 DAC sample timing independently. Startup, PAL compensation and previous-song restore also need separate traces.
 - [x] Edit a selected retail song, relocate 68000 branches and save SMP or a single-song Project ZIP.
 - [x] Open retail songs together with shared PSG and DAC banks and restore the active song from ZIP.
 - [x] Read standalone Sonic 1 regular effects, step commands, preview, overlay on music and preserve in Project ZIP (synthetic tests).
