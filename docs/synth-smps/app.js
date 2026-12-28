@@ -262,11 +262,16 @@ function renderClock() {
   byId('effectPlay').disabled=play.disabled;
   byId('effectPlay').textContent=busy?'Loading…':!player?'Play BGM':paused?'Resume':'Pause';
   byId('effectStop').disabled=!player;
-  effects.sync(!!player && !paused && !busy,clock?.slots,song?.musicId===0x98);
+  const blocked=clock?.oneUp || clock?.fadeFrames;
+  const oneUpButton=byId('playOneUp');
+  oneUpButton.hidden=!song?.psg || song.musicId===0x98 || !sources.some(s=>s.musicId===0x98 && s.psg===song.psg);
+  oneUpButton.disabled=!player || paused || busy || !!blocked || cueSession===player;
+  effects.sync(!!player && !paused && !busy,clock?.slots,clock?.oneUp,clock?.fadeFrames);
   byId('time').textContent = clock ? 'Frame '+clock.frame+' · Tick '+clock.ticks+
     ' · Tempo $'+hex(clock.tempo)+' · Acc $'+hex(clock.accumulator)+
-    (clock.restore ? ' · Restore requested' : clock.ended ? ' · Halted' : '') : '';
+    (clock.oneUp && !clock.ended ? ' · 1UP' : clock.fadeFrames ? ' · BGM fade-in' : clock.restore ? ' · Restore requested' : clock.ended ? ' · Halted' : '') : '';
   if (!clock) { tbody.replaceChildren(); return; }
+  while(tbody.rows.length>clock.tracks.length) tbody.deleteRow(-1);
   clock.tracks.forEach((t,i)=>{
     const tr=tbody.rows[i] ?? tbody.insertRow();
     const event = t.last?.name==='NOTE' ? 'NOTE '+noteName(t.last.op) : t.last?.name ?? '—';
@@ -310,6 +315,26 @@ byId('run').onclick = () => {
 };
 byId('frame').onclick = () => { pause(); frame(); };
 byId('restart').onclick = resetClock;
+let cueSession=null;
+byId('playOneUp').onclick=async()=>{
+  const session=player;
+  const source=sources.find(s=>s.musicId===0x98 && s.psg===song.psg);
+  if(!source || !session || paused || busy || cueSession===session) return;
+  cueSession=session;
+  renderClock();
+  try {
+    const bytes=await (source.pending ??=source.read());
+    if(player!==session || paused || busy) return;
+    const cue=parseSong(bytes,source.path);
+    Object.assign(cue,{musicId:source.musicId,psg:source.psg,dac:source.dac,initialTL:source.initialTL});
+    session.oneUp(source.projects?.get(cue.base)?.song ?? cue);
+  } catch(error) {
+    if(player===session) showError(error);
+  } finally {
+    if(cueSession===session) cueSession=null;
+    if(player===session) renderClock();
+  }
+};
 const effects=mountEffects(byId('effectPanel'),()=>clock?song:null,(fx,bank,report)=>player.trigger(fx,bank,report));
 byId('effectPlay').onclick=()=>play.click();
 byId('effectStop').onclick=()=>byId('restart').click();

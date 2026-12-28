@@ -2,7 +2,7 @@
 import {createYm2612} from '../js/ym2612.js';
 import {SegaPSG} from '../js/segapsg.js';
 import {initDAC,triggerDAC,renderDAC} from './dac.js';
-import {advance,startClock,queueEffect} from './clock.js';
+import {advance,startClock,queueEffect,startOneUp} from './clock.js';
 
 export function renderFrame(clock,chip,psg) {
   advance(clock);
@@ -79,8 +79,8 @@ export function audition(song,volume,display,finish,drum=null) {
           drum:t.label==='DAC' && clock.dac?.event,
           key:t.label==='DAC' ? clock.dac?.active : t.fm?.key ?? t.psg?.key,level:t.psg?.level,noise:t.psg?.latch===0xe0
         }));
-        const {frame,ticks,tempo,accumulator,ended,restore}=clock;
-        queue.push({time:next,snapshot:{slots:[...clock.effects.keys()],frame,ticks,tempo,accumulator,ended,restore,tracks}});
+        const {frame,ticks,tempo,accumulator,ended,restore,oneUp,fadeFrames}=clock;
+        queue.push({time:next,snapshot:{oneUp,fadeFrames,slots:[...clock.effects.keys()],frame,ticks,tempo,accumulator,ended,restore,tracks}});
         next+=buffer.duration;
       }
     } catch(error) { finish(error); }
@@ -104,6 +104,6 @@ export function audition(song,volume,display,finish,drum=null) {
     timer=setInterval(pump,16);
     pump();
   }
-  return {start,close,trigger:(effect,bank,report)=>queueEffect(clock,effect,bank,undefined,report),pause:()=>ctx.suspend(),resume:()=>ctx.resume(),
+  return {start,close,oneUp:cue=>startOneUp(clock,cue),trigger:(effect,bank,report)=>queueEffect(clock,effect,bank,undefined,report),pause:()=>ctx.suspend(),resume:()=>ctx.resume(),
     volume:value=>gain.gain.setTargetAtTime(value,ctx.currentTime,0.01)};
 }

@@ -65,7 +65,7 @@ function volume(p) {
     if(p.index>=env.length) return; // Retail $80 holds the last attenuation.
     delta=env[p.index++];
   }
-  if(p.hold && p.fill && !p.gate) return;
+  if(!p.key || (p.hold && p.fill && !p.gate)) return;
   p.level=attenuation(p.volume,delta);
   p.write(p.latch|16|p.level);
 }
@@ -88,7 +88,8 @@ export function updatePSG(t,trigger) {
     p.key=true;
     pitch(p);
   } else if(p.gate && !--p.gate) return mute(p);
-  if(!p.key) return;
+  // The envelope cursor advances before the driver checks the rest flag.
   if(trigger || p.voiceId) volume(p);
+  if(!p.key) return;
   if(advanceMod(p)) pitch(p,true);
 }

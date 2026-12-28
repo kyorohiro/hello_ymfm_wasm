@@ -8,6 +8,7 @@ import {readVoice,initFM, commandFM, updateFM} from './fm.js';
 import {initPSG,commandPSG,updatePSG} from './psg.js';
 
 export function startClock(song, write = null, writePSG = null, {previousDAC = false} = {}) {
+  const output={ym:write,psg:writePSG};
   // Startup writes precede the first music update and do not count
   // toward that update's DAC pause. The driver sweeps unused addresses too.
   if(write) {
@@ -35,7 +36,7 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
     if(psg) writePSG=value=>{ dac.psgWrites++; psg(value); };
   }
   return {
-    song, write, writePSG, effects:new Map(), requests:[null,null,null], sfxPriority:0, oneUp:song.musicId===0x98, fadeFrames:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
+    song, write, writePSG, output, effects:new Map(), requests:[null,null,null], sfxPriority:0, oneUp:song.musicId===0x98, fadeFrames:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
       ...cursor(t), fm:write && initFM(t), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
@@ -82,6 +83,51 @@ export function advanceEffectQueue(clock) {
   }
 }
 
+// Keep the original track objects frozen, including loops and modulation.
+export function startOneUp(clock,cue) {
+  if(clock.ended || clock.oneUp || clock.fadeFrames || cue.musicId!==0x98)
+    throw Error('1UP requires a playing BGM outside fade-in.');
+  const next=startClock(cue,clock.output.ym,clock.output.psg);
+  changeEffectMusic(clock,0x98);
+  const saved={...clock};
+  Object.assign(clock,next,{saved,frame:clock.frame,requests:clock.requests});
+}
+
+function resumeBGM(clock) {
+  const {saved,frame}=clock;
+  Object.assign(clock,saved,{frame,saved:null,oneUp:false,restore:false});
+  restoreEffectMusic(clock);
+  for(const t of clock.tracks) {
+    if(t.stopped) continue;
+    if(t.fm) {
+      t.fm.key=false;
+      t.fm.volume=(t.fm.volume+40)&255;
+      commandFM(clock.song,t,{op:0xef,raw:[0xef,t.fm.voiceId??0]},clock.write);
+    }
+    if(t.psg) {
+      t.psg.write=clock.writePSG;
+      if(clock.writePSG) commandPSG(t.psg,{op:0xf2,raw:[0xf2]});
+      t.psg.volume=(t.psg.volume+40)&255;
+    }
+  }
+  if(clock.dac) clock.dac.active=false;
+  clock.write?.(0x2b,clock.tracks.some(t=>t.label==='FM6')?0:128,0);
+}
+
+function fadeStep(clock) {
+  for(const t of clock.tracks) {
+    if(t.stopped) continue;
+    if(t.fm) commandFM(clock.song,t,{op:0xe6,raw:[0xe6,255]},clock.write);
+    if(t.psg) {
+      const p=t.psg;
+      p.volume=(p.volume-1)&255;
+      if(!p.key || !clock.writePSG || (p.hold && p.fill && !p.gate)) continue;
+      p.level=Math.min(15,p.volume);
+      clock.writePSG(p.latch|16|p.level);
+    }
+  }
+}
+
 // One retail music update, excluding PAL compensation.
 // No carry means TempoWait's increment cancels the track decrement.
 export function advance(clock) {
@@ -89,6 +135,7 @@ export function advance(clock) {
   if(clock.dac) clock.dac.fmWrites=clock.dac.psgWrites=clock.dac.pauseCycles=0;
   advanceEffectQueue(clock);
   clock.frame++;
+  if(clock.fadeFrames && clock.fadeFrames%3===0) fadeStep(clock);
   if(clock.muteNoiseSlot) {
     clock.writePSG(0xdf);
     clock.writePSG(0xff);
@@ -102,7 +149,10 @@ export function advance(clock) {
     const overridden=clock.effects.has(track.label);
     if(track.psg) track.psg.write=overridden?silent:clock.writePSG;
     updateTrack(clock,track,carry,clock.song,overridden?silent:clock.write);
-    if(clock.restore) return;
+    if(clock.restore) {
+      if(clock.saved) resumeBGM(clock);
+      return;
+    }
   }
   // SFX slots update after music, even on frames without a tempo carry.
   for(const label of slots) {
@@ -139,7 +189,7 @@ function updateTrack(clock,track,carry,song,write) {
       clock.restore = true;
       // Restore only the shared output mode. Resuming the prior song
       // requires its saved tracks, which the standalone player lacks.
-      if(clock.dac) {
+      if(clock.dac && !clock.saved) {
         // The Z80 can still feed $2A after $2B disconnects the DAC.
         write(0x2b,clock.previousDAC ? 128 : 0,0);
       }
@@ -151,7 +201,7 @@ function updateTrack(clock,track,carry,song,write) {
       const duration = op < 128 ? op : raw[1];
       if (duration !== undefined) track.saved = duration * track.divider & 255;
       track.wait = track.saved;
-      if (clock.dac && track.label==='DAC') triggerDAC(clock.dac,track.event);
+      if (clock.dac && !clock.fadeFrames && track.label==='DAC') triggerDAC(clock.dac,track.event);
       if (track.fm) updateFM(track,write,true);
       if (track.psg) updatePSG(track,true);
       break;

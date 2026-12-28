@@ -49,6 +49,7 @@
   matched 573 cases including pending requests and slot replacement.
   [Music changes](SOURCES.md#music-changes-and-1up)
   verified for SFX dispatch and queue contents. Standalone 1UP blocks SFX.
-  Next restore the previous BGM track clocks and compare the first
-  post-RESTORE FM and PSG writes, including fade-in levels.
+  [BGM resume and fade](SOURCES.md#resuming-music-after-1up) matched
+  119 live interruptions. Next check DAC sample continuity around RESTORE
+  and requests for another 1UP during the jingle or fade.
 - M7 · JavaScript instruments, keyboard and original project templates.

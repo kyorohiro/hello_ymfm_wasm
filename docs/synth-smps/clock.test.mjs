@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {startClock,advance} from './clock.js';
+import {startClock,advance,startOneUp} from './clock.js';
 import {parseSong} from './driver.js';
-import {probe} from './demo.js';
+import {probe,fmProbe} from './demo.js';
 
 function init(...bytes) {
   return startClock(parseSong(Uint8Array.of(0,0,1,0,1,128,10,0,0,0,...bytes)));
@@ -60,4 +60,46 @@ test('restore and runaway control flow do not hang',()=>{
   advance(c);
   assert.ok(c.restore && c.ended);
   assert.throws(()=>advance(init(0xf6,10,0)),/limit/);
+});
+
+test('1UP freezes music time and restores the voice at +40 attenuation without key-on',()=>{
+  const bgm=parseSong(fmProbe());
+  const cue={...init(0x80,2,0xe4).song,musicId:0x98};
+  const writes=[];
+  const clock=startClock(bgm,(...w)=>writes.push(w));
+  advance(clock);
+  const track=clock.tracks[1], wait=track.wait, ticks=clock.ticks;
+  startOneUp(clock,cue);
+  assert.throws(()=>startOneUp(clock,cue),/1UP/);
+  for(let i=0;i<4;i++) advance(clock);
+  assert.equal(clock.song,cue);
+  writes.length=0;
+  advance(clock);
+  assert.equal(clock.song,bgm);
+  assert.equal(clock.ticks,ticks);
+  assert.equal(clock.tracks[1].wait,wait);
+  assert.equal(track.fm.key,false);
+  assert.equal(track.fm.volume,40);
+  assert.ok(writes.some(([r,v])=>r===0x40 && v===64));
+  assert.ok(!writes.some(([r,v])=>r===0x28 && v>=0xf0));
+  for(let i=0;i<120;i++) {
+    advance(clock);
+    assert.equal(track.fm.volume,39-Math.floor(i/3));
+  }
+  assert.equal(clock.fadeFrames,1);
+  advance(clock);
+  assert.equal(clock.fadeFrames,0);
+  assert.equal(track.fm.volume,0);
+});
+
+test('muted PSG keeps advancing the envelope while waiting for a held duration',()=>{
+  const song=parseSong(probe);
+  song.psg={envelopes:[null,Uint8Array.of(1,2,3,4)]};
+  const clock=startClock(song,null,()=>{});
+  advance(clock);
+  const p=clock.tracks[2].psg;
+  assert.equal(p.key,false);
+  advance(clock);
+  assert.equal(p.index,1);
+  assert.equal(p.level,15);
 });

@@ -27,10 +27,12 @@ request still consumes that turn. A fourth click while all slots are full
 reports an error and preserves the pending requests.
 Select files with their original hexadecimal IDs for special repeat rules.
 With the final driver and original numbered SM2 filenames, command $98
-shows **1UP · SFX disabled**. The standalone player stops at RESTORE.
-[Music change tests](SOURCES.md#music-changes-and-1up) exercise the saved
-request queue independently. Editing a song or switching files in the
-browser does not simulate a host command or resume an earlier song.
+is the 1UP jingle. Load it together with a BGM in the same folder import.
+In **SFX**, start **Play BGM**, then press **Play 1UP**. The player suspends
+the BGM, plays the jingle and resumes the saved tracks with a two-second
+fade-in. SFX and repeated 1UP requests are disabled until the fade ends.
+Opening the jingle by itself stops at RESTORE because there is no saved song.
+
 Without the driver priority table, FM effects can still replace occupied slots
 without priority filtering. Load the driver again after opening a project ZIP.
 
@@ -436,11 +438,8 @@ including initialization. The checker compares FM6 key, operator, pitch,
 algorithm and pan writes together with DAC mode in order. Rebuild the C
 helper before rerunning. At 211 updates or more it also performs 30
 [previous-song checks](SOURCES.md#shared-fm6-and-dac-output) for RESTORE.
-The standalone player has no suspended song. It selects DAC off at RESTORE
-and ends playback. It does not resume another sequence.
-
+For interrupted music see the [resume tests](SOURCES.md#resuming-music-after-1up).
 The combined trace excludes $2A sample writes. Their exact interleaving,
-cycle timing, audio equivalence, SFX arbitration and restoration of an
-earlier song remain unverified.
+cycle timing and audio equivalence remain unverified.
 
 [Research and attribution](SOURCES.md) · [Next steps](TODO.md) · [BSD-3-Clause](LICENSE)

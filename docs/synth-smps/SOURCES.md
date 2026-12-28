@@ -442,3 +442,37 @@ tests only effect state across transitions. It does not verify the resumed
 BGM audio, its track positions or the volume ramp. The browser identifies
 the jingle from the final driver index and rip filename, so renamed files
 or project ZIPs without the driver may not be recognized.
+
+## Resuming music after 1UP
+
+Run the [resume checker](../../scripts/check_smps_restore.mjs) from the
+repository root with the rebuilt helper, final folder and local ROM.
+
+    for irq in 2 30 100 180; do
+      node scripts/check_smps_restore.mjs /path/to/final-folder /path/to/final-rom.zip /path/to/helper "$irq"
+    done
+
+For each non-jingle command, inject $98 at the requested interrupt.
+Compare from RESTORE (request + 210) through request + 360 inclusive.
+The checker requires identical (IRQ, port, register, value) order, excluding
+YM2612 DAC sample data ($2A). It includes $2B output mode.
+
+| Request IRQ | Playing | Already ended | Matching writes |
+| --- | ---: | ---: | ---: |
+| 2 | 30 | 0 | 38,723 |
+| 30 | 30 | 0 | 38,654 |
+| 100 | 30 | 0 | 39,436 |
+| 180 | 29 | 1 | 39,232 |
+
+All 119 playing cases matched. The held duration in $91 after interrupting
+at IRQ 100 exposed a PSG envelope index lag. The driver reads envelope
+data before suppressing volume writes on resting tracks. See
+[PSG volume processing](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1265-L1328).
+
+[RESTORE](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3086-L3164)
+marks active tracks resting, reloads FM voices, mutes PSG and adds 40
+attenuation units. The [fade](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L2724-L2791)
+removes one unit on the first resumed update and every third update
+thereafter. Drum triggers are suppressed until the fade clears. The player
+drops any partially played drum on return. DAC sample continuity, exact
+cycle timing, repeated 1UP and edited jingles are outside this comparison.
