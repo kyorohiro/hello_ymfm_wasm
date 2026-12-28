@@ -4,7 +4,7 @@ import {SegaPSG} from '../js/segapsg.js';
 import {initDAC,triggerDAC,renderDAC,dacClock} from './dac.js';
 import {advance,startClock,queueEffect,startOneUp} from './clock.js';
 
-export function renderFrame(clock,chip,psg) {
+export function renderFrame(clock,chip,psg,{fm=1,psg:level=1}={}) {
   advance(clock);
   const rate=chip.sampleRate();
   const stream=clock.dac ?? clock.tail;
@@ -15,10 +15,10 @@ export function renderFrame(clock,chip,psg) {
   const out=stream?.active ? renderDAC(stream,chip,n,rate) : chip.generateStereoView(n);
   // Chip views expose capacity, including a stale tail on shorter frames.
   const tone=psg?.generateStereoView(n);
-  if(tone) {
+  if(tone || fm!==1) {
     for(let i=0;i<n;i++) {
-      out.left[i]+=tone.left[i];
-      out.right[i]+=tone.right[i];
+      out.left[i]=out.left[i]*fm+(tone?tone.left[i]*level:0);
+      out.right[i]=out.right[i]*fm+(tone?tone.right[i]*level:0);
     }
   }
   return {left:out.left.subarray(0,n),right:out.right.subarray(0,n),tone:tone?.left.subarray(0,n)};
@@ -39,12 +39,18 @@ export function renderDrum(clock,chip) {
 }
 
 // One context per audition. Suspension freezes both queued PCM and monitor time.
-export function audition(song,volume,display,finish,drum=null) {
+export function audition(song,volume,display,finish,drum=null,mix) {
   const ctx=new AudioContext();
   const gain=ctx.createGain();
   gain.gain.value=volume;
   gain.connect(ctx.destination);
-  const queue=[];
+  const queue=[],writes=[];
+  let samples=0;
+  function log(port,reg,value) {
+    if(port===0 && reg===0x2a) { samples++; return; }
+    if(writes.length===24) writes.shift();
+    writes.push([clock?.frame ?? 0,port,reg,value]);
+  }
   let chip,psg,clock,timer,closed=false,next=0;
   function close() {
     if(closed) return;
@@ -64,7 +70,8 @@ export function audition(song,volume,display,finish,drum=null) {
       if(clock.ended && now>=next) return finish();
       next=Math.max(next,now+0.005);
       while(!clock.ended && next<now+0.12) {
-        const {left,right}=drum?renderDrum(clock,chip):renderFrame(clock,chip,psg);
+        samples=0;
+        const {left,right}=drum?renderDrum(clock,chip):renderFrame(clock,chip,psg,mix);
         const buffer=ctx.createBuffer(2,left.length,chip.sampleRate());
         buffer.copyToChannel(left,0);
         buffer.copyToChannel(right,1);
@@ -84,7 +91,7 @@ export function audition(song,volume,display,finish,drum=null) {
           key:t.label==='DAC' ? clock.dac?.active : t.fm?.key ?? t.psg?.key,level:t.psg?.level,noise:t.psg?.latch===0xe0
         }));
         const {frame,ticks,tempo,accumulator,ended,restore,oneUp,fadeFrames}=clock;
-        queue.push({time:next,snapshot:{oneUp,fadeFrames,slots:[...clock.effects.keys()],frame,ticks,tempo,accumulator,ended,restore,tracks}});
+        queue.push({time:next,snapshot:{writes:writes.slice(),samples,oneUp,fadeFrames,slots:[...clock.effects.keys()],frame,ticks,tempo,accumulator,ended,restore,tracks}});
         next+=buffer.duration;
       }
     } catch(error) { finish(error); }
@@ -102,9 +109,12 @@ export function audition(song,volume,display,finish,drum=null) {
       if(closed) { psg.dispose(); return; }
       psg.reset();
     }
-    const write=(...args)=>chip.writeRegister(...args);
+    const write=(reg,value,port=0)=>{
+      log(port,reg,value);
+      chip.writeRegister(reg,value,port);
+    };
     clock=drum ? startDrum(drum.key,drum.sample,write)
-      : startClock(song,write,psg ? value=>psg.write(value) : null);
+      : startClock(song,write,psg ? value=>{ log(2,0,value); psg.write(value); } : null);
     timer=setInterval(pump,16);
     pump();
   }

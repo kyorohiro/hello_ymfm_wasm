@@ -183,3 +183,17 @@ test('a busy fade can span two video frames with only one music update',()=>{
     assert.equal(renderFrame(clock,chip).left.length,800);
   }
 });
+
+test('the playback mixer scales YM2612 and PSG separately without changing track time',()=>{
+  const clock=startClock(fixture());
+  const stereo=(left,right)=>({generateStereoView:n=>({
+    left:new Float32Array(n).fill(left),right:new Float32Array(n).fill(right)
+  })});
+  const chip={...stereo(0.5,-0.25),sampleRate:()=>48000},psg=stereo(0.25,0.5);
+  for(const [fm,level,left,right] of [[1,0,0.5,-0.25],[0,1,0.25,0.5],[0.5,0.25,0.3125,0]]) {
+    const out=renderFrame(clock,chip,psg,{fm,psg:level});
+    assert.ok(out.left.every(v=>v===left));
+    assert.ok(out.right.every(v=>v===right));
+  }
+  assert.equal(clock.frame,3);
+});

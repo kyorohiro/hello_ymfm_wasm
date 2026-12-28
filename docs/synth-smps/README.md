@@ -1,7 +1,34 @@
 # Tetorica MD Sound Driver Synth — SMPS Edition
 
-Experimental instruction inspector for **Sonic 2 final** music data.
+Experimental SMPS Z80 sequencer for **Sonic 2 final** music data.
 Serve the repository's docs/ directory over HTTP and open /synth-smps/.
+
+## First sound
+
+1. Press **Play**. The initial project plays one synthetic FM tone.
+2. In **Sequence → Edit**, change `NOTE C3, 96` to `NOTE E3, 48`.
+   Press **Apply & play** to hear the change without leaving the editor.
+3. In **Files**, select `fm/00.hex` to edit the instrument used by
+   `VOICE $00`. Select `sequence.hex` to return to the notes.
+4. Use **Save Project ZIP** to keep the current song and its drafts.
+   Opening a regular SM2 collection replaces imported and new projects.
+
+**Open .sm2 / ZIP / driver…** opens a song in the same workspace.
+Use **Open folder…** to include the PSG driver data and DAC samples.
+Switch songs with the selector at the top. **Play** uses the last applied
+data. **Stop** rewinds. You can switch tabs while listening.
+
+| View | What to try |
+| --- | --- |
+| Sequence → Edit | Write events in Source or edit the selected instrument. |
+| Sequence → Disassembly | Follow a single track with Step instruction, independent of playback. |
+| SFX | Trigger an imported effect over music. |
+| Sound Chip | Pause to read the last 24 non-sample writes and the frame's DAC byte count. |
+| Monitor | Follow all tracks or run a silent trace. |
+| Mixer | Adjust YM2612 including DAC and Sega PSG before Master. |
+| Setting | Override the Z80 address if automatic detection fails. |
+| Reference | Find the source command for an opcode and its encoded length. |
+
 The bundled synthetic probe demonstrates MOD → CALL → NOTE → RETURN → LOOP
 twice, then END. It contains no game data. This probe has no FM bank and is silent.
 
@@ -16,7 +43,7 @@ Use **Step** on a row to follow that channel silently, or **Reset tracks**
 to return to all entry points.
 
 Load a local music project with its FM voices and `Z80Drv_0925_Final.bin`
-for PSG. In **SFX**, start **Play BGM**, then press **Trigger SFX**.
+for PSG. In **SFX**, press **Play**, then press **Trigger SFX**.
 Watch the active slots while the effect borrows channels from the song.
 The song advances behind the effect. On return, listen for the next music
 note. With the local final driver loaded, a lower-priority request
@@ -28,7 +55,7 @@ reports an error and preserves the pending requests.
 Select files with their original hexadecimal IDs for special repeat rules.
 With the final driver and original numbered SM2 filenames, command $98
 is the 1UP jingle. Load it together with a BGM in the same folder import.
-In **SFX**, start **Play BGM**, then press **Play 1UP**. The player suspends
+In **SFX**, press **Play**, then press **Play 1UP**. The player suspends
 the BGM, plays the jingle and resumes the saved tracks with a two-second
 fade-in. Press **Play 1UP** again to restart the jingle. During the jingle,
 the original BGM position stays frozen. During fade-in, a new request saves
@@ -44,9 +71,9 @@ revisions separate. See [SFX checks](SOURCES.md#sound-effects--sonic-2-final).
 
 ## Edit a project
 
-Open **Project** after loading a song, or select **New project** for a single
-synthetic FM tone. Select a file, change space-separated hexadecimal bytes
-and use **Apply** for inspection or **Apply & play** to restart in Track monitor.
+Open a song or select **New project** for a single
+synthetic FM tone. Select a file, edit Source, parameters or Hex
+and use **Apply** for inspection or **Apply & play** to restart playback.
 A star marks a draft. Apply affects only the selected file. Discard draft
 returns to its last applied text. Comments following a semicolon are ignored.
 
@@ -84,7 +111,7 @@ a change when a track uses this VOICE number.
 ### Edit a PSG envelope
 
 Open your own `Z80Drv_0925_Final.bin` alone or with SM2 music. Select
-**Project → psg/01.hex → Envelope**. Use `PSG_ENV $01` before a note on
+**Files → psg/01.hex → Envelope**. Use `PSG_ENV $01` before a note on
 a PSG track to hear this envelope. **Apply & play** restarts the sequence.
 Every track using the same ID shares the change. Save a **Project ZIP**
 to keep edited envelopes. An SM2 export only carries references to them.
@@ -108,7 +135,7 @@ Open your own final driver with all seven files `DAC_81.bin` through
 `DAC_87.bin`. Include SM2 files to edit their mappings, or omit the
 music to start a new project. A song using FM6 has no DAC editor.
 
-Choose **Project → dac/81.hex → Sample**. The file number identifies
+Choose **Files → dac/81.hex → Sample**. The file number identifies
 the `DRUM $81` event. **Sample ID** selects one of the seven decoded
 sounds. The 17 drum events can reuse sounds with different speeds.
 The waveform shows unsigned 8-bit PCM. Changing Delay changes duration
@@ -127,7 +154,7 @@ mappings and samples. SM2 stores the drum events only.
 
 ### Edit initial track settings
 
-Open **Project → sequence.hex → Header**. Try setting FM1 Transpose to
+Open **Files → sequence.hex → Header**. Try setting FM1 Transpose to
 −12, then **Apply & play** to hear the same notes one octave lower.
 Drag a value sideways, use − / + or click the number to type it.
 
@@ -176,8 +203,8 @@ commands in the removed track can still affect how the result sounds.
 
 ### Add or remove instructions
 
-**New project** starts in **Source**. For imported music select
-**Project → sequence.hex → Source**. This view assembles all tracks in
+New projects and SM2 imports open in **Source**. If disassembly fails,
+the editor falls back to Hex and reports the error. This view assembles all tracks in
 one address space. Each header entry needs its own label (such as
 `DAC:`, `FM1:` or `PSG1:`). Use the add buttons to create header entries. Typing a label alone does not add a track.
 
@@ -217,14 +244,14 @@ before switching views. Project ZIP also preserves an unfinished track draft.
 
 Each row starts with a fixed Z80 address. The listing follows both edges
 of loops and calls, then sorts reachable instructions by address. Use
-Instructions to step in execution order. A shared address edits the same
+Disassembly to step in execution order. A shared address edits the same
 bytes for every track named in its comment. The listing is regenerated
 after Apply, so custom comments in this view only survive in drafts.
 Existing Hex comments are preserved.
 
 - Operands are decimal or prefixed with `$` for hexadecimal. Names follow
-  Instructions with spaces replaced by underscores, such as `FM_VOL`.
-- In Source and Instructions, write FM and PSG notes as `NOTE C4, 12`.
+  Disassembly with spaces replaced by underscores, such as `FM_VOL`.
+- In Source and track listings, write FM and PSG notes as `NOTE C4, 12`.
   `C#4` and `Db4` encode the same byte. Generated text uses sharps.
   The names run from C0 ($81) through C4 ($B1) to A#7 ($DF) before
   transposition. The actual pitch depends on the track and chip.
@@ -297,7 +324,7 @@ In the retail profile ED consumes an unused operand, EE consumes none. F0
 displays wait, speed, signed change and step parameter. F9 labels a fixed FM
 register operation, not a general track stop.
 
-Instructions steps through control flow independently of the monitor. F6 jumps, F7 repeats by slot (zero wraps to
+Disassembly steps through control flow independently of the monitor. F6 jumps, F7 repeats by slot (zero wraps to
 256), F8 calls and E3 returns. F2 ends the track. E4 halts inspection because
 it needs prior song state. FA–FF are unresolved. The 32-call guard and
 bounds checks are analyzer safeguards.
@@ -306,9 +333,8 @@ bounds checks are analyzer safeguards.
 
 Open folder accepts the Sonic 2 retail folder or the full smps-rips tree.
 The folder picker filters out prototype Music_* and Compressed_Data before
-applying input size limits. Select Track monitor → Run trace or Step frame.
-These silent controls start all tracks together. Switching views pauses a
-silent trace and stops an FM audition. The separate instruction cursor does not seek the clock.
+applying input size limits. Select Monitor → Run trace or Step frame.
+These silent controls start all tracks together. Switching views preserves the trace or playback. The separate instruction cursor does not seek the clock.
 
 One frame is one nominal 60 Hz music update. Tempo initializes the accumulator
 and is added before every frame. Carry advances duration counters. E5 changes
@@ -318,15 +344,15 @@ scaled result. DAC precedes FM then PSG. Wait is the remaining tick count.
 
 ## FM, PSG and DAC audition
 
-Load an SM2 with a local voice table. In Track monitor, Play FM starts at
-frame zero. For **Play FM + PSG**, open the folder containing both the music
+Load an SM2 with a local voice table. Play starts at
+frame zero. For **FM + PSG**, open the folder containing both the music
 and Z80Drv_0925_Final.bin, select them together, or include both in a ZIP.
-For **Play FM + PSG + DAC**, include the retail DAC/ folder with DAC_81.bin
+For **FM + PSG + DAC**, include the retail DAC/ folder with DAC_81.bin
 through DAC_87.bin. The seven files can also be selected alongside the driver
 and SM2 files. Prototype Music_* folders are skipped during folder and ZIP import.
 The driver is read as data only. A missing bank leaves FM available.
 Pause freezes the audio clock and Resume continues the queue.
-Stop / Reset returns to frame zero. Voice and Key indicate the driver's
+Stop returns to frame zero. Voice and Key indicate the driver's
 instrument index and key latch during playback, not measured output amplitude.
 The separate silent trace skips FM writes so it can inspect incomplete banks.
 

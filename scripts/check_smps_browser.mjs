@@ -23,25 +23,34 @@ for (const engine of [chromium,webkit]) {
         contentType:path.endsWith('.wasm')?'application/wasm':path.endsWith('.js')?'text/javascript':'text/html'});
     });
     await page.goto('http://localhost/synth-smps/index.html');
-    await page.locator('.active').waitFor();
+    page.setDefaultTimeout(6000);
+    await page.waitForSelector('#editor');
+    assert.match(await page.inputValue('#editor'),/NOTE C3/);
+    assert.ok(await page.isEnabled('#play'));
+    assert.ok(await page.isVisible('#files'));
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    await page.setViewportSize({width:1280,height:800});
+    assert.ok(await page.locator('#editor').evaluate(el=>el.clientHeight>350));
+    await page.setViewportSize({width:390,height:720});
     await page.setInputFiles('#file',{name:'local.zip',mimeType:'application/zip',buffer:Buffer.from(zip)});
-    await page.waitForSelector('#header:has-text("filename")');
+    await page.waitForFunction(t=>document.querySelector('#header').textContent.includes(t),'filename');
     assert.equal(await page.locator('#songs option').count(),3);
+    await page.click('#inspect');
     for(let i=0;i<10;i++) await page.click('#step');
     assert.ok(await page.isDisabled('#step'));
     await page.click('#reset');
     assert.match(await page.textContent('.active'),/MOD/);
-    await page.click('button:text-is("PSG1")');
+    await page.click('#tracks button:text-is("PSG1")');
     assert.match(await page.textContent('.active'),/PSG ENV/);
     await page.selectOption('#songs',{index:2});
     await page.waitForSelector('#status:has-text("Expected")');
-    assert.equal(await page.locator('tbody tr').count(),0);
+    assert.equal(await page.locator('#clock tbody tr,#inspection tbody tr').count(),0);
     await page.setInputFiles('#file',{name:'base.sm2',mimeType:'application/octet-stream',buffer:Buffer.from(probe)});
-    await page.waitForSelector('#header:has-text("estimated")');
+    await page.waitForFunction(t=>document.querySelector('#header').textContent.includes(t),'estimated');
+    await page.click('#setting');
     await page.fill('#address','0000');
     await page.click('#load');
-    await page.waitForSelector('#header:has-text("manual")');
+    await page.waitForFunction(t=>document.querySelector('#header').textContent.includes(t),'manual');
     await page.click('#monitor');
     await page.click('#frame');
     assert.match(await page.textContent('#time'),/Frame 1 · Tick 1/);
@@ -54,10 +63,19 @@ for (const engine of [chromium,webkit]) {
     await page.setInputFiles('#file',{name:'note.0000.sm2',mimeType:'application/octet-stream',buffer:Buffer.from(fmProbe())});
     await page.waitForSelector('#play:enabled');
     await page.click('#play');
-    await page.waitForFunction(()=>document.querySelector('#clock tbody').innerText.includes('On') || document.querySelector('#status').textContent);
+    await page.waitForFunction(()=>document.querySelector('#clock tbody').textContent.includes('On') || document.querySelector('#status').textContent);
     assert.equal(await page.textContent('#status'),'');
     await page.click('#play');
     await page.waitForSelector('#play:has-text("Resume")');
+    for(const tab of ['chip','mixer','reference','monitor','effects','setting','project']) {
+      await page.click('#'+tab);
+      assert.ok(await page.isVisible('#files'));
+      assert.equal(await page.textContent('#play'),'Resume');
+      if(tab==='chip') assert.match(await page.textContent('#writes'),/YM0/);
+    }
+    await page.click('#toggleFiles');
+    assert.ok(await page.isHidden('#files'));
+    await page.click('#toggleFiles');
     const frozen=await page.textContent('#time');
     await page.waitForTimeout(100);
     assert.equal(await page.textContent('#time'),frozen);
@@ -67,7 +85,7 @@ for (const engine of [chromium,webkit]) {
     assert.match(await page.textContent('#time'),/Frame 0/);
     await page.click('#play');
     await page.selectOption('#songs',{index:0});
-    await page.waitForSelector('#play:disabled:has-text("Play FM")');
+    await page.waitForSelector('#play:disabled:has-text("Play")');
     if (process.argv[2]) {
       await page.setInputFiles('#directory',process.argv[2]);
       await page.waitForFunction(()=>document.querySelector('#songs').length===32 || document.querySelector('#status').textContent);
@@ -77,19 +95,27 @@ for (const engine of [chromium,webkit]) {
       await page.selectOption('#songs',{index:oneUp});
       await page.click('#effects');
       await page.waitForSelector('#effectSlots:has-text("1UP")');
-      await page.click('#effectPlay');
-      await page.waitForSelector('#effectPlay:has-text("Pause")');
+      await page.click('#play');
+      await page.waitForSelector('#play:has-text("Pause")');
       assert.ok(await page.isDisabled('#triggerEffect'));
-      await page.click('#effectStop');
+      await page.click('#restart');
       await page.selectOption('#songs',{index:1});
       await page.waitForFunction(()=>!document.querySelector('#effectSlots').textContent);
       await page.click('#monitor');
-      await page.waitForSelector('#play:has-text("Play FM + PSG + DAC")');
+      await page.waitForSelector('#soundMode:has-text("FM + PSG + DAC")');
       await page.click('#play');
       await page.waitForFunction(()=>document.querySelector('#clock tbody tr:last-child td:nth-child(6)')?.textContent==='15' || document.querySelector('#clock tbody tr:last-child td:nth-child(5)')?.textContent==='On' || document.querySelector('#status').textContent);
       assert.equal(await page.textContent('#status'),'');
       await page.waitForFunction(()=>document.querySelector('#clock tbody tr:first-child td:nth-child(4)')?.textContent.startsWith('$') || document.querySelector('#status').textContent);
       assert.equal(await page.textContent('#status'),'');
+      await page.click('#chip');
+      await page.waitForSelector('#writes:has-text("YM")');
+      await page.click('#files button:text-is("fm/00.hex")');
+      await page.waitForSelector('#voicePanel');
+      assert.equal(await page.textContent('#play'),'Pause');
+      await page.click('#files button:text-is("sequence.hex")');
+      await page.waitForSelector('#editor');
+      assert.equal(await page.textContent('#play'),'Pause');
       await page.click('#effects');
       const dir=process.argv[2]+'/SFX_Final/';
       await page.setInputFiles('#sfxFiles',Array.from({length:81},(_,i)=>dir+(160+i).toString(16).toUpperCase()+'.sfx'));
@@ -106,10 +132,10 @@ for (const engine of [chromium,webkit]) {
       assert.match(result,/Queued DA.sfx · Slot 1/);
       await page.waitForSelector('#effectStatus:has-text("Skipped by driver")');
       await page.waitForSelector('#effectSlots:has-text("FM5")');
-      await page.click('#effectPlay');
-      await page.waitForSelector('#effectPlay:has-text("Resume")');
+      await page.click('#play');
+      await page.waitForSelector('#play:has-text("Resume")');
       assert.ok(await page.isDisabled('#triggerEffect'));
-      await page.click('#effectPlay');
+      await page.click('#play');
       await page.waitForFunction(()=>!document.querySelector('#effectSlots').textContent);
       await page.click('#playOneUp');
       await page.waitForSelector('#effectSlots:has-text("1UP")');
@@ -149,6 +175,8 @@ for (const engine of [chromium,webkit]) {
       await page.click('#monitor');
       for (let i=1;i<=31;i++) {
         await page.selectOption('#songs',{index:i});
+        await page.waitForSelector('#projectPanel');
+        await page.click('#monitor');
         await page.click('#frame');
         assert.match(await page.textContent('#time'),/Frame 1 ·/);
         assert.equal(await page.textContent('#status'),'');
@@ -238,7 +266,8 @@ for (const engine of [chromium,webkit]) {
     await page.click('#inspect');
     await page.setInputFiles('#file',{name:archive.suggestedFilename(),mimeType:'application/zip',
       buffer:await readFile(await archive.path())});
-    await page.waitForSelector('#project[aria-pressed=true]');
+    await page.waitForFunction(n=>document.querySelector('#songs').length===n,index+2);
+    await page.waitForSelector('#editor');
     assert.equal(await page.locator('#songs option').count(),index+2);
     assert.equal(await page.inputValue('#editor'),'unfinished');
     await page.click('#revert');
@@ -268,7 +297,7 @@ for (const engine of [chromium,webkit]) {
     assert.equal(await page.locator('#tracks button').count(),2);
     if(process.argv[2]) {
       await page.setInputFiles('#file',process.argv[2]+'/Z80Drv_0925_Final.bin');
-      await page.waitForSelector('#header:has-text("PSG bank loaded")');
+      await page.waitForFunction(t=>document.querySelector('#header').textContent.includes(t),'PSG bank loaded');
       await page.click('#files button:text-is("psg/01.hex")');
       await page.waitForSelector('#psgPanel');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
@@ -310,7 +339,7 @@ for (const engine of [chromium,webkit]) {
       await page.click('#restart');
       await page.setInputFiles('#file',[process.argv[2]+'/Z80Drv_0925_Final.bin',
         ...Array.from({length:7},(_,i)=>process.argv[2]+'/DAC/DAC_8'+(i+1)+'.bin')]);
-      await page.waitForSelector('#header:has-text("DAC bank loaded")');
+      await page.waitForFunction(t=>document.querySelector('#header').textContent.includes(t),'DAC bank loaded');
       await page.click('#files button:text-is("dac/81.hex")');
       await page.selectOption('#dacPanel select','130');
       await page.press('#dacDelay','End');

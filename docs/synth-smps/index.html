@@ -6,19 +6,19 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#11171e;color:#eeeadd;font:15px/1.5 system-ui,sans-serif}
-main{max-width:1280px;margin:auto;padding:clamp(10px,3vw,36px)}
+main{padding:12px;display:flex;flex-direction:column;height:100dvh;gap:8px}
 header,nav,.line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-header{border-bottom:3px solid #6ccdbc;padding-bottom:14px;margin-bottom:16px}
+header{border-bottom:3px solid #6ccdbc;padding-bottom:8px}
 h1{margin:0 auto 0 0;font-size:clamp(20px,3vw,30px);letter-spacing:-.04em}
 strong,th{color:#81dacb}
-button,select,input{font:inherit;color:inherit;background:#222e3a;border:1px solid #576979;border-radius:6px;padding:6px 10px;max-width:100%}
+button,select,input{font:inherit;color:inherit;background:#222e3a;border:1px solid #576979;border-radius:6px;padding:4px 9px;max-width:100%}
 button{cursor:pointer}
 button:hover:enabled{border-color:#8edccf}
-button[aria-pressed=true],#step{color:#132025;background:#88ddc8;font-weight:bold}
+button[aria-pressed=true],#play{color:#132025;background:#88ddc8;font-weight:bold}
 button:disabled{opacity:.45;cursor:default}
 select{flex:1;min-width:min(200px,100%)}
 p{color:#b5c2cd;margin:10px 0}
-nav{margin:16px 0 8px}
+nav{margin:0 0 8px}
 #status,.pc{color:#ffc079}
 #status:empty{display:none}
 section{background:#18222c;border:1px solid #435261;border-radius:10px;padding:12px}
@@ -33,11 +33,42 @@ a{color:#84d7cc}
 #clock td{min-width:6ch}
 #clock tr.changed{background:#294748}
 #time{font:14px monospace;color:#ffc079}
-#workspace{display:grid;grid-template-columns:180px minmax(0,1fr);gap:14px}
-#files{display:grid;gap:4px;margin-top:6px;max-height:50vh;overflow:auto}
-#files button{text-align:left;font:14px monospace}
-#editor{display:block;width:100%;height:42vh;background:#101820;color:#eef5ff;font:15px/1.65 monospace;padding:10px;border:1px solid #576979;border-radius:6px}
-@media(max-width:640px){#workspace{grid-template-columns:minmax(0,1fr)}#files{max-height:118px}}
+#workspace{display:grid;grid-template-columns:clamp(174px,17vw,252px) minmax(0,1fr);gap:12px;min-height:0;flex:1}
+#workspace.compact{grid-template-columns:minmax(0,1fr)}
+#workspace.compact aside{display:none}
+aside,#content{overflow:auto;min-width:0;overscroll-behavior:contain}
+aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10px}
+#files{display:grid;gap:4px}
+#files strong{font-size:13px;margin-top:8px}
+#files button{text-align:left;font:14px monospace;overflow-wrap:anywhere}
+#editor{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/1.65 monospace;padding:10px;border:1px solid #576979;border-radius:6px}
+#content,#sequenceView,#projectPanel{display:flex;flex-direction:column}
+#sequenceView,#projectPanel{flex:1}
+#content>nav{position:sticky;top:0;z-index:2;background:#11171e;padding-bottom:5px;border-bottom:1px solid #435261}
+#content>nav button{border-radius:6px 6px 0 0}
+#time{font-variant-numeric:tabular-nums}
+#play{min-width:6em}
+#soundMode{color:#b5c2cd;font-size:14px;margin-right:8px}
+#status{max-height:4.5em;overflow:auto}
+#header,#status{margin:0;font-size:14px;overflow-wrap:anywhere}
+#volume{width:110px;vertical-align:middle;accent-color:#81dacb}
+#time,#hint,#sequenceModes,#path{font-size:13px}
+#sequenceModes{gap:4px}
+#sequenceModes button{padding:3px 7px}
+#content section{min-width:0}
+#content nav{gap:4px}
+#referencePanel code{color:#ffc079}
+#chipPanel pre{line-height:1.6;overflow:auto}
+@media(max-width:760px){
+ main{height:auto;padding:7px;font-size:14px}
+ #workspace{grid-template-columns:minmax(0,1fr);gap:6px}
+ aside{max-height:134px;padding:6px}
+ #content{overflow:visible}
+ #editor{min-height:50vh}
+ #songs{min-width:100%}
+ #time{width:100%}
+ header small{display:none}
+}
 #voicePanel,#headerPanel{container-type:inline-size}
 #headerPanel output{font:14px monospace;color:#81dacb}
 [data-headers]>div{display:grid;grid-template-columns:66px repeat(3,minmax(0,156px));gap:8px;align-items:center;margin:8px 0}
@@ -83,22 +114,26 @@ a{color:#84d7cc}
 #dacPanel [data-delay-value]{min-width:10ch}
 </style>
 <main>
-<header><h1>Tetorica <strong>MD</strong> Sound Driver Synth</h1>SMPS Z80 · Sonic 2 · Experimental</header>
+<header><h1>Tetorica <strong>MD</strong> Sound Driver Synth</h1><small>SMPS Z80 Sequencer · Sonic 2 · Experimental</small>
+<button id="toggleFiles" aria-pressed="true" aria-controls="sidebar">Files</button>
+<label>Master <input id="volume" type="range" min="0" max="100" value="70"></label></header>
 <div class="line">
 <button id="newProject">New project</button><button id="open">Open .sm2 / ZIP / driver…</button><input id="file" type="file" accept=".sm2,.zip,.bin" multiple hidden>
 <button id="folder">Open folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
 <select id="songs" aria-label="Music file"></select>
-<label>Base $ <input id="address" size="5" maxlength="4" placeholder="Auto" autocomplete="off"></label>
-<button id="load">Reload</button>
+<button id="saveProject">Save Project ZIP</button><button id="download">Export SM2</button>
 </div>
+<div class="line"><button id="play">Play</button><button id="restart">Stop</button>
+<span id="soundMode"></span><span id="time"></span></div>
 <p id="status" role="alert"></p>
-<p id="header"></p>
-<nav aria-label="View"><button id="inspect" aria-pressed="true">Instructions</button><button id="monitor" aria-pressed="false">Track monitor</button><button id="project" aria-pressed="false">Project</button><button id="effects" aria-pressed="false">SFX</button></nav>
-<div id="projectPanel" hidden>
-<section id="workspace" hidden>
-<aside><strong>Files</strong><div id="files"></div></aside>
-<div>
-<div class="line"><strong id="path"></strong><button id="apply">Apply</button><button id="listen">Apply &amp; play</button><button id="revert">Discard draft</button><button id="saveProject">Save Project ZIP</button><button id="download">Export SM2</button></div>
+<div id="workspace">
+<aside id="sidebar"><strong>Files</strong><div id="files"></div></aside>
+<div id="content">
+<nav aria-label="View"><button id="project" aria-pressed="true">Sequence</button><button id="effects">SFX</button><button id="chip">Sound Chip</button><button id="monitor">Monitor</button><button id="mixer">Mixer</button><button id="setting">Setting</button><button id="reference">Reference</button></nav>
+<div id="sequenceView">
+<nav aria-label="Sequence tools"><button id="edit" aria-pressed="true">Edit</button><button id="inspect">Disassembly</button></nav>
+<section id="projectPanel">
+<div class="line"><strong id="path"></strong><button id="apply">Apply</button><button id="listen">Apply &amp; play</button><button id="revert">Discard draft</button></div>
 <div class="line" id="sequenceModes" aria-label="Sequence view" style="margin-top:8px"></div>
 <p id="hint"></p>
 <div id="headerPanel" hidden>
@@ -164,21 +199,18 @@ a{color:#84d7cc}
 </div>
 </div>
 <textarea id="editor" aria-labelledby="path" wrap="off" spellcheck="false" maxlength="5000000"></textarea>
-<p>Use ; for comments. Project ZIP includes drafts and loaded samples. SM2 includes applied sequence and FM edits only.</p>
-</div></section></div>
-<div id="inspection">
+</section>
+<div id="inspection" hidden>
 <nav id="tracks" aria-label="Track"></nav>
 <section>
 <div class="line"><button id="step">Step instruction</button><button id="reset">Reset track</button><span id="pc" class="pc"></span></div>
 <p id="info"></p>
 <div class="scroll"><table><thead><tr><th>Step</th><th>PC</th><th>Bytes</th><th>Opcode</th><th>Operands</th></tr></thead><tbody></tbody></table></div>
 </section>
-<p>Highlighted row = next instruction. Rows below preview sequential bytes up to a branch. Step follows the selected track only. Open Track monitor to hear FM.</p>
-</div>
+<p>Highlighted row = next instruction. Rows below preview sequential bytes up to a branch. Step follows the selected track only. Use Play above to hear all loaded parts.</p>
+</div></div>
 <section id="clock" hidden>
-<div class="line"><button id="play">Play FM</button><button id="restart">Stop / Reset</button>
-<label>Volume <input id="volume" type="range" min="0" max="100" value="70"></label></div>
-<div class="line"><button id="run">Run trace</button><button id="frame">Step frame</button><span id="time"></span></div>
+<div class="line"><button id="run">Run trace</button><button id="frame">Step frame</button></div>
 <p>Playback starts at frame 0. Open Z80Drv_0925_Final.bin alone for a new project with PSG, or alongside SM2 files. Add DAC_81.bin through DAC_87.bin for drums. Run trace and Step frame are silent at 60 updates/s.</p>
 <div class="scroll"><table><thead><tr><th>Track</th><th>Last PC</th><th>Event</th><th>Voice / Drum</th><th>Key</th><th>PSG Att.</th><th>Wait</th><th>Divider</th><th>Next PC</th><th>Calls</th></tr></thead><tbody></tbody></table></div>
 </section>
@@ -189,16 +221,45 @@ a{color:#84d7cc}
 <button id="resetEffect" disabled>Reset tracks</button>
 </div>
 <div class="line">
-<button id="effectPlay">Play BGM</button><button id="effectStop" disabled>Stop</button>
+
 <button id="playOneUp" hidden disabled>Play 1UP</button>
 <button id="triggerEffect" disabled>Trigger SFX</button><output id="effectSlots"></output>
 </div>
 <p id="effectHeader">Select files together from SFX_Final to resolve shared tracks and voices.</p>
 <div class="scroll"><table><thead><tr><th>Channel</th><th>Slot</th><th>In BGM</th><th>Start</th><th>Source</th><th>Transpose</th><th>Att.</th><th>Next instruction</th><th>Trace</th></tr></thead><tbody></tbody></table></div>
 <p role="status" id="effectStatus"></p>
-<p>Step follows one channel silently. In BGM marks channels present in the selected music header. An accepted effect takes over those slots until its tracks end. Start BGM, then trigger an effect. Open music with Z80Drv_0925_Final.bin for PSG. Requests bypass priority.</p>
+<p>Step follows one channel silently. In BGM marks channels present in the selected music header. An accepted effect takes over those slots until its tracks end. Press Play above, then Trigger SFX. Open music with Z80Drv_0925_Final.bin for PSG.</p>
 </section>
-<p>Use uncompressed Sonic 2 final music files. If the estimated base is wrong, enter the four-digit Z80 address and reload. <a href="SOURCES.md">Research notes</a></p>
+<section id="chipPanel" hidden>
+<strong>Sound chip writes</strong>
+<p>Press Play to see the latest YM2612 and Sega PSG writes. Pause freezes the display. DAC sample bytes are counted separately.</p>
+<output id="dacWrites"></output><pre id="writes"></pre>
+</section>
+<section id="mixerPanel" hidden>
+<strong>Playback levels</strong>
+<p>YM2612 includes DAC drums. Master controls the combined output.</p>
+<div class="line"><label>YM2612 <input id="fmGain" type="range" min="0" max="100" value="100"></label><output id="fmValue">100%</output></div>
+<div class="line"><label>Sega PSG <input id="psgGain" type="range" min="0" max="100" value="100"></label><output id="psgValue">100%</output></div>
+</section>
+<section id="settingPanel" hidden>
+<strong>SM2 load address</strong>
+<p>Leave blank for automatic detection. If track addresses are wrong, enter the four-digit Z80 base address.</p>
+<label>Base $ <input id="address" size="5" maxlength="4" placeholder="Auto" autocomplete="off"></label>
+<button id="load">Reload</button><p id="header"></p>
+</section>
+<section id="referencePanel" hidden>
+<strong>Make your first sound</strong>
+<p>New project opens a single FM note. Press Play, change <code>NOTE C3, 96</code> to <code>NOTE E3, 48</code> and press Apply &amp; play. Select <code>fm/00.hex</code> to edit the sound used by <code>VOICE $00</code>.</p>
+<p>Play uses applied data. Apply updates the selected file. Save Project ZIP keeps drafts and loaded samples for this song. Export SM2 writes the applied sequence and FM voices only.</p>
+<strong>Import music</strong>
+<p>Open an uncompressed Sonic 2 final SM2 for FM. Open its folder with Z80Drv_0925_Final.bin for PSG and DAC_81.bin through DAC_87.bin for drums.</p>
+<p>Monitor follows all tracks. Sequence → Disassembly steps one track independently. SFX lets you load effects and trigger them over playback.</p>
+<strong>Sequence commands</strong>
+<p>Use ; for comments, $ for hexadecimal and labels for branches. NOTE and REST can reuse the previous duration.</p>
+<table><thead><tr><th>Byte</th><th>Source</th><th>Bytes</th></tr></thead><tbody id="opcodes"></tbody></table>
+<p><a href="README.md">User guide</a> · <a href="SOURCES.md">Research notes</a></p>
+</section>
+</div></div>
 </main>
 <script type="module" src="app.js"></script>
 </html>
