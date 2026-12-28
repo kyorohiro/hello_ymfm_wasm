@@ -51,6 +51,9 @@ function pitch(p,modulated=false) {
   p.write(Math.min(p.latch,0xc0)|(period&15));
   p.write(period>>4);
 }
+export function attenuation(base,delta) {
+  return Math.min(15,(base+delta)&255);
+}
 function volume(p) {
   let delta=0;
   if(p.voiceId) {
@@ -60,7 +63,7 @@ function volume(p) {
     delta=env[p.index++];
   }
   if(p.hold && p.fill && !p.gate) return;
-  p.level=Math.min(15,(p.volume+delta)&255);
+  p.level=attenuation(p.volume,delta);
   p.write(p.latch|16|p.level);
 }
 export function updatePSG(t,trigger) {

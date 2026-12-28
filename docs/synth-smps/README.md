@@ -44,6 +44,27 @@ the arrow keys for fine edits. The curves show relative settings, not
 measured chip output. **Apply & play** restarts the sequence. You will hear
 a change when a track uses this VOICE number.
 
+### Edit a PSG envelope
+
+Open your own `Z80Drv_0925_Final.bin` alone or with SM2 music. Select
+**Project → psg/01.hex → Envelope**. Use `PSG_ENV $01` before a note on
+a PSG track to hear this envelope. **Apply & play** restarts the sequence.
+Every track using the same ID shares the change. Save a **Project ZIP**
+to keep edited envelopes. An SM2 export only carries references to them.
+
+- Click a step to select it, then drag vertically or type the raw decimal
+  **Delta**. **Insert after** copies the selected step (zero if empty).
+  Use the step number to move through long envelopes in pages of 128.
+- The graph shows attenuation from 0 (loudest) to 15 (silent). **Preview
+  base** simulates a constant track attenuation. It does not change the song.
+  The driver adds the delta to the base, wraps at 256 and caps the result
+  at 15. Dragging writes the difference modulo 256. Use Hex or Delta to
+  distinguish raw values that produce the same displayed level.
+- The first step starts at the trigger. Time assumes uninterrupted playback
+  at 60 driver updates per second. Holds, gate cuts and retriggers affect
+  which steps actually play. The implicit $80 terminator ends level writes
+  and leaves the previous attenuation in place. An empty list writes nothing.
+
 ### Add tracks and FM voices
 
 In **Source**, select **+ FM2** or **+ PSG1** to append the next channel.

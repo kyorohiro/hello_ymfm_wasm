@@ -15,6 +15,11 @@ export function readHex(text) {
   return Uint8Array.from(bytes);
 }
 
+export function checkEnvelope(data) {
+  if(data.includes(0x80) || data.length>65535) throw Error('Use up to 65535 bytes without the $80 terminator.');
+  return data;
+}
+
 function sequenceText(bytes,base) {
   const lines=[];
   for(let i=0;i<bytes.length;i+=16)
@@ -60,7 +65,7 @@ export function createProject(original, samplePool) {
     if(!env) return;
     const text=format(env);
     files.set('psg/'+hex(id)+'.hex',{text,draft:text,hint:'Attenuation deltas · final $80 hold is implicit',update(song,data) {
-      if(data.includes(0x80) || data.length>65535) throw Error('Use up to 65535 bytes without the $80 terminator.');
+      checkEnvelope(data);
       const envelopes=song.psg.envelopes.slice();
       envelopes[id]=data;
       return {...song,psg:{...song.psg,envelopes}};

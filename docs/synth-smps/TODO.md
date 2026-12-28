@@ -29,6 +29,8 @@
   FM Parameters and Hex share a draft. Verified all 42 field edits and
   reversals on 183 voices in 31 local files. Browser checks cover operator
   selection, envelope key edits, Hex switching and discard.
+  PSG Envelope and Hex share edits. Tested drag, insert/delete, preview
+  and playback in Chromium and WebKit. All 421 local steps round-trip.
   Track removal and editing header parameters in Source remain future work.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

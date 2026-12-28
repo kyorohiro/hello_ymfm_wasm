@@ -244,3 +244,17 @@ bit zero of each decoded field and restore the initial value. Compare
 all 25 bytes after each restoration. 7,686 comparisons passed across 31
 files. [Synthetic checks](voice.test.mjs) also verify reserved bits and
 distinct OP2 and OP3 YM2612 writes.
+
+## PSG envelope editor
+
+See the pinned PSG update and envelope links above. The [editor](psg_editor.js)
+shares the [playback attenuation calculation](psg.js). Timing labels assume
+the [60 Hz music update](clock.js), including frames without a tempo carry.
+The preview assumes a constant track base and uninterrupted gate.
+
+Local check · Read the 13 envelopes with readPSG from the 0925 driver.
+Toggle the low bit of each delta and restore it through the editor. Compare
+the entire parsed envelope after each restoration. All 421 checks passed.
+One envelope includes a delta of 16, so editing must preserve values beyond
+the visible attenuation range. [Synthetic tests](psg_editor.test.mjs) cover
+byte wrap, clipping, hold and the resulting PSG writes.

@@ -59,6 +59,12 @@ a{color:#84d7cc}
   [data-operators]>div{grid-template-columns:repeat(5,minmax(0,1fr))}
   [data-operators] strong{grid-column:1/-1}
 }
+#psgPanel input{width:5em}
+#psgPanel .chart{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;margin:18px 0 8px}
+#psgPanel .axis{display:flex;flex-direction:column;justify-content:space-between;text-align:right;color:#b5c2cd;font-size:13px}
+#psgPanel svg{width:100%;height:180px;background:#101820;touch-action:none;cursor:ns-resize;overflow:visible}
+#psgPanel [data-info]{font:14px monospace;color:#81dacb}
+#psgPanel [data-error]{color:#ffc079}
 </style>
 <main>
 <header><h1>Tetorica <strong>MD</strong> Sound Driver Synth</h1>SMPS Z80 · Sonic 2 · Experimental</header>
@@ -79,6 +85,30 @@ a{color:#84d7cc}
 <div class="line"><strong id="path"></strong><button id="apply">Apply</button><button id="listen">Apply &amp; play</button><button id="revert">Discard draft</button><button id="saveProject">Save Project ZIP</button><button id="download">Export SM2</button></div>
 <div class="line" id="sequenceModes" aria-label="Sequence view" style="margin-top:8px"></div>
 <p id="hint"></p>
+<div id="psgPanel" hidden>
+<div class="line">
+<label>Preview base <input data-base type="number" min="0" max="255"></label>
+<span data-range></span>
+</div>
+<div class="chart">
+<div class="axis"><span>0 Loud</span><span>Att.</span><span>15 Silent</span></div>
+<svg data-graph viewBox="0 0 800 180" preserveAspectRatio="none" role="img" aria-label="PSG attenuation by driver update">
+  <path d="M0 60H800 M0 120H800" stroke="#354552"/>
+  <rect data-cursor height="180" fill="#ffc079" opacity=".22"/>
+  <path data-trace stroke="#81dacb" stroke-width="3" vector-effect="non-scaling-stroke" fill="none"/>
+</svg>
+</div>
+<div class="line">
+<button data-previous aria-label="Previous step">‹</button>
+<label>Step <input data-step type="number" min="1"></label>
+<button data-next aria-label="Next step">›</button>
+<label>Delta <input data-delta type="number" min="0" max="255"></label>
+<output data-info></output>
+<button data-insert>Insert after</button><button data-remove>Delete step</button>
+</div>
+<div data-error role="alert"></div>
+<p>Click a step to select it. Drag vertically to change attenuation. Preview base simulates track attenuation and is not saved.</p>
+</div>
 <div id="voicePanel" hidden>
 <div class="line"><div data-common></div><span data-route></span></div>
 <div data-operators></div>
