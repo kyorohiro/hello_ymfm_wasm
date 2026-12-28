@@ -66,3 +66,25 @@ address order would swap them. The retail terminator stops further writes.
 Only local tables are read. The driver code is never executed or distributed.
 Playback uses the existing [Sega PSG wrapper](../js/segapsg.js).
 Register timing and relative chip levels still need reference comparison.
+
+## DAC observations · 0925 final
+
+- [Rate calculation](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L310-L315)
+- [Queued drum start](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L492-L534)
+- [DPCM accumulator and DAC loop](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L645-L733)
+- [Saved drum and duration](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L759-L815)
+- [FM6 ownership](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1882-L1939)
+- [Sample mapping](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3869-L3929)
+
+Read the 16 delta bytes at 0x1B3 from the same checked local driver.
+At 0x1233 seven four-byte entries hold a pointer and little-endian length.
+All seven lengths matched the retail DAC files. At 0x124F the 17 pairs
+(sample ID, delay) matched all rows of the local DefDrum.txt. Only the
+user's sample data and tables are used at runtime.
+
+Each byte advances an unsigned 8-bit accumulator twice, high nibble first,
+starting at 128 per hit. Stream the results through YM2612 register $2A
+with $2B enabled. The disassembly estimates 295 cycles per pair at delay 1
+plus 26 per extra delay count. The local DAC.ini gives 288 base cycles.
+Use the disassembly estimate for now. Compare against a timed Z80 capture
+before claiming exact rates, interrupt behavior or sample onset latency.

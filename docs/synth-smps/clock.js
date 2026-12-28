@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {cursor, step} from './driver.js';
 
+import {initDAC,triggerDAC} from './dac.js';
 import {initFM, commandFM, updateFM} from './fm.js';
 
 import {initPSG,commandPSG,updatePSG} from './psg.js';
 
 export function startClock(song, write = null, writePSG = null) {
   return {
-    song, write, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
+    song, write, dac:initDAC(song,write), frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
       ...cursor(t), fm:write && initFM(t), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
@@ -40,6 +41,7 @@ export function advance(clock) {
       const {op,raw} = row;
       track.last = row;
       track.lastFrame = clock.frame;
+      if (clock.dac && track.label==='DAC' && op===0xe0) clock.write(0xb6,raw[1],1);
       if (track.fm) commandFM(clock.song,track,row,clock.write);
       if (track.psg) commandPSG(track.psg,row);
       if (op === 0xe4) {
@@ -53,6 +55,7 @@ export function advance(clock) {
         const duration = op < 128 ? op : raw[1];
         if (duration !== undefined) track.saved = duration * track.divider & 255;
         track.wait = track.saved;
+        if (clock.dac && track.label==='DAC') triggerDAC(clock.dac,track.event);
         if (track.fm) updateFM(track,clock.write,true);
         if (track.psg) updatePSG(track,true);
         break;

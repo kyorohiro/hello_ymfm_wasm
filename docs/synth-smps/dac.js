@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {crc32} from '../vgm_analyzer/stored_zip.js';
+
+export function checkDriver(bytes) {
+  if(bytes.length!==4872 || crc32(bytes)!==0x75fb2442)
+    throw Error('Expected the Sonic 2 Z80Drv_0925_Final.bin revision.');
+}
+
+// Restrict full-tree imports to this game's retail samples.
+export function sampleId(path) {
+  if(/(^|\/)(Music_[^/]*|Compressed_Data|__MACOSX)\//i.test(path)) return null;
+  if(/(^|\/)smps-rips[^/]*\//i.test(path) &&
+     !/\/Z80\/Sonic The Hedgehog 2\/DAC\//i.test(path)) return null;
+  const match=/(?:^|\/)DAC_(8[1-7])\.bin$/i.exec(path);
+  return match ? parseInt(match[1],16) : null;
+}
+
+export function readDAC(driver,samples) {
+  checkDriver(driver);
+  const view=new DataView(driver.buffer,driver.byteOffset,driver.byteLength);
+  const decoded=new Map();
+  for(let id=0x81;id<=0x87;id++) {
+    const data=samples.get(id);
+    if(!data) throw Error('Missing DAC_'+id.toString(16)+'.bin');
+    if(data.length!==view.getUint16(0x1235+(id-0x81)*4,true))
+      throw Error('Wrong length for DAC_'+id.toString(16)+'.bin');
+    decoded.set(id,decodeDPCM(data,driver.subarray(0x1b3,0x1c3)));
+  }
+  const bank=new Map();
+  for(let i=0;i<17;i++) {
+    const offset=0x124f+i*2;
+    const id=driver[offset];
+    bank.set(0x81+i,{id,delay:driver[offset+1],pcm:decoded.get(id)});
+  }
+  return bank;
+}
+
+export function decodeDPCM(data,deltas) {
+  const pcm=new Uint8Array(data.length*2);
+  let value=128,i=0;
+  for(const byte of data) {
+    value=(value+deltas[byte>>4])&255;
+    pcm[i++]=value;
+    value=(value+deltas[byte&15])&255;
+    pcm[i++]=value;
+  }
+  return pcm;
+}
+
+export function initDAC(song,write) {
+  if(!song.dac || !write || !song.tracks.some(t=>t.label==='DAC') ||
+    song.tracks.some(t=>t.label==='FM6')) return null;
+  write(0xb6,0xc0,1);
+  write(0x2a,128,0);
+  write(0x2b,128,0);
+  return {bank:song.dac,write,active:false};
+}
+
+export function triggerDAC(d,event) {
+  // A rest queues nothing. A duration alone retriggers the saved drum.
+  if(event==null || event===128) return;
+  const sample=d.bank.get(event);
+  if(!sample) throw Error('Unknown DAC drum $'+event.toString(16));
+  d.event=event;
+  d.sample=sample;
+  d.index=d.remaining=0;
+  d.active=true;
+}
+
+// Count twice the Z80 clock to retain the half-cycle in the average period.
+// Split generation at DAC writes. WASM views are reused on every call.
+export function renderDAC(d,chip,n,rate) {
+  const hz2=2*3579545;
+  const interval=rate*(295+26*(d.sample.delay-1));
+  if(!d.out || d.out.left.length<n)
+    d.out={left:new Float32Array(n),right:new Float32Array(n)};
+  for(let offset=0;offset<n;) {
+    if(d.active && d.remaining<=0) {
+      d.write(0x2a,d.sample.pcm[d.index++],0);
+      d.remaining+=interval;
+      if(d.index===d.sample.pcm.length) d.active=false;
+    }
+    const size=d.active ? Math.min(n-offset,Math.ceil(d.remaining/hz2)) : n-offset;
+    const {left,right}=chip.generateStereoView(size);
+    for(let i=0;i<size;i++) {
+      d.out.left[offset+i]=left[i];
+      d.out.right[offset+i]=right[i];
+    }
+    offset+=size;
+    d.remaining-=size*hz2;
+  }
+  return d.out;
+}

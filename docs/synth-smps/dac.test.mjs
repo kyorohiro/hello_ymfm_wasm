@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createYm2612} from '../js/ym2612.js';
+import factory from '../generated/ym2612_wasm.js';
+import {parseSong} from './driver.js';
+import {advance,startClock} from './clock.js';
+import {renderFrame} from './audio.js';
+import {sampleId,decodeDPCM,initDAC,renderDAC,triggerDAC} from './dac.js';
+
+function fixture() {
+  const song=parseSong(Uint8Array.of(0,0,1,0,1,128,10,0,0,0,0x81,1,1,0x80,2,0xf2));
+  song.dac=new Map([[0x81,{delay:1,pcm:Uint8Array.from({length:2000},(_,i)=>i%80<40?160:96)}]]);
+  return song;
+}
+
+test('filter prototype files and other titles before taking the sample ID',()=>{
+  assert.equal(sampleId('Sonic The Hedgehog 2/DAC/DAC_83.bin'),131);
+  for(const path of ['Music_07xx_Wai/DAC/DAC_83.bin','DAC/DAC_86_proto.bin',
+    'smps-rips-master/Z80/Other/DAC/DAC_81.bin','DAC_88.bin'])
+    assert.equal(sampleId(path),null);
+});
+test('DPCM uses high nibble first and wraps at eight bits',()=>{
+  const deltas=new Uint8Array(16);
+  deltas[1]=127; deltas[2]=2; deltas[3]=253;
+  assert.deepEqual([...decodeDPCM([0x12,0x30],deltas)],[255,1,254,254]);
+});
+test('FM6 excludes DAC entirely',()=>{
+  const song=fixture();
+  song.tracks.push({label:'FM6'});
+  assert.equal(initDAC(song,()=>assert.fail()),null);
+});
+test('duration repeats the sample, rest leaves the current hit alone',()=>{
+  const clock=startClock(fixture(),()=>{});
+  advance(clock);
+  clock.dac.index=9;
+  advance(clock); advance(clock);
+  assert.equal(clock.dac.index,0);
+  clock.dac.index=11;
+  advance(clock); advance(clock);
+  assert.equal(clock.dac.index,11);
+  assert.equal(clock.dac.active,true);
+  assert.throws(()=>triggerDAC(clock.dac,0x92),/Unknown/);
+});
+test('DAC pacing is independent of buffer boundaries',()=>{
+  function run(sizes,delay) {
+    const writes=[];
+    const d=initDAC(fixture(),(r,v)=>{if(r===0x2a) writes.push(v);});
+    triggerDAC(d,129);
+    d.sample.delay=delay;
+    const chip={generateStereoView:n=>({left:new Float32Array(n),right:new Float32Array(n)})};
+    for(const size of sizes) renderDAC(d,chip,size,53267);
+    return writes;
+  }
+  assert.deepEqual(run([20,100,700,68],1),run([888],1));
+  assert.ok(run([888],23).length<run([888],1).length);
+});
+test('isolated drum reaches both YM2612 outputs and finishes',async()=>{
+  const chip=await createYm2612(factory,{wasmBinary:await readFile(new URL('../generated/ym2612_wasm.wasm',import.meta.url))});
+  try {
+    chip.reset();
+    const clock=startClock(fixture(),(...args)=>chip.writeRegister(...args));
+    const {left,right}=renderFrame(clock,chip);
+    for(const pcm of [left,right]) assert.ok(Math.max(...pcm)-Math.min(...pcm)>0.01);
+    for(let i=0;i<7;i++) renderFrame(clock,chip);
+    assert.equal(clock.dac.active,false);
+  } finally { chip.dispose(); }
+});

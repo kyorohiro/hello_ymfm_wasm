@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {crc32} from '../vgm_analyzer/stored_zip.js';
+import {checkDriver} from './dac.js';
 import {restartMod,advanceMod} from './modulation.js';
 
 // These offsets apply to one uncompressed driver only. Never execute the input.
 export function readPSG(bytes) {
-  if(bytes.length!==4872 || crc32(bytes)!==0x75fb2442)
-    throw Error('PSG requires the Sonic 2 Z80Drv_0925_Final.bin revision.');
+  checkDriver(bytes);
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const periods=Array.from({length:70},(_,i)=>view.getUint16(0x359+i*2,true));
   const envelopes=[null];

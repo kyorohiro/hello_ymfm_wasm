@@ -3,6 +3,7 @@ import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
 import {crc32} from '../vgm_analyzer/stored_zip.js';
 import {cursor, decode, hex, parseSong, step} from './driver.js';
 import {advance,startClock} from './clock.js';
+import {readDAC,sampleId} from './dac.js';
 import {readPSG} from './psg.js';
 import {audition} from './audio.js';
 import {probe} from './demo.js';
@@ -86,8 +87,11 @@ async function load() {
     if (token !== revision) return;
     song = parseSong(bytes, source.path, value ? parseInt(value,16) : undefined);
     song.psg=source.psg;
+    source.dacInfo ??= '';
+    song.dac=song.tracks.some(t=>t.label==='FM6') ? null : source.dac;
     byId('header').textContent = 'Base $'+hex(song.base,4)+' ('+song.origin+') · Divider '+song.divider+
-      ' · Tempo $'+hex(song.tempo)+' · Voice pointer $'+hex(song.voice,4)+(song.psg?' · PSG bank loaded':'');
+      ' · Tempo $'+hex(song.tempo)+' · Voice pointer $'+hex(song.voice,4)+(song.psg?' · PSG bank loaded':'')+
+      (song.dac?' · DAC bank loaded':song.tracks.some(t=>t.label==='FM6')?' · FM6 replaces DAC':source.dacInfo);
     for (const t of song.tracks) {
       const button = document.createElement('button');
       button.textContent = t.label;
@@ -116,10 +120,11 @@ byId('directory').onchange = byId('file').onchange = async e => {
   pause();
   try {
     const entries = [];
-    let bank;
+    let driverBytes;
+    const samples=new Map();
     const driver=path=>/(^|\/)Z80Drv_0925_Final\.bin$/i.test(path);
     if (folder) {
-      files = files.filter(f=>isMusic(f.webkitRelativePath) || driver(f.name));
+      files = files.filter(f=>isMusic(f.webkitRelativePath) || driver(f.name) || sampleId(f.webkitRelativePath));
       files.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
     }
     if (files.reduce((n,f)=>n+f.size,0)>16*1024*1024) throw Error('Select up to 16 MiB.');
@@ -127,16 +132,25 @@ byId('directory').onchange = byId('file').onchange = async e => {
       if (/\.zip$/i.test(file.name)) {
         const items = await readZipEntries(new Uint8Array(await file.arrayBuffer()),crc32);
         const binary=items.find(e=>driver(e.path));
-        if(binary) bank=readPSG(await binary.read());
+        if(binary) driverBytes=await binary.read();
+        for(const item of items) {
+          const id=sampleId(item.path);
+          if(id) samples.set(id,await item.read());
+        }
         entries.push(...items.filter(e=>isMusic(e.path)));
       } else if (driver(file.name)) {
-        bank=readPSG(new Uint8Array(await file.arrayBuffer()));
+        driverBytes=new Uint8Array(await file.arrayBuffer());
+      } else if(sampleId(file.name)) {
+        samples.set(sampleId(file.name),new Uint8Array(await file.arrayBuffer()));
       } else if (/\.sm2$/i.test(file.name)) {
         entries.push({path:file.name,read:async()=>new Uint8Array(await file.arrayBuffer())});
       }
     }
     if (!entries.length || entries.length>512) throw Error('Select 1–512 SM2 files.');
-    for(const entry of entries) entry.psg=bank;
+    const psg=driverBytes && readPSG(driverBytes);
+    const dac=driverBytes && samples.size===7 ? readDAC(driverBytes,samples) : null;
+    const dacInfo=driverBytes ? ' · DAC files '+samples.size+'/7' : ' · FM only';
+    for(const entry of entries) Object.assign(entry,{psg,dac,dacInfo});
     sources.splice(1,Infinity,...entries);
     list(1);
   } catch (error) { showError(error); }
@@ -201,7 +215,7 @@ function pause() {
 function renderClock() {
   const tbody = document.querySelector('#clock tbody');
   play.disabled=busy || !clock || !song.voice;
-  play.textContent=busy?'Loading…':!player?(clock && song.psg?'Play FM + PSG':'Play FM'):paused?'Resume':'Pause';
+  play.textContent=busy?'Loading…':!player?(clock && song.dac?'Play FM + PSG + DAC':clock && song.psg?'Play FM + PSG':'Play FM'):paused?'Resume':'Pause';
   for (const id of ['run','frame']) byId(id).disabled = !!player || !clock || clock.ended;
   byId('restart').disabled = !clock;
   byId('time').textContent = clock ? 'Frame '+clock.frame+' · Tick '+clock.ticks+
@@ -212,7 +226,7 @@ function renderClock() {
     const tr=tbody.rows[i] ?? tbody.insertRow();
     const event = t.last?.name ?? '—';
     tr.classList.toggle('changed',!t.stopped && t.last && t.lastFrame===clock.frame);
-    const cells=[t.noise?'Noise':t.label,t.last ? '$'+hex(t.last.pc,4) : '—',event,t.voice ?? '—',t.key==null?'—':t.key?'On':'Off',t.level ?? '—',
+    const cells=[t.noise?'Noise':t.label,t.last ? '$'+hex(t.last.pc,4) : '—',event,t.drum?'$'+hex(t.drum):t.voice ?? '—',t.key==null?'—':t.key?'On':'Off',t.level ?? '—',
       t.stopped ? '—' : t.wait || 256,t.divider,t.stopped ? '—' : '$'+hex(t.pc,4),t.depth ?? t.stack.length];
     cells.forEach((value,j)=>{
       const cell=tr.cells[j] ?? tr.insertCell();

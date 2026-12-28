@@ -70,10 +70,13 @@ for (const engine of [chromium,webkit]) {
     await page.waitForSelector('#play:disabled:has-text("Play FM")');
     if (process.argv[2]) {
       await page.setInputFiles('#directory',process.argv[2]);
-      await page.waitForFunction(()=>document.querySelector('#songs').length===32);
-      await page.waitForSelector('#play:has-text("Play FM + PSG")');
+      await page.waitForFunction(()=>document.querySelector('#songs').length===32 || document.querySelector('#status').textContent);
+      assert.equal(await page.textContent('#status'),'');
+      await page.waitForSelector('#play:has-text("Play FM + PSG + DAC")');
       await page.click('#play');
       await page.waitForFunction(()=>document.querySelector('#clock tbody tr:last-child td:nth-child(6)')?.textContent==='15' || document.querySelector('#clock tbody tr:last-child td:nth-child(5)')?.textContent==='On' || document.querySelector('#status').textContent);
+      assert.equal(await page.textContent('#status'),'');
+      await page.waitForFunction(()=>document.querySelector('#clock tbody tr:first-child td:nth-child(4)')?.textContent.startsWith('$') || document.querySelector('#status').textContent);
       assert.equal(await page.textContent('#status'),'');
       await page.click('#restart');
       for (let i=1;i<=31;i++) {

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createYm2612} from '../js/ym2612.js';
 import {SegaPSG} from '../js/segapsg.js';
+import {renderDAC} from './dac.js';
 import {advance,startClock} from './clock.js';
 
 export function renderFrame(clock,chip,psg) {
   advance(clock);
   const rate=chip.sampleRate();
   const n=Math.round(clock.frame*rate/60)-Math.round((clock.frame-1)*rate/60);
-  const out=chip.generateStereoView(n);
+  const out=clock.dac?.active ? renderDAC(clock.dac,chip,n,rate) : chip.generateStereoView(n);
   // Chip views expose capacity, including a stale tail on shorter frames.
   const tone=psg?.generateStereoView(n);
   if(tone) {
@@ -57,7 +58,8 @@ export function audition(song,volume,display,finish) {
         const tracks=clock.tracks.map(t=>({
           label:t.label,pc:t.pc,last:t.last,lastFrame:t.lastFrame,stopped:t.stopped,
           wait:t.wait,divider:t.divider,depth:t.stack.length,voice:t.fm?.voiceId ?? t.psg?.voiceId,
-          key:t.fm?.key ?? t.psg?.key,level:t.psg?.level,noise:t.psg?.latch===0xe0
+          drum:t.label==='DAC' && clock.dac?.event,
+          key:t.label==='DAC' ? clock.dac?.active : t.fm?.key ?? t.psg?.key,level:t.psg?.level,noise:t.psg?.latch===0xe0
         }));
         const {frame,ticks,tempo,accumulator,ended,restore}=clock;
         queue.push({time:next,snapshot:{frame,ticks,tempo,accumulator,ended,restore,tracks}});

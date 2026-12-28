@@ -4,7 +4,7 @@
 - M2 · SM2 and ZIP import, disassembly and control-flow stepping implemented.
   31 local retail files passed structural checks. Independent base verification pending.
 - M3 · Track monitor, YM2612 and Sega PSG tone, noise and envelopes implemented.
-  Next connect DAC sample playback from local user data. Keep driver logic separate from UI.
+  Local DAC samples, drum selection and YM2612 streaming implemented at nominal timing.
 - M4 · Compare time-stamped writes against an authorized local reference run.
   Record revision and timing assumptions. Check loops and hardware DAC separately.
 - M5 · Edit sequences, FM voices, PSG envelopes, DAC associations in independent project files.
