@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {cursor, step} from './driver.js';
 
-import {initDAC,triggerDAC} from './dac.js';
+import {initDAC,triggerDAC,estimateDACPause} from './dac.js';
 import {initFM, commandFM, updateFM} from './fm.js';
 
 import {initPSG,commandPSG,updatePSG} from './psg.js';
 
 export function startClock(song, write = null, writePSG = null) {
+  const dac=initDAC(song,write);
+  if(dac) {
+    const ym=write,psg=writePSG;
+    write=(...args)=>{ dac.fmWrites++; ym(...args); };
+    if(psg) writePSG=value=>{ dac.psgWrites++; psg(value); };
+  }
   return {
-    song, write, dac:initDAC(song,write), frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
+    song, write, dac, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
       ...cursor(t), fm:write && initFM(t), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
@@ -20,6 +26,7 @@ export function startClock(song, write = null, writePSG = null) {
 // No carry means TempoWait's increment cancels the track decrement.
 export function advance(clock) {
   if (clock.ended) return;
+  if(clock.dac) clock.dac.fmWrites=clock.dac.psgWrites=clock.dac.pauseCycles=0;
   clock.frame++;
   const sum = clock.accumulator + clock.tempo;
   clock.accumulator = sum & 255;
@@ -65,5 +72,6 @@ export function advance(clock) {
       if (op === 0xeb) for (const t of clock.tracks) t.divider = raw[1];
     }
   }
+  if(clock.dac?.active) clock.dac.pauseCycles=estimateDACPause(clock,carry);
   clock.ended = clock.tracks.every(t=>t.stopped);
 }

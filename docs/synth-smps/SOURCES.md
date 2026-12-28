@@ -137,3 +137,37 @@ formula separately. Onset is measured from the accepted IRQ to the first
 sample write, not from host playback or the analog output. Loading can
 span multiple interrupt pulses. No fixed delay has been inferred from
 these extrema. CPU timing here is specific to the simplified bus above.
+
+## Estimating DAC stalls
+
+2026-12-28 · [Renderer](dac.js) · [Clock](clock.js) · [Local check](../../scripts/check_smps_reference.mjs)
+
+The Z80 can only feed the DAC while it is free to do so. Model the delay
+once per accepted interrupt, keeping any unfinished inter-byte interval.
+A new drum resets that interval. Neither case advances the sample during
+the estimated pause. This affects DAC scheduling only.
+
+To reproduce the calibration, use the local comparison above with 1,200
+interrupts per entry. Use odd command IDs ($81, $83, …, $9F) to fit
+ordinary least squares with an intercept. For every hit after IRQ 1 use
+cycles from IRQ acceptance to first write. For every continued hit crossing
+an IRQ use the excess over the uninterrupted interval. Exclude startup
+from the onset fit because decompression can span many pulses.
+
+Record the following predictors at the end of the corresponding JS update
+
+* No tempo carry, active FM and PSG track counts, FM and PSG counts with
+  an event this update, FM tracks with modulation enabled, keyed PSG
+  tracks using an envelope.
+* YM and PSG write counts during advance (exclude DAC streaming), DAC
+  track event flag, new hit flag and the delay byte for a new hit or zero.
+
+The rounded coefficients in estimateDACPause are empirical costs, not
+instruction timings. Evaluate using 7,200 interrupts with even command IDs
+held out. The check reports sums of absolute errors and observation counts
+for each partition. It also renders a zero-stall control with identical
+frame lengths and compares both sample counts to each transmitted hit,
+including partial hits and startup. Across all 11,671 hits the total
+absolute discrepancy dropped from 863,905 to 38,506 bytes. Remaining
+errors include varying opcode costs and sample-grid rounding. Recalibrate
+before using this approximation for another driver or timing profile.

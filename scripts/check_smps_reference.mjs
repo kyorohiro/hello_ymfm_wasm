@@ -4,7 +4,7 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {readFileSync,readdirSync} from 'node:fs';
 import {parseSong} from '../docs/synth-smps/driver.js';
 import {startClock,advance} from '../docs/synth-smps/clock.js';
-import {readDAC,sampleId,dacCycles} from '../docs/synth-smps/dac.js';
+import {readDAC,sampleId,dacCycles,renderDAC} from '../docs/synth-smps/dac.js';
 import {readPSG} from '../docs/synth-smps/psg.js';
 
 const [root,archive,helper,limit='600']=process.argv.slice(2);
@@ -44,6 +44,19 @@ function trace() {
 const totals={keys:0,pitch:0,levels:0,gate:0,psg:0};
 const dac={hits:0,complete:0,partial:0,bytes:0,continuous:0,interrupted:0,
   minOnset:Infinity,maxOnset:0,minPause:Infinity,maxPause:0};
+// Track absolute errors per hit so long and short hits cannot cancel.
+const metrics=()=>({count:0,baseline:0,estimated:0});
+const timing=()=>({onset:metrics(),pause:metrics(),length:metrics()});
+const groups={fit:timing(),heldOut:timing()};
+function measure(metric,value,baseline,estimated) {
+  metric.count++;
+  metric.baseline+=Math.abs(value-baseline);
+  metric.estimated+=Math.abs(value-estimated);
+}
+const rate=53267;
+const silence=new Float32Array(Math.ceil(rate/60));
+const view={left:silence,right:silence};
+const sink={generateStereoView:()=>view};
 let failures=0;
 for(let i=0;i<31;i++) {
   const entry=driver[0x11f5+i], prefix=(entry&128?'2-':'1-')+(entry&31).toString(16).toUpperCase().padStart(2,'0');
@@ -57,12 +70,25 @@ for(let i=0;i<31;i++) {
   song.initialTL=driver.slice(0,4); song.psg=bank; song.dac=drums;
   let clock;
   clock=startClock(song,(r,v,p)=>actual.write(clock?.frame??0,p,r,v),v=>actual.write(clock.frame,2,0,v));
-  const expectedHits=[],hits=[],enable=[];
+  const group=i%2 ? groups.heldOut : groups.fit;
+  const expectedHits=[],hits=[],enable=[],lengths=[],pauses=[];
+  let nominal;
   const track=clock.tracks.find(t=>t.label==='DAC');
   while(!clock.ended && clock.frame<frames) {
     advance(clock);
-    if(clock.dac && track.lastFrame===clock.frame && track.last.op<0xe0 && track.event>128)
-      expectedHits.push([clock.frame,clock.dac.event]);
+    const d=clock.dac;
+    if(!d) continue;
+    pauses[clock.frame]=d.pauseCycles;
+    if(track.lastFrame===clock.frame && track.last.op<0xe0 && track.event>128) {
+      expectedHits.push([clock.frame,d.event]);
+      nominal={...d,write:()=>{},pauseCycles:0,out:null};
+    }
+    if(nominal) {
+      const n=Math.round(clock.frame*rate/60)-Math.round((clock.frame-1)*rate/60);
+      if(nominal.active) renderDAC(nominal,sink,n,rate);
+      if(d.active) renderDAC(d,sink,n,rate);
+      lengths[expectedHits.length-1]=[nominal.index,d.index];
+    }
   }
 
   // Compare the transmitted prefix of each hit. Retriggers can cut a sample short.
@@ -70,6 +96,9 @@ for(let i=0;i<31;i++) {
   function finishHit() {
     if(!sample) return;
     assert.ok(index>0,prefix+' silent DAC hit');
+    const length=lengths[hits.length-1];
+    assert.ok(length,prefix+' unexpected hit');
+    measure(group.length,index,...length);
     if(index===sample.pcm.length) dac.complete++;
     else dac.partial++;
   }
@@ -88,6 +117,7 @@ for(let i=0;i<31;i++) {
     } else if(port===0 && reg===0x2a && sample) {
       if(v!==sample.pcm[index]) throw Error(prefix+' DAC mismatch at IRQ '+frame+' byte '+index);
       if(!index) {
+        if(frame>1) measure(group.onset,stamp-irq,0,pauses[frame]);
         dac.minOnset=Math.min(dac.minOnset,stamp-irq);
         dac.maxOnset=Math.max(dac.maxOnset,stamp-irq);
       } else {
@@ -96,6 +126,7 @@ for(let i=0;i<31;i++) {
           if(extra) throw Error(prefix+' unexpected DAC interval at IRQ '+frame+' delta '+extra);
           dac.continuous++;
         } else {
+          measure(group.pause,extra,0,pauses[frame]);
           dac.interrupted++;
           dac.minPause=Math.min(dac.minPause,extra);
           dac.maxPause=Math.max(dac.maxPause,extra);
@@ -123,4 +154,9 @@ for(let i=0;i<31;i++) {
   }
 }
 console.log({frames,totals,dac,failures});
+for(const [name,group] of Object.entries(groups)) {
+  console.log(name,group);
+  for(const metric of Object.values(group))
+    if(frames===7200) assert.ok(metric.estimated<metric.baseline,'Timing regression in '+name);
+}
 if(failures) process.exitCode=1;

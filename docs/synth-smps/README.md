@@ -82,8 +82,9 @@ is still streaming. The 17 drum numbers share seven DPCM samples. A duration
 without a new ID retriggers the previous drum and a rest lets it finish.
 A song with six FM tracks uses FM6 instead of DAC. Playback ends at clock
 termination even if a sample tail remains. DAC timing uses the observed uninterrupted interval
-of 144 + 13 × (delay − 1) Z80 cycles per output byte. The browser starts
-hits at the update boundary and omits interrupt stalls.
+of 144 + 13 × (delay − 1) Z80 cycles per output byte. The browser estimates
+how long the Z80 spends updating the tracks before starting or continuing
+a sample. It holds the previous DAC output during that interval.
 PAL correction, previous-song restoration,
 SFX arbitration and cycle-level register delays remain outside this pass.
 
@@ -98,7 +99,7 @@ From the repository root, set S2 to the local Sonic 2 final music directory.
 Omit the browser argument for synthetic-only checks. The optional retail
 browser test expects 31 files. All input stays local.
 
-2026-12-28 · 61 synthetic tests. Chromium and WebKit completed synthetic
+2026-12-28 · 63 synthetic tests. Chromium and WebKit completed synthetic
 checks and selected all 31 retail files from the folder, stepping one frame each.
 The local audit followed 277 tracks until END (92), RESTORE (1) or repeated
 PC, call stack and nonzero loop counters (184). It checked 3,347 branch
@@ -117,8 +118,8 @@ PSG tracks. The FM + PSG peak was 0.60654 at unity gain before the UI volume.
 Each rendered length matched the frame count × 53,267 / 60 rounded to samples.
 Chromium and WebKit also started combined playback from the folder.
 The retail DAC pass covered 173,258 frames. 30 files streamed drums,
-with 26,583,951 writes to $2A including initialization. The remaining file
-used FM6 without DAC writes. Peak absolute output was 0.76679. A synthetic
+with 25,731,780 writes to $2A including initialization. The remaining file
+used FM6 without DAC writes. Peak absolute output was 0.73603. A synthetic
 DAC-only test confirmed a varying signal on both YM2612 outputs.
 
 ## Optional local Z80 comparison
@@ -155,9 +156,21 @@ not assert equal hit lengths in the browser.
 All 25,605,641 consecutive intervals within a hit and IRQ matched the
 cycle formula above. Across IRQs, 102,704 intervals took an extra
 2,064–27,922 cycles. From IRQ acceptance to first byte the observed range
-was 3,760–435,558 cycles, including song loading. The nominal renderer
-therefore emits more bytes before retriggers. Its total above includes
-initialization. See [measurement notes](SOURCES.md#dac-timing).
+was 3,760–435,558 cycles, including song loading. The render total above
+includes 30 initialization writes.
+
+The [IRQ estimate](SOURCES.md#estimating-dac-stalls) was checked on 15
+entries excluded from fitting. Mean absolute error against the Z80 harness
+
+| Measurement | Count | Without stalls | With estimate |
+| --- | ---: | ---: | ---: |
+| Onset after IRQ 1 | 5,252 | 3.240 ms | 0.149 ms |
+| Interrupted interval excess | 48,446 | 1.390 ms | 0.091 ms |
+| Bytes per hit | 5,261 | 58.42 | 3.47 |
+
+Timing errors compare estimated CPU cycles before output quantization.
+Hit lengths use the actual DAC scheduler at 53,267 Hz. No ROM loading
+delay is simulated. This is an approximation for the final driver.
 
 Cross-category ordering, precise DAC onset and stalls, audio equivalence, SFX arbitration and restoration of an earlier
 song remain unverified.

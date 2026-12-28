@@ -72,9 +72,37 @@ export function dacCycles(delay) {
   return 144+13*(delay-1);
 }
 
+// Approximate IRQ work from local traces. See SOURCES.md for the fit and limits.
+// The sequencer starts after loading, so no ROM decompression time is added.
+export function estimateDACPause({dac,tracks,frame},carry) {
+  let cycles=1970+(carry?0:360)+313*dac.fmWrites+42*dac.psgWrites;
+  for(const t of tracks) {
+    const event=t.lastFrame===frame;
+    if(t.fm) {
+      if(!t.stopped) cycles+=224;
+      if(event) cycles+=577;
+      if(t.fm.enabled) cycles+=146;
+    } else if(t.psg) {
+      if(!t.stopped) cycles+=298;
+      if(event) cycles+=793;
+      if(t.psg.voiceId && t.psg.key) cycles+=234;
+    } else if(t.label==='DAC' && event) {
+      cycles+=279;
+      if(t.last.op<0xe0 && t.event>128) cycles+=349+10*dac.sample.delay;
+    }
+  }
+  return cycles;
+}
+
 // Split generation at DAC writes. WASM views are reused on every call.
 export function renderDAC(d,chip,n,rate) {
   const hz=3579545;
+  // Hold the previous output during the IRQ. Consume this delay only once,
+  // including when a caller renders the update in several chunks.
+  if(d.pauseCycles) {
+    d.remaining+=rate*d.pauseCycles;
+    d.pauseCycles=0;
+  }
   const interval=rate*dacCycles(d.sample.delay);
   if(!d.out || d.out.left.length<n)
     d.out={left:new Float32Array(n),right:new Float32Array(n)};

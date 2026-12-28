@@ -86,3 +86,35 @@ test('uninterrupted DAC writes follow the measured Z80 cycle intervals',()=>{
     assert.deepEqual(times,[0,cycles,2*cycles]);
   }
 });
+
+test('IRQ holds DAC output once and preserves fractional progress across buffers',()=>{
+  const d=initDAC(fixture(),()=>{});
+  const times=[];
+  let time=0;
+  d.write=()=>times.push(time);
+  const chip={generateStereoView(n) {
+    time+=n;
+    return {left:new Float32Array(n),right:new Float32Array(n)};
+  }};
+  triggerDAC(d,129);
+  d.pauseCycles=50;
+  for(const size of [20,30,40]) renderDAC(d,chip,size,3579545);
+  assert.deepEqual(times,[50]);
+  d.pauseCycles=100;
+  renderDAC(d,chip,204,3579545);
+  assert.deepEqual(times,[50]);
+  renderDAC(d,chip,1,3579545);
+  assert.deepEqual(times,[50,294]);
+});
+
+test('clock schedules a new onset on retrigger and a shorter stall on idle updates',()=>{
+  const clock=startClock(fixture(),()=>{});
+  advance(clock);
+  const onset=clock.dac.pauseCycles;
+  assert.ok(onset>0);
+  advance(clock);
+  assert.ok(clock.dac.pauseCycles>0 && clock.dac.pauseCycles<onset);
+  advance(clock);
+  assert.equal(clock.dac.pauseCycles,onset);
+  assert.equal(clock.dac.fmWrites,0);
+});
