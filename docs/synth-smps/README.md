@@ -19,8 +19,11 @@ Load a local music project with its FM voices and `Z80Drv_0925_Final.bin`
 for PSG. In **SFX**, start **Play BGM**, then press **Trigger SFX**.
 Watch the active slots while the effect borrows channels from the song.
 The song advances behind the effect. On return, listen for the next music
-note. Triggering a second effect currently replaces overlapping slots
-without checking driver priority.
+note. With the local final driver loaded, a lower-priority request
+can be skipped even if its channel is free. Equal priority can retrigger.
+Select files with their original hexadecimal IDs for special repeat rules.
+Without the driver priority table, FM effects can still replace occupied slots
+without priority filtering. Load the driver again after opening a project ZIP.
 
 The base is estimated for final rips. A filename ending in `.HHHH.sfx`
 supplies a hexadecimal Z80 address instead. Keep files from different

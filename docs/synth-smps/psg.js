@@ -17,7 +17,7 @@ export function readPSG(bytes) {
   // Some noise effects index past the nominal table. Only the low
   // address byte changes. Keep these reads local to the supplied driver.
   const overflow=Array.from({length:10},(_,i)=>view.getUint16(0x300+((0x59+2*(70+i))&255),true));
-  return {periods,envelopes,overflow};
+  return {periods,envelopes,overflow,sfxPriority:bytes.slice(0xfd8,0x1029)};
 }
 
 export function initPSG(t,bank,write) {

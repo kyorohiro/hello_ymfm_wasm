@@ -90,3 +90,53 @@ test('missing PSG bank rejects a multi-channel request before taking an FM slot'
   assert.throws(()=>triggerEffect(clock,fx,effectBank([fx])),/PSG/);
   assert.equal(clock.effects.size,0);
 });
+
+function requestFixture() {
+  const song=parseSong(fmProbe());
+  const priority=new Uint8Array(81).fill(4);
+  priority[0]=128;
+  priority[1]=8;
+  song.psg={sfxPriority:priority};
+  const clock=startClock(song,()=>{});
+  function request(name,channel=5) {
+    const fx=parseEffect(Uint8Array.of(0,0,1,1,128,channel,10,128,0,0,0x80,3,242),name+'.sfx');
+    return triggerEffect(clock,fx,effectBank([fx]));
+  }
+  return {clock,request};
+}
+
+test('priority blocks even a free slot, accepts equal rank, and clears at track END',()=>{
+  const {clock,request}=requestFixture();
+  request('A1');
+  advance(clock);
+  assert.equal(request('A2',4),null);
+  assert.equal(clock.effects.has('FM4'),false);
+  assert.equal(request('A1',4),'A1.sfx');
+  assert.equal(request('A0',2),'A0.sfx');
+  assert.equal(clock.sfxPriority,8);
+  for(let i=0;i<3;i++) advance(clock);
+  assert.equal(clock.effects.has('FM4'),true);
+  assert.equal(request('A2'),'A2.sfx');
+});
+
+test('only accepted Gloop requests advance the alternating gate',()=>{
+  const {clock,request}=requestFixture();
+  request('A1');
+  assert.equal(request('DA'),null);
+  for(let i=0;i<4;i++) advance(clock);
+  assert.equal(request('DA'),'DA.sfx');
+  assert.equal(request('DA'),null);
+  assert.equal(request('DA'),'DA.sfx');
+});
+
+test('spin dash pitch saturates and the timeout is measured from the latest request',()=>{
+  const {clock,request}=requestFixture();
+  for(let i=0;i<14;i++) {
+    request('E0');
+    assert.equal(clock.effects.get('FM5').fm.transpose,Math.min(i,11));
+    clock.frame+=59;
+  }
+  clock.frame++;
+  request('E0');
+  assert.equal(clock.effects.get('FM5').fm.transpose,0);
+});

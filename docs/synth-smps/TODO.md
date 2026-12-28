@@ -43,6 +43,8 @@
   and silent instruction stepping implemented. All 81 final files matched
   local ROM pointers and bytes. All 118 track graphs reach an END.
   Live takeover and restoration implemented. [Single-request checks](SOURCES.md#single-request-playback)
-  matched all 81 effects over BGM $81. Next compare repeated and overlapping
-  requests, priority, queue handling, ring alternation, Gloop and spin dash.
+  matched all 81 effects over BGM $81. [Overlap checks](SOURCES.md#repeated-and-overlapping-effects)
+  matched 330 cases including singles, priority, ring, Gloop and spin dash.
+  Next compare queue slots 0–2 written on the same interrupt, including
+  requests left pending across interrupts.
 - M7 · JavaScript instruments, keyboard and original project templates.

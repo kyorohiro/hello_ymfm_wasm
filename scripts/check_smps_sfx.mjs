@@ -60,15 +60,25 @@ if(process.argv[4]) {
   music.initialTL=driver.slice(0,4);
   const input=Buffer.concat([driver,rom,bytes]);
   let matched=0,finished=0,writes=0;
-  for(const fx of effects) {
+  const byId=new Map(effects.map(fx=>[parseInt(fx.name,16),fx]));
+  const cases=[...byId.keys()].map(id=>[[id,30]]);
+  if(process.argv.includes('--overlap')) {
+    for(const id of byId.keys()) {
+      cases.push([[id,30],[id,32]],[[0xec,30],[id,32]],[[id,30],[0xda,32]]);
+    }
+    for(const id of [0xb5,0xda,0xe0])
+      cases.push(Array.from({length:14},(_,i)=>[id,30+i*5]));
+    for(const gap of [59,60,61]) cases.push([[0xe0,30],[0xe0,30+gap]]);
+  }
+  for(const requests of cases) {
     const when=30, frames=600;
-    let dispatch,selected;
-    const run=spawnSync(process.argv[4],[id,frames,music.base,0,parseInt(fx.name,16),when].map(String),{input,maxBuffer:16*1024*1024});
+    const dispatch=[],selected=[];
+    const run=spawnSync(process.argv[4],[id,frames,music.base,0,...requests.flat()].map(String),{input,maxBuffer:16*1024*1024});
     assert.equal(run.status,0);
     const ref=[],actual=[],buf=run.stdout;
     for(let i=0;i<buf.length;i+=9){
       const f=buf.readUInt16LE(i),p=buf[i+2],r=buf[i+3];
-      if(p===5) dispatch=buf[i+4];
+      if(p===5) dispatch.push([f,buf[i+4]]);
       if(f>=when && f<=frames && p<=2 && r!==42) ref.push([f,p,r,buf[i+4]]);
     }
     let clock;
@@ -76,19 +86,22 @@ if(process.argv[4]) {
     clock=startClock(music,emit,v=>emit(0,v,2));
     try {
       for(let i=0;i<frames;i++){
-        if(i===when-1) selected=triggerEffect(clock,fx,bank);
+        for(const [id,frame] of requests) if(i===frame-1) {
+          const name=triggerEffect(clock,byId.get(id),bank);
+          if(name) selected.push([frame,parseInt(name,16)]);
+        }
         advance(clock);
       }
-      assert.equal(parseInt(selected,16),dispatch);
+      assert.deepEqual(selected,dispatch);
       writes+=ref.length;
       if(!clock.effects.size) finished++;
       const diff=ref.findIndex((row,i)=>row.some((v,j)=>actual[i]?.[j]!==v));
       if(diff<0 && ref.length===actual.length) matched++;
-      else console.log(fx.name,diff,ref.length,actual.length,ref[diff]?.slice(0,3),actual[diff]?.slice(0,3));
-    } catch(error){console.log(fx.name,error.message);}
+      else console.log(requests,diff,ref.length,actual.length,ref[diff]?.slice(0,3),actual[diff]?.slice(0,3));
+    } catch(error){console.log(requests,error.message);}
   }
   console.log({matched,finished,writes});
   assert.ok(writes>0);
-  assert.equal(finished,effects.length);
-  assert.equal(matched,effects.length);
+  assert.equal(finished,cases.length);
+  assert.equal(matched,cases.length);
 }

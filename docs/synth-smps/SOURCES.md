@@ -365,8 +365,32 @@ Pinned Sonic Retro driver observations
   through index 79 from the supplied driver. Reopen the driver if a saved
   project only contains the standard pitch table.
 - [Special requests](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L2116-L2175).
-  With both files available, $B5 alternates starting at $CE. Only the first
-  request was checked here. Repeated Gloop and spin dash handling, queue
-  and priority arbitration remain open.
+  With both files available, $B5 alternates starting at $CE. See the repeat tests below for subsequent requests.
 - [Effect voice pointer](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3270-L3304).
   FM effects use their own voice source during takeover.
+
+
+### Repeated and overlapping effects
+
+Rebuild the same helper and append `--overlap` to the single-request command.
+On BGM $81 the 81 singles plus 249 additional cases matched dispatch and
+841,250 writes total through IRQ 600. All effects ended. For every ID the
+test repeats it, sends it after $EC, and sends $DA after it (IRQ 30 and 32).
+Three 14-request runs use $B5, $DA and $E0 at five-interrupt intervals.
+Three more pairs bracket the $E0 timeout at 59, 60 and 61 interrupts.
+
+- [Request comparison](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1497-L1545)
+  uses one priority across all slots. Equal rank passes. A priority with
+  bit 7 set does not replace the stored rank. The app reads the
+  [priority bytes](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3716-L3722)
+  from the user's final driver at $0FD8. They are not saved in project ZIPs.
+- [Ending an effect track](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3527-L3540)
+  clears priority even if another effect slot remains active.
+- $B5 alternates $CE and $B5. $DA skips every second accepted request.
+  $E0 raises transpose by one per repeat up to 11, resetting after 60
+  interrupts since the last accepted request. See special requests above
+  and the [transpose adjustment](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L2297-L2309).
+
+The reference helper injects at most one request per IRQ into $1B89.
+The UI submits clicks in order. Same-IRQ arbitration across multiple
+host queue slots has not been verified.

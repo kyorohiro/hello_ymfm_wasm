@@ -60,7 +60,8 @@ export function mountEffects(root,getMusic,trigger) {
   const fire=find('triggerEffect');
   fire.onclick=()=>{
     try {
-      status.textContent='Triggered '+trigger(effects[select.selectedIndex],bank);
+      const name=trigger(effects[select.selectedIndex],bank);
+      status.textContent=name?'Triggered '+name:'Skipped by driver priority or repeat rule.';
     } catch(error) { status.textContent=error.message; }
   };
   input.onchange=async()=>{

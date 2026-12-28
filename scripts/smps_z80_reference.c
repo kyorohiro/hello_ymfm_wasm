@@ -14,7 +14,7 @@ static void emit(unsigned frame,unsigned port,unsigned reg,unsigned value) {
     fwrite(data,1,sizeof data,stdout);
 }
 int main(int argc,char **argv) {
-    if(argc!=4 && argc!=5 && argc!=7) return 1;
+    if(argc!=4 && (argc<5 || argc%2==0)) return 1;
     int id=atoi(argv[1]), frames=atoi(argv[2]);
     if(id<129 || id>159 || frames<1 || frames>7200) return 1;
     if(fread(ram,1,4872,stdin)!=4872 || fread(rom,1,sizeof rom,stdin)!=sizeof rom) return 2;
@@ -27,8 +27,13 @@ int main(int argc,char **argv) {
     unsigned address=(entry&32) ? (0x8000 | (off-base)) : 0x1380;
     if(address!=strtoul(argv[3],NULL,10)) return 6;
     if(!len || (entry&32 ? off+len>sizeof rom || memcmp(rom+off,song,len) : len>2048)) return 3;
-    int effect=argc==7?atoi(argv[5]):0, when=argc==7?atoi(argv[6]):0;
-    if(argc==7 && (effect<160 || effect>240 || when<1 || when>=frames)) return 8;
+    // Optional ordered pairs of SFX ID and interrupt for queue slot 0.
+    uint8_t requests[7201]={0};
+    for(int i=5;i<argc;i+=2) {
+        int id=atoi(argv[i]), when=atoi(argv[i+1]);
+        if(id<160 || id>240 || when<1 || when>=frames || requests[when]) return 8;
+        requests[when]=id;
+    }
     int previous=argc>=5?atoi(argv[4]):0;
     if(previous && (previous<129 || previous>159)) return 7;
     z80_t cpu;
@@ -44,7 +49,7 @@ int main(int argc,char **argv) {
             pins=z80_tick(&cpu,pins);
             if((pins&(Z80_IORQ|Z80_M1))==(Z80_IORQ|Z80_M1)) {
                 if(frame>=0) emit(++irq,3,0,0);
-                if(effect && irq==when) ram[0x1b89]=effect;
+                if(irq>0 && irq<frames && requests[irq]) ram[0x1b89]=requests[irq];
                 if(irq==2 && !(entry&32) && memcmp(ram+0x1380,song,len)) return 4;
                 Z80_SET_DATA(pins,0xff);
             }
@@ -52,7 +57,7 @@ int main(int argc,char **argv) {
             unsigned a=Z80_GET_ADDR(pins);
             if(pins&Z80_RD) {
                 uint8_t v=a<0x4000?ram[a&8191]:a>=0x8000?rom[(bank*32768+(a&32767))&0xfffff]:0;
-                if(effect && a>=0xee91 && a<0xef33 && bank==31 && (a&1)) emit(irq,5,0,160+(a-0xee91)/2);
+                if(argc>5 && a>=0xee91 && a<0xef33 && bank==31 && (a&1)) emit(irq,5,0,160+(a-0xee91)/2);
                 if(a>=0x124f && a<0x1271 && (a&1)) emit(irq,4,0,0x81+(a-0x124f)/2);
                 Z80_SET_DATA(pins,v);
             } else if(pins&Z80_WR) {

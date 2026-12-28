@@ -35,7 +35,7 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
     if(psg) writePSG=value=>{ dac.psgWrites++; psg(value); };
   }
   return {
-    song, write, writePSG, effects:new Map(), dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
+    song, write, writePSG, effects:new Map(), sfxPriority:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
       ...cursor(t), fm:write && initFM(t), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
@@ -125,13 +125,24 @@ function updateTrack(clock,track,carry,song,write) {
 const slots=['FM3','FM4','FM5','PSG1','PSG2','PSG3'];
 const silent=()=>{};
 
-// An accepted effect request. No emulation of the host priority queue.
+// One host request before the next interrupt. Priority is global across slots.
 export function triggerEffect(clock,effect,bank) {
   if(clock.ended) throw Error('Start music before triggering an effect.');
-  const ring=bank.ringLeft && /^b5\.sfx$/i.test(effect.name);
+  const match=/^([a-f][0-9a-f])(?:\.[0-9a-f]{4})?\.sfx$/i.exec(effect.name);
+  const id=match && parseInt(match[1],16);
+  const priority=clock.song.psg?.sfxPriority?.[id-0xa0];
+  if(priority<clock.sfxPriority) return null;
+  if(id===0xda && clock.skipGloop) {
+    clock.skipGloop=false;
+    if(priority<128) clock.sfxPriority=priority;
+    return null;
+  }
+  const spin=id===0xe0 && clock.frame<clock.spinUntil ? Math.min(11,clock.spinOffset+1) : 0;
+  const ring=bank.ringLeft && id===0xb5;
   if(ring && !clock.ringRight) effect=bank.ringLeft;
   const song={...bank,initialTL:clock.song.initialTL};
   const tracks=effect.tracks.map(t=>{
+    if(spin) t={...t,transpose:(t.transpose+spin)<<24>>24};
     const fm=initFM(t);
     if(fm && !clock.write) throw Error('FM output unavailable.');
     if(!fm && (!clock.song.psg || !clock.writePSG))
@@ -151,6 +162,12 @@ export function triggerEffect(clock,effect,bank) {
     const psg=initPSG({...t,envelope:0},clock.song.psg,clock.writePSG);
     return {...cursor(t),song,fm,psg,divider:effect.divider,wait:1,saved:0,event:null};
   });
+  if(priority<128) clock.sfxPriority=priority;
+  if(id===0xda) clock.skipGloop=true;
+  if(id===0xe0) {
+    clock.spinUntil=clock.frame+60;
+    clock.spinOffset=spin;
+  }
   if(ring) clock.ringRight=!clock.ringRight;
   for(const track of tracks) {
     if(track.label==='PSG3') clock.muteNoiseSlot=true;
@@ -160,6 +177,7 @@ export function triggerEffect(clock,effect,bank) {
 }
 
 function releaseSlot(clock,label) {
+  clock.sfxPriority=0;
   clock.effects.delete(label);
   const t=clock.tracks.find(t=>t.label===label);
   if(t?.fm) {

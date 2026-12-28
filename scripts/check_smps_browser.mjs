@@ -82,7 +82,16 @@ for (const engine of [chromium,webkit]) {
       const dir=process.argv[2]+'/SFX_Final/';
       await page.setInputFiles('#sfxFiles',Array.from({length:81},(_,i)=>dir+(160+i).toString(16).toUpperCase()+'.sfx'));
       await page.selectOption('#effect',{label:'EC.sfx'});
-      await page.click('#triggerEffect');
+      // Send both requests before the next audio render.
+      const result=await page.evaluate(()=>{
+        const fire=document.querySelector('#triggerEffect'), select=document.querySelector('#effect');
+        fire.click();
+        select.selectedIndex=Array.from(select.options).findIndex(o=>o.text==='DA.sfx');
+        select.dispatchEvent(new Event('change'));
+        fire.click();
+        return document.querySelector('#effectStatus').textContent;
+      });
+      assert.match(result,/Skipped by driver/);
       await page.waitForSelector('#effectSlots:has-text("FM5")');
       await page.click('#effectPlay');
       await page.waitForSelector('#effectPlay:has-text("Resume")');
