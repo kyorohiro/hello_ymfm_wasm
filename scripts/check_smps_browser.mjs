@@ -855,6 +855,7 @@ for (const engine of [chromium,webkit]) {
       await mkdir(join(root,'DAC'));
       await add('test.smp',[0,31,2,1,1,6,0,20,0,0,0,23,0,0,0,28,0,0,0,1,
         129,192,242,239,0,165,192,242,129,192,242,...voice]);
+      await add('other.smp',sonic1Probe());
       await add('Proto/ignore.smp',[]);
       await add('PSG.lst',[76,83,84,95,69,78,86,9,...Array(9).fill([0,2,1,128]).flat()]);
       for(const [i,size] of [850,1904,4118].entries())
@@ -863,11 +864,12 @@ for (const engine of [chromium,webkit]) {
       await page.waitForSelector('#s1Preview[open]');
       await page.waitForFunction(()=>document.querySelector('#s1Status').textContent!=='Loading…');
       assert.match(await page.textContent('#s1Banks'),/FM \+ PSG \+ DAC/,await page.textContent('#s1Status'));
-      assert.equal(await page.locator('#s1Songs option').count(),1);
+      assert.equal(await page.locator('#s1Songs option').count(),2);
+      await page.selectOption('#s1Songs',{label:'test.smp'});
       await page.click('#s1Play');
       await page.waitForSelector('#s1Tracks:has-text("PSG1")');
       assert.match(await page.textContent('#s1Tracks'),/Drum \$81/);
-      await page.click('#s1Edit');
+      await page.click('#s1All');
       await page.waitForSelector('#driverLabel:has-text("68000")',{state:'attached'});
       await page.waitForSelector('#editor');
       const draft=await page.inputValue('#editor');
@@ -877,6 +879,15 @@ for (const engine of [chromium,webkit]) {
       await page.click('#play:has-text("Pause"):enabled');
       assert.equal(await page.textContent('#download'),'Export SMP');
       await page.click('#restart');
+      assert.equal(await page.inputValue('#songs'),'test.smp');
+      await page.selectOption('#songs',{label:'other.smp'});
+      await page.waitForFunction(()=>document.querySelector('#editor').value!=='' && document.querySelector('#download').textContent==='Export SMP');
+      assert.equal(await page.inputValue('#songs'),'other.smp');
+      await page.setInputFiles('#s1Folder',root);
+      await page.click('#s1Edit:enabled');
+      await page.waitForFunction(()=>document.querySelector('#songLabel').textContent==='Project');
+      await page.waitForSelector('#editor');
+      assert.equal(await page.inputValue('#songs'),'other.smp');
     } finally { await rm(root,{recursive:true,force:true}); }
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'passed');

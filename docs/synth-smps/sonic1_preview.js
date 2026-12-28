@@ -3,6 +3,7 @@ import {parseSonic1,hex} from './driver.js';
 import {sonic1Banks} from './sonic1_banks.js';
 import {audition} from './audio.js';
 
+import {checkSonic1Bank,openCollection} from './collection.js';
 import {createProject} from './project.js';
 export function mountSonic1Preview({volume,mix,pause,addProject}) {
   const get=id=>document.getElementById(id);
@@ -20,25 +21,27 @@ export function mountSonic1Preview({volume,mix,pause,addProject}) {
     get('s1Tracks').textContent='';
   }
   get('openSonic1').onclick=()=>files.click();
-  const edit=get('s1Edit');
+  const edit=get('s1Edit'), all=get('s1All');
   const folder=get('s1Folder');
   get('openSonic1Folder').onclick=()=>folder.click();
   files.onchange=folder.onchange=async({target})=>{
     if(!target.files.length) return;
-    const paths=new Map(Array.from(target.files,f=>[
+    const inputs=Array.from(target.files,f=>[
       (f.webkitRelativePath?.split('/').slice(1).join('/') || f.name).toLowerCase(),f
-    ]));
+    ]);
+    const paths=new Map(inputs);
     target.value='';
     pause();
     list.replaceChildren();
     reset('Loading…');
     edit.disabled=true;
+    all.hidden=true;
     const token=session={};
     play.disabled=true;
     get('s1Banks').textContent='Read-only preview';
     dialog.showModal();
     try {
-      selection=[...paths].filter(([path])=>/^[^/]+\.smp$/.test(path))
+      selection=inputs.filter(([path])=>!path.startsWith("._")).filter(([path])=>/^[^/]+\.smp$/.test(path))
         .map(([,file])=>file).sort((a,b)=>a.name.localeCompare(b.name));
       if(!selection.length) throw Error('Choose the Sonic 1 folder containing retail .smp files.');
       const loaded=await sonic1Banks(paths);
@@ -46,6 +49,8 @@ export function mountSonic1Preview({volume,mix,pause,addProject}) {
       banks=loaded;
       get('s1Banks').textContent='Read-only · FM'+(banks.psg?' + PSG':'')+(banks.dac?' + DAC':'');
       edit.disabled=false;
+      all.hidden=selection.length<2;
+      all.textContent='Edit all '+selection.length+' songs';
       list.replaceChildren(...selection.map(file=>new Option(file.name)));
       reset();
     } catch(error) { if(session===token) status.textContent=error.message; }
@@ -54,22 +59,35 @@ export function mountSonic1Preview({volume,mix,pause,addProject}) {
   dialog.onclose=()=>{ if(dialog.open) return; reset(); banks={}; selection=[]; list.replaceChildren(); };
   stop.onclick=()=>reset('Stopped');
   async function open(editing) {
-    const file=selection[list.selectedIndex];
+    const index=list.selectedIndex,file=selection[index];
     const active=session={};
     play.disabled=true;
     stop.disabled=false;
     status.textContent='Loading…';
     try {
-      if(file.size>65536 || !/\.smp$/i.test(file.name)) throw Error('Choose a Sonic 1 .smp file up to 64 KiB.');
-      const bytes=new Uint8Array(await file.arrayBuffer());
+      async function read(input) {
+        if(input.size>65536) throw Error('Choose a Sonic 1 .smp file up to 64 KiB.');
+        return new Uint8Array(await input.arrayBuffer());
+      }
+      if(editing==='all') {
+        const entries=selection.map(input=>({path:input.name,...banks,read:()=>read(input)}));
+        const group=await openCollection(entries,(n,total)=>{
+          if(active!==session) throw Error('Cancelled');
+          status.textContent='Opening song '+n+' / '+total;
+        },'sonic1');
+        if(active!==session) return;
+        dialog.close();
+        addProject(file.name,group.songs[index].project);
+        return;
+      }
+      const bytes=await read(file);
       if(active!==session) return;
       const song=Object.assign(parseSonic1(bytes),banks);
       if(!song.voice || !song.tracks.some(t=>t.label.startsWith('FM')))
         throw Error('No local FM bank or FM tracks.');
       if(editing) {
         if(song.tracks.some(t=>t.label==='FM6')) delete song.dac;
-        if((bytes.length-song.voice)%25>1 || bytes.length-song.voice<25)
-          throw Error('Cannot separate this FM bank. Use Play to preview.');
+        checkSonic1Bank(song);
         const project=createProject(song);
         project.selectTrack('Source');
         dialog.close();
@@ -92,6 +110,7 @@ export function mountSonic1Preview({volume,mix,pause,addProject}) {
     } catch(error) { if(active===session) reset(error.message); }
   }
   play.onclick=()=>open(false);
+  all.onclick=()=>{ reset(); open('all'); };
   edit.onclick=()=>{ reset(); open(true); };
   toggle.onclick=async()=>{
     const active=session;

@@ -13,12 +13,15 @@ export const manifestPath='smps-project.json';
 const version='tetorica-smps-sonic2-2';
 
 const sonic1Version='tetorica-smps-sonic1-1';
+const sonic1GameVersion='tetorica-smps-sonic1-game-1';
 const gameVersion='tetorica-smps-game-1';
 
 function describe(project) {
   const {song,files,selected}=project;
   return {base:song.base,selected:projectPath(selected,project.folder),
     voices:[...files.keys()].filter(path=>path.startsWith('fm/')).length,
+    ...(song.profile==='sonic1' && song.voice && (song.bytes.length-song.voice)%25===1
+      ? {trailingByte:song.bytes.at(-1)} : {}),
     track:project.listing?.label,musicId:song.musicId};
 }
 
@@ -31,8 +34,7 @@ export function exportProject(project) {
     overflow:song.psg?.overflow,priority:song.psg?.sfxPriority && Array.from(song.psg.sfxPriority)}
     :{version,...describe(project)};
   if(song.profile==='sonic1') {
-    manifest.version=sonic1Version;
-    if(song.voice && (song.bytes.length-song.voice)%25===1) manifest.trailingByte=song.bytes.at(-1);
+    manifest.version=game?sonic1GameVersion:sonic1Version;
   }
   Object.assign(manifest,{periods:song.psg?.periods,initialTL:song.initialTL && Array.from(song.initialTL),
     samples:samples ? [...samples.keys()] : []});
@@ -85,12 +87,10 @@ export async function importProject(entries) {
   }
   const text=async path=>decoder.decode(await take(path));
   const meta=JSON.parse(await text(manifestPath));
-  const game=meta?.version===gameVersion;
+  const game=meta?.version===gameVersion || meta?.version===sonic1GameVersion;
   const legacy=meta?.version==='tetorica-smps-sonic2-1';
-  const sonic1=meta?.version===sonic1Version;
-  const tail=sonic1 && meta.trailingByte!==undefined;
-  if(sonic1 && (meta.base!==0 || (tail && !integer(meta.trailingByte,255)) ||
-     meta.musicId!==undefined || meta.initialTL!==undefined)) throw Error('Invalid Sonic 1 metadata.');
+  const sonic1=meta?.version===sonic1Version || meta?.version===sonic1GameVersion;
+  if(sonic1 && (meta.initialTL!==undefined || meta.overflow!==undefined || meta.priority!==undefined)) throw Error('Invalid Sonic 1 metadata.');
   if(!legacy && !game && !sonic1 && meta?.version!==version) throw Error('Unsupported SMPS project version.');
   const {periods,initialTL,samples}=meta;
   if((periods!==undefined && !vector(periods,70,65535)) ||
@@ -105,6 +105,9 @@ export async function importProject(entries) {
   const pool=new Map();
   async function readSong(info,folder) {
     const {base,voices,musicId}=info;
+    const tail=sonic1 && info.trailingByte!==undefined;
+    if(sonic1 && (base!==0 || musicId!==undefined || (tail && !integer(info.trailingByte,255))))
+      throw Error('Invalid Sonic 1 metadata.');
     if(!integer(base,65535) || !integer(voices,2621) || (musicId!==undefined && !integer(musicId,255)))
       throw Error('Invalid song metadata.');
     const pathFor=id=>legacy?id:projectPath(id,folder);
@@ -126,7 +129,7 @@ export async function importProject(entries) {
       if(voice.length!==25) throw Error('Expected 25 bytes per FM voice.');
       bytes.set(voice,seq.length+25*i);
     }
-    if(tail) bytes[bytes.length-1]=meta.trailingByte;
+    if(tail) bytes[bytes.length-1]=info.trailingByte;
     const song=sonic1?parseSonic1(bytes):parseSong(bytes,'',base);
     if(sonic1 && song.voice!==seq.length) throw Error('Invalid Sonic 1 bank boundary.');
     song.origin='project';

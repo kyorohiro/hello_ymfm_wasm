@@ -70,4 +70,5 @@
 - [ ] Compare out-of-range PSG reads against a 68000 trace (31 skipped triggers).
 - [ ] Verify FM operator order, modulation, PSG envelopes and DAC timing.
 - [x] Edit a selected retail song, relocate 68000 branches and save SMP or a single-song Project ZIP.
-- [ ] Investigate shared banks for a multi-song Sonic 1 project and separate SFX support.
+- [x] Open retail songs together with shared PSG and DAC banks and restore the active song from ZIP.
+- [ ] Investigate Sonic 1 SFX formats and channel ownership separately.

@@ -107,7 +107,7 @@ async function load() {
   renderClock();
   const token = ++revision;
   const source = sources[songs.selectedIndex];
-  byId('saveProject').title=source.collection?'Save all songs, shared tables, samples, SFX and drafts':'Save this song and its sounds';
+  byId('saveProject').title=source.collection?'Save all songs, shared tables, samples and drafts':'Save this song and its sounds';
   byId('songLabel').textContent=source.collection?'Song':'Project';
   const sonic1=source.profile==='sonic1';
   address.disabled=sonic1;
@@ -180,7 +180,7 @@ byId('directory').onchange = byId('file').onchange = async e => {
   let files = [...e.target.files];
   e.target.value = '';
   if (!files.length) return;
-  byId('fromSonic').disabled = byId('open').disabled = byId('folder').disabled = true;
+  byId('fromSonic1').disabled = byId('fromSonic').disabled = byId('open').disabled = byId('folder').disabled = true;
   pause();
   try {
     const entries = [];
@@ -209,11 +209,7 @@ byId('directory').onchange = byId('file').onchange = async e => {
         if(items.some(e=>e.path===manifestPath)) {
           if(files.length!==1) throw Error('Open one Project ZIP at a time.');
           const project=await importProject(items);
-          if(project.collection) {
-            const group=project.collection.entries;
-            sources.push(...group);
-            list(sources.indexOf(group.find(e=>e.project===project)));
-          } else addProject(file.name,project);
+          addProject(file.name,project);
           return;
         }
         const firstSong=items.find(e=>isMusic(e.path))?.path;
@@ -265,7 +261,7 @@ byId('directory').onchange = byId('file').onchange = async e => {
     sources.splice(1,Infinity,...imported);
     list(1);
   } catch (error) { showError(error); }
-  finally { byId('fromSonic').disabled = byId('open').disabled = byId('folder').disabled = false; }
+  finally { byId('fromSonic1').disabled = byId('fromSonic').disabled = byId('open').disabled = byId('folder').disabled = false; }
 };
 songs.onchange = () => { address.value = sources[songs.selectedIndex].address ?? ''; load(); };
 byId('load').onclick = load;
@@ -554,6 +550,13 @@ function renderOpcodes(sonic1) {
 }
 let serial=0;
 function addProject(path,project) {
+  if(project.collection) {
+    const group=project.collection.entries;
+    const index=sources.length+group.findIndex(e=>e.project===project);
+    sources.push(...group);
+    list(index);
+    return;
+  }
   const {base,bytes,psg,dac,initialTL}=project.song;
   sources.push({path,profile:project.song.profile,address:hex(base,4),read:()=>bytes,psg,dac,initialTL,
     projects:new Map([[base,project]])});
@@ -568,6 +571,7 @@ function showTemplates(show) {
 byId('newProject').onclick=()=>{ showTemplates(false); templates.showModal(); };
 byId('fromTemplate').onclick=()=>showTemplates(true);
 byId('backToChoices').onclick=()=>showTemplates(false);
+byId('fromSonic1').onclick=()=>{ templates.close(); byId('s1Folder').click(); };
 byId('fromSonic').onclick=()=>{ templates.close(); byId('directory').click(); };
 for(const button of templates.querySelectorAll('[data-template]')) {
   button.onclick=()=>{

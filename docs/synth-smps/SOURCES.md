@@ -636,3 +636,13 @@ exercise forward and backward relocation, fixed-address editing, adding a
 track, separate OP2/OP3 writes, and preservation of the extra byte.
 Browser tests use generated data only. No original material is distributed.
 This checks internal consistency, not independent hardware accuracy.
+
+### Sonic 1 folder projects
+
+Run `node scripts/check_smps_sonic1.mjs "<retail folder>"` from the repository
+root with the [local retail layout](#sonic-1-retail--structural-comparison-2026-12-29).
+All 19 SMP files matched byte for byte after one in-memory collection ZIP
+round trip. The collection format `tetorica-smps-sonic1-game-1` stores the
+optional trailing byte per song and the PSG/DAC banks once. This layout
+is an editor choice. The check also verifies the selected song and excludes
+DAC assignments from FM6 songs. The 31 skipped PSG triggers remain unresolved.

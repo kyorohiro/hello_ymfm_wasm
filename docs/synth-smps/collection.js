@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {parseSong} from './driver.js';
+import {parseSonic1,parseSong} from './driver.js';
 import {createProject} from './project.js';
 
 export function checkSongName(name) {
@@ -8,16 +8,26 @@ export function checkSongName(name) {
   return name;
 }
 
-export async function openCollection(entries,progress=()=>{}) {
+export function checkSonic1Bank(song) {
+  const size=song.bytes.length-song.voice;
+  if(!song.voice || !song.tracks.some(t=>t.label.startsWith('FM')) || size<25 || size%25>1)
+    throw Error('Cannot separate this FM bank. Use Play to preview.');
+}
+
+export async function openCollection(entries,progress=()=>{},profile='sonic2') {
+  const sonic1=profile==='sonic1';
+  if(!entries.length || entries.length>512) throw Error('Choose 1–512 songs.');
   const names=new Set(),projects=[];
   for(const entry of entries) {
-    const stem=checkSongName(entry.path.split('/').pop().replace(/\.sm2$/i,''));
+    const stem=checkSongName(entry.path.split('/').pop().replace(sonic1?/\.smp$/i:/\.sm2$/i,''));
     let name=stem;
     for(let i=2;names.has(name.toLowerCase());i++) name=stem+' ('+i+')';
     names.add(name.toLowerCase());
     progress(projects.length+1,entries.length);
     try {
-      const song=parseSong(await entry.read(),entry.path);
+      const bytes=await entry.read();
+      const song=sonic1?parseSonic1(bytes):parseSong(bytes,entry.path);
+      if(sonic1) checkSonic1Bank(song);
       const {psg,dac,initialTL,musicId}=entry;
       Object.assign(song,{psg,initialTL,musicId,dac:song.tracks.some(t=>t.label==='FM6')?null:dac});
       const project=createProject(song);
@@ -29,7 +39,7 @@ export async function openCollection(entries,progress=()=>{}) {
   return linkCollection(projects);
 }
 
-// SM2 owns its sequence and FM bank. The game owns one set of driver tables.
+// Each SMP or SM2 owns its sequence and FM bank. The game owns one set of driver tables.
 // Share draft objects as well as applied data, including when switching songs.
 export function linkCollection(songs) {
   const owner=(songs.find(s=>s.project.song.dac)??songs[0]).project;
@@ -39,7 +49,8 @@ export function linkCollection(songs) {
   const collection={songs,owner,documents:first.documents??new Map(),effects:first.effects,code:first.code};
   const entries=songs.map(({name,project})=>{
     const {song}=project;
-    const entry={path:name+'.sm2',read:()=>song.bytes,projects:new Map([[song.base,project]]),
+    if(song.profile!==first.song.profile) throw Error('Mixed SMPS drivers.');
+    const entry={path:name+(song.profile==='sonic1'?'.smp':'.sm2'),profile:song.profile,read:()=>song.bytes,projects:new Map([[song.base,project]]),
       musicId:song.musicId,initialTL:song.initialTL,collection,project};
     project.folder='songs/'+name;
     project.collection=collection;

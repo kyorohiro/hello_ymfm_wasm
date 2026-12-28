@@ -235,12 +235,13 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <header><strong id="s1Title">Sonic 1 · SMPS 68000</strong><form method="dialog"><button>Close</button></form></header>
 <p id="s1Banks"></p>
 <select id="s1Songs" aria-label="Sonic 1 file" style="max-width:100%"></select>
-<div class="line"><button id="s1Edit" disabled>Edit as Project</button><button id="s1Play">Play</button><button id="s1Pause" disabled>Pause</button><button id="s1Stop" disabled>Stop</button></div>
+<div class="line"><button id="s1Edit" disabled>Edit selected</button><button id="s1All" hidden>Edit all songs</button><button id="s1Play">Play</button><button id="s1Pause" disabled>Pause</button><button id="s1Stop" disabled>Stop</button></div>
 <p id="s1Status"></p><pre id="s1Tracks" style="min-height:9em;overflow:auto"></pre>
 </dialog>
 <dialog id="templates" aria-labelledby="templatesTitle">
 <header><strong id="templatesTitle">New project</strong><form method="dialog"><button>Cancel</button></form></header>
 <div id="projectChoices">
+<button id="fromSonic1"><strong>Sonic 1 · Open SMPS folder…</strong><small>Preview or edit retail SMP songs with shared PSG envelopes and DAC drums.</small></button>
 <button id="fromSonic"><strong>Sonic 2 · Open SMPS folder…</strong><small>Explore sequence commands, FM voices, PSG envelopes, DAC drums and sound effects.</small></button>
 <small>Select your local “Sonic The Hedgehog 2” folder containing .sm2 files. This replaces the current collection.</small>
 <button id="fromTemplate"><strong>Template</strong><small>Start with a demo, an empty sequence or a single FM tone.</small></button>
@@ -475,7 +476,7 @@ liveLoop("lead", async () => {
 <p>Choose New project → Lanterns to try all three sound sources, or Single FM tone for one note. Press Play, change <code>NOTE C3, 96</code> to <code>NOTE E3, 48</code> and press Apply &amp; play. Select <code>fm/00.hex</code> to edit the sound used by <code>VOICE $00</code>.</p>
 <p>Play uses applied data. Apply updates the selected file. Save Project ZIP keeps drafts and loaded samples for this song. Export SMP or SM2 writes the applied sequence and FM voices only.</p>
 <strong>Import music</strong>
-<p>For Sonic 1, open the retail folder or SMP from Import, choose a song and select Edit as Project. Branch labels use signed relative offsets.</p>
+<p>For Sonic 1, open the retail folder or SMP from Import, choose a song and select Edit selected or Edit all songs. Branch labels use signed relative offsets.</p>
 <p>Open an uncompressed Sonic 2 final SM2 for FM. Open its folder with Z80Drv_0925_Final.bin for PSG and DAC_81.bin through DAC_87.bin for drums.</p>
 <p>Monitor follows all tracks. Sequence → Disassembly steps one track independently. Sonic 2 SFX lets you load effects and trigger them over playback.</p>
 <strong>Sequence commands</strong>

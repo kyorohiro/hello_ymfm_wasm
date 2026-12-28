@@ -171,3 +171,36 @@ test('68000 command hints and tempo remain separate from the Z80 profile',()=>{
   project.files.get('sequence.hex').draft=header.tempo.set(12);
   assert.equal(project.apply().tempo,12);
 });
+
+import {openCollection} from './collection.js';
+
+test('SMP collection shares PSG and DAC edits but keeps FM drafts and bank tails local',async()=>{
+  const psg=sonic1PSG(Uint8Array.of(76,83,84,95,69,78,86,9,...Array(9).fill([0,2,1,128]).flat()));
+  const dac=sonic1DAC([850,1904,4118].map(n=>new Uint8Array(n).fill(0x19)));
+  const inputs=[sonic1Probe(),Uint8Array.of(...sonic1Probe(),0xab)];
+  const group=await openCollection(inputs.map((bytes,i)=>({
+    path:i?'B.SMP':'A.smp',read:()=>bytes,psg,dac
+  })),undefined,'sonic1');
+  const [a,b]=group.songs.map(s=>s.project);
+  a.selected='psg/01.hex';
+  a.files.get(a.selected).draft='02 05';
+  a.apply();
+  assert.equal(b.song.psg.envelopes[1][1],5);
+  b.selected='dac/81.hex';
+  b.files.get(b.selected).draft='82 03';
+  b.apply();
+  assert.equal(a.song.dac.get(129).delay,3);
+  a.files.get('fm/00.hex').draft='local';
+  b.files.get('psg/01.hex').draft='shared';
+  const copy=await importProject(await readZipEntries(exportProject(b),crc32));
+  assert.equal(copy.folder,'songs/B');
+  const first=copy.collection.entries[0].project;
+  assert.deepEqual(first.song.bytes,inputs[0]);
+  assert.deepEqual(copy.song.bytes,inputs[1]);
+  assert.equal(first.files.get('fm/00.hex').draft,'local');
+  assert.notEqual(copy.files.get('fm/00.hex').draft,'local');
+  assert.equal(first.files.get('psg/01.hex').draft,'shared');
+  assert.equal(first.song.dac,copy.song.dac);
+  assert.equal(copy.song.dac.get(129).delay,3);
+  assert.equal(copy.song.psg.envelopes[1][1],5);
+});

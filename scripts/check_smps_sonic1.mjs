@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Aggregate structural checks only. No game bytes are written to disk.
 import assert from 'node:assert/strict';
+import {openCollection} from '../docs/synth-smps/collection.js';
 import {createProject} from '../docs/synth-smps/project.js';
 import {exportProject,importProject} from '../docs/synth-smps/project_zip.js';
 import {readZipEntries} from '../docs/vgm_analyzer/zip_reader.js';
@@ -25,9 +26,20 @@ for(const path of ['PSG.lst','Z80Drv.bin','DAC/DAC_81.bin','DAC/DAC_82.bin','DAC
   if(bytes) assets.set(path.toLowerCase(),{size:bytes.length,arrayBuffer:()=>bytes});
 }
 const banks=await sonic1Banks(assets);
+const group=await openCollection(files.map(path=>({path,...banks,read:()=>readFile(join(dir,path))})),undefined,'sonic1');
+const active=(group.songs.find(s=>s.project.song.tracks.some(t=>t.label==='FM6'))??group.songs.at(-1)).project;
+const restored=await importProject(await readZipEntries(exportProject(active),crc32));
+assert.equal(restored.folder,active.folder);
+assert.equal(restored.collection.entries.length,files.length);
+for(const [i,entry] of restored.collection.entries.entries()) {
+  assert.equal(entry.profile,'sonic1');
+  assert.equal(entry.psg,restored.song.psg);
+  assert.equal(entry.dac,entry.project.song.tracks.some(t=>t.label==='FM6')?undefined:restored.collection.owner.song.dac);
+  assert.ok(Buffer.from(entry.project.song.bytes).equals(await readFile(join(dir,files[i]))));
+}
 const empty={left:new Float32Array(735),right:new Float32Array(735)};
 const chip={generateStereoView:()=>empty};
-const counts={roundTrips:0,psgWrites:0,skipped:0,dacBytes:0,files:files.length,tracks:0,ended:0,repeated:0,jumps:0,calls:0,loops:0,frames:0,fmKeyOns:0,voices:0};
+const counts={collectionRoundTrips:restored.collection.entries.length,roundTrips:0,psgWrites:0,skipped:0,dacBytes:0,files:files.length,tracks:0,ended:0,repeated:0,jumps:0,calls:0,loops:0,frames:0,fmKeyOns:0,voices:0};
 for(const file of files) {
   try {
     const song=parseSonic1(await readFile(join(dir,file)));
