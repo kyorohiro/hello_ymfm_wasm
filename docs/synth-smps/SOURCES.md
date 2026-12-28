@@ -46,3 +46,23 @@ against little-endian words starting at file offset 0x534. All 96 matched.
 The formula uses a 7,670,454 Hz chip clock, divider 144 and rounded F-numbers.
 This verifies the table only. Modulation phase, gate edges, TL overflow and
 register ordering still need a matched Z80 capture.
+
+## PSG observations · 0925 final
+
+- [Hold, note fill and modulation](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L953-L1046)
+- [Period table](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1053-L1075)
+- [Track update, pitch, envelope hold and mute](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1122-L1381)
+- [PSG volume delta](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3241-L3246)
+- [Noise and envelope selection](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3602-L3625)
+- [Envelope pointer order](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3724-L3735)
+
+Local input Z80Drv_0925_Final.bin (4,872 bytes, CRC32 75FB2442).
+Read 70 little-endian period words from 0x359, including a final zero.
+At 0x1029 read 13 little-endian envelope offsets in ID order. Compare each
+stream through its first 0x80 with the corresponding LST_ENV entry in
+PSG.lst (one-byte entry count, then length-prefixed name and data).
+All 13 matched. ID 5 points to 0x108C and ID 6 to 0x107D, so physical
+address order would swap them. The retail terminator stops further writes.
+Only local tables are read. The driver code is never executed or distributed.
+Playback uses the existing [Sega PSG wrapper](../js/segapsg.js).
+Register timing and relative chip levels still need reference comparison.

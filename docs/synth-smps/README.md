@@ -54,10 +54,14 @@ and is added before every frame. Carry advances duration counters. E5 changes
 one divider, EB all dividers, EA changes tempo without resetting the accumulator.
 Explicit duration × divider wraps to eight bits. Implicit duration reuses the
 scaled result. DAC precedes FM then PSG. Wait is the remaining tick count.
-## FM audition
+
+## FM and PSG audition
 
 Load an SM2 with a local voice table. In Track monitor, Play FM starts at
-frame zero. Pause freezes the audio clock and Resume continues the queue.
+frame zero. For **Play FM + PSG**, open the folder containing both the music
+and Z80Drv_0925_Final.bin, select them together, or include both in a ZIP.
+The driver is read as data only. A missing bank leaves FM available.
+Pause freezes the audio clock and Resume continues the queue.
 Stop / Reset returns to frame zero. Voice and Key indicate the driver's
 instrument index and key latch during playback, not measured output amplitude.
 The separate silent trace skips FM writes so it can inspect incomplete banks.
@@ -65,7 +69,10 @@ The separate silent trace skips FM writes so it can inspect incomplete banks.
 The FM path models 25-byte voices, carrier attenuation, pan, transpose,
 detune, hold, note fill and software modulation. Frame lengths use rounded
 cumulative YM2612 sample counts. The UI follows the AudioContext timeline.
-PSG and DAC still advance silently. PAL correction, previous-song restoration,
+PSG uses the same frame boundaries and sample rate as FM. The monitor shows
+the envelope number under Voice and the last attenuation under PSG Att.
+(0 loudest, 15 silent). Noise uses tone 3 for period writes. Key shows a
+driver event, which can remain on through attenuation 15. DAC advances silently. PAL correction, previous-song restoration,
 SFX arbitration and cycle-level register delays remain outside this pass.
 
 ## Checks
@@ -79,7 +86,7 @@ From the repository root, set S2 to the local Sonic 2 final music directory.
 Omit the browser argument for synthetic-only checks. The optional retail
 browser test expects 31 files. All input stays local.
 
-2026-12-28 · 43 synthetic tests. Chromium and WebKit completed synthetic
+2026-12-28 · 50 synthetic tests. Chromium and WebKit completed synthetic
 checks and selected all 31 retail files from the folder, stepping one frame each.
 The local audit followed 277 tracks until END (92), RESTORE (1) or repeated
 PC, call stack and nonzero loop counters (184). It checked 3,347 branch
@@ -92,6 +99,12 @@ The FM run rendered stereo in memory for those same intervals, with 373,759
 register writes and peak absolute sample 0.32306. Each file exceeded 0.001.
 Browser transport checks used a synthetic single tone, including pause,
 resume, reset and song change. No audio or game files are saved.
+
+With the local final driver, the same run produced 217,287 PSG writes.
+26 files generated PSG audio. Four only muted the channels and one had no
+PSG tracks. The combined peak was 0.60654 at unity gain before the UI volume.
+Each rendered length matched the frame count × 53,267 / 60 rounded to samples.
+Chromium and WebKit also started combined playback from the folder.
 No reference CPU trace or audio equivalence has been established.
 
 [Research and attribution](SOURCES.md) · [Next steps](TODO.md) · [BSD-3-Clause](LICENSE)

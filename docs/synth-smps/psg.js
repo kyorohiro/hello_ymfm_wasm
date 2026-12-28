@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {crc32} from '../vgm_analyzer/stored_zip.js';
+import {restartMod,advanceMod} from './modulation.js';
+
+// These offsets apply to one uncompressed driver only. Never execute the input.
+export function readPSG(bytes) {
+  if(bytes.length!==4872 || crc32(bytes)!==0x75fb2442)
+    throw Error('PSG requires the Sonic 2 Z80Drv_0925_Final.bin revision.');
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const periods=Array.from({length:70},(_,i)=>view.getUint16(0x359+i*2,true));
+  const envelopes=[null];
+  for(let i=0;i<13;i++) {
+    const start=view.getUint16(0x1029+i*2,true);
+    const end=bytes.indexOf(0x80,start);
+    if(end<start) throw Error('Unterminated PSG envelope');
+    envelopes.push(bytes.slice(start,end));
+  }
+  return {periods,envelopes};
+}
+
+export function initPSG(t,bank,write) {
+  if(!t.label.startsWith('PSG')) return null;
+  return {bank,write,latch:0x80+32*(Number(t.label.slice(3))-1),volume:t.volume,
+    voiceId:t.envelope,transpose:t.transpose,gate:0,fill:0,detune:0,bend:0,
+    key:false,hold:false,index:0,enabled:false,level:15};
+}
+const signed=x=>x<<24>>24;
+function mute(p) {
+  p.key=false;
+  p.level=15;
+  p.write(p.latch|31);
+}
+export function commandPSG(p,{op,raw}) {
+  const a=raw[1];
+  switch(op) {
+    case 0xe1: p.detune=signed(a); break;
+    case 0xe7: p.hold=true; break;
+    case 0xe8: p.gate=p.fill=a; break;
+    case 0xe9: p.transpose=signed(p.transpose+a); break;
+    case 0xec: p.volume=(p.volume+a)&255; break;
+    case 0xf0: p.enabled=true; p.mod=raw; restartMod(p); break;
+    case 0xf1: p.enabled=true; break;
+    case 0xf2: mute(p); break;
+    case 0xf3: p.latch=0xe0; p.write(a); break;
+    case 0xf4: p.enabled=false; break;
+    case 0xf5: p.voiceId=a; break;
+  }
+}
+function pitch(p) {
+  const period=(p.period+p.detune+p.bend)&1023;
+  p.write(Math.min(p.latch,0xc0)|(period&15));
+  p.write(period>>4);
+}
+function volume(p) {
+  let delta=0;
+  if(p.voiceId) {
+    const env=p.bank.envelopes[p.voiceId];
+    if(!env) throw Error('Unknown PSG envelope '+p.voiceId);
+    if(p.index>=env.length) return; // Retail $80 holds the last attenuation.
+    delta=env[p.index++];
+  }
+  if(p.hold && p.fill && !p.gate) return;
+  p.level=Math.min(15,(p.volume+delta)&255);
+  p.write(p.latch|16|p.level);
+}
+export function updatePSG(t,trigger) {
+  const p=t.psg;
+  if(trigger) {
+    if(!p.hold) {
+      p.index=p.bend=0;
+      p.gate=p.fill;
+      restartMod(p);
+    }
+    if(t.event==null || t.event===128) return mute(p);
+    const i=(t.event-129+p.transpose)&127;
+    p.period=p.bank.periods[i];
+    if(p.period==null) throw Error(t.label+' pitch outside PSG table: '+i);
+    p.key=true;
+    pitch(p);
+  } else if(p.gate && !--p.gate) return mute(p);
+  if(!p.key) return;
+  if(trigger || p.voiceId) volume(p);
+  if(advanceMod(p)) pitch(p);
+}

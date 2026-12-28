@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createYm2612} from '../js/ym2612.js';
+import {SegaPSG} from '../js/segapsg.js';
 import {advance,startClock} from './clock.js';
 
-export function renderFrame(clock,chip) {
+export function renderFrame(clock,chip,psg) {
   advance(clock);
   const rate=chip.sampleRate();
   const n=Math.round(clock.frame*rate/60)-Math.round((clock.frame-1)*rate/60);
-  return chip.generateStereoView(n);
+  const out=chip.generateStereoView(n);
+  // Chip views expose capacity, including a stale tail on shorter frames.
+  const tone=psg?.generateStereoView(n);
+  if(tone) {
+    for(let i=0;i<n;i++) {
+      out.left[i]+=tone.left[i];
+      out.right[i]+=tone.right[i];
+    }
+  }
+  return {left:out.left.subarray(0,n),right:out.right.subarray(0,n),tone:tone?.left.subarray(0,n)};
 }
 
 // One context per audition. Suspension freezes both queued PCM and monitor time.
@@ -16,12 +26,13 @@ export function audition(song,volume,display,finish) {
   gain.gain.value=volume;
   gain.connect(ctx.destination);
   const queue=[];
-  let chip,clock,timer,closed=false,next=0;
+  let chip,psg,clock,timer,closed=false,next=0;
   function close() {
     if(closed) return;
     closed=true;
     clearInterval(timer);
     chip?.dispose();
+    psg?.dispose();
     ctx.close().catch(()=>{});
   }
   function pump() {
@@ -34,7 +45,7 @@ export function audition(song,volume,display,finish) {
       if(clock.ended && now>=next) return finish();
       next=Math.max(next,now+0.005);
       while(!clock.ended && next<now+0.12) {
-        const {left,right}=renderFrame(clock,chip);
+        const {left,right}=renderFrame(clock,chip,psg);
         const buffer=ctx.createBuffer(2,left.length,chip.sampleRate());
         buffer.copyToChannel(left,0);
         buffer.copyToChannel(right,1);
@@ -45,7 +56,8 @@ export function audition(song,volume,display,finish) {
         // Only retain the monitor fields, never the mutable driver or WASM views.
         const tracks=clock.tracks.map(t=>({
           label:t.label,pc:t.pc,last:t.last,lastFrame:t.lastFrame,stopped:t.stopped,
-          wait:t.wait,divider:t.divider,depth:t.stack.length,voice:t.fm?.voiceId,key:t.fm?.key
+          wait:t.wait,divider:t.divider,depth:t.stack.length,voice:t.fm?.voiceId ?? t.psg?.voiceId,
+          key:t.fm?.key ?? t.psg?.key,level:t.psg?.level,noise:t.psg?.latch===0xe0
         }));
         const {frame,ticks,tempo,accumulator,ended,restore}=clock;
         queue.push({time:next,snapshot:{frame,ticks,tempo,accumulator,ended,restore,tracks}});
@@ -59,7 +71,14 @@ export function audition(song,volume,display,finish) {
     chip=await createYm2612(module.default);
     if(closed) { chip.dispose(); return; }
     chip.reset();
-    clock=startClock(song,(...args)=>chip.writeRegister(...args));
+    if(song.psg) {
+      const {default:moduleFactory}=await import('../generated/segapsg_wasm.js');
+      if(closed) return;
+      psg=await SegaPSG.create({moduleFactory,sampleRate:chip.sampleRate()});
+      if(closed) { psg.dispose(); return; }
+      psg.reset();
+    }
+    clock=startClock(song,(...args)=>chip.writeRegister(...args),psg ? value=>psg.write(value) : null);
     timer=setInterval(pump,16);
     pump();
   }

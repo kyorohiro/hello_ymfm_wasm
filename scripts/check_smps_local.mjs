@@ -7,6 +7,9 @@ import {parseSong, cursor, step} from '../docs/synth-smps/driver.js';
 import {createYm2612} from '../docs/js/ym2612.js';
 import factory from '../docs/generated/ym2612_wasm.js';
 import {renderFrame} from '../docs/synth-smps/audio.js';
+import {SegaPSG} from '../docs/js/segapsg.js';
+import moduleFactory from '../docs/generated/segapsg_wasm.js';
+import {readPSG} from '../docs/synth-smps/psg.js';
 import {startClock} from '../docs/synth-smps/clock.js';
 
 const root = process.argv[2];
@@ -15,7 +18,12 @@ const files = (await readdir(root)).filter(f=>/\.sm2$/i.test(f)).sort();
 assert.ok(files.length,'No SM2 files');
 const totals = {files:0,tracks:0,loop:0,end:0,restore:0,branches:0,frames:0,failed:0};
 const chip=await createYm2612(factory,{wasmBinary:await readFile(new URL('../docs/generated/ym2612_wasm.wasm',import.meta.url))});
-let peak=0,writes=0;
+const bank=await readFile(join(root,'Z80Drv_0925_Final.bin')).then(readPSG,e=>{
+  if(e.code!=='ENOENT') throw e;
+});
+const psg=bank && await SegaPSG.create({moduleFactory,sampleRate:chip.sampleRate(),
+  moduleOptions:{wasmBinary:await readFile(new URL('../docs/generated/segapsg_wasm.wasm',import.meta.url))}});
+let peak=0,writes=0,psgWrites=0,psgFiles=0;
 const bases = new Map(), flags = new Set();
 for (const [index,name] of files.entries()) {
   try {
@@ -47,13 +55,20 @@ for (const [index,name] of files.entries()) {
       }
     }
     chip.reset();
-    const clock=startClock(song,(...args)=>{ writes++; chip.writeRegister(...args); });
-    let level=0;
+    song.psg=bank;
+    psg?.reset();
+    const clock=startClock(song,(...args)=>{ writes++; chip.writeRegister(...args); },psg ? x=>{psgWrites++;psg.write(x);} : null);
+    let level=0,psgPeak=0,samples=0;
     while (!clock.ended && clock.frame<7200) {
-      const {left,right}=renderFrame(clock,chip);
+      const {left,right,tone}=renderFrame(clock,chip,psg);
+
+      samples+=left.length;
+      if(tone) for(const x of tone) psgPeak=Math.max(psgPeak,Math.abs(x));
       for(let i=0;i<left.length;i++) level=Math.max(level,Math.abs(left[i]),Math.abs(right[i]));
     }
-    assert.ok(Number.isFinite(level) && level>0.001,'Silent or invalid FM output');
+    assert.equal(samples,Math.round(clock.frame*chip.sampleRate()/60));
+    assert.ok(Number.isFinite(level) && level>0.001,'Silent or invalid output');
+    if(psgPeak>0.001) psgFiles++;
     peak=Math.max(peak,level);
     totals.frames+=clock.frame;
     totals.files++;
@@ -63,7 +78,8 @@ for (const [index,name] of files.entries()) {
   }
 }
 chip.dispose();
-console.log({peak,writes});
+psg?.dispose();
+console.log({peak,writes,psgWrites,psgFiles});
 console.log(totals, 'unique bases',bases.size,'flags',flags.size);
 assert.equal(totals.failed,0);
 assert.equal(totals.tracks,totals.loop+totals.end+totals.restore);

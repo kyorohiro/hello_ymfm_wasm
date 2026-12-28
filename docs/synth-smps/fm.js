@@ -17,15 +17,7 @@ export function readVoice(song, id) {
   return song.bytes.subarray(offset,offset+25);
 }
 
-function restartMod(f) {
-  if (!f.mod || !f.enabled) return;
-  const [,delay,speed,delta,steps] = f.mod;
-  f.delay=delay;
-  f.speed=speed;
-  f.delta=signed(delta);
-  f.steps=steps>>1;
-  if (!f.hold) f.bend=0;
-}
+import {restartMod,advanceMod} from './modulation.js';
 
 function output(t,base,value,write) {
   write(base+t.fm.channel%3,value&255,t.fm.channel>=3 ? 1 : 0);
@@ -105,17 +97,5 @@ export function updateFM(t,write,trigger) {
     key(t,false,write);
     return;
   }
-  if (!f.key || !f.pitch || !f.enabled || !f.mod) return;
-  if (f.delay) { f.delay--; return; }
-  f.speed=(f.speed-1)&255;
-  if (f.speed) return;
-  f.speed=f.mod[2];
-  if (!f.steps) {
-    f.steps=f.mod[4];
-    f.delta=signed(-f.delta);
-    return;
-  }
-  f.steps--;
-  f.bend=(f.bend+f.delta)<<16>>16;
-  frequency(t,write);
+  if (f.key && f.pitch && advanceMod(f)) frequency(t,write);
 }

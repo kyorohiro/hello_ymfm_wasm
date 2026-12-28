@@ -71,6 +71,11 @@ for (const engine of [chromium,webkit]) {
     if (process.argv[2]) {
       await page.setInputFiles('#directory',process.argv[2]);
       await page.waitForFunction(()=>document.querySelector('#songs').length===32);
+      await page.waitForSelector('#play:has-text("Play FM + PSG")');
+      await page.click('#play');
+      await page.waitForFunction(()=>document.querySelector('#clock tbody tr:last-child td:nth-child(6)')?.textContent==='15' || document.querySelector('#clock tbody tr:last-child td:nth-child(5)')?.textContent==='On' || document.querySelector('#status').textContent);
+      assert.equal(await page.textContent('#status'),'');
+      await page.click('#restart');
       for (let i=1;i<=31;i++) {
         await page.selectOption('#songs',{index:i});
         await page.click('#frame');
