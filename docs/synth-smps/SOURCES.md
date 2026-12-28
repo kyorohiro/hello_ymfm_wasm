@@ -285,3 +285,19 @@ All 67,732 bytes matched across 17 drum assignments. Both output channels
 varied for every drum. This checks the preview against decoded data, not
 cycle timing against hardware. [Synthetic tests](dac_editor.test.mjs)
 cover delays 1, 16 and 255, assignment isolation and draft validation.
+
+## Track removal checks
+
+This is an editor operation. The [control flow walker](instructions.js)
+visits both loop edges, call targets and continuations. The [assembler](source.js)
+relocates the remaining entries, branches and local voice bank.
+[Regression tests](source.test.mjs) include shared entry labels, fall-through,
+reusing a slot, draft protection and reopening a ZIP.
+
+For each of 31 local SM2 files, start from the original separately for the
+last FM and last PSG track when present. Compare each surviving track by
+numbering reachable instructions in traversal order. Compare non-address
+bytes, branch target indices, and fall-through indices except after RETURN,
+RESTORE, END and JUMP. Compare the local FM bank byte for byte. All 61
+removals passed across 487 remaining tracks. This verifies structure only.
+Removing a track may remove global commands or change chip write timing.

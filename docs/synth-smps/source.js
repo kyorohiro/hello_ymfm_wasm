@@ -39,12 +39,24 @@ export function disassembleSource(song,length) {
   return lines.join('\n');
 }
 
-export function assembleSource(song,length,text,addTrack) {
+export function assembleSource(song,length,text,addTrack,removeTrack) {
   const {base,bytes,voice}=song;
   if(voice && voice!==base+length) throw Error('Cannot relocate an external or ambiguous FM bank.');
   const output=Array.from(bytes.subarray(0,headerSize(song)));
   const tracks=song.tracks.map(t=>t.label);
-  if(addTrack) {
+  if(removeTrack) {
+    const fm=output[2], psg=output[3];
+    if(fm+psg<=1) throw Error('Keep at least one track.');
+    if(fm>1 && removeTrack==='FM'+(fm-1)) {
+      output.splice(6+4*(fm-1),4);
+      output[2]--;
+      tracks.splice(fm-1,1);
+    } else if(psg && removeTrack==='PSG'+psg) {
+      output.splice(-6);
+      output[3]--;
+      tracks.pop();
+    } else throw Error('Remove the last FM or PSG track first.');
+  } else if(addTrack) {
     const fm=output[2], psg=output[3];
     if(addTrack==='FM' && fm>0 && fm<7) {
       if(fm===6 && song.dac) throw Error('FM6 replaces DAC. Keep this project at five FM tracks.');
@@ -57,12 +69,14 @@ export function assembleSource(song,length,text,addTrack) {
       tracks.push('PSG'+(psg+1));
     } else throw Error('No available '+addTrack+' slot.');
   }
+  const linePC=[];
   const labels=new Map(), refs=[], sizes=new Map();
   const bank=bytes.subarray(length);
   const identifier=/^[A-Z_][A-Z_0-9]*$/;
   for(const [i,line] of text.split('\n').entries()) {
     let code=line.split(';',1)[0].trim().toUpperCase();
     const pc=base+output.length;
+    linePC.push(pc);
     try {
       const match=/^([A-Z_][A-Z_0-9]*):/.exec(code);
       if(match) {
@@ -126,5 +140,33 @@ export function assembleSource(song,length,text,addTrack) {
     const {command,line}=sizes.get(pc);
     if(!names.has(command.replaceAll('_',' '))) throw Error('Line '+line+' · Expected '+[...names].join(' or '));
   }
-  return {song:next,length:output.length};
+  return {song:next,length:output.length,linePC,labels};
+}
+
+// A channel is an entry point, not a contiguous span of source. Keep code
+// reached by any remaining track, including fall-through and shared loops.
+export function removeTrackSource(song,length,text,label) {
+  const track=song.tracks.find(t=>t.label===label);
+  if(!track || label==='DAC') throw Error('Select an FM or PSG track.');
+  const {linePC,labels}=assembleSource(song,length,text);
+  const limit=song.base+length;
+  const exclusive=reachable(song,track,limit);
+  for(const other of song.tracks) {
+    if(other===track) continue;
+    for(const pc of reachable(song,other,limit).keys()) exclusive.delete(pc);
+  }
+  // A shared entry can still be the target of a CALL, LOOP or JUMP.
+  // Free its channel name for the next addition without redirecting callers.
+  let alias='SHARED_'+label;
+  while(labels.has(alias)) alias+='_';
+  const name=new RegExp('\\b'+label+'\\b','gi');
+  const lines=[];
+  for(const [i,line] of text.split('\n').entries()) {
+    const comment=line.indexOf(';');
+    const code=comment<0?line:line.slice(0,comment);
+    if(exclusive.has(linePC[i]) && code.trim()) continue;
+    lines.push(code.replace(name,alias)+line.slice(code.length));
+  }
+  const source=lines.join('\n').trimEnd();
+  return {...assembleSource(song,length,source,null,label),source};
 }

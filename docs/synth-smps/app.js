@@ -332,10 +332,13 @@ function openProject() {
   function changeStructure(action) {
     try {
       const label=action();
+      if(label===false) return;
       source.modified=true;
       song=project.song;
       displaySong();
-      if(label) {
+      if(label?.removed) {
+        status.textContent=label.removed+' removed · shared instructions kept';
+      } else if(label) {
         const pos=editor.value.lastIndexOf('    END');
         editor.focus();
         editor.setSelectionRange(pos,pos);
@@ -395,6 +398,14 @@ function openProject() {
           const fm=song.bytes[2], psg=song.bytes[3];
           if(fm && fm<7) actionButton('+ FM'+fm,()=>project.addTrack('FM'));
           if(psg<3) actionButton('+ PSG'+(psg+1),()=>project.addTrack('PSG'));
+          for(const label of [fm>1 && 'FM'+(fm-1),psg && 'PSG'+psg]) {
+            if(!label || fm+psg===1) continue;
+            actionButton('Remove '+label,()=>{
+              if(!confirm('Remove '+label+' and its exclusive instructions? Shared code and instrument files will stay.')) return false;
+              project.removeTrack(label);
+              return {removed:label};
+            });
+          }
         }
       } else if(fm || psg || dac) {
         for(const name of [dac?'Sample':psg?'Envelope':'Parameters','Hex']) {

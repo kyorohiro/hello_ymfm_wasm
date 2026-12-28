@@ -127,3 +127,56 @@ test('track limits, draft and DAC guards leave project intact',()=>{
   assert.throws(()=>p.addTrack('FM'),/slot/);
   assert.equal(song,p.song);
 });
+
+test('removing trailing tracks restores headers, pointers and bank bytes',()=>{
+  for(const bytes of [probe,fmProbe()]) {
+    const p=open(bytes);
+    p.addTrack('FM');
+    const label=p.addTrack('PSG');
+    p.removeTrack('FM2');
+    assert.ok(!p.listing.text.includes('FM2:'));
+    p.removeTrack(label);
+    assert.deepEqual(p.song.bytes,bytes);
+  }
+});
+
+test('shared entries keep their callers, even after reusing the removed slot',async()=>{
+  const p=open();
+  p.addTrack('FM');
+  assemble(p,'DAC: END\nFM1: CALL FM2 ; FM2 stays shared\nEND\nSHARED_FM2:\nFM2: REST 4\nRETURN');
+  const file=p.files.get('fm/00.hex');
+  file.draft+=' ; pending';
+  p.removeTrack('FM2');
+  assert.match(p.listing.text,/CALL SHARED_FM2_ ; FM2 stays shared/);
+  assert.match(p.listing.text,/SHARED_FM2_: REST 4/);
+  p.addTrack('FM');
+  const restored=await importProject(await readZipEntries(exportProject(p),crc32));
+  const song=restored.song;
+  assert.equal(decode(song,decode(song,song.tracks[1].pc).target).name,'REST');
+  assert.equal(decode(song,song.tracks[2].pc).name,'VOICE');
+  assert.equal(restored.files.get('fm/00.hex').draft,file.draft);
+});
+
+test('removal follows control flow through shared tails and preserves unrelated DATA',()=>{
+  const p=open();
+  p.addTrack('PSG');
+  assemble(p,'DAC: END\nFM1: JUMP tail\nPSG1: PSG_ENV $01\nREST 4\ntail: REST 8\nEND\nDATA $12, $34');
+  p.removeTrack('PSG1');
+  assert.doesNotMatch(p.listing.text,/PSG_ENV|REST 4/);
+  assert.match(p.listing.text,/tail: REST 8\nEND\nDATA \$12, \$34/);
+  assert.equal(decode(p.song,decode(p.song,p.song.tracks[1].pc).target).raw[1],8);
+});
+
+test('removal rejects pending drafts, renumbering, DAC and the last track atomically',()=>{
+  const p=open();
+  p.addTrack('FM');
+  const before=p.song;
+  p.listing.draft+=' ; pending';
+  assert.throws(()=>p.removeTrack('FM2'),/Apply/);
+  p.listing.draft=p.listing.text;
+  assert.throws(()=>p.removeTrack('FM1'),/last/);
+  assert.throws(()=>p.removeTrack('DAC'),/FM or PSG/);
+  assert.equal(p.song,before);
+  const single=open(Uint8Array.of(0,0,0,1,1,128,12,0,0,0,0,0,0xf2));
+  assert.throws(()=>single.removeTrack('PSG1'),/at least one/);
+});

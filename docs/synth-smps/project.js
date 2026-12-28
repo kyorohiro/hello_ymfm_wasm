@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {assembleSource,disassembleSource,headerSize} from './source.js';
+import {assembleSource,disassembleSource,headerSize,removeTrackSource} from './source.js';
 import {instructionView,reachable} from './instructions.js';
 import {hex,parseSong} from './driver.js';
 
@@ -43,7 +43,7 @@ function voiceText(bytes) {
 // Each project owns its edits. Imported driver tables may be shared by many songs.
 export function createProject(original, samplePool) {
   const files=new Map();
-  const project={song:original,files,selected:'sequence.hex',apply,selectTrack,addTrack,duplicateVoice,removeVoice,listing:null};
+  const project={song:original,files,selected:'sequence.hex',apply,selectTrack,addTrack,removeTrack,duplicateVoice,removeVoice,listing:null};
   const {voice,base,bytes,tracks}=original;
   let split=voice && voice<=base+bytes.length && tracks.every(t=>t.pc<voice) &&
     (base+bytes.length-voice)%25===0 ? voice-base : bytes.length;
@@ -116,7 +116,16 @@ export function createProject(original, samplePool) {
     const source=project.source ?? disassembleSource(song,split);
     const init=kind==='FM' && files.has('fm/00.hex')?'    VOICE $00\n':'';
     const text=source+'\n\n'+label+':\n'+init+'    END';
-    const next=assembleSource(song,split,text,kind);
+    rebuild(assembleSource(song,split,text,kind),text);
+    return label;
+  }
+  function removeTrack(label) {
+    requireCleanSequence();
+    const text=project.source ?? disassembleSource(project.song,split);
+    const next=removeTrackSource(project.song,split,text,label);
+    rebuild(next,next.source);
+  }
+  function rebuild(next,text) {
     split=next.length;
     project.song=next.song;
     project.source=text;
@@ -124,7 +133,6 @@ export function createProject(original, samplePool) {
     seq.text=seq.draft=sequenceText(next.song.bytes.subarray(0,split),base);
     project.selected='sequence.hex';
     selectTrack('Source');
-    return label;
   }
   function changeBank(remove) {
     requireCleanSequence();

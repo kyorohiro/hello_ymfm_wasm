@@ -108,7 +108,7 @@ Header and Hex share a draft. Apply or discard before switching to Source.
 Changes to initial values preserve Source labels and comments. A saved
 unapplied header draft reopens in Hex.
 
-### Add tracks and FM voices
+### Add or remove tracks and FM voices
 
 In **Source**, select **+ FM2** or **+ PSG1** to append the next channel.
 The new track starts silent. Insert events before its `END` and press
@@ -116,6 +116,17 @@ The new track starts silent. Insert events before its `END` and press
 Adding a track immediately rebuilds header entries, branch addresses and
 the FM bank pointer. Save a ZIP first if you need the old layout or Hex comments.
 Apply or discard the sequence draft before changing the layout.
+
+**Remove FM…** and **Remove PSG…** each target the last channel of that
+type so other hardware channel numbers stay fixed. Confirming applies
+the change immediately. DAC stays in place and at least one track must
+remain. Save a Project ZIP first if you want to undo a removal.
+
+The editor removes only instructions reachable exclusively from that
+track. Shared entries get a fresh label such as `SHARED_FM2` so that
+adding FM2 again cannot redirect existing calls. Unrelated DATA and
+instrument files stay in the project. Shared tempo and other global
+commands in the removed track can still affect how the result sounds.
 
 - Up to three PSG channels are available. Open your own
   `Z80Drv_0925_Final.bin` alone to start a new project with the PSG period

@@ -36,6 +36,8 @@
   drums against their decoded bytes and stereo output in YM2612 WASM.
   Header and Hex share tempo, divider, FM/PSG transpose and attenuation,
   and PSG envelope edits. Reversed 644 individual edits in 31 local files.
-  Track removal remains future work.
+  Removed trailing FM and PSG tracks while preserving shared code.
+  Checked 61 removals and 487 surviving track graphs across 31 local files.
+  See [verification scope](SOURCES.md#track-removal-checks).
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

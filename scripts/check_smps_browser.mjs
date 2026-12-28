@@ -212,6 +212,16 @@ for (const engine of [chromium,webkit]) {
     await page.click('button:text-is("+ FM2")');
     assert.match(await page.inputValue('#editor'),/FM2:\s+VOICE \$00\s+END/);
     assert.equal(await page.locator('#tracks button').count(),4);
+    page.once('dialog',dialog=>dialog.dismiss());
+    await page.click('button:text-is("Remove FM2")');
+    assert.equal(await page.locator('#tracks button').count(),4);
+    for(const label of ['FM2','PSG1']) {
+      page.once('dialog',dialog=>dialog.accept());
+      await page.click('button:text-is("Remove '+label+'")');
+      assert.ok(!(await page.inputValue('#editor')).includes(label+':'));
+      assert.match(await page.textContent('#status'),/removed/);
+    }
+    assert.equal(await page.locator('#tracks button').count(),2);
     if(process.argv[2]) {
       await page.setInputFiles('#file',process.argv[2]+'/Z80Drv_0925_Final.bin');
       await page.waitForSelector('#header:has-text("PSG bank loaded")');
