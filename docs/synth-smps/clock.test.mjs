@@ -143,5 +143,6 @@ test('RESTORE keeps the running drum position and discards the frozen drum',()=>
   assert.equal(clock.dac.sample,cue.dac.get(129));
   assert.equal(clock.dac.index,7);
   assert.equal(clock.dac.remaining,100);
+  assert.ok(clock.dac.pauseCycles>0);
   assert.ok(clock.dac.active);
 });

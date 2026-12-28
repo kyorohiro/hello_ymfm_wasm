@@ -498,3 +498,40 @@ keeps writing even if $2B switches back to FM6. That does not imply the
 drum remains audible on FM6. At the boundary the remaining byte count
 differed by up to 11. IRQ cost is estimated. These checks do not establish
 cycle accuracy, edited jingle timing or the full pre-RESTORE write order.
+
+### DAC timing across RESTORE
+
+2026-12-28 · [Clock](clock.js) · [Cycle estimates](dac.js) ·
+[Renderer](audio.js) · [Local comparison](../../scripts/check_smps_restore.mjs)
+
+Repeat the four single-request runs and nine nonzero gaps above. The
+comparison now counts $2A writes per accepted IRQ and checks elapsed
+periods during the tail. At 53,267 Hz the 119 single and 270 repeated
+interruptions retained the same ordered DAC bytes and non-sample writes.
+
+| Maximum absolute error in sample writes | Single | Repeat |
+| --- | ---: | ---: |
+| Remaining at entry to RESTORE | 4 | 4 |
+| Writes during that IRQ alone | 1 | 5 |
+| Cumulative position at any IRQ in the final drum | 29 | 22 |
+
+Previously the first metric reached 11. Measuring only that boundary hid
+a much larger error. The early return in advance skipped the stall during
+the restore IRQ itself, allowing up to 150 extra writes in that IRQ at
+request 30. Use the excess interval method from [DAC stalls](#estimating-dac-stalls).
+With only the jingle DAC track waiting, stalls were about 2,160 cycles
+with tempo carry and 2,450 without. At request 30, restoring four, five
+or six active FM voices took roughly 39.6k, 47.4k or 54.6k cycles.
+Estimate 9,600 fixed plus 7,500 per active FM and 110 per active PSG.
+Ordinary fade steps add roughly 2,000 cycles to the usual fit.
+
+For request 2, commands $81 and $8A had gaps of 119,325 and 119,322
+cycles between accepted IRQs following the first resumed update. The
+corresponding DAC stalls were 67,456 and 61,188 cycles. Count a gap over
+1.5 times the 59,659-cycle pulse period as a missed pulse in the trace.
+The renderer allows one extra period for an over-budget active DAC fade
+update. For dense loads (150+ FM writes), the empirical estimate uses
+355 cycles per FM write plus 400 per PSG write. These are aggregate
+weights calibrated on the same cases, not device access costs. The
+threshold and weights are provisional. There is no general model for
+missed interrupts during loading or arbitrary edited songs.

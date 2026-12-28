@@ -93,8 +93,25 @@ export function dacCycles(delay) {
 
 // Approximate IRQ work from local traces. See SOURCES.md for the fit and limits.
 // The sequencer starts after loading, so no ROM decompression time is added.
-export function estimateDACPause({dac,tracks,frame,fadeFrames},carry) {
-  let cycles=1970+(carry?0:360)+313*dac.fmWrites+42*dac.psgWrites;
+export function estimateRestorePause(tracks) {
+  // Copy the saved state, reload active FM voices and silence active PSGs.
+  let cycles=9600;
+  for(const t of tracks) {
+    if(!t.stopped) cycles+=t.fm ? 7500 : t.psg ? 110 : 0;
+  }
+  return cycles;
+}
+
+export function estimateDACPause({dac,counters=dac,tracks,frame,fadeFrames,oneUp},carry) {
+  // A lone DAC track has much less variable work than a normal music IRQ.
+  if(oneUp && tracks.every(t=>t.stopped || (t.label==='DAC' && t.lastFrame!==frame))
+    && !counters.fmWrites && !counters.psgWrites) return carry ? 2160 : 2450;
+  // In a dense batch of voice loads the normal per-event fit double counts
+  // setup work. Estimate these fade updates from the bus traffic alone.
+  if(fadeFrames && counters.fmWrites>=150)
+    return 355*counters.fmWrites+400*counters.psgWrites;
+  let cycles=1970+(carry?0:360)+313*counters.fmWrites+42*counters.psgWrites;
+  if(fadeFrames && fadeFrames<=120 && fadeFrames%3===0) cycles+=2000;
   for(const t of tracks) {
     const event=t.lastFrame===frame;
     if(t.fm) {

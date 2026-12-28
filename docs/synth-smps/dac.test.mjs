@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {createYm2612} from '../js/ym2612.js';
 import factory from '../generated/ym2612_wasm.js';
 import {parseSong} from './driver.js';
+import {fmProbe} from './demo.js';
 import {advance,startClock} from './clock.js';
 import {renderFrame} from './audio.js';
 import {sampleId,decodeDPCM,initDAC,renderDAC,triggerDAC} from './dac.js';
@@ -161,4 +162,24 @@ test('ordinary END leaves DAC mode unchanged',()=>{
   for(let i=0;i<12;i++) advance(c);
   assert.equal(c.ended,true);
   assert.deepEqual(modes,[128]);
+});
+
+test('a busy fade can span two video frames with only one music update',()=>{
+  const chip={sampleRate:()=>48000,generateStereoView(n) {
+    return {left:new Float32Array(n),right:new Float32Array(n)};
+  }};
+  for(const loads of [1,7]) {
+    const events=Array.from({length:loads},()=>[0xef,0]).flat();
+    const song=parseSong(fmProbe([...events,0xa5,96,0xf2]));
+    song.dac=fixture().dac;
+    const clock=startClock(song,()=>{});
+    triggerDAC(clock.dac,129);
+    clock.fadeFrames=121;
+    const out=renderFrame(clock,chip);
+    assert.equal(out.left.length,loads===1?800:1600);
+    assert.equal(clock.frame,1);
+    assert.equal(clock.fadeFrames,120);
+    assert.ok(clock.dac.index>0);
+    assert.equal(renderFrame(clock,chip).left.length,800);
+  }
 });

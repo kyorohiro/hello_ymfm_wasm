@@ -11,8 +11,8 @@
   pacing verified. Onset and IRQ stalls estimated and
   rendered hit lengths compared. ROM loading and exact stalls remain open.
   FM6 and DAC control order checked including startup, END and RESTORE.
-  Previous DAC mode verified for 30 preceding songs. Restoring the previous
-  sequence position, voices and fade remains open.
+  Previous DAC mode verified for 30 preceding songs. See M6 for previous
+  sequence position, voice reload and fade verification.
   All 599,795 non-sample writes matched in combined YM2612/PSG order.
   Cycle-level timing and $2A interleaving remain separate research tasks.
 - M5 · Fixed-size sequence and FM editing, PSG envelopes, DAC mappings,
@@ -51,6 +51,7 @@
   verified for SFX dispatch and queue contents. Standalone 1UP blocks SFX.
   [BGM resume and fade](SOURCES.md#resuming-music-after-1up) matched
   119 live interruptions. [Repeated 1UP](SOURCES.md#repeated-1up-and-dac-continuity)
-  matched 270 cases including the final drum bytes. DAC timing at RESTORE
-  still differs by up to 11 sample writes.
+  matched 270 cases including the final drum bytes. [DAC timing](SOURCES.md#dac-timing-across-restore)
+  checked for 389 interruptions. At RESTORE the remaining sample count
+  differs by up to four writes. Exact cycle timing remains open.
 - M7 · JavaScript instruments, keyboard and original project templates.

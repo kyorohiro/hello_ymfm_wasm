@@ -30,9 +30,9 @@ for(const name of files.filter(n=>n.endsWith('.sm2'))) {
   songs.set(musicId,{...parseSong(bytes,name),musicId,psg:bank,dac:drums,initialTL:driver.slice(0,4)});
 }
 assert.equal(songs.size,31);
-const silence={left:new Float32Array(900),right:new Float32Array(900)};
+const silence={left:new Float32Array(1800),right:new Float32Array(1800)};
 const chip={sampleRate:()=>53267,generateStereoView:()=>silence};
-let bytes=0,maxTailDiff=0;
+let extended=0,bytes=0,maxTailDiff=0,maxRestoreDiff=0,maxPositionDiff=0;
 let matched=0,total=0,ended=0;
 for(const [id,song] of songs) {
   if(id===0x98) continue;
@@ -42,11 +42,20 @@ for(const [id,song] of songs) {
   const ref=[],actual=[],buf=run.stdout;
   const boundary=when+gap+210;
   const expectedDAC=[],actualDAC=[];
-  let refTail=0,tail=0;
+  const skipped=new Set();
+  let previousIRQ;
+  const counts=new Uint16Array(150);
+  let refTail=0,tail=0,position=0;
   // Last drum begins 30 IRQs before RESTORE. Stop before BGM drums resume.
   for(let i=0;i<buf.length;i+=9) {
     const f=buf.readUInt16LE(i),p=buf[i+2],r=buf[i+3];
+    if(p===3) {
+      const stamp=buf.readUInt32LE(i+5);
+      if(f>boundary && f<=boundary+120 && stamp-previousIRQ>59659*1.5) skipped.add(f-1);
+      previousIRQ=stamp;
+    }
     if(f>=boundary-30 && f<boundary+120 && p===0 && r===42) {
+      counts[f-boundary+30]++;
       expectedDAC.push(buf[i+4]);
       if(f>=boundary) refTail++;
     }
@@ -64,7 +73,18 @@ for(const [id,song] of songs) {
   for(let i=1;i<=frames;i++) {
     if(i===when && clock.ended) break;
     if(i===when || i===when+gap) startOneUp(clock,songs.get(0x98));
-    renderFrame(clock,chip);
+    const before=actualDAC.length;
+    const {left}=renderFrame(clock,chip);
+    if(i>=boundary && i<boundary+120 && before<expectedDAC.length) {
+      assert.equal(left.length>900,skipped.has(i),'IRQ length mismatch at '+id+' / '+i);
+      if(skipped.has(i)) extended++;
+    }
+    if(i>=boundary-30 && i<boundary+120) {
+      const delta=actualDAC.length-before-counts[i-boundary+30];
+      position+=delta;
+      maxPositionDiff=Math.max(maxPositionDiff,Math.abs(position));
+      if(i===boundary) maxRestoreDiff=Math.max(maxRestoreDiff,Math.abs(delta));
+    }
   }
   if(clock.frame<when) { ended++; continue; }
   assert.equal(clock.song,song);
@@ -78,6 +98,13 @@ for(const [id,song] of songs) {
   else console.log(id,diff,ref.length,actual.length,ref[diff],actual[diff]);
   total+=ref.length;
 }
-console.log({when,gap,matched,total,ended,bytes,maxTailDiff});
+console.log({when,gap,matched,total,ended,bytes,extended,maxTailDiff,maxRestoreDiff,maxPositionDiff});
 assert.ok(matched>0);
 assert.equal(matched+ended,30);
+// Bounds only for the measured final-driver matrix. Other IRQs are exploratory.
+if((!gap && [2,30,100,180].includes(when)) ||
+   (when===30 && [1,210,211,212,213,240,329,330,331].includes(gap))) {
+  assert.ok(maxTailDiff<=4 && maxRestoreDiff<=5 && maxPositionDiff<=29,
+    'DAC timing regression during 1UP return');
+  assert.equal(extended,when===2?2:0);
+}

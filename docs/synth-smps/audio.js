@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createYm2612} from '../js/ym2612.js';
 import {SegaPSG} from '../js/segapsg.js';
-import {initDAC,triggerDAC,renderDAC} from './dac.js';
+import {initDAC,triggerDAC,renderDAC,dacClock} from './dac.js';
 import {advance,startClock,queueEffect,startOneUp} from './clock.js';
 
 export function renderFrame(clock,chip,psg) {
   advance(clock);
   const rate=chip.sampleRate();
-  const n=Math.round(clock.frame*rate/60)-Math.round((clock.frame-1)*rate/60);
   const stream=clock.dac ?? clock.tail;
+  // A long fade IRQ can miss the next interrupt pulse while reloading voices.
+  // Render the extra time without advancing music, SFX or the fade twice.
+  const periods=clock.fadeFrames && stream?.active && stream.pauseCycles>dacClock/60 ? 2 : 1;
+  const n=Math.round((clock.frame-1+periods)*rate/60)-Math.round((clock.frame-1)*rate/60);
   const out=stream?.active ? renderDAC(stream,chip,n,rate) : chip.generateStereoView(n);
   // Chip views expose capacity, including a stale tail on shorter frames.
   const tone=psg?.generateStereoView(n);

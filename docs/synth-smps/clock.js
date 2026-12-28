@@ -2,7 +2,7 @@
 import {reachable} from './instructions.js';
 import {cursor, step} from './driver.js';
 
-import {initDAC,triggerDAC,estimateDACPause} from './dac.js';
+import {initDAC,triggerDAC,estimateDACPause,estimateRestorePause} from './dac.js';
 import {readVoice,initFM, commandFM, updateFM} from './fm.js';
 
 import {initPSG,commandPSG,updatePSG} from './psg.js';
@@ -30,13 +30,16 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
     for(let i=1;i<=3;i++)
       writePSG(song.tracks.some(t=>t.label==='PSG'+i) ? 0x9f+32*(i-1) : 0x1f);
   }
-  if(dac) {
+  // Count writes for FM6 songs too when a jingle leaves a DAC tail.
+  const counters=dac ?? {};
+  counters.fmWrites=counters.psgWrites=0;
+  if(write) {
     const ym=write,psg=writePSG;
-    write=(...args)=>{ dac.fmWrites++; ym(...args); };
-    if(psg) writePSG=value=>{ dac.psgWrites++; psg(value); };
+    write=(...args)=>{ counters.fmWrites++; ym(...args); };
+    if(psg) writePSG=value=>{ counters.psgWrites++; psg(value); };
   }
   return {
-    song, write, writePSG, output, effects:new Map(), requests:[null,null,null], sfxPriority:0, oneUp:song.musicId===0x98, fadeFrames:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
+    song, write, writePSG, output, counters, effects:new Map(), requests:[null,null,null], sfxPriority:0, oneUp:song.musicId===0x98, fadeFrames:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
       ...cursor(t), fm:write && initFM(t), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
@@ -124,8 +127,11 @@ function resumeBGM(clock) {
   if(dac?.active) {
     if(clock.dac) {
       const {event,sample,index,remaining}=dac;
-      Object.assign(clock.dac,{event,sample,index,remaining,active:true,pauseCycles:0});
-    } else clock.tail=dac;
+      Object.assign(clock.dac,{event,sample,index,remaining,active:true});
+    } else {
+      clock.tail=dac;
+    }
+    (clock.dac ?? clock.tail).pauseCycles=estimateRestorePause(clock.tracks);
   }
   clock.write?.(0x2b,clock.tracks.some(t=>t.label==='FM6')?0:128,0);
 }
@@ -149,7 +155,9 @@ function updateFade(clock) {
 // No carry means TempoWait's increment cancels the track decrement.
 export function advance(clock) {
   if (clock.ended) return;
-  if(clock.dac) clock.dac.fmWrites=clock.dac.psgWrites=clock.dac.pauseCycles=0;
+  clock.counters.fmWrites=clock.counters.psgWrites=0;
+  const stream=clock.dac ?? clock.tail;
+  if(stream) stream.pauseCycles=0;
   advanceEffectQueue(clock);
   clock.frame++;
   updateFade(clock);
@@ -178,7 +186,7 @@ export function advance(clock) {
     updateTrack(clock,fx,true,fx.song,clock.write);
     if(fx.stopped) releaseSlot(clock,label);
   }
-  if(clock.dac?.active) clock.dac.pauseCycles=estimateDACPause(clock,carry);
+  if(stream?.active) stream.pauseCycles=estimateDACPause(clock,carry);
   clock.ended = !clock.requests.some(Boolean) && !clock.effects.size && clock.tracks.every(t=>t.stopped);
 }
 
