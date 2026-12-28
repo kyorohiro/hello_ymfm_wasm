@@ -57,7 +57,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #jsLog{white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto;color:#ffc079;margin:0}
 #jsLog:empty{display:none}
 #editor,#jsSource{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/25px monospace;padding:10px;border:1px solid #576979;border-radius:6px}
-#content,#sequenceView,#projectPanel{display:flex;flex-direction:column}
+#content,#sequenceView:not([hidden]),#projectPanel:not([hidden]){display:flex;flex-direction:column}
 #sequenceView,#projectPanel{flex:1}
 #content>nav{position:sticky;top:0;z-index:2;background:#11171e;padding-bottom:5px;border-bottom:1px solid #435261}
 #content>nav button{border-radius:6px 6px 0 0}
@@ -151,7 +151,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #templates{width:min(420px,94vw);color:inherit;background:#18222c;border:1px solid #576979;border-radius:12px}
 #templates::backdrop{background:#080e16aa}
 #templates header{justify-content:space-between;border:0}
-#templates [data-template]{display:block;width:100%;text-align:left;margin-top:10px;padding:10px}
+#templates div > button{display:block;width:100%;text-align:left;margin-top:10px;padding:10px}
 #templates small{display:block;color:#c0d2df}
 #keyboardPanel .line{margin-bottom:12px}
 #keyboardPanel label{display:inline-flex;align-items:center;gap:4px}
@@ -186,7 +186,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <strong>New</strong><button id="menuNew">New project…</button>
 <strong>Import</strong>
 <button id="open">Open .sm2 / ZIP / driver…</button><input id="file" type="file" accept=".sm2,.zip,.bin" multiple hidden>
-<button id="folder">Open folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
+<button id="folder">Open Sonic 2 / SM2 folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
 <button id="menuEffects">SFX files…</button>
 <strong>Export</strong>
 <button id="saveProject" title="Save this song, sound banks, index.js and drafts">Save Project ZIP</button><button id="download" title="Export the applied sequence and FM bank only">Export SM2</button>
@@ -199,9 +199,17 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 
 <dialog id="templates" aria-labelledby="templatesTitle">
 <header><strong id="templatesTitle">New project</strong><form method="dialog"><button>Cancel</button></form></header>
+<div id="projectChoices">
+<button id="fromSonic"><strong>Sonic 2 · Open SMPS folder…</strong><small>Explore sequence commands, FM voices, PSG envelopes, DAC drums and sound effects.</small></button>
+<small>Select your local “Sonic The Hedgehog 2” folder containing .sm2 files. This replaces the current collection.</small>
+<button id="fromTemplate"><strong>Template</strong><small>Start with a demo, an empty sequence or a single FM tone.</small></button>
+</div>
+<div id="templateChoices" hidden>
+<button id="backToChoices">← Back</button>
 <button data-template="lanterns"><strong>Lanterns · Demo</strong><small>Four bars of FM lead, bass, PSG and DAC drums</small></button>
 <button data-template="empty"><strong>Empty sequence</strong><small>Same tracks and sounds, ready for your first notes</small></button>
 <button data-template="tone"><strong>Single FM tone</strong><small>One note and one voice for testing</small></button>
+</div>
 </dialog>
 <label for="songs">Project</label><select id="songs" aria-label="Music file"></select>
 <button id="newProject" title="New project" aria-label="New project" aria-haspopup="dialog">＋</button>
@@ -212,7 +220,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div id="workspace">
 <aside id="sidebar" tabindex="0" aria-label="Files" title="Right-click or press Shift+F10 for file actions"><strong>Files</strong><div id="files"></div></aside>
 <div id="content">
-<nav aria-label="View"><button id="project" aria-pressed="true">Sequence</button><button id="effects">SFX</button><button id="chip">Sound Chip</button><button id="monitor">Monitor</button><button id="mixer">Mixer</button><button id="setting">Setting</button><button id="reference">Reference</button><button id="code" disabled>Code</button><button id="keyboard" disabled>Keyboard</button></nav>
+<nav aria-label="View"><button id="project" aria-pressed="true">Sequence</button><button id="effects">SFX<span id="effectCount"></span></button><button id="chip">Sound Chip</button><button id="monitor">Monitor</button><button id="mixer">Mixer</button><button id="setting">Setting</button><button id="reference">Reference</button><button id="code" disabled>Code</button><button id="keyboard" disabled>Keyboard</button></nav>
 <section id="codePanel" hidden>
 <div class="line"><button id="jsRun">Run</button><button id="jsApply" disabled>Apply</button><button id="jsStop" disabled>Stop</button><span id="jsState" role="status">Idle</span></div>
 <div class="line"><label for="jsSource">index.js · Only run code you trust</label><button id="jsHelp">API Reference</button><span id="jsNote" role="status"></span></div>

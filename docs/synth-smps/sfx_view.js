@@ -6,14 +6,15 @@ export function mountEffects(root,getMusic,trigger) {
   const find=id=>root.querySelector('#'+id);
   const input=find('sfxFiles'), select=find('effect'), status=find('effectStatus');
   const body=root.querySelector('tbody');
+  const emptyHeader=find('effectHeader').textContent;
   let effects=[],bank;
   let requestVersion=0;
   function render() {
     requestVersion++;
     const effect=effects[select.selectedIndex];
-    if(!effect) return;
     body.replaceChildren();
     status.textContent='';
+    if(!effect) { find('effectHeader').textContent=emptyHeader; return; }
     const where=pc=>{
       try {return bank.regionAt(pc).name;}
       catch {return 'not loaded';}
@@ -72,22 +73,30 @@ export function mountEffects(root,getMusic,trigger) {
       status.textContent='Queued '+effect.name+' · Slot '+slot;
     } catch(error) { status.textContent=error.message; }
   };
+  // Parse first so cancelling project replacement leaves the current bank intact.
+  async function prepare(files) {
+    if(files.length>256 || files.some(f=>f.size>65536 || !/\.sfx$/i.test(f.name)))
+      throw Error('Select up to 256 .sfx files of at most 64 KiB each.');
+    const next=await Promise.all(files.map(async f=>parseEffect(new Uint8Array(await f.arrayBuffer()),f.name)));
+    const loaded=next.length ? effectBank(next) : null;
+    return ()=>{
+      effects=next;
+      bank=loaded;
+      select.replaceChildren(...effects.map(e=>new Option(e.name)));
+      select.disabled=find('resetEffect').disabled=!bank;
+      fire.disabled=!playing || !bank;
+      document.getElementById('effectCount').textContent=bank?' ('+effects.length+')':'';
+      render();
+    };
+  }
   input.onchange=async()=>{
     const files=Array.from(input.files);
     input.value='';
     if(!files.length) return;
     find('openEffects').disabled=true;
     try {
-      if(files.length>256 || files.some(f=>f.size>65536 || !/\.sfx$/i.test(f.name)))
-        throw Error('Select up to 256 .sfx files of at most 64 KiB each.');
-      const next=await Promise.all(files.map(async f=>parseEffect(new Uint8Array(await f.arrayBuffer()),f.name)));
-      const loaded=effectBank(next);
-      effects=next;
-      bank=loaded;
-      select.replaceChildren(...effects.map(e=>new Option(e.name)));
-      select.disabled=find('resetEffect').disabled=false;
-      fire.disabled=!playing;
-      render();
+      const apply=await prepare(files);
+      apply();
     } catch(error) { status.textContent=error.message; }
     finally { find('openEffects').disabled=false; }
   };
@@ -97,5 +106,5 @@ export function mountEffects(root,getMusic,trigger) {
     fire.disabled=!playing || !bank;
     find('effectSlots').textContent=oneUp?'1UP · SFX disabled':fadeFrames?'BGM fade-in · SFX disabled':slots?.length?'SFX · '+slots.join(' + '):'';
   }
-  return {render,sync};
+  return {render,sync,prepare};
 }

@@ -157,18 +157,27 @@ byId('directory').onchange = byId('file').onchange = async e => {
   let files = [...e.target.files];
   e.target.value = '';
   if (!files.length) return;
-  byId('open').disabled = byId('folder').disabled = true;
+  byId('fromSonic').disabled = byId('open').disabled = byId('folder').disabled = true;
   pause();
   try {
     const entries = [];
     let driverBytes;
     const samples=new Map();
     const driver=path=>/(^|\/)Z80Drv_0925_Final\.bin$/i.test(path);
+    let effectFiles=[];
     if (folder) {
+      // Keep final SFX together. Earlier revisions can use different addresses.
+      const game=files.find(f=>/(^|\/)Sonic The Hedgehog 2\/[^/]+\.sm2$/i.test(f.webkitRelativePath)
+        && isMusic(f.webkitRelativePath));
+      if(game) {
+        const prefix=game.webkitRelativePath.slice(0,-game.name.length);
+        files=files.filter(f=>f.webkitRelativePath.startsWith(prefix));
+      }
+      effectFiles=files.filter(f=>/^(?:[^/]+|.*\/Sonic The Hedgehog 2)\/SFX_Final\/[^/]+\.sfx$/i.test(f.webkitRelativePath));
       files = files.filter(f=>isMusic(f.webkitRelativePath) || driver(f.name) || sampleId(f.webkitRelativePath));
       files.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
     }
-    if (files.reduce((n,f)=>n+f.size,0)>16*1024*1024) throw Error('Select up to 16 MiB.');
+    if ([...files,...effectFiles].reduce((n,f)=>n+f.size,0)>16*1024*1024) throw Error('Select up to 16 MiB.');
     for (const file of files) {
       if (/\.zip$/i.test(file.name)) {
         const items = await readZipEntries(new Uint8Array(await file.arrayBuffer()),crc32);
@@ -205,11 +214,13 @@ byId('directory').onchange = byId('file').onchange = async e => {
       Object.assign(entry,{psg,dac,dacInfo,initialTL:driverBytes?.slice(0,4)});
       if(driverBytes) entry.musicId=musicCommand(driverBytes,entry.path);
     }
+    const applyEffects=folder ? await effects.prepare(effectFiles.sort((a,b)=>a.name.localeCompare(b.name))) : null;
     if(sources.slice(1).some(s=>s.modified) && !confirm('Replace all imported and new projects, including edits?')) return;
+    applyEffects?.();
     sources.splice(1,Infinity,...entries);
     list(1);
   } catch (error) { showError(error); }
-  finally { byId('open').disabled = byId('folder').disabled = false; }
+  finally { byId('fromSonic').disabled = byId('open').disabled = byId('folder').disabled = false; }
 };
 songs.onchange = () => { address.value = sources[songs.selectedIndex].address ?? ''; load(); };
 byId('load').onclick = load;
@@ -449,7 +460,15 @@ function addProject(path,project) {
   list(sources.length-1);
 }
 const templates=byId('templates');
-byId('newProject').onclick=()=>templates.showModal();
+function showTemplates(show) {
+  byId('projectChoices').hidden=show;
+  byId('templateChoices').hidden=!show;
+  if(templates.open) (show ? byId('backToChoices') : byId('fromTemplate')).focus();
+}
+byId('newProject').onclick=()=>{ showTemplates(false); templates.showModal(); };
+byId('fromTemplate').onclick=()=>showTemplates(true);
+byId('backToChoices').onclick=()=>showTemplates(false);
+byId('fromSonic').onclick=()=>{ templates.close(); byId('directory').click(); };
 for(const button of templates.querySelectorAll('[data-template]')) {
   button.onclick=()=>{
     templates.close();

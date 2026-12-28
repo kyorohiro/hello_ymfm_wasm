@@ -14,7 +14,17 @@ Serve the repository's docs/ directory over HTTP and open /synth-smps/.
    Opening a regular SM2 collection replaces imported and new projects.
 
 The **☰** menu at the top left groups **New**, **Import** and **Export**.
-Use **New project…** or **＋** beside Project to add a song.
+Choose **New project…** or **＋** beside Project.
+
+- **Sonic 2 · Open SMPS folder…** opens your local `Sonic The Hedgehog 2`
+  folder with extracted `.sm2` songs. Select a song in **Project** and inspect
+  its commands in **Sequence** and FM voices in **Files**. Include
+  `Z80Drv_0925_Final.bin` for PSG envelopes, the seven `DAC/DAC_8x.bin`
+  files with that driver for drums, and `SFX_Final/*.sfx` for **SFX**.
+  Opening a song folder replaces the imported collection and SFX bank.
+  Save edits first. No game files are bundled.
+- **Template** adds a new song using one of the three starting points below.
+
 Import SFX files opens the SFX view. Export operates on the selected project.
 
 Right-click a Files entry or focus it and press **Shift+F10**. Choose Open,
@@ -37,7 +47,7 @@ Lanterns and Empty include 13 PSG envelopes and three synthesized samples
 Use **Save Project ZIP** to keep these banks with the sequence.
 
 **Open .sm2 / ZIP / driver…** opens a song in the same workspace.
-Use **Open folder…** to include the PSG driver data and DAC samples.
+The **Open Sonic 2 / SM2 folder…** menu item opens the same folder picker.
 Switch songs with the selector at the top. **Play** uses the last applied
 data. **Stop** rewinds. You can switch tabs while listening.
 
@@ -213,8 +223,9 @@ Leaving the editor stops the preview. **Apply** updates the project voice.
 
 ## Inspect sound effects
 
-Select **SFX → Open .sfx files…** and select the files in your local
-`SFX_Final` folder together. The effect selector is independent of the
+Opening the game folder loads `SFX_Final` automatically. To load effects
+separately, choose **SFX → Open .sfx files…** and select the files together.
+A single-song Project ZIP does not include this bank. The effect selector is independent of the
 music project. **In BGM** compares hardware slots with the selected song
 header. It does not indicate whether a note is sounding. **Source** names
 the file containing the entry point. A different name indicates shared code.

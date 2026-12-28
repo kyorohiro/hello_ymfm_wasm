@@ -40,6 +40,14 @@ for (const engine of [chromium,webkit]) {
     assert.match(await page.inputValue('#editor'),/NOTE C3/);
     assert.match(await page.textContent('#soundLinks'),/VOICE \$00 → fm\/00.hex/);
     const initial=await page.inputValue('#editor');
+    for(const tab of ['effects','chip','monitor','mixer','setting','reference','keyboard','code']) {
+      await page.click('#'+tab);
+      assert.ok(await page.isHidden('#sequenceView'),tab+' must hide Sequence');
+      assert.equal(await page.locator('#content > section:visible').count(),1,tab);
+    }
+    await page.click('#project');
+    assert.ok(await page.isVisible('#editor'));
+    assert.equal(await page.inputValue('#editor'),initial);
     assert.equal(await page.inputValue('#guide select'),'FM1');
     const fileMenu=page.locator('#spuFileContextMenu');
     const fmFile=page.locator('[data-file-path="fm/00.hex"]');
@@ -169,6 +177,8 @@ for (const engine of [chromium,webkit]) {
     await page.waitForFunction(()=>document.querySelector('#songs').options.length===3);
     assert.equal(await page.locator('#songs option').count(),3);
     await page.click('#inspect');
+    assert.ok(await page.isHidden('#projectPanel'));
+    assert.ok(await page.isVisible('#inspection'));
     for(let i=0;i<10;i++) await page.click('#step');
     assert.ok(await page.isDisabled('#step'));
     await page.click('#reset');
@@ -220,7 +230,10 @@ for (const engine of [chromium,webkit]) {
     await page.selectOption('#songs',{index:0});
     await page.waitForSelector('#play:disabled:has-text("Play")');
     if (process.argv[2]) {
-      await page.setInputFiles('#directory',process.argv[2]);
+      await page.click('#newProject');
+      const chooser=page.waitForEvent('filechooser');
+      await page.click('#fromSonic');
+      await (await chooser).setFiles(process.argv[2]);
       await page.waitForFunction(()=>document.querySelector('#songs').length===32 || document.querySelector('#status').textContent);
       assert.equal(await page.textContent('#status'),'');
       const oneUp=await page.locator('#songs option').evaluateAll(options=>options.findIndex(o=>o.text.includes('2-15 ')));
@@ -250,8 +263,7 @@ for (const engine of [chromium,webkit]) {
       await page.waitForSelector('#editor');
       assert.equal(await page.textContent('#play'),'Pause');
       await page.click('#effects');
-      const dir=process.argv[2]+'/SFX_Final/';
-      await page.setInputFiles('#sfxFiles',Array.from({length:81},(_,i)=>dir+(160+i).toString(16).toUpperCase()+'.sfx'));
+      assert.equal(await page.locator('#effect option').count(),81);
       await page.selectOption('#effect',{label:'EC.sfx'});
       // Send both requests before the next audio render.
       const result=await page.evaluate(()=>{
@@ -320,14 +332,21 @@ for (const engine of [chromium,webkit]) {
     assert.ok(await page.isHidden('#menuNew'));
     await page.click('#projectMenu summary');
     await page.click('#menuNew');
+    assert.ok(await page.isVisible('#fromSonic'));
+    await page.click('#fromTemplate');
+    assert.ok(await page.isVisible('[data-template="empty"]'));
+    await page.click('#backToChoices');
+    assert.ok(await page.isVisible('#fromSonic'));
     await page.keyboard.press('Escape');
     assert.ok(await page.isHidden('#templates'));
     await page.click('#newProject');
+    await page.click('#fromTemplate');
     await page.click('[data-template="empty"]');
     await page.waitForSelector('#guide');
     assert.doesNotMatch(await page.inputValue('#editor'),/NOTE |DRUM /);
     assert.equal(await page.locator('#tracks button').count(),4);
     await page.click('#newProject');
+    await page.click('#fromTemplate');
     await page.click('[data-template="lanterns"]');
     await page.waitForSelector('#guide');
     assert.match(await page.inputValue('#editor'),/Lanterns/);
@@ -437,6 +456,7 @@ for (const engine of [chromium,webkit]) {
     await page.click('#files button:text-is("dac/81.hex")');
     assert.equal(await page.locator('[data-pads] button').count(),3);
     await page.click('#newProject');
+    await page.click('#fromTemplate');
     await page.click('[data-template="tone"]');
     await page.waitForSelector('#sequenceModes button[aria-pressed=true]:text-is("Source")');
     const source=await page.inputValue('#editor');
@@ -688,6 +708,7 @@ for (const engine of [chromium,webkit]) {
     const ownCode='log("saved, never auto-run");';
     await page.evaluate(text=>monaco.editor.getEditors()[0].setValue(text),ownCode);
     await page.click('#newProject');
+    await page.click('#fromTemplate');
     await page.click('[data-template="empty"]');
     await page.waitForSelector('#guide');
     const beforeImport=await page.inputValue('#songs');
