@@ -312,6 +312,11 @@ The button appears when the project has no effects. Start music and use
 PSG effects need the folder's PSG.lst. The retail SMP folder tested here
 contains no separate effects. They cannot be inferred from the songs.
 Files under `sfx/` are shared across the collection and saved in Project ZIP.
+Use filenames `A0.sfx` through `CF.sfx` to select the corresponding retail
+priority when triggering over BGM. Lower priorities can be skipped even on
+free channels. `B5.sfx` alternates with `CE.sfx` if both are loaded.
+Repeated `A7.sfx` requests are blocked until CLEAR PUSH ($ED).
+Other names bypass ID-based filtering.
 See [format and limitations](SOURCES.md#sonic-1-regular-effects).
 
 ## Inspect sound effects · Sonic 2

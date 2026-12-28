@@ -66,13 +66,21 @@ function volume(p) {
     delta=env[p.index++];
   }
   if(!p.key || (p.hold && p.fill && !p.gate)) return;
+  // Without a PSG envelope, retail bypasses the attenuation clamp.
+  // Addition after the latch OR can even wrap a noise write to $00.
+  if(p.bank.sonic1 && !p.voiceId) {
+    const value=((p.latch|p.volume)+16)&255;
+    p.write(value);
+    if((value&0xf0)===(p.latch|16)) p.level=value&15;
+    return;
+  }
   p.level=attenuation(p.volume,delta);
   p.write(p.latch|16|p.level);
 }
 // Sonic 1 retail reads beyond its 70 periods into the 68000 dispatcher.
-// Only the observed indices are modeled. All five words are nonnegative.
+// Only the observed indices are modeled. All observed words are nonnegative.
 // Store the low ten PSG bits, not a copy of the driver. See SOURCES.md.
-const retailDividers=new Map([[70,69],[75,0],[125,0],[126,922],[127,540]]);
+const retailDividers=new Map([[70,69],[73,763],[75,0],[79,0],[125,0],[126,922],[127,540]]);
 
 export function updatePSG(t,trigger) {
   const p=t.psg;

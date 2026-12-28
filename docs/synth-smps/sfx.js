@@ -67,5 +67,5 @@ export function prepareBank(files,profile) {
     seen.add(name);
     return parseEffect(bytes,name,undefined,profile);
   });
-  return effects.length ? {effects,bank:profile==='sonic1'?{profile}:effectBank(effects)} : null;
+  return effects.length ? {effects,bank:profile==='sonic1'?{profile,ringLeft:effects.find(e=>/^ce\.sfx$/i.test(e.name))}:effectBank(effects)} : null;
 }

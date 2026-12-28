@@ -80,4 +80,5 @@
 - [x] Edit a selected retail song, relocate 68000 branches and save SMP or a single-song Project ZIP.
 - [x] Open retail songs together with shared PSG and DAC banks and restore the active song from ZIP.
 - [x] Read standalone Sonic 1 regular effects, step commands, preview, overlay on music and preserve in Project ZIP (synthetic tests).
-- [ ] Check regular SFX against user-supplied effects and 68000 register traces. Verify dispatch priority, repeat rules and special FM4/PSG3 effects separately.
+- [x] Compare regular SFX, priority and repeat rules with the Japanese 68000 driver. [2,504 cases](SOURCES.md#sonic-1-regular-effects).
+- [ ] Check special $D0 FM4/PSG3 behavior, including regular effect interruption and restoration.

@@ -65,7 +65,8 @@ void M68k_Reset_Callback(void*) { fail(); }
 
 int main(int argc,char** argv) {
     busTrace=argc==4 && !std::strcmp(argv[3],"--bus");
-    if ((!busTrace && argc!=3) || fread(rom,1,sizeof rom,stdin)!=sizeof rom ||
+    const bool effects=argc>=5 && !std::strcmp(argv[3],"--sfx");
+    if ((!busTrace && !effects && argc!=3) || fread(rom,1,sizeof rom,stdin)!=sizeof rom ||
         crc32(0,rom,sizeof rom)!=0xafe05eee) return 1;
     int id=atoi(argv[1]), frames=atoi(argv[2]);
     if (id<1 || id>19 || frames<1 || frames>7200) return 1;
@@ -75,6 +76,13 @@ int main(int argc,char** argv) {
     ram[0xf009]=0x80+id;
     // First call loads the song and returns before track updates.
     for (int frame=-1;frame<frames;frame++) {
+        if (effects && frame>=0) {
+            for(int j=4;j<argc;j++) {
+                unsigned at,code;
+                if(std::sscanf(argv[j],"%u:%x",&at,&code)!=2 || code<0xa0 || code>0xcf) return 1;
+                if(at==unsigned(frame+1)) ram[0xf00a]=code;
+            }
+        }
         unsigned cycles=0;
         recording=frame>=0;
         cpu.m68k_set_reg(M68K_REG_SP,0xffe000);

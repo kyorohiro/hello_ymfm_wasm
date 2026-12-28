@@ -234,6 +234,7 @@ function updateTrack(clock,track,carry,song,write) {
     if (clock.dac && track.label==='DAC' && op===0xe0) write(0xb6,raw[1],1);
     if (track.fm) commandFM(song,track,row,write);
     if (track.psg) commandPSG(track.psg,row);
+    if (op===0xed && song.profile==='sonic1') clock.pushPlaying=false;
     if (op === 0xe4) {
       clock.ended = true;
       clock.restore = true;
@@ -278,21 +279,31 @@ export function queueEffect(clock,effect,bank,slot=clock.requests.indexOf(null),
   return slot;
 }
 
+// Only regular 68000 effects named with a retail ID enter priority arbitration.
+function sonic1Priority(id) {
+  if(id===0xa0) return 0x80; // does not replace the stored priority
+  if(id===0xbf) return 0x7f;
+  if(id===0xaa) return 0x68;
+  if([0xae,0xb1,0xb3,0xc0].includes(id)) return 0x60;
+  if(id>=0xa0 && id<=0xcf) return 0x70;
+}
+
 // One host request before the next interrupt. Priority is global across slots.
 export function triggerEffect(clock,effect,bank) {
   if(clock.ended) throw Error('Start music before triggering an effect.');
   if(clock.oneUp || clock.fadeFrames) return null;
   const sonic1=clock.song.profile==='sonic1';
   if(sonic1!==(effect.profile==='sonic1')) throw Error('SFX driver mismatch.');
-  const match=!sonic1 && /^([a-f][0-9a-f])(?:\.[0-9a-f]{4})?\.sfx$/i.exec(effect.name);
+  const match=sonic1 ? /^([a-c][0-9a-f])\.sfx$/i.exec(effect.name) : /^([a-f][0-9a-f])(?:\.[0-9a-f]{4})?\.sfx$/i.exec(effect.name);
   const id=match && parseInt(match[1],16);
-  const priority=clock.song.psg?.sfxPriority?.[id-0xa0];
+  const priority=sonic1 ? sonic1Priority(id) : clock.song.psg?.sfxPriority?.[id-0xa0];
   if(priority<clock.sfxPriority) return null;
   if(id===0xda && clock.skipGloop) {
     clock.skipGloop=false;
     if(priority<128) clock.sfxPriority=priority;
     return null;
   }
+  if(sonic1 && id===0xa7 && clock.pushPlaying) return null;
   const spin=id===0xe0 && clock.frame<clock.spinUntil ? Math.min(11,clock.spinOffset+1) : 0;
   const ring=bank.ringLeft && id===0xb5;
   if(ring && !clock.ringRight) effect=bank.ringLeft;
@@ -300,6 +311,7 @@ export function triggerEffect(clock,effect,bank) {
   const tracks=effect.tracks.map(t=>{
     if(spin) t={...t,transpose:(t.transpose+spin)<<24>>24};
     const fm=initFM(t,sonic1);
+    if(fm) fm.effect=true;
     if(fm && !clock.write) throw Error('FM output unavailable.');
     if(!fm && (!clock.song.psg || !clock.writePSG))
       throw Error(sonic1?'Open the Sonic 1 folder with PSG.lst for PSG effects.':'Open the music with Z80Drv_0925_Final.bin for PSG effects.');
@@ -322,6 +334,7 @@ export function triggerEffect(clock,effect,bank) {
     return {...cursor(t),channel:t.channel,song,fm,psg,divider:effect.divider,wait:1,saved:0,event:null};
   });
   if(priority<128) clock.sfxPriority=priority;
+  if(sonic1 && id===0xa7) clock.pushPlaying=true;
   if(id===0xda) clock.skipGloop=true;
   if(id===0xe0) {
     clock.spinUntil=clock.frame+60;

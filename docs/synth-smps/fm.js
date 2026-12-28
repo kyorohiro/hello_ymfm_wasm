@@ -24,16 +24,20 @@ function output(t,base,value,write) {
 }
 // Native voice byte order, expressed as YM2612 register slot indices.
 const z80Slots=[0,1,2,3], m68kSlots=[0,2,1,3];
+// Retail SendVoiceTL uses the global RAM base for the SFX voice
+// pointer. With a cleared pointer, voice 0 reads vector bytes 21–24.
+const retailEffectTL=[0,3,242,0];
 function levels(t,write,loading=false) {
   const f=t.fm;
   if (!f.voice) return;
   // Register order is OP1, OP3, OP2, OP4. Only output slots follow volume.
+  const vectorTL=f.sonic1 && f.effect && !loading && f.voiceId===0;
   const algorithm=f.voice[0]&7;
   const mask=algorithm<4 ? 8 : algorithm===4 ? 12 : algorithm===7 ? 15 : 14;
   const slots=f.sonic1?m68kSlots:z80Slots;
   for(let i=0;i<4;i++) {
     const slot=slots[i],carrier=mask&(1<<slot);
-    const value=f.voice[21+i]+(carrier?f.volume:0);
+    const value=(vectorTL?retailEffectTL[i]:f.voice[21+i])+(carrier?f.volume:0);
     if(f.sonic1 && !loading && (!carrier || value>255)) continue;
     output(t,0x40+4*slot,value,write);
   }
@@ -110,7 +114,11 @@ export function updateFM(t,write,trigger) {
       return;
     }
     // Duration-only rows bypass FMSetFreq, even after a transpose.
-    if (!(f.sonic1 && t.last?.op<128)) f.pitch=pitchWord((t.event-128+f.transpose)&127);
+    if (!(f.sonic1 && t.last?.op<128)) {
+      const index=(t.event-128+f.transpose)&127;
+      // Index 96 reads the word immediately after the retail FM table.
+      f.pitch=f.sonic1 && index===96 ? 0x532d : pitchWord(index);
+    }
     if (!f.sonic1 && !f.hold) {
       f.bend=0;
       restartMod(f);

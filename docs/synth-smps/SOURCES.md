@@ -668,65 +668,39 @@ The local retail folder had no standalone .sfx files. Run
 `node --test docs/synth-smps/sonic1.test.mjs` for generated two-track
 fixtures, separate address spaces, slot release, branch and ZIP checks.
 The FM3 test sound uses the project's synthetic FM probe. The browser test
-checks import, stepping, preview and collection scope. Actual game effects,
-priority arbitration, special effects, ring alternation, push suppression
-and exact write timing have not been verified. File names do not select
-Sonic 2 dispatch rules in a Sonic 1 project.
+checks import, stepping, preview and collection scope.
 
-## Sonic 1 adjacent PSG reads
+For the Japanese ROM, build the helper below and run:
 
-The retail layout in Sonic Retro's s1disasm AS revision
-`8fb2443cb65388f7db07bd476db2fae8114a2a78` places the 70-word
-[period table and command dispatcher](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2056-L2130)
-next to each other. [Note lookup and output](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1844-L1912)
-use a seven-bit index, so a transposed note can read beyond the table.
-Duration-only events reuse the previous frequency. Read a big-endian word
-at $729CE + 2 × index. All five observed words have a clear sign bit.
-Only the low ten bits affect the emitted tone after adding detune and
-modulation. Zero here is a divider code and still produces both writes.
+```sh
+node scripts/check_smps_sonic1_sfx.mjs "<retail SMP folder>" "<single ROM zip>" /tmp/smps68k
+```
 
-| Index | Address | Source of value | Divider before detune | Triggers |
-|---|---|---|---:|---:|
-| 70 | $72A5A | First instruction of CoordFlag | 69 | 16 |
-| 75 | $72A64 | First word of E0 branch | 0 | 3 |
-| 125 | $72AC8 | First word of F9 branch | 0 | 4 |
-| 126 | $72ACA | F9 relative displacement | 922 | 4 |
-| 127 | $72ACC | First instruction of cfPanningAMSFMS | 540 | 4 |
+The checker reads 48 regular effects in memory from the pointer table at
+$78B44. The special pointer at $78C04 only bounds the last effect.
+One request enters $FFF00A before each scheduled update. Each trial compares
+360 frames of ordered YM2612 and PSG writes, including empty frames.
 
-For 126 subtract $72ACA from the [F9 handler address $72E64](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2619-L2626).
-Checked the inferred instruction encodings and branch destinations with
-[Capstone 5.0.6](https://pypi.org/project/capstone/5.0.6/) in M68K 000 mode
-as a one-off development check. No decoder dependency or driver binary
-is shipped. This is a static derivation for this layout only. A different
-build may move the handler. The later 68000 comparison below covers these triggers.
+- IDs $81, $82 and $86 each received every single effect at frame 30.
+- $81 also received every ordered pair on frames 30 and 31. The other
+  two tracks used all pairs of $A0, $A1, $AA, $AE and $BF.
+- Each track received separate $A7 and $B5 repeat tests at 30, 31, 80 and 170.
 
-Run `node scripts/check_smps_sonic1.mjs "<retail folder>" --check-retail`
-with PSG.lst. In 83,535 frames across 19 files, 03 and 11 used PSG3
-noise (19 triggers), 05 and 11 used PSG1 (12 triggers). Counts include
-two duration reuses at index 75. Skipped triggers fell from 31 to zero,
-and PSG writes rose to 101,394 including initialization and volume updates.
-The optional check locks these counts for this corpus. Unobserved indices
-outside the normal table still mute and increment the skipped count.
+All 2,504 trials matched (4,217,944 writes including music). This checks
+frame boundaries, values and order, excluding within-frame timing, PCM
+output, multiple requests within one frame and the special $D0 path.
 
-## Sonic 1 modulation and key timing
-
-Sonic Retro contributors, s1disasm AS, retail path. See
-[FM event dispatch and modulation](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L349-L551),
-[FM key control](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1668-L1698),
-[PSG update and volume](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1813-L1987)
-and [F0 setup](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2471-L2487).
-
-- A duration alone reuses the stored frequency. Detune applies at output.
-  Hold skips FM key-off and counter reload, but the note still writes key-on.
-  Explicit F0 clears the accumulated offset even on a held row.
-- A normal rest reloads enabled modulation. The gate expiry frame skips the
-  modulation step. Further frames can write FM pitch without a new key-on.
-  PSG advances modulation and the envelope cursor but suppresses output at rest.
-- Run `node --test docs/synth-smps/sonic1.test.mjs` for synthetic frame
-  traces. The retail check above counts one pitch update per A0–A2 write
-  across both ports. The corrected clock yields 70,922 pitch updates, including
-  19,367 during key-off outside event frames. Key-off does not imply silence
-  during release. The independent comparison below counts both pitch bytes.
+- [Priorities](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L123-L139) and [queue](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L637-L672).
+  $A0 passes without replacing priority. $BF uses $7F, $AA uses $68,
+  $AE/$B1/$B3/$C0 use $60 and the rest use $70. Equal priority can replace.
+  See dispatch above for ring alternation and [CLEAR PUSH](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2282).
+- [FM level updates](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2383-L2436) use a different pointer after voice
+  load. For regular SFX voice zero with cleared RAM, the carrier calculation
+  uses offsets 21–24 from address zero. Only that case is modeled.
+- [FM pitch](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L397-L407) index 96 reads $532D beyond the table.
+  [PSG pitch](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1859-L1887) indices 73 and 79 yield ten-bit values
+  763 and 0. [Raw PSG volume](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1924-L1987) without an envelope adds
+  $10 after combining latch and volume, allowing byte wraparound.
 
 ## Sonic 1 retail 68000 comparison
 

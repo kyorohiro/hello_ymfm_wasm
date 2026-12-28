@@ -390,3 +390,53 @@ test('Sonic 1 music pauses the DAC clock once per update, including idle poll ti
   assert.deepEqual(writes,[first,next]);
   assert.equal(d.pauseCycles,0);
 });
+
+test('68000 regular SFX arbitrate by ID, alternate rings and clear push suppression on ED',()=>{
+  const files=['bf','ae','a0','b5','ce','a7'].map(id=>({
+    name:id+'.sfx',bytes:Uint8Array.of(0,0,1,1,128,2,0,10,0,0,0x80,2,0xed,0xf2)
+  }));
+  const {effects,bank}=prepareBank(files,'sonic1');
+  const clock=startClock(parseSonic1(sonic1Probe()),()=>{});
+  advance(clock);
+  const play=i=>triggerEffect(clock,effects[i],bank);
+  assert.equal(play(0),'bf.sfx');
+  assert.equal(play(1),null);
+  assert.equal(play(2),'a0.sfx');
+  assert.equal(clock.sfxPriority,0x7f);
+  for(let i=0;i<3;i++) advance(clock);
+  assert.equal(clock.sfxPriority,0);
+  assert.equal(play(3),'ce.sfx');
+  assert.equal(play(3),'b5.sfx');
+  assert.equal(play(5),'a7.sfx');
+  assert.equal(play(5),null);
+  for(let i=0;i<3;i++) advance(clock);
+  assert.equal(play(5),'a7.sfx');
+});
+
+test('68000 raw noise attenuation wraps and exceptional PSG indices retain ten bits',()=>{
+  for(const [index,expected] of [[73,[203,47,0]],[79,[192,0,0]]]) {
+    const writes=[];
+    const t={label:'PSG3',transpose:0,volume:16,envelope:0,event:129+index};
+    t.psg=initPSG(t,{sonic1:true,periods:[]},v=>writes.push(v));
+    t.psg.latch=224;
+    updatePSG(t,true);
+    assert.deepEqual(writes,expected);
+  }
+});
+
+test('68000 FM effect loads its own TL, then applies retail voice-zero update behavior',()=>{
+  const voice=new Uint8Array(25);
+  voice[0]=7;
+  voice.fill(12,21);
+  const bytes=Uint8Array.of(0,17,1,1,128,2,0,10,0,0,0xef,0,0xe6,1,0xe0,1,0xf2,...voice);
+  const {effects,bank}=prepareBank([{name:'test.sfx',bytes}],'sonic1');
+  const tl=[];
+  const clock=startClock(parseSonic1(sonic1Probe()),(r,v,p)=>{
+    if(p===0 && r>=0x40 && r<=0x4f && r%4===2) tl.push(v);
+  });
+  advance(clock);
+  tl.length=0;
+  queueEffect(clock,effects[0],bank);
+  advance(clock);
+  assert.deepEqual(tl,[12,12,12,12,1,4,243,1]);
+});
