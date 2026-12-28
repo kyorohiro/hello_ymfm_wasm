@@ -175,8 +175,14 @@ sounds. The 17 drum events can reuse sounds with different speeds.
 The waveform shows unsigned 8-bit PCM. Changing Delay changes duration
 and pitch together and leaves the decoded sample intact.
 
-**Play sample** auditions the draft through YM2612 using the monitor
-volume. Drag Delay during playback to change the speed of upcoming
+**Play sample** plays the assigned draft from the beginning through
+YM2612 at the current mixer and master levels. Use **Compare** or press
+**1–7** to audition samples $81–$87 at the draft delay without changing
+the assignment. Click the displayed waveform to start at that position.
+The playhead and sample counter follow playback. **Stop** or **Esc**
+returns the display to the assigned sample.
+
+Drag Delay during playback to change the speed of upcoming
 audio. Lower values are faster. The rate and duration are nominal
 because the solo preview skips music interrupts. **Hex** shares the
 same draft, with the sample ID first and the delay byte second.

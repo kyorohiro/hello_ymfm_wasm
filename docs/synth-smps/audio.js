@@ -25,9 +25,12 @@ export function renderFrame(clock,chip,psg,{fm=1,psg:level=1}={}) {
 }
 
 // Direct drum audition uses the same YM2612 writes without music IRQ pauses.
-export function startDrum(key,sample,write) {
+export function startDrum(key,sample,write,offset=0) {
+  if(!Number.isInteger(offset) || offset<0 || offset>=sample.pcm.length)
+    throw Error('Invalid DAC preview offset.');
   const dac=initDAC({tracks:[{label:'DAC'}],dac:new Map([[key,sample]])},write);
   triggerDAC(dac,key);
+  dac.index=offset;
   return {dac,ended:false};
 }
 
@@ -66,10 +69,12 @@ export function audition(song,volume,display,finish,drum=null,mix) {
       const now=ctx.currentTime;
       let visible;
       while(queue.length && queue[0].time<=now) visible=queue.shift();
-      if(visible) display(visible.snapshot);
+      if(visible) display?.(visible.snapshot);
       if(clock.ended && now>=next) return finish();
       next=Math.max(next,now+0.005);
-      while(!clock.ended && next<now+0.12) {
+      while(!clock.ended && next<now+(drum?0.045:0.12)) {
+        // Match the playhead to audible buffers, not the render-ahead cursor.
+        if(drum) queue.push({time:next,snapshot:clock.dac.index});
         samples=0;
         const {left,right}=drum?renderDrum(clock,chip):renderFrame(clock,chip,psg,mix);
         const buffer=ctx.createBuffer(2,left.length,chip.sampleRate());
@@ -113,7 +118,7 @@ export function audition(song,volume,display,finish,drum=null,mix) {
       log(port,reg,value);
       chip.writeRegister(reg,value,port);
     };
-    clock=drum ? startDrum(drum.key,drum.sample,write)
+    clock=drum ? startDrum(drum.key,drum.sample,write,drum.offset)
       : startClock(song,write,psg ? value=>{ log(2,0,value); psg.write(value); } : null);
     timer=setInterval(pump,16);
     pump();

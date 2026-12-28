@@ -11,7 +11,9 @@ import {exportProject} from '../docs/synth-smps/project_zip.js';
 
 const tone=parseSong(fmProbe());
 tone.psg={periods:Array(70).fill(254),envelopes:[null,...Array.from({length:13},()=>Uint8Array.of(4,5,6))]};
-const testProject=createProject(tone);
+const samples=new Map([129,130].map(id=>[id,Uint8Array.from({length:4096},(_,i)=>128+(i%16-8)*id/32)]));
+tone.dac=new Map(Array.from({length:17},(_,i)=>[129+i,{id:129,delay:255,pcm:samples.get(129)}]));
+const testProject=createProject(tone,samples);
 testProject.selected='psg/01.hex';
 const zip = createStoredZipBytes([
   {name:'test/demo.0000.sm2',data:probe},
@@ -446,6 +448,28 @@ for (const engine of [chromium,webkit]) {
     await page.click('#files button:text-is("fm/00.hex")');
     await page.waitForSelector('#voicePanel [data-keys]');
     assert.equal(await page.locator('[data-keys]').count(),1);
+    await page.click('#files button:text-is("dac/81.hex")');
+    assert.equal(await page.locator('[data-pads] button').count(),2);
+    const drumText=await page.inputValue('#editor');
+    await page.keyboard.press('2');
+    await page.waitForFunction(()=>/\$82 · [1-9]/.test(document.querySelector('[data-position]').textContent));
+    assert.equal(await page.inputValue('#dacPanel select'),'129');
+    assert.equal(await page.inputValue('#editor'),drumText);
+    await page.click('[data-wave]');
+    await page.waitForFunction(()=>parseFloat(document.querySelector('[data-head]').style.left)>=49);
+    assert.match(await page.textContent('[data-position]'),/^\$82/);
+    await page.keyboard.press('Escape');
+    assert.ok(await page.isHidden('[data-head]'));
+    await page.selectOption('#dacPanel select','130');
+    assert.equal(await page.inputValue('#editor'),'82 FF');
+    await page.click('[data-pads] button:first-child');
+    await page.click('#inspect');
+    assert.ok(await page.isDisabled('#dacPanel [data-stop]'));
+    await page.click('#edit');
+    await page.keyboard.press('1');
+    await page.waitForSelector('[data-head]:visible');
+    await page.click('#dacPanel [data-stop]');
+    assert.equal(await page.inputValue('#editor'),'82 FF');
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'passed');
   } finally { await browser.close(); }

@@ -258,7 +258,6 @@ play.onclick=async()=>{
 };
 function pause() {
   disposeEditor?.stop?.();
-  if(!byId('dacPanel').hidden) disposeEditor?.();
   if(player) {
     stopAudio();
     clock=startClock(song);
@@ -359,7 +358,6 @@ const views={project:'sequenceView',effects:'effectPanel',chip:'chipPanel',monit
   mixer:'mixerPanel',setting:'settingPanel',reference:'referencePanel'};
 function showView(id) {
   if(id!=='project') disposeEditor?.stop?.();
-  if(id!=='project' && !byId('dacPanel').hidden) disposeEditor?.();
   for(const [tab,panel] of Object.entries(views)) {
     byId(panel).hidden=id!==tab || (tab==='project' && !clock);
     byId(tab).setAttribute('aria-pressed',String(id===tab));
@@ -627,7 +625,7 @@ function openProject() {
           ? 'PSG_ENV $'+path.slice(4,6)+' · one step per driver update · shared by all tracks using this envelope'
           : 'Drag values or use − / +. Select OP1–OP4 to edit its envelope guide. Apply to update the voice.';
         disposeEditor=dac
-          ? mountDrum(panel,draft,onDraft,{key:parseInt(path.slice(4,6),16),samples:project.samples,volume,showError})
+          ? mountDrum(panel,draft,onDraft,{key:parseInt(path.slice(4,6),16),samples:project.samples,volume,mix,showError})
           : psg?mountEnvelope(panel,draft,onDraft,{volume,mix,showError,periods:song.psg.periods})
           : mountVoice(panel,draft,onDraft,{volume,mix,showError});
       }

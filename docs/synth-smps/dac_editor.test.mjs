@@ -56,3 +56,16 @@ test('solo playback sends the PCM bytes once at the selected uninterrupted rate'
       [Math.ceil(i*rate*dacCycles(delay)/dacClock),value]));
   }
 });
+
+test('waveform audition starts at the requested byte without modifying the mapping',()=>{
+  const sample={pcm,delay:10}, writes=[];
+  const start=offset=>startDrum(129,sample,(r,v)=>{if(r===0x2a) writes.push(v);},offset);
+  for(const invalid of [-1,0.5,pcm.length]) assert.throws(()=>start(invalid),/offset/);
+  const clock=start(495);
+  const buffer=new Float32Array(1000);
+  renderDrum(clock,{sampleRate:()=>53267,generateStereoView:()=>({left:buffer,right:buffer})});
+  assert.deepEqual(writes,[128,...pcm.slice(495)]);
+  assert.ok(clock.ended);
+  assert.equal(start().dac.index,0);
+  assert.equal(sample.pcm,pcm);
+});

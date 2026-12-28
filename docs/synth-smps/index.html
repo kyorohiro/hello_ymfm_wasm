@@ -119,7 +119,13 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #psgPanel svg{width:100%;height:180px;background:#101820;touch-action:none;cursor:ns-resize;overflow:visible}
 #psgPanel [data-info]{font:14px monospace;color:#81dacb}
 #psgPanel [data-error]{color:#ffc079}
-#dacPanel canvas{display:block;width:100%;height:160px;background:#101820;border-radius:6px;margin:12px 0}
+#dacPanel canvas{display:block;width:100%;height:160px;background:#101820;border-radius:6px;cursor:crosshair}
+#dacPanel .wave{position:relative;margin:10px 0}
+#dacPanel [data-head]{position:absolute;top:0;bottom:0;width:2px;background:#ffc079;pointer-events:none}
+#dacPanel [data-pads]{display:flex;gap:4px;flex-wrap:wrap}
+#dacPanel [data-pads] button{font:14px monospace}
+#dacPanel [data-position]{position:absolute;top:4px;right:6px;color:#ffc079;background:#101820da;pointer-events:none}
+#dacPanel [data-rate]{font-variant-numeric:tabular-nums}
 #dacPanel select{min-width:5em}
 #dacPanel input{flex:1;min-width:80px;accent-color:#81dacb}
 #dacPanel output{font:14px monospace;color:#81dacb}
@@ -162,7 +168,9 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <button data-preview>Play sample</button><button data-stop>Stop</button>
 <output data-rate></output>
 </div>
-<canvas data-wave width="1024" height="160" aria-label="Decoded unsigned 8-bit DAC waveform"></canvas>
+<div class="line"><span>Compare</span><div data-pads role="group" aria-label="Try samples without assigning"></div>
+</div>
+<div class="wave"><canvas data-wave width="1024" height="160" aria-label="Decoded unsigned 8-bit DAC waveform"></canvas><span data-head hidden></span><span data-position></span></div>
 <div class="line">
 <label for="dacDelay">Delay</label>
 <output data-delay-value for="dacDelay"></output>
@@ -170,7 +178,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <input id="dacDelay" data-delay type="range" min="1" max="255">
 <button data-slower aria-label="Increase delay">+</button>
 </div>
-<p>Lower delay plays faster. Rate and duration assume uninterrupted DAC writes. Sequence updates can slow playback.</p>
+<p>Press 1–7 to compare samples without changing Sample ID. Click the waveform to play from that point. Lower delay plays faster.</p>
 </div>
 <div id="psgPanel" hidden>
 <div class="line">
