@@ -79,7 +79,7 @@ int main(int argc,char** argv) {
         if (effects && frame>=0) {
             for(int j=4;j<argc;j++) {
                 unsigned at,code;
-                if(std::sscanf(argv[j],"%u:%x",&at,&code)!=2 || code<0xa0 || code>0xcf) return 1;
+                if(std::sscanf(argv[j],"%u:%x",&at,&code)!=2 || code<0xa0 || code>0xd0) return 1;
                 if(at==unsigned(frame+1)) ram[0xf00a]=code;
             }
         }

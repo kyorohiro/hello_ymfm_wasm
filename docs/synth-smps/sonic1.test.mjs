@@ -440,3 +440,31 @@ test('68000 FM effect loads its own TL, then applies retail voice-zero update be
   advance(clock);
   assert.deepEqual(tl,[12,12,12,12,1,4,243,1]);
 });
+
+test('D0 advances behind FM4 effects and restores the correct voice in either end order',()=>{
+  function fixture(name,algorithm,duration,stop) {
+    const voice=new Uint8Array(25);
+    voice[0]=algorithm;
+    return {name,bytes:Uint8Array.of(0,15,1,1,128,4,0,10,0,0,0xef,0,128,duration,stop,...voice)};
+  }
+  for(const length of [1,5]) {
+    const {effects,bank}=prepareBank([fixture('D0.sfx',3,4,0xee),fixture('BF.sfx',5,length,0xf2)],'sonic1');
+    const song=parseSonic1(sonic1Probe());
+    song.tracks.find(t=>t.label==='FM1').label='FM4';
+    const voices=[];
+    const clock=startClock(song,(r,v,p)=>{if(p===1 && r===0xb0) voices.push(v);});
+    advance(clock);
+    advance(clock);
+    const bgm=clock.tracks.find(t=>t.label==='FM4').fm.voice[0];
+    voices.length=0;
+    queueEffect(clock,effects[0],bank);
+    advance(clock);
+    queueEffect(clock,effects[1],bank);
+    advance(clock);
+    assert.equal(clock.specialFM4.wait,3);
+    for(let i=0;i<5;i++) advance(clock);
+    assert.equal(clock.specialFM4,null);
+    assert.equal(clock.effects.size,0);
+    assert.deepEqual(voices,length===1?[3,5,3,bgm]:[3,5,bgm]);
+  }
+});

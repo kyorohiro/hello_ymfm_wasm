@@ -19,7 +19,7 @@ export function mountEffects(root,getMusic,trigger,onImport,preview,stopPreview)
     const sonic1=getMusic()?.profile==='sonic1';
     find('exampleEffect').hidden=!sonic1 || !!bank;
     find('effectHelp').textContent=sonic1
-      ? 'Step reads one channel silently. Play SFX previews it with the other channels. Trigger over BGM temporarily takes their slots. PSG requires PSG.lst. Priority and special effects are not emulated.'
+      ? 'Step reads one channel silently. Play SFX previews it with the other channels. Trigger over BGM temporarily takes their slots. PSG requires PSG.lst. A0.sfx–CF.sfx use driver priorities. D0.sfx uses the special FM4 slot.'
       : help;
     if(!effect) {
       find('effectHeader').textContent=sonic1?'Open standalone Sonic 1 .sfx files with local offsets and FM voices.':emptyHeader;

@@ -100,7 +100,9 @@ export function audition(song,volume,display,finish,drum=null,mix) {
           key:t.label==='DAC' ? clock.dac?.active : t.fm?.key ?? t.psg?.key,level:t.psg?.level,skipped:t.psg?.skipped,noise:t.psg?.latch===0xe0
         }));
         const {frame,ticks,tempo,accumulator,ended,restore,oneUp,fadeFrames}=clock;
-        queue.push({time:next,snapshot:{chip:monitor.snapshot(),writes:writes.slice(),samples,oneUp,fadeFrames,slots:[...clock.effects.keys()],frame,ticks,tempo,accumulator,ended,restore,tracks}});
+        const slots=[...clock.effects.keys()];
+        if(clock.specialFM4 && !clock.effects.has('FM4')) slots.push('FM4');
+        queue.push({time:next,snapshot:{chip:monitor.snapshot(),writes:writes.slice(),samples,oneUp,fadeFrames,slots,frame,ticks,tempo,accumulator,ended,restore,tracks}});
         next+=buffer.duration;
       }
     } catch(error) { finish(error); }

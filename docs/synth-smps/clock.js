@@ -42,7 +42,7 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
     if(psg) writePSG=value=>{ counters.psgWrites++; psg(value); };
   }
   return {
-    song, write, writePSG, output, counters, effects:new Map(), requests:[null,null,null], sfxPriority:0, oneUp:song.musicId===0x98, fadeFrames:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
+    song, write, writePSG, output, counters, effects:new Map(), specialFM4:null, specialBank:null, requests:[null,null,null], sfxPriority:0, oneUp:song.musicId===0x98, fadeFrames:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
       ...cursor(t), fm:write && initFM(t,sonic1), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
@@ -54,6 +54,8 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
 // a previous song. Call after consuming the music command for this IRQ.
 export function changeEffectMusic(clock,musicId) {
   clock.effects.clear();
+  clock.specialBank=null;
+  clock.specialFM4=null;
   clock.sfxPriority=0;
   clock.muteNoiseSlot=false;
   if(musicId===0x98 && !clock.oneUp) clock.savedRequests=clock.requests.slice();
@@ -184,14 +186,14 @@ export function advance(clock) {
   }
   if (carry) clock.ticks++;
   for(const track of clock.tracks) {
-    const overridden=clock.effects.has(track.label);
+    const overridden=clock.effects.has(track.label) || (track.label==='FM4' && clock.specialFM4);
     if(track.psg) track.psg.write=overridden?silent:clock.writePSG;
     updateTrack(clock,track,carry,clock.song,overridden?silent:clock.write);
     // DAC dispatch has one fewer return address than FM/PSG. F2 pops
     // both addresses and returns from UpdateMusic for this frame.
     if(clock.song.profile==='sonic1' && track.label==='DAC' &&
        track.lastFrame===clock.frame && track.last.op===0xf2) {
-      clock.ended=!clock.requests.some(Boolean) && !clock.effects.size && clock.tracks.every(t=>t.stopped);
+      clock.ended=!clock.requests.some(Boolean) && !clock.effects.size && !clock.specialFM4 && clock.tracks.every(t=>t.stopped);
       return;
     }
     if(clock.restore) {
@@ -206,9 +208,19 @@ export function advance(clock) {
     updateTrack(clock,fx,true,fx.song,clock.write);
     if(fx.stopped) releaseSlot(clock,label);
   }
+  // Special FM4 runs after ordinary effects, even while inaudible.
+  const special=clock.specialFM4;
+  if(special) {
+    const masked=clock.effects.has('FM4');
+    updateTrack(clock,special,true,special.song,masked?silent:clock.write);
+    if(special.stopped) {
+      clock.specialFM4=null;
+      if(!masked) restoreSlot(clock,'FM4');
+    }
+  }
   if(stream && clock.song.profile==='sonic1') stream.pauseCycles=estimateSonic1Hold(clock,carry);
   else if(stream?.active) stream.pauseCycles=estimateDACPause(clock,carry);
-  clock.ended = !clock.requests.some(Boolean) && !clock.effects.size && clock.tracks.every(t=>t.stopped);
+  clock.ended = !clock.requests.some(Boolean) && !clock.effects.size && !clock.specialFM4 && clock.tracks.every(t=>t.stopped);
 }
 
 function updateTrack(clock,track,carry,song,write) {
@@ -232,7 +244,7 @@ function updateTrack(clock,track,carry,song,write) {
     track.last = row;
     track.lastFrame = clock.frame;
     if (clock.dac && track.label==='DAC' && op===0xe0) write(0xb6,raw[1],1);
-    if (track.fm) commandFM(song,track,row,write);
+    if (track.fm) commandFM(song,track,row,write,clock.specialBank);
     if (track.psg) commandPSG(track.psg,row);
     if (op===0xed && song.profile==='sonic1') clock.pushPlaying=false;
     if (op === 0xe4) {
@@ -308,10 +320,13 @@ export function triggerEffect(clock,effect,bank) {
   const ring=bank.ringLeft && id===0xb5;
   if(ring && !clock.ringRight) effect=bank.ringLeft;
   const song=sonic1?effect:{...bank,initialTL:clock.song.initialTL};
+  const special=sonic1 && /^d0\.sfx$/i.test(effect.name);
+  if(special && (effect.tracks.length!==1 || effect.tracks[0].label!=='FM4'))
+    throw Error('D0.sfx requires one FM4 track.');
   const tracks=effect.tracks.map(t=>{
     if(spin) t={...t,transpose:(t.transpose+spin)<<24>>24};
     const fm=initFM(t,sonic1);
-    if(fm) fm.effect=true;
+    if(fm) fm.effect=!special;
     if(fm && !clock.write) throw Error('FM output unavailable.');
     if(!fm && (!clock.song.psg || !clock.writePSG))
       throw Error(sonic1?'Open the Sonic 1 folder with PSG.lst for PSG effects.':'Open the music with Z80Drv_0925_Final.bin for PSG effects.');
@@ -333,6 +348,16 @@ export function triggerEffect(clock,effect,bank) {
     if(sonic1 && psg) psg.latch=t.channel;
     return {...cursor(t),channel:t.channel,song,fm,psg,divider:effect.divider,wait:1,saved:0,event:null};
   });
+  if(special) {
+    clock.specialFM4=tracks[0];
+    clock.specialBank=effect;
+    // Retail uses the last header channel byte ($04) for both PSG writes.
+    if(clock.effects.has('PSG3')) {
+      clock.writePSG(0x1f);
+      clock.writePSG(0x3f);
+    }
+    return effect.name;
+  }
   if(priority<128) clock.sfxPriority=priority;
   if(sonic1 && id===0xa7) clock.pushPlaying=true;
   if(id===0xda) clock.skipGloop=true;
@@ -351,10 +376,14 @@ export function triggerEffect(clock,effect,bank) {
 function releaseSlot(clock,label) {
   clock.sfxPriority=0;
   clock.effects.delete(label);
-  const t=clock.tracks.find(t=>t.label===label);
+  restoreSlot(clock,label);
+}
+
+function restoreSlot(clock,label) {
+  const t=(label==='FM4' && clock.specialFM4) || clock.tracks.find(t=>t.label===label);
   if(t?.fm) {
     t.fm.key=false;
-    if(t.fm.voice) commandFM(clock.song,t,{op:0xef,raw:[0xef,t.fm.voiceId]},clock.write);
+    if(t.fm.voice) commandFM(t.song??clock.song,t,{op:0xef,raw:[0xef,t.fm.voiceId]},clock.write);
   }
   if(t?.psg) {
     t.psg.key=false;

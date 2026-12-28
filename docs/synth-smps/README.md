@@ -316,7 +316,8 @@ Use filenames `A0.sfx` through `CF.sfx` to select the corresponding retail
 priority when triggering over BGM. Lower priorities can be skipped even on
 free channels. `B5.sfx` alternates with `CE.sfx` if both are loaded.
 Repeated `A7.sfx` requests are blocked until CLEAR PUSH ($ED).
-Other names bypass ID-based filtering.
+Use `D0.sfx` for the special FM4 effect. Regular FM4 effects take precedence
+while its timer continues. Other names bypass ID-based filtering.
 See [format and limitations](SOURCES.md#sonic-1-regular-effects).
 
 ## Inspect sound effects · Sonic 2

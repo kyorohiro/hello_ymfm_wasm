@@ -27,17 +27,20 @@ const z80Slots=[0,1,2,3], m68kSlots=[0,2,1,3];
 // Retail SendVoiceTL uses the global RAM base for the SFX voice
 // pointer. With a cleared pointer, voice 0 reads vector bytes 21–24.
 const retailEffectTL=[0,3,242,0];
-function levels(t,write,loading=false) {
+function levels(t,write,loading=false,specialBank) {
   const f=t.fm;
   if (!f.voice) return;
   // Register order is OP1, OP3, OP2, OP4. Only output slots follow volume.
-  const vectorTL=f.sonic1 && f.effect && !loading && f.voiceId===0;
+  // The global offset aliases the special voice pointer, even after D0 ends.
+  let source=f.voice;
+  if(f.sonic1 && f.effect && !loading && f.voiceId===0)
+    source=specialBank?.voice ? readVoice(specialBank,0) : null;
   const algorithm=f.voice[0]&7;
   const mask=algorithm<4 ? 8 : algorithm===4 ? 12 : algorithm===7 ? 15 : 14;
   const slots=f.sonic1?m68kSlots:z80Slots;
   for(let i=0;i<4;i++) {
     const slot=slots[i],carrier=mask&(1<<slot);
-    const value=(vectorTL?retailEffectTL[i]:f.voice[21+i])+(carrier?f.volume:0);
+    const value=(source?source[21+i]:retailEffectTL[i])+(carrier?f.volume:0);
     if(f.sonic1 && !loading && (!carrier || value>255)) continue;
     output(t,0x40+4*slot,value,write);
   }
@@ -68,7 +71,7 @@ export function writeVoice(t,write) {
   output(t,0xb4,f.pan,write);
   if(!f.sonic1) levels(t,write);
 }
-export function commandFM(song,t,row,write) {
+export function commandFM(song,t,row,write,specialBank) {
   const f=t.fm;
   const {op,raw}=row, arg=raw[1];
   switch(op) {
@@ -80,7 +83,7 @@ export function commandFM(song,t,row,write) {
       // Before the first VOICE the retail TL pointer and mask are zero.
       if(!f.voice && song.initialTL) {
         for(let i=0;i<4;i++) output(t,0x40+i*4,song.initialTL[i],write);
-      } else levels(t,write);
+      } else levels(t,write,false,specialBank);
       break;
     case 0xe7: f.hold=true; break;
     case 0xe8: f.fill=f.gate=arg; break;
