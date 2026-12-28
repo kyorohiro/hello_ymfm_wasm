@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {codeEditor} from './code_editor.js';
 import {instruments} from './instruments.js';
 import {createYm2612} from '../js/ym2612.js';
 import {SegaPSG} from '../js/segapsg.js';
@@ -111,15 +112,17 @@ export function mountCode({volume,mix,pause,renderClock}) {
     const s=session;
     s.runtime.apply(editor.value).catch(e=>{if(s===session) report(e.message);});
   };
-  editor.oninput=()=>{project.code=editor.value;};
-  return {stop,get active(){return !!session;},bind(p) {
+  const view=codeEditor(editor,()=>project.files.keys(),
+    apply=>get(apply?'jsApply':'jsRun').click(),()=>{project.code=editor.value;});
+  return {stop,show:view.show,get active(){return !!session;},bind(p) {
     if(project!==p) {
       log.textContent='';
       state.textContent='Idle';
     }
+    const reset=project!==p;
     project=p;
     p.code??=starter;
-    editor.value=p.code;
+    view.set(p.code,reset);
     get('code').disabled=false;
   }};
 }

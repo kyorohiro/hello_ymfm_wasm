@@ -50,6 +50,10 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #guide output{font:13px monospace;color:#81dacb;width:21ch;white-space:nowrap}
 #guide span{flex:1 1 22em;min-width:0;white-space:nowrap;overflow-x:auto;scrollbar-width:none;color:#c0d2df}
 #codePanel:not([hidden]){display:flex;flex-direction:column;flex:1;gap:8px}
+#jsMonaco{flex:1;min-height:300px;min-width:0;overflow:hidden}
+#jsRef dt{color:#81dacb;font-family:monospace;overflow-wrap:anywhere}
+#jsRef dd{margin:3px 0 12px}
+#jsRef a{color:#88ddc8}
 #jsLog{white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto;color:#ffc079;margin:0}
 #jsLog:empty{display:none}
 #editor,#jsSource{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/25px monospace;padding:10px;border:1px solid #576979;border-radius:6px}
@@ -187,22 +191,11 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <nav aria-label="View"><button id="project" aria-pressed="true">Sequence</button><button id="effects">SFX</button><button id="chip">Sound Chip</button><button id="monitor">Monitor</button><button id="mixer">Mixer</button><button id="setting">Setting</button><button id="reference">Reference</button><button id="code" disabled>Code</button><button id="keyboard" disabled>Keyboard</button></nav>
 <section id="codePanel" hidden>
 <div class="line"><button id="jsRun">Run</button><button id="jsApply" disabled>Apply</button><button id="jsStop" disabled>Stop</button><span id="jsState" role="status">Idle</span></div>
-<label for="jsSource">index.js · Only run code you trust</label>
+<div class="line"><label for="jsSource">index.js · Only run code you trust</label><button id="jsHelp">API Reference</button><span id="jsNote" role="status"></span></div>
+<div id="jsMonaco" hidden></div>
 <textarea id="jsSource" spellcheck="false" wrap="off"></textarea>
 <pre id="jsLog"></pre>
-<details><summary>SMPS JavaScript API</summary>
-<p>Run starts fresh using applied project sounds. Apply updates live loops. Use New project → Lanterns for all three banks.</p>
-<pre class="scroll">const smps = await useSoundChip("smps");
-smps.fm.setInstrument(CH1, "fm/00.hex", {attenuation: 4});
-smps.fm.noteOn(CH1, "C4");
-smps.psg.setInstrument(PSG1, "psg/01.hex", {attenuation: 7});
-smps.psg.noteOn(PSG1, "C1");
-smps.dac.play("dac/81.hex");
-await beat(1);
-smps.fm.noteOff(CH1);
-smps.psg.noteOff(PSG1);</pre>
-<p>Use written Sequence octaves. FM uses CH1–CH5 with DAC, CH1–CH6 without it. PSG uses PSG1–PSG3. File IDs can also be numbers such as 0x81.</p>
-</details>
+
 </section>
 <section id="keyboardPanel" hidden>
 <nav aria-label="Keyboard source"><button data-bank="fm">FM</button><button data-bank="psg">PSG</button><button data-bank="dac">DAC</button></nav>
@@ -356,6 +349,42 @@ smps.psg.noteOff(PSG1);</pre>
 <button id="load">Reload</button><p id="header"></p>
 </section>
 <section id="referencePanel" hidden>
+<nav aria-label="Reference topic"><button id="refSequence" aria-pressed="true">Sequence</button><button id="refJS" aria-pressed="false">JavaScript</button></nav>
+<div id="jsRef" hidden>
+<div class="line"><strong>SMPS JavaScript API</strong><button id="copyTypes">Copy types</button><a href="./smps.d.ts" download>Download smps.d.ts</a><span id="copyStatus" role="status"></span></div>
+<p>Open Lanterns for all three banks. Run (Ctrl / Cmd + Enter) starts fresh. Apply (add Shift) replaces live loops. Stop ends playback.</p>
+<strong>Project instruments</strong>
+<p><code>await useSoundChip("smps")</code> returns the client. Call these methods on <code>smps.fm</code> or <code>smps.psg</code>.</p>
+<dl>
+<dt>setInstrument(channel, file, settings?)</dt><dd>Choose an applied voice or envelope for subsequent notes. Inside quotes, press Ctrl+Space to list matching files. PSG ID 0 holds a fixed level.</dd>
+<dt>settings.attenuation</dt><dd>Higher is quieter. FM 0–127, default 0. PSG 0–15, default 7.</dd>
+<dt>settings.mod</dt><dd><code>{ delay: 8, speed: 2, delta: 1, steps: 6 }</code> controls pitch at 60 Hz. Delay and speed count updates, delta changes the FM frequency word or PSG period, steps sets the sweep length. Omit to disable.</dd>
+<dt>noteOn(channel, note) / noteOff(channel)</dt><dd>Start or release a note. Use written names like C4 or MIDI numbers (60 = C4).</dd>
+<dt>smps.dac.play(file)</dt><dd>Trigger one mapped drum. A new hit replaces the current one.</dd>
+</dl>
+<pre class="scroll">const smps = await useSoundChip("smps");
+smps.fm.setInstrument(CH1, "fm/00.hex", {attenuation: 4});
+smps.fm.noteOn(CH1, "C4");
+smps.psg.setInstrument(PSG1, "psg/01.hex", {attenuation: 7});
+smps.psg.noteOn(PSG1, "C1");
+smps.dac.play("dac/81.hex");
+await beat(1);
+smps.fm.noteOff(CH1);
+smps.psg.noteOff(PSG1);</pre>
+<p>Use written Sequence octaves. FM uses CH1–CH5 with DAC, CH1–CH6 without it. PSG uses PSG1–PSG3. File IDs can also be numbers such as 0x81.</p>
+
+<strong>Live loops</strong>
+<pre class="scroll">const smps = await useSoundChip("smps");
+setBpm(120);
+liveLoop("lead", async () => {
+  smps.fm.noteOn(CH1, choose(scale("E3", "minorPentatonic", 2)));
+  await beat(0.75);
+  smps.fm.noteOff(CH1);
+  await beat(0.25);
+});</pre>
+<p>Always await beat or sleep in a loop. Use stopLoop(name) or stopAllLoops() to end loops. log(value) prints in Code.</p>
+</div>
+<div id="sequenceRef">
 <strong>Make your first sound</strong>
 <p>Choose New project → Lanterns to try all three sound sources, or Single FM tone for one note. Press Play, change <code>NOTE C3, 96</code> to <code>NOTE E3, 48</code> and press Apply &amp; play. Select <code>fm/00.hex</code> to edit the sound used by <code>VOICE $00</code>.</p>
 <p>Play uses applied data. Apply updates the selected file. Save Project ZIP keeps drafts and loaded samples for this song. Export SM2 writes the applied sequence and FM voices only.</p>
@@ -366,6 +395,7 @@ smps.psg.noteOff(PSG1);</pre>
 <p>Use ; for comments, $ for hexadecimal and labels for branches. NOTE and REST can reuse the previous duration. In Source, press Ctrl+Space or choose Complete… for commands, notes, sound files and branch labels.</p>
 <table><thead><tr><th>Byte</th><th>Source</th><th>Bytes</th><th>Operands and effect</th></tr></thead><tbody id="opcodes"></tbody></table>
 <p><a href="README.md">User guide</a> · <a href="SOURCES.md">Research notes</a></p>
+</div>
 </section>
 </div></div>
 </main>

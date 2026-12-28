@@ -104,8 +104,15 @@ an envelope from Header.
 ## Play SMPS instruments from JavaScript
 
 Open **New project… → Lanterns**, then **Files → index.js** or **Code**.
-Press **Run** to start the included FM loop. Edit it and press **Apply**
-to update live loops. Tab changes keep Code playing. **Stop** ends Code,
+Monaco loads on first use. Type `smps.fm.` to see methods or hover over a
+method for its signature. Inside the quotes in `setInstrument` or
+`smps.dac.play`, press Ctrl+Space for files in that bank. **API Reference**
+opens **Reference → JavaScript** with examples and the same
+[smps.d.ts](smps.d.ts) declarations for copying or downloading.
+If Monaco cannot load, the plain text editor still supports Run and Apply.
+
+Press **Run** (Cmd/Ctrl+Enter) to start the included FM loop. Edit it and press **Apply**
+(Cmd/Ctrl+Shift+Enter) to update live loops. Tab changes keep Code playing. **Stop** ends Code,
 as does starting sequence playback, applying sequence or sound edits,
 or loading another project. To hear changes to a project instrument,
 apply it in Sequence and run Code again.

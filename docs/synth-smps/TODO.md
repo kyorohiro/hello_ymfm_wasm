@@ -57,3 +57,4 @@
 - [x] M7 · Original project templates with FM, PSG and DAC, including Project ZIP round trips.
 - [x] M7 · Project keyboard with FM, PSG, MOD and DAC pads.
 - [x] M7 · JavaScript instruments, live loops and per-project index.js.
+- [x] M7 · Monaco JavaScript completion, bank paths, hover help and downloadable API declarations.

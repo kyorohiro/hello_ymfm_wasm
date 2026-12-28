@@ -378,6 +378,7 @@ function showView(id) {
   }
   byId('content').scrollTop=0;
   if(id==='chip') showWrites();
+  if(id==='code') code.show();
   if(id==='project') playbackGuide?.update(clock,true);
 }
 function showEditor(edit) {
@@ -389,6 +390,23 @@ function showEditor(edit) {
   if(edit) playbackGuide?.update(clock,true);
 }
 for(const id of Object.keys(views)) byId(id).onclick=()=>showView(id);
+function reference(js) {
+  byId('sequenceRef').hidden=js;
+  byId('jsRef').hidden=!js;
+  byId('refSequence').setAttribute('aria-pressed',String(!js));
+  byId('refJS').setAttribute('aria-pressed',String(js));
+}
+byId('refSequence').onclick=()=>reference(false);
+byId('refJS').onclick=()=>reference(true);
+byId('jsHelp').onclick=()=>{reference(true);showView('reference');};
+byId('copyTypes').onclick=async()=>{
+  try {
+    const response=await fetch('./smps.d.ts');
+    if(!response.ok) throw Error('Missing declarations');
+    await navigator.clipboard.writeText(await response.text());
+    byId('copyStatus').textContent='Copied';
+  } catch { byId('copyStatus').textContent='Copy unavailable. Download smps.d.ts instead.'; }
+};
 byId('inspect').onclick=()=>showEditor(false);
 byId('edit').onclick=()=>showEditor(true);
 byId('toggleFiles').onclick=()=>{

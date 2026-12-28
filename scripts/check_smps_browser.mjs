@@ -27,11 +27,12 @@ for (const engine of [chromium,webkit]) {
     const page = await browser.newPage({viewport:{width:390,height:720}});
     const errors = [];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.route('**/*',async route=>{
+    // WebKit also routes blob: worker URLs through a catch-all handler.
+    await page.route('http://localhost/**',async route=>{
       const path = new URL(route.request().url()).pathname;
-      if (!/^\/(synth-smps|synth|vgm_analyzer|js|generated)\/[a-z0-9_.-]+$/.test(path)) return route.abort();
+      if (!path.startsWith("/synth-dmg/vendor/monaco/vs/") && !/^\/(synth-smps|synth|playground|vgm_analyzer|js|generated)\/[a-z0-9_.-]+$/.test(path)) return route.abort();
       await route.fulfill({body:await readFile(new URL('../docs'+path,import.meta.url)),
-        contentType:path.endsWith('.wasm')?'application/wasm':path.endsWith('.js')?'text/javascript':'text/html'});
+        contentType:path.endsWith('.wasm')?'application/wasm':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'});
     });
     await page.goto('http://localhost/synth-smps/index.html');
     page.setDefaultTimeout(6000);
@@ -305,7 +306,28 @@ for (const engine of [chromium,webkit]) {
     await page.click('#indexJS');
     await page.click('#jsRun');
     await page.waitForFunction(()=>document.querySelector('#jsState').textContent.startsWith('Running'));
-    await page.fill('#jsSource', `const smps = await useSoundChip("smps");
+    await page.waitForSelector('#jsMonaco[data-ready=true]',{timeout:15000});
+    const diagnostics=await page.evaluate(async()=>{
+      const model=monaco.editor.getEditors()[0].getModel();
+      const worker=await (await monaco.languages.typescript.getJavaScriptWorker())(model.uri);
+      const file=model.uri.toString();
+      const errors=await worker.getSemanticDiagnostics(file);
+      const pos=model.getValue().indexOf('fm.setInstrument')+3;
+      const methods=await worker.getCompletionsAtPosition(file,pos,{});
+      return {errors:errors.map(e=>e.messageText),methods:methods.entries.map(e=>e.name)};
+    });
+    assert.deepEqual(diagnostics.errors,[]);
+    assert.ok(diagnostics.methods.includes('noteOn'));
+    await page.evaluate(()=>{
+      const js=monaco.editor.getEditors()[0];
+      js.setValue('smps.fm.setInstrument(CH1, "fm/")');
+      js.setPosition({lineNumber:1,column:js.getValue().indexOf('/')+2});
+      js.focus();
+      js.trigger('keyboard','editor.action.triggerSuggest',{});
+    });
+    await page.locator('.suggest-widget:visible').getByText('fm/02.hex',{exact:true}).first().waitFor();
+    await page.keyboard.press('Escape');
+    await page.evaluate(source=>monaco.editor.getEditors()[0].setValue(source), `const smps = await useSoundChip("smps");
       smps.psg.setInstrument(PSG1, "psg/01.hex");
       liveLoop("beat",async()=>{
         smps.psg.noteOn(PSG1,"E1");
@@ -317,6 +339,10 @@ for (const engine of [chromium,webkit]) {
       });`);
     await page.click('#jsApply');
     await page.waitForFunction(()=>document.querySelector('#jsLog').textContent.includes('played'));
+    await page.click('#jsHelp');
+    await page.waitForSelector('#jsRef');
+    await page.click('#refSequence');
+    await page.waitForSelector('#opcodes');
     await page.click('#mixer');
     await page.click('#code');
     assert.ok(await page.isEnabled('#jsStop'));
@@ -594,6 +620,15 @@ for (const engine of [chromium,webkit]) {
     await page.click('#goUse');
     assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'PSG1 Envelope');
     assert.equal(await page.inputValue('[aria-label="PSG1 Envelope"]'),'1');
+    // A missing local Monaco bundle must not block editing or live playback.
+    await page.route('**/vs/loader.js',route=>route.abort());
+    await page.reload();
+    await page.click('#code');
+    await page.waitForFunction(()=>document.querySelector('#jsNote').textContent.includes('Fallback'));
+    await page.fill('#jsSource','log("plain text");');
+    await page.click('#jsRun');
+    await page.waitForFunction(()=>document.querySelector('#jsLog').textContent.includes('plain text'));
+    await page.click('#jsStop');
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'passed');
   } finally { await browser.close(); }
