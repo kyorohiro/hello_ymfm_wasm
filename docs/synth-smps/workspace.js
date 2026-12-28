@@ -4,7 +4,7 @@ export function validateDocuments(documents) {
   for(const [path,text] of documents) {
     const parts=path.split('/');
     if(parts.length>32 || parts.some(n=>!n.trim() || n==='.' || n==='..' || /[\\\x00-\x1f]/.test(n))
-      || /^(fm|psg|dac|sfx|sequence\.hex|sequence\.seq|index\.js)$/i.test(parts[0])
+      || /^(sequences|tables|fm|psg|dac|sfx|sequence\.hex|sequence\.seq|index\.js)$/i.test(parts[0])
       || (text!==null && typeof text!=='string')) throw Error('Invalid or reserved path: '+path);
     if(parts.length>1 && documents.get(parts.slice(0,-1).join('/'))!==null)
       throw Error('Missing parent folder: '+path);
@@ -25,4 +25,12 @@ export function changeDocuments(documents,path,target,copy=false,value) {
   }
   validateDocuments(next);
   return next;
+}
+
+// Preserve short driver IDs for sequence references and existing scripts.
+export function projectPath(id,folder) {
+  if(folder && (/^sequence\.(hex|seq)$/.test(id) || id.startsWith('fm/'))) return folder+'/'+id;
+  if(/^sequence\.(hex|seq)$/.test(id)) return 'sequences/'+id;
+  if(/^(fm|psg|dac)\//.test(id)) return 'tables/'+id;
+  return id;
 }

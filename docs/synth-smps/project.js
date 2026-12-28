@@ -202,6 +202,7 @@ export function createProject(original, samplePool) {
         delete project.source;
     }
     project.song=next;
+    if(/^(psg|dac)\//.test(project.selected)) project.collection?.sync(next);
     file.text=file.draft;
     return project.song;
   }

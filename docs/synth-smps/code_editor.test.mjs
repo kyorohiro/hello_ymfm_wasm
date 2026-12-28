@@ -14,6 +14,7 @@ test('only suggest the correct bank and replace the entire path inside quotes',(
   assert.deepEqual(complete('s.fm.setInstrument(CH1, "fm/0|0.hex")'),[
     's.fm.setInstrument(CH1, "fm/00.hex")','s.fm.setInstrument(CH1, "fm/01.hex")']);
   assert.deepEqual(complete("s.psg.setInstrument(PSG2, '/|"),["s.psg.setInstrument(PSG2, 'psg/01.hex'"]);
+  assert.deepEqual(complete('s.dac.play("tables/|")'),['s.dac.play("tables/dac/81.hex")']);
   assert.deepEqual(complete('s.dac.play("|")'),['s.dac.play("dac/81.hex")']);
 });
 test('unrelated strings and unknown paths do not show files',()=>{

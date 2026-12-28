@@ -46,7 +46,8 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #files details button{display:block;width:calc(100% - 8px);margin-top:3px}
 #documentPanel:not([hidden]){display:flex;flex:1;flex-direction:column}
 #documentText{flex:1;min-height:240px;padding:10px;background:#101820;color:inherit;font:14px monospace}
-#files strong{font-size:13px;margin-top:8px}
+#files summary[aria-current=true]{color:#fff;background:#34524e;border-radius:4px}
+#files summary{padding:3px 0;font-size:14px}
 #files button{text-align:left;font:14px monospace;overflow-wrap:anywhere}
 #editArea:not([hidden]){display:flex;flex:1;position:relative}
 #suggestions{position:absolute;left:10px;max-width:calc(100% - 20px);font:14px monospace;padding:4px;border-color:#81dacb}
@@ -242,7 +243,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <button data-template="tone"><strong>Single FM tone</strong><small>One note and one voice for testing</small></button>
 </div>
 </dialog>
-<label for="songs">Project</label><select id="songs" aria-label="Music file"></select>
+<label id="songLabel" for="songs">Project</label><select id="songs" aria-label="Music file"></select>
 <button id="newProject" title="New project" aria-label="New project" aria-haspopup="dialog">＋</button>
 </div>
 <div class="line"><button id="play">Play</button><button id="restart">Stop</button>
@@ -389,17 +390,18 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div class="line">
 <button id="openEffects">Open .sfx files…</button><input type="file" id="sfxFiles" accept=".sfx" multiple hidden>
 <select id="effect" aria-label="Sound effect" disabled></select>
+<button id="previewEffect" disabled>Play SFX</button>
 <button id="resetEffect" disabled>Reset tracks</button>
 </div>
 <div class="line">
 
 <button id="playOneUp" hidden disabled>Play 1UP</button>
-<button id="triggerEffect" disabled>Trigger SFX</button><output id="effectSlots"></output>
+<button id="triggerEffect" disabled>Trigger over BGM</button><output id="effectSlots"></output>
 </div>
 <p id="effectHeader">Select files together from SFX_Final to resolve shared tracks and voices.</p>
 <div class="scroll"><table><thead><tr><th>Channel</th><th>Slot</th><th>In BGM</th><th>Start</th><th>Source</th><th>Transpose</th><th>Att.</th><th>Next instruction</th><th>Trace</th></tr></thead><tbody></tbody></table></div>
 <p role="status" id="effectStatus"></p>
-<p>Step follows one channel silently. In BGM marks channels present in the selected music header. An accepted effect takes over those slots until its tracks end. Press Play above, then Trigger SFX. Open music with Z80Drv_0925_Final.bin for PSG.</p>
+<p>Step follows one channel silently. In BGM marks channels present in the selected music header. An accepted effect takes over those slots until its tracks end. Play SFX auditions the effect alone. During music playback, Trigger over BGM uses the music channels. Open music with Z80Drv_0925_Final.bin for PSG.</p>
 </section>
 <section id="chipPanel" hidden>
 <strong>Sound Chip</strong>

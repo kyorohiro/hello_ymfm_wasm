@@ -104,7 +104,7 @@ export function audition(song,volume,display,finish,drum=null,mix) {
       }
     } catch(error) { finish(error); }
   }
-  async function start() {
+  async function start(solo) {
     const [,module]=await Promise.all([ctx.resume(),import('../generated/ym2612_wasm.js')]);
     if(closed) return;
     chip=await createYm2612(ymFactory(module.default));
@@ -123,6 +123,7 @@ export function audition(song,volume,display,finish,drum=null,mix) {
     };
     clock=drum ? startDrum(drum.key,drum.sample,write,drum.offset)
       : startClock(song,write,psg ? value=>{ log(2,0,value); psg.write(value); } : null);
+    if(solo) queueEffect(clock,solo.effect,solo.bank);
     timer=setInterval(pump,16);
     pump();
   }

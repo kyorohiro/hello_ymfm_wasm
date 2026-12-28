@@ -7,7 +7,10 @@ export function soundPaths(line,column,files) {
   const tail=line.slice(column-1).match(/^[\w./-]*/)[0];
   const end=column+tail.length;
   const quote=line[end-1]===match[2]?'':match[2];
-  return [...files].filter(path=>path.startsWith(bank+'/') && path.startsWith(match[3].replace(/^\//,'')))
+  const typed=match[3].replace(/^\//,'');
+  const folder=typed.startsWith('t')?'tables/':'';
+  return [...files].filter(path=>path.startsWith(bank+'/'))
+    .map(path=>folder+path).filter(path=>path.startsWith(typed))
     .map(path=>({path,start,end,insertText:path+quote}));
 }
 

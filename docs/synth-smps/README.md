@@ -10,14 +10,14 @@ Serve the repository's docs/ directory over HTTP and open /synth-smps/.
    Press **Apply & play** to hear the change without leaving the editor.
 3. In **Sounds**, choose `VOICE $00 → fm/00.hex` and press **Edit sound**.
    Apply the voice changes, then press **← Source** to return to the notes.
-4. Use **Save Project ZIP** to keep the current song and its drafts.
+4. Use **Save Project ZIP** to keep the project and its drafts.
    Opening a regular SM2 collection replaces imported and new projects.
 
 The **☰** menu at the top left groups **New**, **Import** and **Export**.
 Choose **New project…** or **＋** beside Project.
 
 - **Sonic 2 · Open SMPS folder…** opens your local `Sonic The Hedgehog 2`
-  folder with extracted `.sm2` songs. Select a song in **Project** and inspect
+  folder with extracted `.sm2` songs. Select a song in **Song** and inspect
   its commands in **Sequence** and FM voices in **Files**. Include
   `Z80Drv_0925_Final.bin` for PSG envelopes, the seven `DAC/DAC_8x.bin`
   files with that driver for drums, and `SFX_Final/*.sfx` for **SFX**.
@@ -25,7 +25,39 @@ Choose **New project…** or **＋** beside Project.
   Save edits first. No game files are bundled.
 - **Template** adds a new song using one of the three starting points below.
 
-Import SFX files opens the SFX view. Export operates on the selected project.
+### Game folder
+
+Open a local folder to parse the songs together. Expand **songs/** and choose
+a sequence or FM voice to switch songs. Folder names retain the SM2 filename
+without the extension, including its ID and title. Repeated names get a suffix
+such as ` (2)`. The folder layout is Tetorica's view of the driver data.
+
+```text
+songs/
+  2-01 Emerald Hill Zone/
+    sequence.hex
+    fm/00.hex
+  2-17 Act Clear/
+    sequence.hex
+    fm/00.hex
+tables/
+  psg/01.hex
+  dac/81.hex
+samples/81.pcm
+sfx/
+index.js
+```
+
+Each song owns its sequence and FM voices. The same VOICE number can mean
+different sounds in two songs. Edits to PSG envelopes and DAC assignments
+are shared, including drafts. Apply to hear changes on subsequent playback.
+Select a sample to open its first assigned drum. If FM6 occupies the DAC
+slot, opening a drum switches to a song with DAC support. SFX, documents
+and index.js are shared. The game ZIP retains all songs and the active
+selection. Export SM2 writes only the active sequence and its FM bank.
+See [PSG and DAC observations](SOURCES.md#psg-observations--0925-final).
+
+Import SFX files opens the SFX view.
 
 Right-click a Files entry or focus it and press **Shift+F10**. Choose Open,
 Copy path or Download. Download saves the current text including draft edits.
@@ -38,8 +70,8 @@ fixed paths. Right-click empty space in Files for project actions.
 Use **+ Folder** or **+ File** to create project documents. Right-click a
 folder to create a child, or duplicate, move, rename or delete the whole
 subtree. **Copy** keeps a text snapshot in the app. Right-click the destination
-folder and choose **Paste…**. For example, save a copy of `fm/00.hex` under
-`ideas/`, edit it there, then copy it and use **Paste into fm/01.hex as draft…**
+folder and choose **Paste…**. For example, save a copy of `tables/fm/00.hex` under
+`ideas/`, edit it there, then copy it and use **Paste into tables/fm/01.hex as draft…**
 on an existing voice. Check the draft and **Apply** to change the sound.
 User documents are stored under `workspace/` in Project ZIP. They do not
 allocate driver IDs or run as JavaScript. Only `index.js` runs in Code.
@@ -64,7 +96,7 @@ data. **Stop** rewinds. You can switch tabs while listening.
 | --- | --- |
 | Sequence → Edit | Write events in Source or edit the selected instrument. |
 | Sequence → Disassembly | Follow a single track with Step instruction, independent of playback. |
-| SFX | Trigger an imported effect over music. |
+| SFX | Play a single effect or trigger it over music. |
 | Sound Chip | Inspect FM and PSG channels, the recent DAC waveform and 24 non-sample writes per source. |
 | Monitor | Follow all tracks or run a silent trace. |
 | Code | Run index.js and update live loops with Apply. |
@@ -244,6 +276,9 @@ Leaving the editor stops the preview. **Apply** updates the project voice.
 Opening the game folder loads `SFX_Final` automatically. To load effects
 separately, choose **SFX → Open .sfx files…** and select the files together.
 Expand **Files → sfx/** and choose a file to inspect its tracks.
+Press **Play SFX** to hear the selected effect independently, even with the song
+stopped or paused. **Stop SFX** ends the preview. PSG effects need the project's
+PSG period and envelope tables.
 A single-song Project ZIP includes the selected project's entire SFX bank
 because several effects can share code. The driver binary is not saved. **In BGM** compares hardware slots with the selected song
 header. It does not indicate whether a note is sounding. **Source** names
@@ -252,7 +287,7 @@ Use **Step** on a row to follow that channel silently, or **Reset tracks**
 to return to all entry points.
 
 Load a local music project with its FM voices and `Z80Drv_0925_Final.bin`
-for PSG. In **SFX**, press **Play**, then press **Trigger SFX**.
+for PSG. To hear the interaction with music, press **Play**, then **Trigger over BGM**.
 Watch the active slots while the effect borrows channels from the song.
 The song advances behind the effect. On return, listen for the next music
 note. With the local final driver loaded, a lower-priority request
@@ -272,7 +307,7 @@ the resumed position. Ordinary SFX remain disabled until the fade ends.
 Opening the jingle by itself stops at RESTORE because there is no saved song.
 
 Without the driver priority table, FM effects can still replace occupied slots
-without priority filtering. Load the driver again after opening a project ZIP.
+without priority filtering. Game ZIPs keep imported priority and overflow data. Single-song ZIPs omit them.
 
 The base is estimated for final rips. A filename ending in `.HHHH.sfx`
 supplies a hexadecimal Z80 address instead. Keep files from different
@@ -286,16 +321,20 @@ and use **Apply** for inspection or **Apply & play** to restart playback.
 A star marks a draft. Apply affects only the selected file. Discard draft
 returns to its last applied text. Comments following a semicolon are ignored.
 
-- `sequence.hex` contains the header and shared track data. Row comments give
+Single-song projects use the following Files and ZIP paths. Existing ZIPs with root-level sequence files
+also open. Older personal folders called tables or sequences get an old- prefix
+on import to keep them separate. Scripts can still use short paths like `fm/00.hex`.
+
+- `sequences/sequence.hex` contains the header and shared track data. Row comments give
   Z80 addresses. Preserve the byte count, voice pointer and track counts.
   Absolute jumps and calls are not relocated. The editor checks header and
   track starts. Invalid instructions may still fail during execution.
-- `fm/00.hex` and subsequent hexadecimal IDs map to 25-byte VOICE records.
+- `tables/fm/00.hex` and subsequent hexadecimal IDs map to 25-byte VOICE records.
   Splitting requires a bank after all track starts aligned to 25-byte records
   through EOF. Otherwise the complete SM2 stays in the sequence file.
-- `psg/01.hex` and up hold attenuation deltas from the template or optional driver.
+- `tables/psg/01.hex` and up hold attenuation deltas from the template or optional driver.
   The final hold marker is implicit.
-- `dac/81.hex` and up map a drum to a loaded sample ID and delay byte.
+- `tables/dac/81.hex` and up map a drum to a loaded sample ID and delay byte.
   These files require the DAC bank and are omitted for FM6 playback.
 
 Each song and base address has its own in-memory edits. Switching songs
@@ -305,7 +344,7 @@ filename. Original files on disk are untouched.
 
 ### Edit an FM voice
 
-Choose `fm/00.hex` or another voice under **Files**. **Parameters** and
+Choose `tables/fm/00.hex` or another voice under **Files**. **Parameters** and
 **Hex** share one draft. Drag numbers sideways or click − / +. The view
 shows OP1 through OP4 in logical order. The 25-byte record stores OP1,
 OP3, OP2, OP4. Editing a field preserves other bits and Hex comments.
@@ -320,7 +359,7 @@ a change when a track uses this VOICE number.
 ### Edit a PSG envelope
 
 Open your own `Z80Drv_0925_Final.bin` alone or with SM2 music. Select
-**Files → psg/01.hex → Envelope**. Use `PSG_ENV $01` before a note on
+**Files → tables/psg/01.hex → Envelope**. Use `PSG_ENV $01` before a note on
 a PSG track to hear this envelope. **Apply & play** restarts the sequence.
 Every track using the same ID shares the change. Save a **Project ZIP**
 to keep edited envelopes. An SM2 export only carries references to them.
@@ -352,7 +391,7 @@ Start with Lanterns or Empty. For imported music, open your own final driver wit
 `DAC_87.bin`. Include SM2 files to edit their mappings, or omit the
 music to start a new project. A song using FM6 has no DAC editor.
 
-Choose **Files → dac/81.hex → Sample**. The file number identifies
+Choose **Files → tables/dac/81.hex → Sample**. The file number identifies
 the `DRUM $81` event. **Sample ID** selects one of the available
 sounds. The 17 drum events can reuse sounds with different speeds.
 The waveform shows unsigned 8-bit PCM. Changing Delay changes duration
@@ -377,7 +416,7 @@ mappings and samples. SM2 stores the drum events only.
 
 ### Edit initial track settings
 
-Open **Files → sequence.hex → Header**. Try setting FM1 Transpose to
+Open **Files → sequences/sequence.hex → Header**. Try setting FM1 Transpose to
 −12, then **Apply & play** to hear the same notes one octave lower.
 Drag a value sideways, use − / + or click the number to type it.
 
@@ -419,7 +458,7 @@ commands in the removed track can still affect how the result sounds.
   `Z80Drv_0925_Final.bin` alone to start a new project with the PSG period
   table and envelopes. Without that table PSG tracks can be edited but are silent.
 - FM6 replaces DAC. The editor blocks FM6 when a DAC bank is loaded.
-- Select `fm/00.hex` or another applied FM voice, then **Duplicate**.
+- Select `tables/fm/00.hex` or another applied FM voice, then **Duplicate**.
   Edit the new file and apply it. Use the displayed ID in Source, for example
   `VOICE $01`. Only the last extra voice can be removed. A reachable FM
   instruction referencing it blocks removal. IDs of other voices stay fixed.
@@ -492,16 +531,16 @@ Tracks with undecodable branches can still be examined in Hex.
 
 ### Save and reopen one project
 
-Choose **Save Project ZIP** to keep the current song, PSG, DAC, index.js
+Choose **Save Project ZIP** to keep the project’s songs, PSG, DAC, index.js
 and unfinished edits. **Export SM2** saves the applied sequence and FM
 bank only. Opening a regular SM2 collection asks before replacing edited
 projects, including projects where only index.js changed. Cancel to keep
 all projects and save the ones you need before continuing.
 Use **Open .sm2 / ZIP / driver…** with just that archive to append a separate project
 and return to its selected file. The last applied version plays even if a
-draft contains a syntax error. Other songs and alternate bases are separate.
+draft contains a syntax error. Alternate base experiments are separate projects.
 
-The v1 archive is a Tetorica format. The root `smps-project.json` records
+The archive uses a Tetorica format. The root `smps-project.json` records
 the profile, Z80 base, selected path, FM voice count and optional PSG period
 table, initial TL values and sample IDs. Applied hex files use the Files
 paths above. The matching `drafts/` paths hold unapplied text. The

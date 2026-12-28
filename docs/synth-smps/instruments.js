@@ -10,7 +10,7 @@ function integer(name,n,min,max) {
 
 function assignment(bank,value) {
   if(typeof value!=='string') return integer(bank+' ID',value,0,255);
-  const match=/^\/?(fm|psg|dac)\/([\da-f]{2})\.hex$/i.exec(value);
+  const match=/^\/?(?:tables\/)?(fm|psg|dac)\/([\da-f]{2})\.hex$/i.exec(value);
   if(match?.[1]!==bank) throw Error('Expected '+bank+'/NN.hex');
   return parseInt(match[2],16);
 }

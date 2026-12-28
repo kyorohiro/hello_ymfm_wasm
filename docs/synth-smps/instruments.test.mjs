@@ -16,6 +16,7 @@ function setup(song=createTemplate('empty').song) {
 test('Code assigns project files independently to FM ports and PSG latches',()=>{
   const {ym,writes,driver,fm,psg}=setup();
   fm.setInstrument(0,'fm/00.hex');
+  fm.setInstrument(0,'tables/fm/00.hex');
   fm.setInstrument(4,1,{mod:{delay:1,speed:1,delta:2,steps:4}});
   fm.noteOn(0,'C4');
   fm.noteOn(4,60);

@@ -2,7 +2,7 @@
 import {cursor,decode,hex,step} from './driver.js';
 import {prepareBank} from './sfx.js';
 
-export function mountEffects(root,getMusic,trigger,onImport) {
+export function mountEffects(root,getMusic,trigger,onImport,preview,stopPreview) {
   const find=id=>root.querySelector('#'+id);
   const input=find('sfxFiles'), select=find('effect'), status=find('effectStatus');
   const body=root.querySelector('tbody');
@@ -10,6 +10,7 @@ export function mountEffects(root,getMusic,trigger,onImport) {
   let effects=[],bank;
   let requestVersion=0;
   function render() {
+    stopPreview();
     requestVersion++;
     const effect=effects[select.selectedIndex];
     body.replaceChildren();
@@ -60,6 +61,8 @@ export function mountEffects(root,getMusic,trigger,onImport) {
   }
   select.onchange=find('resetEffect').onclick=render;
   find('openEffects').onclick=()=>input.click();
+  const solo=find('previewEffect');
+  solo.onclick=()=>preview(effects[select.selectedIndex],bank);
   const fire=find('triggerEffect');
   fire.onclick=()=>{
     try {
@@ -89,6 +92,7 @@ export function mountEffects(root,getMusic,trigger,onImport) {
     bank=group?.bank;
     select.replaceChildren(...effects.map(e=>new Option(e.name)));
     select.disabled=find('resetEffect').disabled=!bank;
+    solo.disabled=!bank;
     fire.disabled=!playing || !bank;
     document.getElementById('effectCount').textContent=bank?' ('+effects.length+')':'';
     render();
@@ -108,6 +112,7 @@ export function mountEffects(root,getMusic,trigger,onImport) {
   let playing=false;
   function sync(enabled,slots,oneUp,fadeFrames) {
     playing=enabled && !oneUp && !fadeFrames;
+    solo.disabled=!bank;
     fire.disabled=!playing || !bank;
     find('effectSlots').textContent=oneUp?'1UP · SFX disabled':fadeFrames?'BGM fade-in · SFX disabled':slots?.length?'SFX · '+slots.join(' + '):'';
   }

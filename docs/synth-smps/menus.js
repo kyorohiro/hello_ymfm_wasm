@@ -48,8 +48,10 @@ export function mountMenus({showView,showError,download}) {
   function refresh() {
     const {project,effects}=current;
     const nodes=current.nodes=new Map(),files=get('files');
-    if(!expandedByProject.has(project)) expandedByProject.set(project,new Set());
-    const expanded=expandedByProject.get(project);
+    const game=project.collection,key=game??project;
+    if(!expandedByProject.has(key)) expandedByProject.set(key,new Set(game?['songs','tables']:['sequences','tables','tables/fm']));
+    const expanded=expandedByProject.get(key);
+    const other=current.other=new Map();
     files.querySelectorAll(':scope > [data-extra]').forEach(n=>n.remove());
     const root=document.createElement('div');
     root.dataset.extra='';
@@ -73,6 +75,64 @@ export function mountMenus({showView,showError,download}) {
       parent.append(b);
       nodes.set(path,b);
     }
+    if(game) {
+      const songs=folder(root,'songs');
+      songs.firstChild.textContent+=' ('+game.songs.length+')';
+      for(const {project:p} of game.songs) {
+        const dir=folder(songs,p.folder);
+        if(p===project) {
+          dir.firstChild.setAttribute('aria-current','true');
+          dir.open=true;
+        }
+        let fm;
+        for(const id of p.files.keys()) {
+          if(id!=='sequence.hex' && !id.startsWith('fm/')) continue;
+          const parent=id==='sequence.hex'?dir:(fm??=folder(dir,p.folder+'/fm'));
+          if(p===project) parent.append(current.buttons.get(id));
+          else {
+            const path=p.folder+'/'+id;
+            const data=id==='sequence.hex' && p.listing || p.files.get(id);
+            file(parent,path,()=>current.switchSong(p,id));
+            if(data.text!==data.draft) nodes.get(path).textContent+=' *';
+            other.set(path,{data,name:id==='sequence.hex' && p.listing?'sequence.seq':basename(id)});
+          }
+        }
+      }
+    } else folder(root,'sequences').append(current.buttons.get('sequence.hex'));
+    const tables=folder(root,'tables');
+    const banks=new Map();
+    for(const [id,button] of current.buttons) {
+      if(id==='sequence.hex' || (game && id.startsWith('fm/'))) continue;
+      const name='tables/'+id.split('/')[0];
+      if(!banks.has(name)) banks.set(name,folder(tables,name));
+      banks.get(name).append(button);
+    }
+    // FM6 songs have no usable DAC slot. Keep the game bank visible and
+    // open a DAC song explicitly, without attaching a DAC to the FM6 song.
+    const drumProject=project.samples?project:game?.owner;
+    if(game && drumProject?.samples && !project.samples) {
+      const dir=folder(tables,'tables/dac');
+      dir.firstChild.textContent+=' · FM6 in use';
+      for(const [id,data] of drumProject.files) if(id.startsWith('dac/')) {
+        const path='tables/'+id;
+        file(dir,path,()=>current.switchSong(drumProject,id));
+        nodes.get(path).title='Open with '+drumProject.folder;
+        other.set(path,{data,name:basename(id)});
+      }
+    }
+    if(!tables.querySelector('details')) tables.remove();
+    if(game && drumProject?.samples?.size) {
+      const samples=folder(root,'samples');
+      for(const [id,pcm] of drumProject.samples) {
+        const path='samples/'+hex(id)+'.pcm';
+        const drum=[...drumProject.song.dac].find(([,row])=>row.id===id);
+        file(samples,path,()=>{
+          if(drum) get('files').querySelector('[data-file-path="tables/dac/'+hex(drum[0])+'.hex"]').click();
+          else get('status').textContent=path+' · Unassigned · '+pcm.length+' samples';
+        });
+        nodes.get(path).title=drum?'Open first assigned drum':'Unassigned';
+      }
+    }
     if(project.effects) {
       const d=folder(root,'sfx');
       d.firstChild.textContent+=' ('+project.effects.effects.length+')';
@@ -94,6 +154,8 @@ export function mountMenus({showView,showError,download}) {
   }
   function change(path,target,copy=false,value) {
     const {project,mark}=current;
+    if(project.collection && target && /^(songs|samples)(\/|$)/i.test(target))
+      throw Error('Reserved game folder: '+target);
     project.documents=changeDocuments(project.documents,path,target,copy,value);
     mark();
     refresh();
@@ -114,7 +176,28 @@ export function mountMenus({showView,showError,download}) {
     const add=(id,label,run,disabled=false)=>items.push({id,label,run,disabled});
     if(!current) return items;
     const {project,buttons,changeStructure,nodes}=current;
+    if(!project.documents.has(path) && path!=='sfx' && nodes.get(path)?.tagName==='SUMMARY') {
+      const d=nodes.get(path).parentElement;
+      add('toggle',d.open?'Collapse':'Expand',()=>{d.open=!d.open;});
+      add('copy','Copy path',()=>navigator.clipboard.writeText(path+'/'));
+      return items;
+    }
     const doc=project.documents.has(path),folder=doc && project.documents.get(path)===null;
+    const display=path;
+    if(!doc && project.collection) {
+      const sibling=current.other.get(path);
+      if(sibling || path.startsWith('samples/')) {
+        const name=sibling?.name??basename(path);
+        const data=sibling?sibling.data.draft:project.collection.owner.samples.get(parseInt(name,16));
+        add('open','Open',()=>nodes.get(path).click());
+        if(sibling) add('copyFile','Copy',()=>{clipboard={name,text:data};});
+        add('download','Download '+name,()=>download(name,data));
+        add('copy','Copy path',()=>navigator.clipboard.writeText(path));
+        return items;
+      }
+      if(path.startsWith(project.folder+'/')) path=path.slice(project.folder.length+1);
+    }
+    if(!doc) path=path.replace(/^(sequences|tables)\//,'');
     const fx=path.startsWith('sfx/');
     if(path==='sfx') {
       add('effects','Open SFX',()=>showView('effects'));
@@ -146,14 +229,14 @@ export function mountMenus({showView,showError,download}) {
     if(!folder) {
       add('copyFile','Copy',()=>{
         clipboard={name:fx?name+'.hex':name,text:fx?Array.from(data,b=>hex(b)).join(' '):data};
-        get('status').textContent='Copied '+path+' · Paste into Files';
+        get('status').textContent='Copied '+display+' · Paste into Files';
       });
       add('download','Download '+name,()=>download(name,data));
     }
     add('copy','Copy path',async()=>{
-      try { await navigator.clipboard.writeText(path); }
-      catch { prompt('Copy path',path); return; }
-      get('status').textContent='Copied '+path;
+      try { await navigator.clipboard.writeText(display); }
+      catch { prompt('Copy path',display); return; }
+      get('status').textContent='Copied '+display;
     });
     if(fx) return items;
     if(doc) {
@@ -168,7 +251,7 @@ export function mountMenus({showView,showError,download}) {
       return items;
     }
     if(!js && !seq) {
-      add('pasteDraft','Paste into '+path+' as draft…',()=>{
+      add('pasteDraft','Paste into '+display+' as draft…',()=>{
         if(!confirm('Replace the draft for '+path+'? Apply to use it in playback.')) return;
         file.draft=clipboard.text;
         current.mark();

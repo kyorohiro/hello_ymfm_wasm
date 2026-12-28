@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {openCollection} from './collection.js';
+import {projectPath} from './workspace.js';
 import {chipView} from './chip_view.js';
 import {mountMenus} from './menus.js';
 import {liveWrites,formatWrites} from './live_writes.js';
@@ -104,6 +106,8 @@ async function load() {
   renderClock();
   const token = ++revision;
   const source = sources[songs.selectedIndex];
+  byId('saveProject').title=source.collection?'Save all songs, shared tables, samples, SFX and drafts':'Save this song and its sounds';
+  byId('songLabel').textContent=source.collection?'Song':'Project';
   const value = address.value.trim();
   status.textContent = '';
   byId('tracks').replaceChildren();
@@ -116,6 +120,13 @@ async function load() {
     const bytes = await (source.pending ??= source.read());
     if (token !== revision) return;
     song = parseSong(bytes, source.path, value ? parseInt(value,16) : undefined);
+    if(source.project && song.base!==source.project.song.base) {
+      // Address experiments are independent of the parsed collection.
+      sources.push({path:source.path+' @ $'+value,read:()=>bytes,address:value,
+        psg:source.psg,dac:source.dac,initialTL:source.initialTL,effects:source.project.effects});
+      list(sources.length-1);
+      return;
+    }
     song.psg=source.psg;
     song.musicId=source.musicId;
     song.initialTL=source.initialTL;
@@ -189,7 +200,11 @@ byId('directory').onchange = byId('file').onchange = async e => {
         if(items.some(e=>e.path===manifestPath)) {
           if(files.length!==1) throw Error('Open one Project ZIP at a time.');
           const project=await importProject(items);
-          addProject(file.name,project);
+          if(project.collection) {
+            const group=project.collection.entries;
+            sources.push(...group);
+            list(sources.indexOf(group.find(e=>e.project===project)));
+          } else addProject(file.name,project);
           return;
         }
         const firstSong=items.find(e=>isMusic(e.path))?.path;
@@ -229,9 +244,16 @@ byId('directory').onchange = byId('file').onchange = async e => {
       if(driverBytes) entry.musicId=musicCommand(driverBytes,entry.path);
     }
     const group=effectFiles.length ? await effects.prepare(effectFiles.sort((a,b)=>a.name.localeCompare(b.name))) : null;
-    if(sources.slice(1).some(s=>s.modified) && !confirm('Replace all imported and new projects, including edits?')) return;
     for(const entry of entries) entry.effects=group;
-    sources.splice(1,Infinity,...entries);
+    let imported=entries;
+    if(folder || (group && entries.length>1)) {
+      status.textContent='Reading '+entries.length+' songs…';
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      imported=(await openCollection(entries,(i,total)=>{status.textContent='Reading songs · '+i+' / '+total;})).entries;
+      status.textContent='';
+    }
+    if(sources.slice(1).some(s=>s.modified) && !confirm('Replace all imported and new projects, including edits?')) return;
+    sources.splice(1,Infinity,...imported);
     list(1);
   } catch (error) { showError(error); }
   finally { byId('fromSonic').disabled = byId('open').disabled = byId('folder').disabled = false; }
@@ -269,13 +291,43 @@ for(const key of ['fm','psg']) {
     byId(key+'Value').textContent=input.value+'%';
   };
 }
-volume.oninput=()=>player?.volume(volume.value/100);
+let preview=null;
+volume.oninput=()=>{
+  player?.volume(volume.value/100);
+  preview?.volume(volume.value/100);
+};
+function stopPreview() {
+  if(!preview) return;
+  preview.close();
+  byId('effectStatus').textContent='Stopped';
+  preview=null;
+  byId('previewEffect').textContent='Play SFX';
+}
+async function previewEffect(effect,bank) {
+  if(preview) {stopPreview();return;}
+  const message=byId('effectStatus');
+  let session=null;
+  const finish=error=>{
+    if(preview!==session) return;
+    stopPreview();
+    message.textContent=error?error.message:'Finished '+effect.name;
+  };
+  try {
+    const solo={psg:song?.psg,initialTL:song?.initialTL,tracks:[],tempo:0};
+    session=preview=audition(solo,volume.value/100,null,finish,null,mix);
+    byId('previewEffect').textContent='Stop SFX';
+    message.textContent='Loading '+effect.name;
+    await session.start({effect,bank});
+    if(preview===session) message.textContent='Playing '+effect.name;
+  } catch(error) { finish(error); }
+}
 function stopAudio() {
   player?.close();
   player=null;
   busy=paused=false;
 }
 play.onclick=async()=>{
+  stopPreview();
   const starting=!player;
   if(starting) resetClock();
   const finish=error=>{
@@ -303,6 +355,7 @@ play.onclick=async()=>{
   } catch(error) { finish(error); }
 };
 function pause() {
+  stopPreview();
   code.stop();
   keyboard.stop();
   disposeEditor?.stop?.();
@@ -404,7 +457,7 @@ const effects=mountEffects(byId('effectPanel'),()=>clock?song:null,(fx,bank,repo
   project.effects=group;
   source.modified=true;
   refreshDocuments?.();
-});
+},previewEffect,stopPreview);
 let refreshDocuments;
 const monitors={};
 function updateChip(id,state) {
@@ -604,16 +657,7 @@ function openProject() {
   const buttons=new Map();
   let selectInitial;
   const back=byId('backSequence');
-  const groups={fm:'FM voices',psg:'PSG envelopes',dac:'DAC drums'};
-  let group;
   for(const [path,original] of project.files) {
-    const folder=path.split('/')[0];
-    if(group!==folder && groups[folder]) {
-      const heading=document.createElement('strong');
-      heading.textContent=groups[folder];
-      files.append(heading);
-    }
-    group=folder;
     const sequence=path==='sequence.hex';
     const fm=path.startsWith('fm/'), psg=path.startsWith('psg/');
     const dac=path.startsWith('dac/');
@@ -621,19 +665,21 @@ function openProject() {
     let file=sequence && project.listing || original;
     const button=document.createElement('button');
     function mark() {
-      button.textContent=path+(file.draft===file.text?'':' *');
+      button.textContent=path.split('/').pop()+(file.draft===file.text?'':' *');
     }
     mark();
-    files.append(button);
+
     buttons.set(path,button);
-    button.dataset.filePath=button.dataset.path=path;
+    button.dataset.filePath=projectPath(path,project.folder);
+    button.dataset.path=path;
     const select=()=>{
       currentFile=path;
       files.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
       button.setAttribute('aria-pressed','true');
       if(sequence) file=project.listing ?? original;
       project.selected=path;
-      byId('path').textContent=path;
+      byId('path').textContent=projectPath(path,project.folder);
+      for(let d=button.closest('details');d;d=d.parentElement.closest('details')) d.open=true;
       disposeEditor?.();
       disposeEditor=null;
       const panel=byId(dac?'dacPanel':psg?'psgPanel':'voicePanel');
@@ -808,7 +854,18 @@ function openProject() {
   js.textContent='index.js';
   js.onclick=()=>showView('code');
   files.prepend(js);
-  refreshDocuments=bindMenus({project,buttons,changeStructure,effects,mark:()=>{source.modified=true;}});
+  refreshDocuments=bindMenus({project,buttons,changeStructure,effects,
+    async switchSong(target,id) {
+      const entry=project.collection.entries.find(e=>e.project===target);
+      const sidebar=byId('sidebar'),top=sidebar.scrollTop;
+      target.selected=id;
+      songs.selectedIndex=sources.indexOf(entry);
+      address.value=entry.address??'';
+      await load();
+      if(sources[songs.selectedIndex]!==entry) return;
+      sidebar.scrollTop=top;
+      sidebar.querySelector('button[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+    },mark:()=>{source.modified=true;}});
   refreshDocuments();
   code.bind(project,()=>{source.modified=true;});
   keyboard.bind(project,buttons);
@@ -835,8 +892,8 @@ function openProject() {
   byId('saveProject').onclick=()=>{
     try {
       const name=source.path.split('/').pop().replace(/(\.smps\.zip|\.sm2)$/i,'');
-      download(name+'.smps.zip',exportProject(project));
-      status.textContent='Project ZIP prepared · includes drafts';
+      download((project.collection?'SMPS collection':name)+'.smps.zip',exportProject(project));
+      status.textContent=project.collection?'Project ZIP · '+project.collection.songs.length+' songs with drafts':'Project ZIP prepared · includes drafts';
     } catch(error) { showError(error); }
   };
 }

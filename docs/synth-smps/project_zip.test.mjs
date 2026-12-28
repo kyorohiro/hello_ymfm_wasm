@@ -59,9 +59,9 @@ test('reject incomplete, duplicate and invalid project entries before import',as
   await assert.rejects(importProject([...items,items[0]]),/Duplicate/);
   await assert.rejects(importProject(items.filter(e=>e.path!=='samples/81.pcm')),/Missing/);
   const replace=(path,value)=>items.map(e=>e.path===path ? {path,read:()=>new TextEncoder().encode(value)} : e);
-  await assert.rejects(importProject(replace('fm/00.hex','01')),/25 bytes/);
-  await assert.rejects(importProject(replace('dac/81.hex','83 02')),/assignment/);
-  await assert.rejects(importProject(replace('psg/01.hex','80')),/envelope/);
+  await assert.rejects(importProject(replace('tables/fm/00.hex','01')),/25 bytes/);
+  await assert.rejects(importProject(replace('tables/dac/81.hex','83 02')),/assignment/);
+  await assert.rejects(importProject(replace('tables/psg/01.hex','80')),/envelope/);
   await assert.rejects(importProject(replace('smps-project.json','{}')),/version/);
 });
 
@@ -88,4 +88,56 @@ test('folders copy and move atomically, keeping driver slots and children safe',
   assert.deepEqual(changeDocuments(changeDocuments(moved,'copy',null),'new',null),docs);
   for(const path of ['a/b/d','a','index.js','missing/file','../foo','/test','fm'])
     assert.throws(()=>changeDocuments(docs,'a',path));
+});
+
+test('folder layout and legacy flat ZIP restore identical driver slots',async()=>{
+  const project=fixture();
+  const items=await entries(project);
+  for(const path of ['sequences/sequence.hex','tables/fm/00.hex','tables/psg/01.hex','tables/dac/81.hex'])
+    assert.ok(items.some(item=>item.path===path),path);
+  const legacy=items.map(item=>({...item,path:item.path.replace(/^(sequences|tables)\//,'')}));
+  const meta=legacy.find(item=>item.path==='smps-project.json');
+  const data=JSON.parse(new TextDecoder().decode(await meta.read()));
+  data.version='tetorica-smps-sonic2-1';
+  data.selected='sequence.hex';
+  meta.read=()=>new TextEncoder().encode(JSON.stringify(data));
+  const restored=await importProject(legacy);
+  assert.deepEqual(restored.song.bytes,project.song.bytes);
+  assert.deepEqual([...restored.files.keys()],[...project.files.keys()]);
+});
+
+import {openCollection} from './collection.js';
+
+test('folder projects keep song names and private FM banks with one shared driver and round-trip drafts',async()=>{
+  const {song}=fixture();
+  const game=await openCollection(['A/Title.sm2','B/Title.sm2','2-01 日本語.sm2'].map((path,i)=>({
+    path,read:()=>song.bytes,psg:song.psg,dac:song.dac,musicId:0x81+i
+  })));
+  const [a,b,c]=game.songs.map(s=>s.project);
+  assert.equal(b.folder,'songs/Title (2)');
+  assert.equal(c.folder,'songs/2-01 日本語');
+  a.code='// shared';
+  c.documents=new Map([['test.txt','shared']]);
+  apply(a,'psg/01.hex','02 05');
+  apply(b,'dac/81.hex','82 03');
+  assert.equal(c.song.psg.envelopes[1][1],5);
+  assert.equal(a.song.dac.get(129).delay,3);
+  a.files.get('fm/00.hex').draft='local';
+  b.files.get('psg/01.hex').draft='shared';
+  assert.notEqual(c.files.get('fm/00.hex').draft,'local');
+  c.listing.draft+='\n; draft';
+  const items=await entries(c);
+  assert.equal(items.filter(e=>e.path==='tables/psg/01.hex').length,1);
+  assert.ok(items.some(e=>e.path==='songs/Title/fm/00.hex'));
+  const copy=await importProject(items);
+  assert.equal(copy.folder,c.folder);
+  assert.equal(copy.listing.draft,c.listing.draft);
+  assert.equal(copy.song.musicId,0x83);
+  const first=copy.collection.songs[0].project;
+  assert.equal(first.files.get('fm/00.hex').draft,'local');
+  assert.equal(copy.files.get('psg/01.hex').draft,'shared');
+  assert.equal(first.documents.get('test.txt'),'shared');
+  assert.equal(copy.code,a.code);
+  apply(copy,'dac/81.hex','81 02');
+  assert.equal(first.song.dac.get(129).delay,2);
 });
