@@ -14,7 +14,7 @@ static void emit(unsigned frame,unsigned port,unsigned reg,unsigned value) {
     fwrite(data,1,sizeof data,stdout);
 }
 int main(int argc,char **argv) {
-    if(argc!=4) return 1;
+    if(argc!=4 && argc!=5) return 1;
     int id=atoi(argv[1]), frames=atoi(argv[2]);
     if(id<129 || id>159 || frames<1 || frames>7200) return 1;
     if(fread(ram,1,4872,stdin)!=4872 || fread(rom,1,sizeof rom,stdin)!=sizeof rom) return 2;
@@ -27,10 +27,13 @@ int main(int argc,char **argv) {
     unsigned address=(entry&32) ? (0x8000 | (off-base)) : 0x1380;
     if(address!=strtoul(argv[3],NULL,10)) return 6;
     if(!len || (entry&32 ? off+len>sizeof rom || memcmp(rom+off,song,len) : len>2048)) return 3;
+    int previous=argc==5?atoi(argv[4]):0;
+    if(previous && (previous<129 || previous>159)) return 7;
     z80_t cpu;
     uint64_t pins=z80_init(&cpu);
     unsigned bank=0,irq=0,reg[2]={0};
-    for(int frame=-2;frame<frames+60 && irq<=frames;frame++) {
+    for(int frame=previous?-42:-2;frame<frames+60 && irq<=frames;frame++) {
+        if(frame==-40) ram[0x1b89]=previous;
         if(frame==0) ram[0x1b89]=id;
         for(int cycle=0;cycle<59659;cycle++) {
             if(cycle<160) pins|=Z80_INT;

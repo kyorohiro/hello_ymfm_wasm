@@ -22,8 +22,14 @@ const rom=execFileSync('unzip',['-p',archive],{maxBuffer:2**21});
 if(rom.length!==1048576) throw Error('Expected a ZIP containing one 1 MiB ROM');
 const files=readdirSync(root);
 function trace() {
+  const shared=[];
   const registers=new Uint8Array(512), keys=[],psg=[],pitch=[],levels=[],gate=[];
   function write(frame,port,reg,v) {
+    // Include startup on IRQ 1, even though JS initializes before advance().
+    const gate6=port===0 && reg===0x28 && (v&7)===6;
+    if(gate6 || (port===0 && reg===0x2b) ||
+       (port===1 && (reg&3)===2 && reg>=0x30 && reg<=0xb6))
+      shared.push([frame || 1,reg,v]);
     if(port===2) {
       if(frame>1) psg.push([frame,v]);
       return;
@@ -39,9 +45,9 @@ function trace() {
     keys.push([frame,ch,registers[base+164],registers[base+160],
       ...[64,68,72,76].map(r=>registers[base+r]&127),registers[base+180]]);
   }
-  return {keys,psg,pitch,levels,gate,write};
+  return {keys,psg,pitch,levels,gate,shared,write};
 }
-const totals={keys:0,pitch:0,levels:0,gate:0,psg:0};
+const totals={keys:0,pitch:0,levels:0,gate:0,psg:0,shared:0};
 const dac={hits:0,complete:0,partial:0,bytes:0,continuous:0,interrupted:0,
   minOnset:Infinity,maxOnset:0,minPause:Infinity,maxPause:0};
 // Track absolute errors per hit so long and short hits cannot cancel.
@@ -57,21 +63,29 @@ const rate=53267;
 const silence=new Float32Array(Math.ceil(rate/60));
 const view={left:silence,right:silence};
 const sink={generateStereoView:()=>view};
-let failures=0;
-for(let i=0;i<31;i++) {
+let failures=0,restores=0;
+const entries=Array.from({length:31},(_,i)=>{
   const entry=driver[0x11f5+i], prefix=(entry&128?'2-':'1-')+(entry&31).toString(16).toUpperCase().padStart(2,'0');
   const name=files.find(f=>f.startsWith(prefix)&&f.endsWith('.sm2'));
   assert.ok(name, 'Missing SM2 for '+prefix);
   const bytes=readFileSync(root+'/'+name);
   const song=parseSong(bytes,name);
-  const result=spawnSync(helper,[String(i+129),limit,String(song.base)],{input:Buffer.concat([driver,rom,bytes]),maxBuffer:32*1024*1024});
-  assert.equal(result.status,0,prefix+' reference run failed: '+(result.error ?? result.status));
-  const ref=trace(),actual=trace(),buf=result.stdout;
+  return {prefix,bytes,song};
+});
+for(const [i,{prefix,bytes,song}] of entries.entries()) {
+  function capture(duration,previous=0) {
+    const args=[i+129,duration,song.base,previous].map(String);
+    const result=spawnSync(helper,args,{input:Buffer.concat([driver,rom,bytes]),maxBuffer:32*1024*1024});
+    assert.equal(result.status,0,prefix+' reference run failed: '+(result.error ?? result.status));
+    assert.equal(result.stdout.length%9,0,'Rebuild the Z80 helper');
+    return result.stdout;
+  }
+  const ref=trace(),actual=trace(),buf=capture(frames);
   song.initialTL=driver.slice(0,4); song.psg=bank; song.dac=drums;
   let clock;
   clock=startClock(song,(r,v,p)=>actual.write(clock?.frame??0,p,r,v),v=>actual.write(clock.frame,2,0,v));
   const group=i%2 ? groups.heldOut : groups.fit;
-  const expectedHits=[],hits=[],enable=[],lengths=[],pauses=[];
+  const expectedHits=[],hits=[],lengths=[],pauses=[];
   let nominal;
   const track=clock.tracks.find(t=>t.label==='DAC');
   while(!clock.ended && clock.frame<frames) {
@@ -102,7 +116,7 @@ for(let i=0;i<31;i++) {
     if(index===sample.pcm.length) dac.complete++;
     else dac.partial++;
   }
-  assert.equal(buf.length%9,0,'Rebuild the Z80 helper');
+
   for(let j=0;j<buf.length;j+=9) {
     const frame=buf.readUInt16LE(j), port=buf[j+2],reg=buf[j+3],v=buf[j+4],stamp=buf.readUInt32LE(j+5);
     if(!frame || frame>clock.frame) continue;
@@ -136,12 +150,34 @@ for(let i=0;i<31;i++) {
       previousFrame=frame;
       index++;
       dac.bytes++;
-    } else if(port===0 && reg===0x2b) enable.push([frame,v]);
-    else ref.write(frame,port,reg,v);
+    } else ref.write(frame,port,reg,v);
   }
   finishHit();
-  assert.equal(enable[0]?.[1],clock.dac?128:0,prefix+' initial DAC mode');
+
   if(JSON.stringify(hits)!==JSON.stringify(expectedHits)) throw Error(prefix+' DAC trigger mismatch');
+  if(clock.restore) {
+    // Preload each other command before the restoring jingle. Only compare
+    // $2B here, since resuming a song also reloads its voices and pan.
+    for(let prior=0;prior<31;prior++) {
+      if(prior===i) continue;
+      const pair=capture(clock.frame,prior+129),modes=[];
+      for(let j=0;j<pair.length;j+=9) {
+        const frame=pair.readUInt16LE(j);
+        if(frame && frame<=clock.frame && pair[j+2]===0 && pair[j+3]===0x2b)
+          modes.push([frame,pair[j+4]]);
+      }
+      const {prefix:tag,song:previous}=entries[prior];
+      const previousDAC=!previous.tracks.some(t=>t.label==='FM6');
+      const writes=[];
+      let replay;
+      replay=startClock(song,(reg,value,port)=>{
+        if(!port && reg===0x2b) writes.push([replay?.frame || 1,value]);
+      },null,{previousDAC});
+      while(!replay.ended && replay.frame<clock.frame) advance(replay);
+      assert.deepEqual(writes,modes,'DAC restoration after '+tag);
+      restores++;
+    }
+  }
   for(const field of Object.keys(totals)) {
     const expected=ref[field].filter(e=>e[0]<=clock.frame);
     const got=actual[field];
@@ -153,7 +189,7 @@ for(let i=0;i<31;i++) {
     }
   }
 }
-console.log({frames,totals,dac,failures});
+console.log({frames,totals,dac,restores,failures});
 for(const [name,group] of Object.entries(groups)) {
   console.log(name,group);
   for(const metric of Object.values(group))

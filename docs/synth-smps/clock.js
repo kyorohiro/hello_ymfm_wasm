@@ -6,7 +6,7 @@ import {initFM, commandFM, updateFM} from './fm.js';
 
 import {initPSG,commandPSG,updatePSG} from './psg.js';
 
-export function startClock(song, write = null, writePSG = null) {
+export function startClock(song, write = null, writePSG = null, {previousDAC = false} = {}) {
   const dac=initDAC(song,write);
   if(dac) {
     const ym=write,psg=writePSG;
@@ -14,7 +14,7 @@ export function startClock(song, write = null, writePSG = null) {
     if(psg) writePSG=value=>{ dac.psgWrites++; psg(value); };
   }
   return {
-    song, write, dac, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
+    song, write, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
       ...cursor(t), fm:write && initFM(t), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
@@ -54,6 +54,12 @@ export function advance(clock) {
       if (op === 0xe4) {
         clock.ended = true;
         clock.restore = true;
+        // Restore only the shared output mode. Resuming the prior song
+        // requires its saved tracks, which the standalone player lacks.
+        if(clock.dac) {
+          // The Z80 can still feed $2A after $2B disconnects the DAC.
+          clock.write(0x2b,clock.previousDAC ? 128 : 0,0);
+        }
         return;
       }
       if (track.stopped) break;

@@ -99,7 +99,7 @@ From the repository root, set S2 to the local Sonic 2 final music directory.
 Omit the browser argument for synthetic-only checks. The optional retail
 browser test expects 31 files. All input stays local.
 
-2026-12-28 · 63 synthetic tests. Chromium and WebKit completed synthetic
+2026-12-28 · 66 synthetic tests. Chromium and WebKit completed synthetic
 checks and selected all 31 retail files from the folder, stepping one frame each.
 The local audit followed 277 tracks until END (92), RESTORE (1) or repeated
 PC, call stack and nonzero loop counters (184). It checked 3,347 branch
@@ -107,7 +107,7 @@ operands including repeat visits, 21 distinct command flags, 25-byte voice
 table alignment at EOF and FM voice indices. These are corpus checks, not
 general file constraints. Five different bases were observed. The local Z80 check below verifies each load address. A separate clock run stopped
 at 7,200 frames per file or earlier on termination (173,258 total, no errors).
-The FM run rendered stereo in memory for those same intervals, with 375,866
+The FM run rendered stereo in memory for those same intervals, with 376,794
 register writes and peak absolute sample 0.32306. Each file exceeded 0.001.
 Browser transport checks used a synthetic single tone, including pause,
 resume, reset and song change. No audio or game files are saved.
@@ -147,7 +147,7 @@ differ from the render audit above. No alignment to the first note is applied.
 
 Recompile the helper for the nine-byte trace format. Device 3 marks an
 accepted IRQ and device 4 a drum lookup. The last four bytes are a cycle
-counter. The same run checked the initial $2B mode and 11,671 drum IDs
+counter. The same run checked $2B mode changes and 11,671 drum IDs
 and trigger IRQs. All 25,720,016 observed $2A sample bytes matched the
 corresponding decoded sample prefixes (7,127 full hits, 4,544 partial hits).
 A retrigger or the observation window can truncate a hit. This check does
@@ -172,7 +172,15 @@ Timing errors compare estimated CPU cycles before output quantization.
 Hit lengths use the actual DAC scheduler at 53,267 Hz. No ROM loading
 delay is simulated. This is an approximation for the final driver.
 
-Cross-category ordering, precise DAC onset and stalls, audio equivalence, SFX arbitration and restoration of an earlier
+The shared FM6/DAC control trace includes 1,037 writes across 31 entries,
+including initialization. The checker compares FM6 key, operator, pitch,
+algorithm and pan writes together with DAC mode in order. Rebuild the C
+helper before rerunning. At 211 updates or more it also performs 30
+[previous-song checks](SOURCES.md#shared-fm6-and-dac-output) for RESTORE.
+The standalone player has no suspended song. It selects DAC off at RESTORE
+and ends playback. It does not resume another sequence.
+
+Other cross-category ordering, precise DAC onset and stalls, audio equivalence, SFX arbitration and restoration of an earlier
 song remain unverified.
 
 [Research and attribution](SOURCES.md) · [Next steps](TODO.md) · [BSD-3-Clause](LICENSE)

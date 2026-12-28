@@ -29,7 +29,11 @@ test('DPCM uses high nibble first and wraps at eight bits',()=>{
 test('FM6 excludes DAC entirely',()=>{
   const song=fixture();
   song.tracks.push({label:'FM6'});
-  assert.equal(initDAC(song,()=>assert.fail()),null);
+  const writes=[];
+  assert.equal(initDAC(song,(...args)=>writes.push(args)),null);
+  assert.deepEqual(writes[0],[0x28,6,0]);
+  assert.deepEqual(writes.slice(-2),[[0x2b,0,0],[0x28,6,0]]);
+  assert.ok(!writes.some(([r])=>r===0x2a));
 });
 test('duration repeats the sample, rest leaves the current hit alone',()=>{
   const clock=startClock(fixture(),()=>{});
@@ -117,4 +121,37 @@ test('clock schedules a new onset on retrigger and a shorter stall on idle updat
   advance(clock);
   assert.equal(clock.dac.pauseCycles,onset);
   assert.equal(clock.dac.fmWrites,0);
+});
+
+test('DAC startup silences FM6 before routing and enabling the converter',()=>{
+  const writes=[];
+  initDAC(fixture(),(...args)=>writes.push(args));
+  assert.deepEqual(writes[0],[0x28,6,0]);
+  assert.deepEqual(writes.slice(1,25),Array.from({length:24},(_,i)=>[0x32+i*4,255,1]));
+  assert.deepEqual(writes.slice(25),[
+    [0x28,6,0],[0x42,255,1],[0x46,255,1],[0x4a,255,1],[0x4e,255,1],
+    [0xb6,192,1],[0x2a,128,0],[0x2b,128,0]
+  ]);
+});
+
+test('RESTORE returns the previous DAC mode once without cancelling the $2A stream',()=>{
+  for(const previousDAC of [false,true]) {
+    const song=fixture(),modes=[];
+    song.bytes[12]=0xe4;
+    const c=startClock(song,(reg,v)=>{ if(reg===0x2b) modes.push(v); },null,{previousDAC});
+    advance(c);
+    assert.equal(c.dac.active,true);
+    advance(c); advance(c); advance(c);
+    assert.ok(c.restore && c.ended);
+    assert.equal(c.dac.active,true);
+    assert.deepEqual(modes,[128,previousDAC?128:0]);
+  }
+});
+
+test('ordinary END leaves DAC mode unchanged',()=>{
+  const modes=[];
+  const c=startClock(fixture(),(reg,v)=>{ if(reg===0x2b) modes.push(v); });
+  for(let i=0;i<12;i++) advance(c);
+  assert.equal(c.ended,true);
+  assert.deepEqual(modes,[128]);
 });

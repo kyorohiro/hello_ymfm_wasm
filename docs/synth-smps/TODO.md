@@ -10,7 +10,9 @@
   Initial DAC mode, trigger IRQs, transmitted prefixes and uninterrupted
   pacing verified. Onset and IRQ stalls estimated and
   rendered hit lengths compared. ROM loading and exact stalls remain open.
-  Next verify subsequent DAC mode changes and FM6 handoff at termination.
+  FM6 and DAC control order checked including startup, END and RESTORE.
+  Previous DAC mode verified for 30 preceding songs. Restoring the previous
+  sequence position, voices and fade remains open.
   Check remaining FM registers and order across categories separately.
 - M5 · Edit sequences, FM voices, PSG envelopes, DAC associations in independent project files.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.

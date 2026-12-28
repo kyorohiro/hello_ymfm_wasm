@@ -171,3 +171,31 @@ including partial hits and startup. Across all 11,671 hits the total
 absolute discrepancy dropped from 863,905 to 38,506 bytes. Remaining
 errors include varying opcode costs and sample-grid rounding. Recalibrate
 before using this approximation for another driver or timing profile.
+
+## Shared FM6 and DAC output
+
+2026-12-28 · [Z80 harness](../../scripts/smps_z80_reference.c) ·
+[Comparison](../../scripts/check_smps_reference.mjs) ·
+[Clock](clock.js) · [Synthetic cases](dac.test.mjs)
+
+Use the same final revision and local inputs as the [IRQ comparison](README.md#optional-local-z80-comparison).
+Collect port 0 $28 for channel code 6, port 0 $2B and port 1 channel
+registers $32 through $B6 at stride four in one ordered list. Map JS
+initialization to the first accepted IRQ. Keep $2A separate because
+sample timing is approximate. This subset overlaps other trace counts.
+
+* Startup keys off FM6 and fills its 24 operator registers with $FF.
+  The six-FM case disables DAC before the second key-off. The DAC case
+  repeats key-off, writes $FF to the four TL registers, routes both
+  outputs and enables DAC. The player also centers $2A before enabling
+  output. That centering is local initialization outside the comparison.
+* Ordinary END did not switch modes in the observed runs. Command $98
+  instead executed RESTORE at accepted IRQ 211. The isolated run wrote
+  $00 to $2B. It still wrote 133 bytes to $2A afterward within that IRQ.
+  Disconnecting the DAC from the output does not cancel those transfers.
+* For each other command, queue it 40 nominal frames before $98 in a
+  fresh process. Ignore the prelude and compare every $2B write through
+  RESTORE. All 29 DAC predecessors restored $80. The six-FM predecessor
+  ($9D) restored $00. The clock accepts a previousDAC flag for this
+  boundary. These paired runs check only mode, not restored voices,
+  subsequent song progress, or arbitration with effects.

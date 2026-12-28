@@ -48,8 +48,17 @@ export function decodeDPCM(data,deltas) {
 }
 
 export function initDAC(song,write) {
-  if(!song.dac || !write || !song.tracks.some(t=>t.label==='DAC') ||
-    song.tracks.some(t=>t.label==='FM6')) return null;
+  if(!write) return null;
+  const fm6=song.tracks.some(t=>t.label==='FM6');
+  if(!fm6 && (!song.dac || !song.tracks.some(t=>t.label==='DAC'))) return null;
+  // The retail driver silences all four operators on the shared output
+  // before selecting FM6 or DAC, even when the previous mode is unknown.
+  write(0x28,6,0);
+  for(let reg=0x32;reg<=0x8e;reg+=4) write(reg,255,1);
+  if(fm6) write(0x2b,0,0);
+  write(0x28,6,0);
+  if(fm6) return null;
+  for(let reg=0x42;reg<=0x4e;reg+=4) write(reg,255,1);
   write(0xb6,0xc0,1);
   write(0x2a,128,0);
   write(0x2b,128,0);
