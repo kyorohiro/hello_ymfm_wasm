@@ -47,6 +47,15 @@ export function initFM(t) {
   return {channel:Number(t.label.slice(2))-1,pan:0xc0,volume:t.volume,transpose:t.transpose,
     detune:0,bend:0,fill:0,gate:0,hold:false,key:false,pitch:0,enabled:false,voiceId:null};
 }
+export function writeVoice(t,write) {
+  const f=t.fm;
+  output(t,0xb0,f.voice[0],write);
+  let index=1;
+  for(const base of [0x30,0x50,0x60,0x70,0x80])
+    for(let slot=0;slot<4;slot++) output(t,base+slot*4,f.voice[index++],write);
+  output(t,0xb4,f.pan,write);
+  levels(t,write);
+}
 export function commandFM(song,t,row,write) {
   const f=t.fm;
   const {op,raw}=row, arg=raw[1];
@@ -67,12 +76,7 @@ export function commandFM(song,t,row,write) {
     case 0xef: {
       f.voice=readVoice(song,arg);
       f.voiceId=arg;
-      output(t,0xb0,f.voice[0],write);
-      let index=1;
-      for(const base of [0x30,0x50,0x60,0x70,0x80])
-        for(let slot=0;slot<4;slot++) output(t,base+slot*4,f.voice[index++],write);
-      output(t,0xb4,f.pan,write);
-      levels(t,write);
+      writeVoice(t,write);
       break;
     }
     case 0xf0: f.enabled=true; f.mod=raw; restartMod(f); break;

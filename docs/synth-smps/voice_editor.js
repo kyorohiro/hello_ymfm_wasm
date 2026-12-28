@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createParamControl} from '../synth/synth_controls.js';
 import {createOperatorEnvelopeView} from '../synth/synth_operator_envelope.js';
+import {mountPreview} from './voice_preview.js';
 import {commonFields,operatorFields} from './voice.js';
 
 const routes=[
@@ -9,7 +10,8 @@ const routes=[
   '(1 → 2) + 3 + 4', '1 + 2 + 3 + 4'
 ];
 
-export function mountVoice(root,{state,edit},onDraft) {
+export function mountVoice(root,{state,edit,bytes},onDraft,options) {
+  const preview=mountPreview(root,bytes,options);
   const controls=new Map();
   const route=root.querySelector('[data-route]');
   function showRoute() {
@@ -24,6 +26,7 @@ export function mountVoice(root,{state,edit},onDraft) {
     showRoute();
     envelope.invalidate();
     onDraft(text);
+    preview.refresh();
   }
   function populate(parent,fields,op) {
     for(const [key,[,,max]] of Object.entries(fields)) {
@@ -63,5 +66,7 @@ export function mountVoice(root,{state,edit},onDraft) {
     root,getOperators:()=>state,onEdit:update,isOpen:()=>!root.hidden
   });
   envelope.setVisible(true);
-  return ()=>envelope.dispose();
+  const dispose=()=>{preview.dispose(); envelope.dispose();};
+  dispose.stop=preview.stop;
+  return dispose;
 }

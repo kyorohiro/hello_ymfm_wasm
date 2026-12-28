@@ -48,3 +48,25 @@ test('malformed drafts cannot be edited as parameters',()=>{
   assert.throws(()=>voiceDraft('ff'),/25 bytes/);
   assert.throws(()=>voiceDraft('xx'),/Line 1/);
 });
+
+import {previewTrack} from './voice_preview.js';
+
+test('keyboard uses sequence FM writes and edits held drafts without another key-on',()=>{
+  const song=parseSong(fmProbe());
+  const draft=voiceDraft(createProject(song).files.get('fm/00.hex').text);
+  const writes=[], expected=[];
+  const clock=startClock(song,(...args)=>expected.push(args));
+  expected.length=0;
+  advance(clock);
+  const track=previewTrack(draft.bytes,(...args)=>writes.push(args));
+  track.play(0xa5);
+  assert.deepEqual(writes,expected);
+  writes.length=0;
+  draft.edit(2,'tl',10);
+  track.refresh();
+  assert.ok(writes.some(([r,v])=>r===0x48 && v===10));
+  assert.ok(!writes.some(([r])=>r===0x28));
+  assert.equal(song.bytes.at(-2),56);
+  track.play(null);
+  assert.deepEqual(writes.at(-1),[0x28,0,0]);
+});

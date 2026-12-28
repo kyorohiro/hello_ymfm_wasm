@@ -34,6 +34,31 @@ for (const engine of [chromium,webkit]) {
     assert.equal((await selection()).trim(),'VOICE $00');
     await page.click('#openSound');
     assert.ok(await page.isVisible('#voicePanel'));
+    await page.evaluate(()=>{
+      const original=AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start=function(...args){
+        if(this.buffer?.getChannelData(0).some(v=>Math.abs(v)>0.0001)) {
+          window.previewSound=true;
+          AudioBufferSourceNode.prototype.start=original;
+        }
+        return original.apply(this,args);
+      };
+    });
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.previewSound);
+    assert.equal(await page.textContent('[data-note]'),'C3');
+    await page.click('button[aria-label="Increase Feedback"]');
+    assert.equal(await page.getAttribute('[data-keys] button','aria-pressed'),'true');
+    await page.keyboard.up('a');
+    assert.equal(await page.getAttribute('[data-keys] button','aria-pressed'),'false');
+    await page.click('[data-up]');
+    const topKey=page.locator('[data-keys] button').last();
+    await topKey.hover();
+    await page.mouse.down();
+    assert.equal(await page.textContent('[data-note]'),'C5');
+    await page.mouse.up();
+    await page.waitForSelector('[data-keys] button[aria-pressed=true]',{state:'hidden'});
+    await page.click('button[aria-label="Decrease Feedback"]');
     await page.click('#apply');
     await page.click('#backSequence');
     assert.equal(await page.inputValue('#editor'),initial+'\n; draft');

@@ -257,6 +257,7 @@ play.onclick=async()=>{
   } catch(error) { finish(error); }
 };
 function pause() {
+  disposeEditor?.stop?.();
   if(!byId('dacPanel').hidden) disposeEditor?.();
   if(player) {
     stopAudio();
@@ -357,6 +358,7 @@ function showWrites() {
 const views={project:'sequenceView',effects:'effectPanel',chip:'chipPanel',monitor:'clock',
   mixer:'mixerPanel',setting:'settingPanel',reference:'referencePanel'};
 function showView(id) {
+  if(id!=='project') disposeEditor?.stop?.();
   if(id!=='project' && !byId('dacPanel').hidden) disposeEditor?.();
   for(const [tab,panel] of Object.entries(views)) {
     byId(panel).hidden=id!==tab || (tab==='project' && !clock);
@@ -366,6 +368,7 @@ function showView(id) {
   if(id==='chip') showWrites();
 }
 function showEditor(edit) {
+  if(!edit) disposeEditor?.stop?.();
   byId('inspection').hidden=edit;
   byId('projectPanel').hidden=!edit;
   byId('edit').setAttribute('aria-pressed',String(edit));
@@ -625,7 +628,7 @@ function openProject() {
           : 'Drag values or use − / +. Select OP1–OP4 to edit its envelope guide. Apply to update the voice.';
         disposeEditor=dac
           ? mountDrum(panel,draft,onDraft,{key:parseInt(path.slice(4,6),16),samples:project.samples,volume,showError})
-          : (psg?mountEnvelope:mountVoice)(panel,draft,onDraft);
+          : psg?mountEnvelope(panel,draft,onDraft):mountVoice(panel,draft,onDraft,{volume,mix,showError});
       }
     };
     button.onclick=()=>{

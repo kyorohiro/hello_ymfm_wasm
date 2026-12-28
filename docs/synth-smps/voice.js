@@ -32,5 +32,5 @@ export function voiceDraft(text) {
     }
     return text;
   }
-  return {state,edit};
+  return {state,edit,bytes};
 }

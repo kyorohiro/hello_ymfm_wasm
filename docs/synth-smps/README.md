@@ -45,6 +45,19 @@ The list does not infer a sound for each NOTE. A shared routine may use
 different voices depending on its caller, and a PSG track can start with
 an envelope from Header.
 
+## Try an FM voice before Apply
+
+Open an FM file in **Parameters**. Hold a key on **Try draft** with the
+mouse or touch, or use A W S E D F T G Y H U J K for C through the next C.
+The − and + buttons shift the starting octave (C0 through C6).
+Change parameters while holding a key to update the registers without
+restarting the envelope. Release and play again to hear a new attack.
+
+This is one isolated YM2612 channel with the FM mixer and Master gains.
+It uses the sequence driver's pitch and voice writes without track effects.
+The latest key takes priority. Release tails are limited to two seconds.
+Leaving the editor stops the preview. **Apply** updates the project voice.
+
 ## Inspect sound effects
 
 Select **SFX → Open .sfx files…** and select the files in your local

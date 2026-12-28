@@ -86,6 +86,12 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
   [data-headers] small{display:inline;margin-left:8px}
 }
 #editor[hidden]{display:none}
+#voicePanel [data-preview]{width:9ch}
+#voicePanel [data-note]{width:3ch;text-align:center}
+#voicePanel [data-keys]{display:flex;flex:1;min-width:min(100%,238px);gap:2px}
+#voicePanel [data-keys] button{flex:1;min-width:0;background:#eeeadd;color:#18222c;touch-action:none}
+#voicePanel [data-keys] .sharp{background:#101820;color:#eeeadd}
+#voicePanel [data-keys] button[aria-pressed=true]{background:#88ddc8;color:#132025}
 #voicePanel .line{font:13px monospace}
 [data-common]{display:flex;gap:8px}
 [data-operators]>div{display:grid;grid-template-columns:54px repeat(10,minmax(0,1fr));gap:4px;align-items:end;padding:5px 0;border-bottom:1px solid #354552}
@@ -189,6 +195,9 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <p>Click a step to select it. Drag vertically to change attenuation. Preview base simulates track attenuation and is not saved.</p>
 </div>
 <div id="voicePanel" hidden>
+<div class="line"><span data-preview>Try draft</span><button data-down aria-label="Lower octave">−</button>
+<output data-note></output><button data-up aria-label="Raise octave">+</button>
+<div data-keys role="group" aria-label="FM draft keyboard"></div></div>
 <div class="line"><div data-common></div><span data-route></span></div>
 <div data-operators></div>
 <div class="line" style="margin-top:8px">
