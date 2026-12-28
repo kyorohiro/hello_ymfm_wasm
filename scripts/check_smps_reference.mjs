@@ -22,9 +22,10 @@ const rom=execFileSync('unzip',['-p',archive],{maxBuffer:2**21});
 if(rom.length!==1048576) throw Error('Expected a ZIP containing one 1 MiB ROM');
 const files=readdirSync(root);
 function trace() {
-  const shared=[];
+  const shared=[],ordered=[],startup=[];
   const registers=new Uint8Array(512), keys=[],psg=[],pitch=[],levels=[],gate=[];
   function write(frame,port,reg,v) {
+    if(port===2 || reg!==0x2a) (frame>1?ordered:startup).push([frame||1,port,reg,v]);
     // Include startup on IRQ 1, even though JS initializes before advance().
     const gate6=port===0 && reg===0x28 && (v&7)===6;
     if(gate6 || (port===0 && reg===0x2b) ||
@@ -45,9 +46,9 @@ function trace() {
     keys.push([frame,ch,registers[base+164],registers[base+160],
       ...[64,68,72,76].map(r=>registers[base+r]&127),registers[base+180]]);
   }
-  return {keys,psg,pitch,levels,gate,shared,write};
+  return {keys,psg,pitch,levels,gate,shared,ordered,startup,write};
 }
-const totals={keys:0,pitch:0,levels:0,gate:0,psg:0,shared:0};
+const totals={keys:0,pitch:0,levels:0,gate:0,psg:0,shared:0,ordered:0,startup:0};
 const dac={hits:0,complete:0,partial:0,bytes:0,continuous:0,interrupted:0,
   minOnset:Infinity,maxOnset:0,minPause:Infinity,maxPause:0};
 // Track absolute errors per hit so long and short hits cannot cancel.
@@ -83,7 +84,7 @@ for(const [i,{prefix,bytes,song}] of entries.entries()) {
   const ref=trace(),actual=trace(),buf=capture(frames);
   song.initialTL=driver.slice(0,4); song.psg=bank; song.dac=drums;
   let clock;
-  clock=startClock(song,(r,v,p)=>actual.write(clock?.frame??0,p,r,v),v=>actual.write(clock.frame,2,0,v));
+  clock=startClock(song,(r,v,p)=>actual.write(clock?.frame??0,p,r,v),v=>actual.write(clock?.frame??0,2,0,v));
   const group=i%2 ? groups.heldOut : groups.fit;
   const expectedHits=[],hits=[],lengths=[],pauses=[];
   let nominal;
@@ -109,7 +110,8 @@ for(const [i,{prefix,bytes,song}] of entries.entries()) {
   let irq=0,sample,index=0,previous=0,previousFrame=0;
   function finishHit() {
     if(!sample) return;
-    assert.ok(index>0,prefix+' silent DAC hit');
+    // A short capture can end between the lookup and its first write.
+    assert.ok(index>0 || hits.at(-1)[0]===frames,prefix+' silent DAC hit');
     const length=lengths[hits.length-1];
     assert.ok(length,prefix+' unexpected hit');
     measure(group.length,index,...length);
@@ -184,7 +186,7 @@ for(const [i,{prefix,bytes,song}] of entries.entries()) {
     totals[field]+=expected.length;
     if(JSON.stringify(expected)!==JSON.stringify(got)) {
       const j=expected.findIndex((e,k)=>String(e)!==String(got[k]));
-      console.log(prefix,field,expected.length,got.length,'first frame',expected[j]?.[0] ?? got[expected.length]?.[0]);
+      console.log(prefix,field,expected[j]?.slice(0,3),got[j]?.slice(0,3),expected.length,got.length,'first frame',expected[j]?.[0] ?? got[expected.length]?.[0]);
       failures++;
     }
   }

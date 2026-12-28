@@ -5,7 +5,7 @@
   31 local retail files passed structural checks. All 31 bases verified against the local ROM or decompressed RAM.
 - M3 · Track monitor, YM2612 and Sega PSG tone, noise and envelopes implemented.
   Local DAC samples, drum selection and YM2612 streaming implemented at nominal timing.
-- M4 · Partial. Local Z80 comparison passed for 31 entries including repeated
+- M4 · Music register comparison complete for the tested window. Local Z80 comparison passed for 31 entries including repeated
   sections. See [counts and scope](README.md#optional-local-z80-comparison).
   Initial DAC mode, trigger IRQs, transmitted prefixes and uninterrupted
   pacing verified. Onset and IRQ stalls estimated and
@@ -13,7 +13,8 @@
   FM6 and DAC control order checked including startup, END and RESTORE.
   Previous DAC mode verified for 30 preceding songs. Restoring the previous
   sequence position, voices and fade remains open.
-  Check remaining FM registers and order across categories separately.
+  All 599,795 non-sample writes matched in combined YM2612/PSG order.
+  Cycle-level timing and $2A interleaving remain separate research tasks.
 - M5 · Edit sequences, FM voices, PSG envelopes, DAC associations in independent project files.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

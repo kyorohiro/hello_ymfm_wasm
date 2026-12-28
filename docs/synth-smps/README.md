@@ -99,7 +99,7 @@ From the repository root, set S2 to the local Sonic 2 final music directory.
 Omit the browser argument for synthetic-only checks. The optional retail
 browser test expects 31 files. All input stays local.
 
-2026-12-28 · 66 synthetic tests. Chromium and WebKit completed synthetic
+2026-12-28 · 67 synthetic tests. Chromium and WebKit completed synthetic
 checks and selected all 31 retail files from the folder, stepping one frame each.
 The local audit followed 277 tracks until END (92), RESTORE (1) or repeated
 PC, call stack and nonzero loop counters (184). It checked 3,347 branch
@@ -107,12 +107,12 @@ operands including repeat visits, 21 distinct command flags, 25-byte voice
 table alignment at EOF and FM voice indices. These are corpus checks, not
 general file constraints. Five different bases were observed. The local Z80 check below verifies each load address. A separate clock run stopped
 at 7,200 frames per file or earlier on termination (173,258 total, no errors).
-The FM run rendered stereo in memory for those same intervals, with 376,794
+The FM run rendered stereo in memory for those same intervals, with 382,342
 register writes and peak absolute sample 0.32306. Each file exceeded 0.001.
 Browser transport checks used a synthetic single tone, including pause,
 resume, reset and song change. No audio or game files are saved.
 
-With the local final driver, the same run produced 217,236 PSG writes.
+With the local final driver, the same run produced 217,453 PSG writes.
 26 files generated PSG audio. Four only muted the channels and one had no
 PSG tracks. The FM + PSG peak was 0.60654 at unity gain before the UI volume.
 Each rendered length matched the frame count × 53,267 / 60 rounded to samples.
@@ -141,9 +141,11 @@ banked ROM (4 entries) or decompressed Z80 RAM (27 entries).
 entry or earlier termination, including the RESTORE boundary. The test
 compares 38,608 FM key-on snapshots (channel, pitch, four effective TLs and
 B4) and, after the first initialization interrupt, 249,230 FM pitch writes,
-8,276 TL writes, 91,838 key writes and 217,140 PSG bytes. Order and interrupt
-index must match within each category. Startup writes explain why totals
-differ from the render audit above. No alignment to the first note is applied.
+8,276 TL writes, 91,838 key writes and 217,140 PSG bytes. These category counts overlap
+the [combined trace](SOURCES.md#combined-bus-order). Across FM and PSG,
+all 599,795 non-sample writes matched in order, including the accepted IRQ,
+port, register and value. IRQ 1 accounts for 10,292 writes and subsequent
+updates for 589,503. No alignment to the first note is applied.
 
 Recompile the helper for the nine-byte trace format. Device 3 marks an
 accepted IRQ and device 4 a drum lookup. The last four bytes are a cycle
@@ -180,7 +182,8 @@ helper before rerunning. At 211 updates or more it also performs 30
 The standalone player has no suspended song. It selects DAC off at RESTORE
 and ends playback. It does not resume another sequence.
 
-Other cross-category ordering, precise DAC onset and stalls, audio equivalence, SFX arbitration and restoration of an earlier
-song remain unverified.
+The combined trace excludes $2A sample writes. Their exact interleaving,
+cycle timing, audio equivalence, SFX arbitration and restoration of an
+earlier song remain unverified.
 
 [Research and attribution](SOURCES.md) · [Next steps](TODO.md) · [BSD-3-Clause](LICENSE)

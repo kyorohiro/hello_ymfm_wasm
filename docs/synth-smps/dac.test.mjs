@@ -30,9 +30,8 @@ test('FM6 excludes DAC entirely',()=>{
   const song=fixture();
   song.tracks.push({label:'FM6'});
   const writes=[];
-  assert.equal(initDAC(song,(...args)=>writes.push(args)),null);
-  assert.deepEqual(writes[0],[0x28,6,0]);
-  assert.deepEqual(writes.slice(-2),[[0x2b,0,0],[0x28,6,0]]);
+  assert.equal(startClock(song,(...args)=>writes.push(args)).dac,null);
+  assert.deepEqual(writes.slice(-7),[[0x2b,0,0],...[0,1,2,4,5,6].map(code=>[0x28,code,0])]);
   assert.ok(!writes.some(([r])=>r===0x2a));
 });
 test('duration repeats the sample, rest leaves the current hit alone',()=>{
@@ -125,13 +124,21 @@ test('clock schedules a new onset on retrigger and a shorter stall on idle updat
 
 test('DAC startup silences FM6 before routing and enabling the converter',()=>{
   const writes=[];
-  initDAC(fixture(),(...args)=>writes.push(args));
-  assert.deepEqual(writes[0],[0x28,6,0]);
-  assert.deepEqual(writes.slice(1,25),Array.from({length:24},(_,i)=>[0x32+i*4,255,1]));
-  assert.deepEqual(writes.slice(25),[
-    [0x28,6,0],[0x42,255,1],[0x46,255,1],[0x4a,255,1],[0x4e,255,1],
-    [0xb6,192,1],[0x2a,128,0],[0x2b,128,0]
+  startClock(fixture(),(...args)=>writes.push(args),v=>writes.push(v));
+  assert.deepEqual(writes.slice(0,6),[2,6,1,5,0,4].map(code=>[0x28,code,0]));
+  assert.deepEqual(writes.slice(6,198),Array.from({length:192},(_,i)=>[0x30+(i>>1),255,i&1]));
+  assert.deepEqual(writes.slice(198),[
+    0x9f,0xbf,0xdf,0xff,[0x28,6,0],[0x42,255,1],[0x46,255,1],[0x4a,255,1],[0x4e,255,1],
+    [0xb6,192,1],[0x2a,128,0],[0x2b,128,0],
+    ...[0,1,2,4,5,0].map(code=>[0x28,code,0]),0x1f,0x1f,0x1f
   ]);
+});
+
+test('PSG startup uses all three latch codes when all tracks are present',()=>{
+  const song=fixture(),bytes=[];
+  for(let i=1;i<=3;i++) song.tracks.push({label:'PSG'+i,pc:10});
+  startClock(song,null,v=>bytes.push(v));
+  assert.deepEqual(bytes,[0x9f,0xbf,0xdf,0xff,0x9f,0xbf,0xdf]);
 });
 
 test('RESTORE returns the previous DAC mode once without cancelling the $2A stream',()=>{

@@ -9,6 +9,7 @@ import {pitchWord,readVoice} from './fm.js';
 function setup(events) {
   const writes=[];
   const clock=startClock(parseSong(fmProbe(events)),(...args)=>writes.push(args));
+  writes.length=0; // Test track events after driver startup.
   return {clock,writes,f:clock.tracks[1].fm};
 }
 test('FM voice, pitch high before low, key codes on second port',()=>{

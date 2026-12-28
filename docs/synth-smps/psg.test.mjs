@@ -11,6 +11,7 @@ function fixture(events,env=0) {
   song.psg={periods:[0x123,0],envelopes:[null,[1,15,3]]};
   const writes=[];
   const clock=startClock(song,null,x=>writes.push(x));
+  writes.length=0; // Test track events after driver startup.
   return {clock,writes};
 }
 test('tone period, signed detune, attenuation, rest and end',()=>{

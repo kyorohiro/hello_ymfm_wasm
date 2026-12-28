@@ -199,3 +199,28 @@ sample timing is approximate. This subset overlaps other trace counts.
   ($9D) restored $00. The clock accepts a previousDAC flag for this
   boundary. These paired runs check only mode, not restored voices,
   subsequent song progress, or arbitration with effects.
+
+## Combined bus order
+
+2026-12-28 · [Clock](clock.js) · [Z80 harness](../../scripts/smps_z80_reference.c)
+· [Comparison script](../../scripts/check_smps_reference.mjs) · [Reproduction](README.md#optional-local-z80-comparison)
+
+For each of the 31 entries, retain the incoming order of all YM2612
+data writes except DAC samples ($2A), interleaved with raw PSG bytes.
+Use the selected register on the corresponding YM port. Do not sort,
+deduplicate, mask unused bits or drop writes to unused operator addresses.
+Compare startup plus the first update as IRQ 1, then compare the remaining
+updates separately, stopping at END, RESTORE or IRQ 7,200. The combined
+count equals 382,342 YM writes plus 217,453 PSG bytes.
+
+The first six key-offs alternate FM channel banks by code (2,6,1,5,0,4).
+Each register $30–$8F receives $FF on port 0 then port 1, including
+unused addresses. Four PSG attenuation latches follow. After the FM6/DAC
+selection there are six more key-offs. The last uses code zero when
+FM6 is unassigned. The next three PSG bytes are $9F/$BF/$DF with three
+tracks and $1F/$1F/$1F with none. Only zero and three PSG tracks occurred.
+For synthetic one- and two-track headers the clock assumes missing slots
+use the same zero latch. These cases still need an independent reference.
+
+This compares logical data writes at interrupt resolution. It does not
+test address-only bus transactions or the cycle of each write.

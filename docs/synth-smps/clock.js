@@ -7,7 +7,27 @@ import {initFM, commandFM, updateFM} from './fm.js';
 import {initPSG,commandPSG,updatePSG} from './psg.js';
 
 export function startClock(song, write = null, writePSG = null, {previousDAC = false} = {}) {
+  // Startup writes precede the first music update and do not count
+  // toward that update's DAC pause. The driver sweeps unused addresses too.
+  if(write) {
+    for(const code of [2,6,1,5,0,4]) write(0x28,code,0);
+    for(let reg=0x30;reg<=0x8f;reg++) {
+      write(reg,255,0);
+      write(reg,255,1);
+    }
+  }
+  if(writePSG) for(const mute of [0x9f,0xbf,0xdf,0xff]) writePSG(mute);
   const dac=initDAC(song,write);
+  if(write) {
+    // The unused sixth FM slot has channel code zero in DAC songs.
+    const fm6=song.tracks.some(t=>t.label==='FM6');
+    for(const code of [0,1,2,4,5,fm6?6:0]) write(0x28,code,0);
+  }
+  if(writePSG) {
+    // Empty PSG slots have a zero latch. Preserve the observed data bytes.
+    for(let i=1;i<=3;i++)
+      writePSG(song.tracks.some(t=>t.label==='PSG'+i) ? 0x9f+32*(i-1) : 0x1f);
+  }
   if(dac) {
     const ym=write,psg=writePSG;
     write=(...args)=>{ dac.fmWrites++; ym(...args); };
