@@ -42,7 +42,7 @@ export function liveTrack(song,bank,settings,write,channel=0) {
   };
 }
 
-export function mountKeyboard({volume,mix,showError}) {
+export function mountKeyboard({volume,mix,showError,trace,renderClock}) {
   const get=id=>document.getElementById(id);
   const panel=get('keyboardPanel'), keys=get('kbKeys'), sound=get('kbSound');
   const banks=[...panel.querySelectorAll('[data-bank]')];
@@ -66,8 +66,11 @@ export function mountKeyboard({volume,mix,showError}) {
     paint();
   }
   function stop() {
+    if(!audio && !trace.active) return;
     audio?.close();
     audio=held=null;
+    trace.clear();
+    renderClock();
     ready=false;
     paint();
   }
@@ -76,8 +79,16 @@ export function mountKeyboard({volume,mix,showError}) {
     if(!button || button.disabled) return;
     try {
       if(!audio) {
-        const makeTrack=write=>liveTrack(project.song,bank,settings,write);
-        audio=previewAudio(null,{mix,volume,psg:bank==='psg',makeTrack},()=>{ready=true;paint();},fail);
+        trace.start();
+        const makeTrack=write=>liveTrack(project.song,bank,settings,bank==='psg'?value=>{
+          write(value);
+          trace.psg(value);
+        }:(reg,value,port)=>{
+          write(reg,value,port);
+          trace.fm(reg,value,port);
+        });
+        audio=previewAudio(null,{mix,volume,psg:bank==='psg',makeTrack,trace},()=>{ready=true;paint();},fail);
+        renderClock();
       }
       if(bank==='dac') sound.value=selected.dac=button.dataset.path;
       held={button,id,label:button.title};
@@ -176,7 +187,7 @@ export function mountKeyboard({volume,mix,showError}) {
   get('kbEdit').onclick=()=>buttons.get(sound.value)?.click();
   sound.onchange=()=>{selected[bank]=sound.value;sound.blur();};
   window.addEventListener('keydown',e=>{
-    if(panel.hidden || document.querySelector('dialog[open]') || e.repeat || e.metaKey || e.ctrlKey || e.altKey ||
+    if((panel.hidden && get('chipPanel').hidden) || get('keyboard').disabled || document.querySelector('dialog[open]') || e.repeat || e.metaKey || e.ctrlKey || e.altKey ||
        e.target.closest?.('select,textarea,input:not([type=range]),[contenteditable]')) return;
     if(e.code==='Escape') return stop();
     const button=keys.children[codes.indexOf(e.code)];
@@ -184,7 +195,7 @@ export function mountKeyboard({volume,mix,showError}) {
   });
   window.addEventListener('keyup',e=>release(e.code));
   window.addEventListener('blur',stop);
-  return {stop,bind(p,files) {
+  return {stop,get active(){return !!audio;},bind(p,files) {
     stop();
     if(project!==p) for(const k in selected) delete selected[k];
     project=p;

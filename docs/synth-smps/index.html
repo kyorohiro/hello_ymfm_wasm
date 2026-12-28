@@ -78,7 +78,10 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #referencePanel{overflow-x:auto}
 #referencePanel td:last-child{white-space:normal;min-width:18em}
 #referencePanel code{color:#ffc079}
-#chipPanel pre{line-height:1.6;overflow:auto}
+#chipPanel pre{line-height:1.4;overflow:auto;margin:6px 0}
+#chipPanel output{display:block;font:13px/1.6 monospace;color:#ffc079}
+#chipTraces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:10px}
+#chipTraces>div{min-width:0}
 @media(max-width:760px){
  main{height:auto;padding:7px;font-size:14px}
  #workspace{grid-template-columns:minmax(0,1fr);gap:6px}
@@ -333,8 +336,13 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 </section>
 <section id="chipPanel" hidden>
 <strong>Sound chip writes</strong>
-<p>Press Play to see the latest YM2612 and Sega PSG writes. Pause freezes the display. DAC sample bytes are counted separately.</p>
-<output id="dacWrites"></output><pre id="writes"></pre>
+<p>Press Play, run Code or play A W S E D F T G Y H U J K here using the selected Keyboard sound.</p>
+<div id="chipTraces">
+<div id="songTrace" hidden><strong>Sequence · playback frame</strong>
+<output id="dacWrites"></output><pre id="writes"></pre></div>
+<div id="codeTrace" hidden><strong>Code · render frame</strong><output></output><pre></pre></div>
+<div id="keyTrace" hidden><strong>Keyboard · render frame</strong><output></output><pre></pre></div>
+</div>
 </section>
 <section id="mixerPanel" hidden>
 <strong>Playback levels</strong>

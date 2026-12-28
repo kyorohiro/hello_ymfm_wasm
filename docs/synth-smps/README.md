@@ -36,7 +36,7 @@ data. **Stop** rewinds. You can switch tabs while listening.
 | Sequence → Edit | Write events in Source or edit the selected instrument. |
 | Sequence → Disassembly | Follow a single track with Step instruction, independent of playback. |
 | SFX | Trigger an imported effect over music. |
-| Sound Chip | Pause to read the last 24 non-sample writes and the frame's DAC byte count. |
+| Sound Chip | Inspect the last 24 non-sample writes for each source. Pause freezes Sequence. |
 | Monitor | Follow all tracks or run a silent trace. |
 | Code | Run index.js and update live loops with Apply. |
 | Keyboard | Play applied FM voices, PSG envelopes and DAC drums from the current project. |
@@ -152,7 +152,7 @@ liveLoop("lead", async () => {
 - The Tetorica beat clock schedules note requests. FM modulation and PSG
   envelopes advance on the 60 Hz driver clock. Code has a separate chip
   instance from Sequence and uses the same Mixer and Master controls.
-  Its calls do not modify the Sequence or enter its register monitor.
+  Open Sound Chip during a live loop to inspect Code writes alongside Keyboard.
 
 ## Play project sounds
 
@@ -173,9 +173,20 @@ before returning. Banks missing from the project are disabled.
 - **DAC** maps each pad to one DRUM event. Release lets the sample finish.
   Another hit replaces it. **Play drum** auditions the selected mapping.
 
-**Silence**, Escape, leaving Keyboard or losing window focus closes the
-keyboard preview. The preview follows the mixer and Master. It does not
-consume song channels or appear in the song register monitor.
+Switch between Keyboard and Sound Chip while holding a computer key.
+The same keyboard shortcuts work in both tabs. **Silence**, Escape,
+leaving these tabs or losing window focus closes the preview. Mixer and
+Master affect the preview. It uses independent channels.
+
+### Sound Chip
+
+Sequence follows audible playback and counts DAC writes per frame.
+Code and Keyboard each show their own rendered blocks (about 60 per
+second), which can lead audible output by a few tens of milliseconds.
+Frame zero includes setup. Each live view reports FM key gates, the
+latest PSG attenuation (15 is silent) and cumulative YM2612 $2A writes,
+including the initial neutral DAC byte. Key-off can leave a release tail.
+Stopping a source clears its live history. The main Stop clears all three.
 
 ## Try an FM voice before Apply
 

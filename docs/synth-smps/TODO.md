@@ -58,3 +58,6 @@
 - [x] M7 · Project keyboard with FM, PSG, MOD and DAC pads.
 - [x] M7 · JavaScript instruments, live loops and per-project index.js.
 - [x] M7 · Monaco JavaScript completion, bank paths, hover help and downloadable API declarations.
+- [x] M7 · Separate Code and Keyboard register histories in Sound Chip.
+  Checked live-loop playback with concurrent keyboard input, held notes
+  across tabs, PSG release, DAC counting and Stop in Chromium and WebKit.

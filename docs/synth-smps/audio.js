@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {ymFactory,psgFactory} from './chip_modules.js';
 import {createYm2612} from '../js/ym2612.js';
 import {SegaPSG} from '../js/segapsg.js';
 import {initDAC,triggerDAC,renderDAC,dacClock} from './dac.js';
@@ -104,13 +105,13 @@ export function audition(song,volume,display,finish,drum=null,mix) {
   async function start() {
     const [,module]=await Promise.all([ctx.resume(),import('../generated/ym2612_wasm.js')]);
     if(closed) return;
-    chip=await createYm2612(module.default);
+    chip=await createYm2612(ymFactory(module.default));
     if(closed) { chip.dispose(); return; }
     chip.reset();
     if(!drum && song.psg) {
       const {default:moduleFactory}=await import('../generated/segapsg_wasm.js');
       if(closed) return;
-      psg=await SegaPSG.create({moduleFactory,sampleRate:chip.sampleRate()});
+      psg=await SegaPSG.create({moduleFactory:psgFactory(moduleFactory),sampleRate:chip.sampleRate()});
       if(closed) { psg.dispose(); return; }
       psg.reset();
     }

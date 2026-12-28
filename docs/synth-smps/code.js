@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {codeEditor} from './code_editor.js';
 import {instruments} from './instruments.js';
+import {ymFactory,psgFactory} from './chip_modules.js';
 import {createYm2612} from '../js/ym2612.js';
 import {SegaPSG} from '../js/segapsg.js';
 
@@ -17,7 +18,7 @@ liveLoop("lead", async () => {
   await beat(0.25);
 });`;
 
-export function mountCode({volume,mix,pause,renderClock}) {
+export function mountCode({volume,mix,pause,renderClock,trace}) {
   const get=id=>document.getElementById(id);
   const editor=get('jsSource'),log=get('jsLog'),state=get('jsState');
   let project,session,onEdit;
@@ -26,6 +27,7 @@ export function mountCode({volume,mix,pause,renderClock}) {
     if(!session) return;
     const old=session;
     session=null;
+    trace.clear();
     clearInterval(old.timer);
     old.runtime?.stop().catch(e=>report(e.message));
     old.fm?.dispose();
@@ -54,18 +56,27 @@ export function mountCode({volume,mix,pause,renderClock}) {
       const [,runtime,ym,psg]=await Promise.all([ctx.resume(),import('../js/playground_code_runtime.js'),
         import('../generated/ym2612_wasm.js'),song.psg && import('../generated/segapsg_wasm.js')]);
       if(session!==s) return;
-      const chip=await createYm2612(ym.default);
+      const chip=await createYm2612(ymFactory(ym.default));
       if(session!==s) return chip.dispose();
       s.fm=chip;
       chip.reset();
       const rate=chip.sampleRate();
       if(psg) {
-        const tone=await SegaPSG.create({moduleFactory:psg.default,sampleRate:rate});
+        const tone=await SegaPSG.create({moduleFactory:psgFactory(psg.default),sampleRate:rate});
         if(session!==s) return tone.dispose();
         s.psg=tone;
         tone.reset();
       }
-      const driver=instruments(song,(reg,value,port)=>{if(session===s) chip.writeRegister(reg,value,port);},v=>{if(session===s) s.psg.write(v);});
+      trace.start();
+      const driver=instruments(song,(reg,value,port)=>{
+        if(session!==s) return;
+        chip.writeRegister(reg,value,port);
+        trace.fm(reg,value,port);
+      },v=>{
+        if(session!==s) return;
+        s.psg.write(v);
+        trace.psg(v);
+      });
       const gain=ctx.createGain();
       gain.connect(ctx.destination);
       let frame=0,next=0;
@@ -84,6 +95,7 @@ export function mountCode({volume,mix,pause,renderClock}) {
               const data=buffer.getChannelData(channel);
               for(let i=0;i<n;i++) data[i]=out[key][i]*mix.fm+(tone?tone[key][i]*mix.psg:0);
             }
+            trace.advance();
             driver.tick();
             const node=ctx.createBufferSource();
             node.buffer=buffer;

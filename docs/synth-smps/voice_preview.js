@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {ymFactory,psgFactory} from './chip_modules.js';
 import {createYm2612} from '../js/ym2612.js';
 import {SegaPSG} from '../js/segapsg.js';
 import {initPSG,updatePSG,commandPSG,attenuation} from './psg.js';
@@ -44,7 +45,7 @@ export function previewPSG({periods,values,base},write) {
   };
 }
 
-export function previewAudio(bytes,{volume,mix,psg,makeTrack},onReady,onError) {
+export function previewAudio(bytes,{volume,mix,psg,makeTrack,trace},onReady,onError) {
   const ctx=new AudioContext(), gain=ctx.createGain();
   gain.connect(ctx.destination);
   let chip,track,timer,closed=false,event,next=0,until=0;
@@ -75,6 +76,7 @@ export function previewAudio(bytes,{volume,mix,psg,makeTrack},onReady,onError) {
       const rate=chip.sampleRate(), n=Math.round(rate/(psg || makeTrack?60:100));
       while(!track.ended && next<now+0.035) {
         const {left,right}=track.render?.(chip,n,rate) ?? chip.generateStereoView(n);
+        trace?.advance();
         track.tick?.();
         const buffer=ctx.createBuffer(2,n,rate);
         buffer.copyToChannel(left.subarray(0,n),0);
@@ -98,7 +100,7 @@ export function previewAudio(bytes,{volume,mix,psg,makeTrack},onReady,onError) {
   async function start() {
     const [,module]=await Promise.all([ctx.resume(),psg?import('../generated/segapsg_wasm.js'):import('../generated/ym2612_wasm.js')]);
     if(closed) return;
-    chip=psg?await SegaPSG.create({moduleFactory:module.default,sampleRate:44100}):await createYm2612(module.default);
+    chip=psg?await SegaPSG.create({moduleFactory:psgFactory(module.default),sampleRate:44100}):await createYm2612(ymFactory(module.default));
     if(closed) { chip.dispose(); return; }
     chip.reset();
     const write=psg?value=>chip.write(value):(reg,value,port)=>chip.writeRegister(reg,value,port);

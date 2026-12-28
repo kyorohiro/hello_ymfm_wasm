@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {liveWrites,formatWrites} from './live_writes.js';
 import {mountCode} from './code.js';
 import {mountKeyboard} from './keyboard.js';
 import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
@@ -221,8 +222,18 @@ function isMusic(path) {
 let clock, timer, player, paused=false, busy=false;
 const play=byId('play'), volume=byId('volume');
 const mix={fm:1,psg:1};
-const code=mountCode({volume,mix,pause,renderClock});
-const keyboard=mountKeyboard({volume,mix,showError});
+let pendingWrites=false;
+function scheduleWrites() {
+  if(pendingWrites || byId('chipPanel').hidden) return;
+  pendingWrites=true;
+  requestAnimationFrame(()=>{
+    pendingWrites=false;
+    if(!byId('chipPanel').hidden) showLiveWrites();
+  });
+}
+const codeWrites=liveWrites(scheduleWrites), keyWrites=liveWrites(scheduleWrites);
+const code=mountCode({volume,mix,pause,renderClock,trace:codeWrites});
+const keyboard=mountKeyboard({volume,mix,showError,trace:keyWrites,renderClock});
 for(const key of ['fm','psg']) {
   const input=byId(key+'Gain');
   input.oninput=()=>{
@@ -284,7 +295,7 @@ function renderClock() {
   byId('soundMode').textContent=!clock?'':!song.voice?'Silent trace only':
     'FM'+(song.psg?' + PSG':'')+(song.dac?' + DAC':'');
   for (const id of ['run','frame']) byId(id).disabled = !!player || !clock || clock.ended;
-  byId('restart').disabled = !code.active && (!clock || (!player && !clock.frame && timer===undefined));
+  byId('restart').disabled = !code.active && !keyboard.active && (!clock || (!player && !clock.frame && timer===undefined));
   if(!byId('chipPanel').hidden) showWrites();
   const oneUpButton=byId('playOneUp');
   oneUpButton.hidden=!song?.psg || song.musicId===0x98 || !sources.some(s=>s.musicId===0x98 && s.psg===song.psg);
@@ -359,15 +370,24 @@ byId('playOneUp').onclick=async()=>{
   }
 };
 const effects=mountEffects(byId('effectPanel'),()=>clock?song:null,(fx,bank,report)=>player.trigger(fx,bank,report));
+function showLiveWrites() {
+  for(const [id,trace] of [['codeTrace',codeWrites],['keyTrace',keyWrites]]) {
+    const block=byId(id);
+    block.hidden=!trace.active;
+    block.querySelector('output').textContent=trace.active?trace.summary:'';
+    const log=block.querySelector('pre'),text=formatWrites(trace.writes);
+    if(log.textContent!==text) log.textContent=text;
+  }
+}
 function showWrites() {
-  byId('writes').textContent=clock?.writes?.map(([frame,port,reg,value])=>
-    String(frame).padStart(6)+'  '+(port===2?'PSG       ':'YM'+port+'  $'+hex(reg)+'  ')+'$'+hex(value)).join('\n') ?? '';
+  byId('writes').textContent=formatWrites(clock?.writes??[]);
+  byId('songTrace').hidden=!clock?.writes?.length && !clock?.samples;
   byId('dacWrites').textContent='DAC bytes this frame · '+(clock?.samples ?? 0);
 }
 const views={project:'sequenceView',effects:'effectPanel',chip:'chipPanel',monitor:'clock',
   mixer:'mixerPanel',setting:'settingPanel',reference:'referencePanel',keyboard:'keyboardPanel',code:'codePanel'};
 function showView(id) {
-  if(id!=='keyboard') keyboard.stop();
+  if(id!=='keyboard' && id!=='chip') keyboard.stop();
   if(id!=='project') disposeEditor?.stop?.();
   for(const [tab,panel] of Object.entries(views)) {
     byId(panel).hidden=id!==tab || (tab==='project' && !clock);
@@ -377,7 +397,7 @@ function showView(id) {
     file.setAttribute('aria-pressed',String(id==='code'?file.id==='indexJS':file.dataset.path===currentFile));
   }
   byId('content').scrollTop=0;
-  if(id==='chip') showWrites();
+  if(id==='chip') {showWrites(); showLiveWrites();}
   if(id==='code') code.show();
   if(id==='project') playbackGuide?.update(clock,true);
 }
