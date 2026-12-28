@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {chipState} from './chip_state.js';
 import {ymFactory,psgFactory} from './chip_modules.js';
 import {createYm2612} from '../js/ym2612.js';
 import {SegaPSG} from '../js/segapsg.js';
@@ -48,9 +49,10 @@ export function audition(song,volume,display,finish,drum=null,mix) {
   const gain=ctx.createGain();
   gain.gain.value=volume;
   gain.connect(ctx.destination);
-  const queue=[],writes=[];
+  const queue=[],writes=[],monitor=drum?null:chipState();
   let samples=0;
   function log(port,reg,value) {
+    monitor?.write(port,reg,value);
     if(port===0 && reg===0x2a) { samples++; return; }
     if(writes.length===24) writes.shift();
     writes.push([clock?.frame ?? 0,port,reg,value]);
@@ -97,7 +99,7 @@ export function audition(song,volume,display,finish,drum=null,mix) {
           key:t.label==='DAC' ? clock.dac?.active : t.fm?.key ?? t.psg?.key,level:t.psg?.level,noise:t.psg?.latch===0xe0
         }));
         const {frame,ticks,tempo,accumulator,ended,restore,oneUp,fadeFrames}=clock;
-        queue.push({time:next,snapshot:{writes:writes.slice(),samples,oneUp,fadeFrames,slots:[...clock.effects.keys()],frame,ticks,tempo,accumulator,ended,restore,tracks}});
+        queue.push({time:next,snapshot:{chip:monitor.snapshot(),writes:writes.slice(),samples,oneUp,fadeFrames,slots:[...clock.effects.keys()],frame,ticks,tempo,accumulator,ended,restore,tracks}});
         next+=buffer.duration;
       }
     } catch(error) { finish(error); }

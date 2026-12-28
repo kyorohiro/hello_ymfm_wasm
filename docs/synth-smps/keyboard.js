@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {buildKeyboard,createFretboardLayout,createFretboardState,renderFretboardControls,
+  setInstrument,setFretPosition,setStringWindowIndex} from '../synth/synth_keyboard.js';
 import {hex,noteName} from './driver.js';
 import {commandFM,initFM,updateFM} from './fm.js';
 import {commandPSG,initPSG,updatePSG} from './psg.js';
@@ -48,8 +50,8 @@ export function mountKeyboard({volume,mix,showError,trace,renderClock}) {
   const banks=[...panel.querySelectorAll('[data-bank]')];
   const [att,...params]=panel.querySelectorAll('input');
   const letters='AWSEDFTGYHUJKOLP;';
-  const codes=[...letters].map(c=>c===';'?'Semicolon':'Key'+c);
-  const octaves={fm:3,psg:1}, levels={fm:0,psg:7}, selected={};
+  const board=createFretboardState(), shortcuts=new Map();
+  const octaves={fm:0,psg:-1}, levels={fm:0,psg:7}, selected={};
   let bank='fm',project,buttons,audio,held,mod=false,ready=false;
   function settings() {
     return {id:parseInt(sound.value.split('/')[1],16),
@@ -57,7 +59,7 @@ export function mountKeyboard({volume,mix,showError,trace,renderClock}) {
   }
   function paint() {
     get('kbNote').textContent=audio&&!ready?'Loading…':held?.label??'Ready';
-    for(const b of keys.children) b.setAttribute('aria-pressed',String(b===held?.button));
+    for(const b of shortcuts.values()) b.setAttribute('aria-pressed',String(b===held?.button));
   }
   function release(id) {
     if(!held || held.id!==id) return;
@@ -96,42 +98,65 @@ export function mountKeyboard({volume,mix,showError,trace,renderClock}) {
       paint();
     } catch(e) {fail(e);}
   }
-  function draw() {
-    const pads=bank==='dac', oct=octaves[bank];
-    keys.classList.toggle('pads',pads);
-    keys.replaceChildren();
-    get('kbTone').hidden=pads;
-    get('kbHit').hidden=!pads;
-    if(!pads) {
-      get('kbOct').textContent='Octave '+oct;
-      get('kbDown').disabled=oct===0;
-      get('kbUp').disabled=oct===(bank==='psg'?5:6);
+  function register(b,code) {
+    shortcuts.set(code,b);
+    b.onclick=e=>{
+      if(e.detail) return;
+      const id=Symbol();
+      press(b,id);
+      setTimeout(()=>release(id),350);
+    };
+  }
+  function drawBoard() {
+    function change(set,value) {
+      stop();
+      set(board,value);
+      draw();
     }
-    let whites=0;
-    for(let i=0;i<(pads?sound.length:13);i++) {
+    renderFretboardControls({state:board,instrumentRoot:get('kbInstrument'),positionRoot:get('kbPosition'),
+      fretDisplayRoot:get('kbFret'),stringDisplayRoot:get('kbRange'),stringWindowRoot:get('kbStrings'),
+      onInstrumentChange:v=>change(setInstrument,v),onPositionPresetSelect:v=>change(setFretPosition,v),
+      onStringWindowChange:v=>change(setStringWindowIndex,v)});
+    for(const b of get('kbBoard').querySelectorAll('button'))
+      b.setAttribute('aria-pressed',String(b.classList.contains('is-selected')));
+    // Like Code, map MIDI 60 to written SMPS C4. PSG uses its own period table.
+    function playable(index) {
+      if(index<0 || index>94) return false;
+      if(bank==='fm') return true;
+      const period=project.song.psg.periods[index];
+      return period!=null && !(period&0x8000);
+    }
+    let octave=octaves[bank];
+    let layout=createFretboardLayout({state:board,octave});
+    // Changing tuning or fret at an extreme octave can move every string out of range.
+    while(octave && !layout.entries.some(n=>playable(n.midi-12))) {
+      octave-=Math.sign(octave);
+      layout=createFretboardLayout({state:board,octave});
+    }
+    octaves[bank]=octave;
+    get('kbOct').textContent='Octave '+(octave>0?'+':'')+octave;
+    get('kbDown').disabled=!layout.entries.some(n=>playable(n.midi-24));
+    get('kbUp').disabled=!layout.entries.some(n=>playable(n.midi));
+    buildKeyboard({root:keys,rowDefs:layout.rowDefs,layoutEntries:layout.entries,showPitch:false,
+      onPointerDown:(e,entry,b)=>{if(e.button===0) press(b,e.pointerId);},
+      onPointerUp:e=>release(e.pointerId),onPointerCancel:e=>release(e.pointerId)});
+    for(const b of keys.querySelectorAll('.key')) {
+      const entry=layout.entries.find(n=>n.key===b.dataset.key);
+      const index=entry.midi-12;
+      b.disabled=!playable(index);
+      b.dataset.event=129+index;
+      b.title=b.disabled?'Outside the SMPS pitch range':noteName(129+index);
+      register(b,(/^[0-9]$/.test(entry.key)?'Digit':'Key')+entry.label);
+    }
+  }
+  function drawPads() {
+    for(let i=0;i<sound.length;i++) {
       const b=document.createElement('button');
-      const index=pads?i:oct*12+i;
-      const event=pads?parseInt(sound.options[i].value.slice(4,-4),16):129+index;
+      const event=parseInt(sound.options[i].value.slice(4,-4),16);
       b.dataset.event=event;
-      b.textContent=letters[i];
-      if(pads) {
-        b.dataset.path=sound.options[i].value;
-        b.title='DRUM $'+hex(event)+' → Sample $'+hex(project.song.dac.get(event).id);
-        b.append(document.createElement('br'),'$'+hex(event));
-      } else {
-        b.title=noteName(event);
-        if(b.title.includes('#')) {
-          b.className='black';
-          b.style.left=whites*12.5+'%';
-        } else {
-          whites++;
-          b.append(document.createElement('br'),b.title);
-        }
-        if(bank==='psg') {
-          const period=project.song.psg.periods[index];
-          b.disabled=period==null || !!(period&0x8000);
-        }
-      }
+      b.dataset.path=sound.options[i].value;
+      b.title='DRUM $'+hex(event)+' → Sample $'+hex(project.song.dac.get(event).id);
+      b.append(letters[i],document.createElement('br'),'$'+hex(event));
       b.onpointerdown=e=>{
         if(e.button!==0) return;
         e.preventDefault();
@@ -139,14 +164,19 @@ export function mountKeyboard({volume,mix,showError,trace,renderClock}) {
         press(b,e.pointerId);
       };
       b.onlostpointercapture=e=>release(e.pointerId);
-      b.onclick=e=>{
-        if(e.detail) return;
-        const id=Symbol();
-        press(b,id);
-        setTimeout(()=>release(id),350);
-      };
+      register(b,letters[i]===';'?'Semicolon':'Key'+letters[i]);
       keys.append(b);
     }
+  }
+  function draw() {
+    const pads=bank==='dac';
+    keys.classList.toggle('pads',pads);
+    keys.replaceChildren();
+    shortcuts.clear();
+    get('kbTone').hidden=pads;
+    get('kbHit').hidden=!pads;
+    if(pads) drawPads();
+    else drawBoard();
     paint();
   }
   function choose(next) {
@@ -164,7 +194,7 @@ export function mountKeyboard({volume,mix,showError,trace,renderClock}) {
       att.oninput();
     }
     get('kbInfo').textContent=bank==='dac'?'One shot per key. A new drum cuts the previous sample.':
-      'A W S E D F T G Y H U J K · Last key wins. Attenuation and MOD apply on the next note. Higher attenuation is quieter.';
+      'Each row is a string. Move right one fret per key. Last key wins. Attenuation and MOD apply on the next note. Higher attenuation is quieter.';
     draw();
   }
   for(const b of banks) b.onclick=()=>choose(b.dataset.bank);
@@ -190,8 +220,8 @@ export function mountKeyboard({volume,mix,showError,trace,renderClock}) {
     if((panel.hidden && get('chipPanel').hidden) || get('keyboard').disabled || document.querySelector('dialog[open]') || e.repeat || e.metaKey || e.ctrlKey || e.altKey ||
        e.target.closest?.('select,textarea,input:not([type=range]),[contenteditable]')) return;
     if(e.code==='Escape') return stop();
-    const button=keys.children[codes.indexOf(e.code)];
-    if(button) {e.preventDefault(); press(button,e.code);}
+    const button=shortcuts.get(e.code);
+    if(button && !button.disabled) {e.preventDefault(); press(button,e.code);}
   });
   window.addEventListener('keyup',e=>release(e.code));
   window.addEventListener('blur',stop);

@@ -64,3 +64,28 @@ test('reject incomplete, duplicate and invalid project entries before import',as
   await assert.rejects(importProject(replace('psg/01.hex','80')),/envelope/);
   await assert.rejects(importProject(replace('smps-project.json','{}')),/version/);
 });
+
+import {changeDocuments} from './workspace.js';
+import {prepareBank} from './sfx.js';
+
+test('project ZIP preserves nested user files, empty folders and SFX playback data',async()=>{
+  const p=fixture();
+  p.documents=new Map([['音色',null],['音色/empty',null],['音色/00.hex','my draft']]);
+  p.effects=prepareBank([{name:'test.sfx',bytes:Uint8Array.of(0,0,1,1,128,5,10,0,0,2,0xf2)}]);
+  const copy=await importProject(await entries(p));
+  assert.deepEqual(copy.documents,p.documents);
+  assert.equal(copy.effects.bank.regionAt(10).name,'test.sfx');
+  assert.deepEqual(copy.effects.effects[0].bytes,p.effects.effects[0].bytes);
+});
+
+test('folders copy and move atomically, keeping driver slots and children safe',()=>{
+  const docs=new Map([['a',null],['a/b',null],['a/b/c','test']]);
+  const copy=changeDocuments(docs,'a','copy',true);
+  const moved=changeDocuments(copy,'copy/b','new');
+  assert.equal(moved.get('new/c'),'test');
+  assert.equal(moved.get('a/b/c'),'test');
+  assert.equal(moved.has('copy/b'),false);
+  assert.deepEqual(changeDocuments(changeDocuments(moved,'copy',null),'new',null),docs);
+  for(const path of ['a/b/d','a','index.js','missing/file','../foo','/test','fm'])
+    assert.throws(()=>changeDocuments(docs,'a',path));
+});

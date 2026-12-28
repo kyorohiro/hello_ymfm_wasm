@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {chipView} from './chip_view.js';
 import {mountMenus} from './menus.js';
 import {liveWrites,formatWrites} from './live_writes.js';
 import {mountCode} from './code.js';
@@ -86,7 +87,9 @@ byId('step').onclick = () => {
 };
 const bindMenus=mountMenus({showView,showError,download});
 async function load() {
+  refreshDocuments=null;
   bindMenus(null);
+  effects.bind(null);
   pause();
   byId('code').disabled=byId('keyboard').disabled=true;
   showView('project');
@@ -165,6 +168,8 @@ byId('directory').onchange = byId('file').onchange = async e => {
     const samples=new Map();
     const driver=path=>/(^|\/)Z80Drv_0925_Final\.bin$/i.test(path);
     let effectFiles=[];
+    const finalEffect=path=>/(^|\/)SFX_Final\/[^/]+\.sfx$/i.test(path) &&
+      !/(^|\/)__MACOSX\//i.test(path) && !/\/\._/.test(path);
     if (folder) {
       // Keep final SFX together. Earlier revisions can use different addresses.
       const game=files.find(f=>/(^|\/)Sonic The Hedgehog 2\/[^/]+\.sm2$/i.test(f.webkitRelativePath)
@@ -173,7 +178,7 @@ byId('directory').onchange = byId('file').onchange = async e => {
         const prefix=game.webkitRelativePath.slice(0,-game.name.length);
         files=files.filter(f=>f.webkitRelativePath.startsWith(prefix));
       }
-      effectFiles=files.filter(f=>/^(?:[^/]+|.*\/Sonic The Hedgehog 2)\/SFX_Final\/[^/]+\.sfx$/i.test(f.webkitRelativePath));
+      effectFiles=files.filter(f=>finalEffect(f.webkitRelativePath) && (game || /^[^/]+\/SFX_Final\//i.test(f.webkitRelativePath)));
       files = files.filter(f=>isMusic(f.webkitRelativePath) || driver(f.name) || sampleId(f.webkitRelativePath));
       files.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
     }
@@ -186,6 +191,15 @@ byId('directory').onchange = byId('file').onchange = async e => {
           const project=await importProject(items);
           addProject(file.name,project);
           return;
+        }
+        const firstSong=items.find(e=>isMusic(e.path))?.path;
+        const root=firstSong?.slice(0,firstSong.lastIndexOf('/')+1);
+        if(root!==undefined) for(const entry of items) {
+          if(finalEffect(entry.path) && entry.path.startsWith(root) &&
+            /^SFX_Final\//i.test(entry.path.slice(root.length))) {
+            const bytes=await entry.read();
+            effectFiles.push(new File([bytes],entry.path.split('/').pop()));
+          }
         }
         const binary=items.find(e=>driver(e.path));
         if(binary) driverBytes=await binary.read();
@@ -214,9 +228,9 @@ byId('directory').onchange = byId('file').onchange = async e => {
       Object.assign(entry,{psg,dac,dacInfo,initialTL:driverBytes?.slice(0,4)});
       if(driverBytes) entry.musicId=musicCommand(driverBytes,entry.path);
     }
-    const applyEffects=folder ? await effects.prepare(effectFiles.sort((a,b)=>a.name.localeCompare(b.name))) : null;
+    const group=effectFiles.length ? await effects.prepare(effectFiles.sort((a,b)=>a.name.localeCompare(b.name))) : null;
     if(sources.slice(1).some(s=>s.modified) && !confirm('Replace all imported and new projects, including edits?')) return;
-    applyEffects?.();
+    for(const entry of entries) entry.effects=group;
     sources.splice(1,Infinity,...entries);
     list(1);
   } catch (error) { showError(error); }
@@ -383,17 +397,33 @@ byId('playOneUp').onclick=async()=>{
     if(player===session) renderClock();
   }
 };
-const effects=mountEffects(byId('effectPanel'),()=>clock?song:null,(fx,bank,report)=>player.trigger(fx,bank,report));
+const effects=mountEffects(byId('effectPanel'),()=>clock?song:null,(fx,bank,report)=>player.trigger(fx,bank,report),group=>{
+  const source=sources[songs.selectedIndex];
+  const project=source?.projects?.get(song?.base);
+  if(!project) return;
+  project.effects=group;
+  source.modified=true;
+  refreshDocuments?.();
+});
+let refreshDocuments;
+const monitors={};
+function updateChip(id,state) {
+  const root=byId(id);
+  root.hidden=!state;
+  if(state) (monitors[id]??=chipView(root))(state);
+}
 function showLiveWrites() {
   for(const [id,trace] of [['codeTrace',codeWrites],['keyTrace',keyWrites]]) {
     const block=byId(id);
     block.hidden=!trace.active;
+    updateChip(id+'View',trace.active && trace.chip);
     block.querySelector('output').textContent=trace.active?trace.summary:'';
     const log=block.querySelector('pre'),text=formatWrites(trace.writes);
     if(log.textContent!==text) log.textContent=text;
   }
 }
 function showWrites() {
+  updateChip('songView',clock?.frame && clock.chip);
   byId('writes').textContent=formatWrites(clock?.writes??[]);
   byId('songTrace').hidden=!clock?.writes?.length && !clock?.samples;
   byId('dacWrites').textContent='DAC bytes this frame · '+(clock?.samples ?? 0);
@@ -401,6 +431,7 @@ function showWrites() {
 const views={project:'sequenceView',effects:'effectPanel',chip:'chipPanel',monitor:'clock',
   mixer:'mixerPanel',setting:'settingPanel',reference:'referencePanel',keyboard:'keyboardPanel',code:'codePanel'};
 function showView(id) {
+  byId('documentPanel').hidden=id!=='document';
   if(id!=='keyboard' && id!=='chip') keyboard.stop();
   if(id!=='project') disposeEditor?.stop?.();
   for(const [tab,panel] of Object.entries(views)) {
@@ -408,7 +439,7 @@ function showView(id) {
     byId(tab).setAttribute('aria-pressed',String(id===tab));
   }
   for(const file of byId('files').querySelectorAll('button')) {
-    file.setAttribute('aria-pressed',String(id==='code'?file.id==='indexJS':file.dataset.path===currentFile));
+    file.setAttribute('aria-pressed',String(id==='code'?file.id==='indexJS':id==='project' && file.dataset.path===currentFile));
   }
   byId('content').scrollTop=0;
   if(id==='chip') {showWrites(); showLiveWrites();}
@@ -537,6 +568,9 @@ function openProject() {
     source.projects.set(song.base,fresh);
   }
   const project=source.projects.get(song.base);
+  project.effects??=source.effects;
+  effects.bind(project.effects);
+  project.documents??=new Map();
   const editor=byId('editor'), files=byId('files');
   byId('saveProject').disabled=byId('download').disabled=false;
   files.replaceChildren();
@@ -774,7 +808,8 @@ function openProject() {
   js.textContent='index.js';
   js.onclick=()=>showView('code');
   files.prepend(js);
-  bindMenus({project,buttons,changeStructure});
+  refreshDocuments=bindMenus({project,buttons,changeStructure,effects,mark:()=>{source.modified=true;}});
+  refreshDocuments();
   code.bind(project,()=>{source.modified=true;});
   keyboard.bind(project,buttons);
   selectInitial?.();

@@ -38,3 +38,24 @@ test('DAC writes only update a counter once per block and preserve the last 24 r
   trace.start();
   assert.equal(trace.summary,'No keys held');
 });
+
+test('visual register state survives log rotation, with a bounded immutable DAC history',()=>{
+  const trace=liveWrites(()=>{});
+  trace.start();
+  trace.fm(0xb0,5);
+  trace.fm(0x28,0xf0);
+  trace.psg(0x92);
+  for(let i=0;i<32;i++) trace.fm(0x40,i);
+  for(let i=0;i<600;i++) trace.fm(0x2a,i&255);
+  const {fm,psg,history}=trace.chip;
+  assert.equal(fm.channels[0].gate,true);
+  assert.equal(fm.channels[0].preset.algorithm,5);
+  assert.equal(psg.channels[0].attenuation,2);
+  assert.equal(history.length,512);
+  assert.equal(history[0],88);
+  assert.equal(history.at(-1),87);
+  trace.fm(0x2a,1);
+  assert.equal(history.at(-1),87);
+  trace.clear();
+  assert.equal(trace.chip.history.length,0);
+});

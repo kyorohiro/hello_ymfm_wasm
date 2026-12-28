@@ -39,7 +39,13 @@ a{color:#84d7cc}
 #workspace.compact aside{display:none}
 aside,#content{overflow:auto;min-width:0;overscroll-behavior:contain}
 aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10px}
-#files{display:grid;gap:4px}
+#files{display:grid;gap:4px;grid-template-columns:minmax(0,1fr);margin-top:6px}
+#sidebar>button{font-size:12px;padding:2px 5px}
+#files summary{cursor:pointer;overflow-wrap:anywhere;color:#81dacb}
+#files details>*:not(summary){margin-left:8px}
+#files details button{display:block;width:calc(100% - 8px);margin-top:3px}
+#documentPanel:not([hidden]){display:flex;flex:1;flex-direction:column}
+#documentText{flex:1;min-height:240px;padding:10px;background:#101820;color:inherit;font:14px monospace}
 #files strong{font-size:13px;margin-top:8px}
 #files button{text-align:left;font:14px monospace;overflow-wrap:anywhere}
 #editArea:not([hidden]){display:flex;flex:1;position:relative}
@@ -78,6 +84,20 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #referencePanel{overflow-x:auto}
 #referencePanel td:last-child{white-space:normal;min-width:18em}
 #referencePanel code{color:#ffc079}
+#chipPanel{container-type:inline-size}
+.chip-view{margin:6px 0;overflow:auto}
+.chip-view>canvas{display:block;width:100%;height:80px;background:#101820;border-radius:6px;margin:5px 0}
+.overview-grid{display:grid;gap:5px;margin:5px 0}
+@container (min-width:920px){.overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.overview-card{min-width:0;padding:5px;border:1px solid #435261;border-radius:6px;overflow:auto}
+.overview-card header{border:0;font:12px system-ui;gap:3px 9px;padding:0 0 4px}
+.overview-detail{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.overview-detail canvas{flex:1 1 80px;min-width:0;height:58px}
+.overview-detail table{width:auto;font:11px monospace;line-height:1.35}
+.overview-detail td,.overview-detail th{padding:0 2px;text-align:right}
+.operator-key-on{background:#384e50;font-weight:bold}
+.chip-view .psg{overflow:auto}
+.chip-view .psg :is(td,th){padding:2px 6px;font-size:12px}
 #chipPanel pre{line-height:1.4;overflow:auto;margin:6px 0}
 #chipPanel output{display:block;font:13px/1.6 monospace;color:#ffc079}
 #chipTraces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:10px}
@@ -158,10 +178,21 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #keyboardPanel input{width:100px;accent-color:#88ddc8}
 #keyboardPanel output{font:14px monospace;color:#88ddc8;min-width:4ch}
 #kbNote{flex:1}
-#kbKeys{display:flex;position:relative;touch-action:none;user-select:none}
-#kbKeys button{min-width:0;padding:3px;font: bold 14px monospace}
-#kbKeys:not(.pads) button{flex:1;height:145px;background:#eeeadd;color:#18222c;display:grid;align-content:end;gap:6px}
-#kbKeys:not(.pads) button.black{position:absolute;width:8%;height:60%;background:#11171e;color:#eeeadd;transform:translateX(-50%)}
+#kbBoard nav{gap:0}
+#kbBoard button{padding:3px 7px;border-radius:0}
+#kbBoard button:first-child{border-radius:6px 0 0 6px}
+#kbBoard button:last-child{border-radius:0 6px 6px 0}
+#kbBoard button:only-child{border-radius:6px}
+#kbBoard .is-selected{background:#88ddc8;color:#132025}
+#kbFret,#kbRange{font:14px monospace;color:#88ddc8}
+#kbKeys{touch-action:none;user-select:none;container-type:inline-size}
+#kbKeys button{min-width:0;padding:3px;font:bold 14px monospace}
+#kbKeys .key-row{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(2px,.6cqw,6px);margin:5px 0}
+#kbKeys .key-row:nth-child(3){padding-left:3%}
+#kbKeys .key-row:nth-child(4){padding-left:7%}
+#kbKeys button.key{display:grid;justify-items:center;padding:10px 0;gap:4px}
+#kbKeys .key span{font:clamp(10px,3cqw,13px) monospace}
+#kbKeys .key[aria-pressed=true] strong{color:inherit}
 #kbKeys:not(.pads) button:disabled{opacity:1;color:#717982;background:#303b47}
 #kbKeys.pads{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px}
 #kbKeys.pads button{height:62px}
@@ -218,9 +249,12 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <span id="soundMode"></span><span id="time"></span></div>
 <p id="status" role="alert"></p>
 <div id="workspace">
-<aside id="sidebar" tabindex="0" aria-label="Files" title="Right-click or press Shift+F10 for file actions"><strong>Files</strong><div id="files"></div></aside>
+<aside id="sidebar" tabindex="0" aria-label="Files" title="Right-click or press Shift+F10 for file actions"><strong>Files</strong> <button id="newFolder" disabled>+ Folder</button> <button id="newFile" disabled>+ File</button><div id="files"></div></aside>
 <div id="content">
 <nav aria-label="View"><button id="project" aria-pressed="true">Sequence</button><button id="effects">SFX<span id="effectCount"></span></button><button id="chip">Sound Chip</button><button id="monitor">Monitor</button><button id="mixer">Mixer</button><button id="setting">Setting</button><button id="reference">Reference</button><button id="code" disabled>Code</button><button id="keyboard" disabled>Keyboard</button></nav>
+<section id="documentPanel" hidden><strong id="documentPath"></strong>
+<textarea spellcheck="false" aria-label="Project document" id="documentText"></textarea>
+<small>Saved with the project. Copy into a driver slot or index.js to use it.</small></section>
 <section id="codePanel" hidden>
 <div class="line"><button id="jsRun">Run</button><button id="jsApply" disabled>Apply</button><button id="jsStop" disabled>Stop</button><span id="jsState" role="status">Idle</span></div>
 <div class="line"><label for="jsSource">index.js · Only run code you trust</label><button id="jsHelp">API Reference</button><span id="jsNote" role="status"></span></div>
@@ -233,6 +267,10 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <nav aria-label="Keyboard source"><button data-bank="fm">FM</button><button data-bank="psg">PSG</button><button data-bank="dac">DAC</button></nav>
 <div class="line"><select aria-label="Project sound" id="kbSound"></select><button id="kbHit" hidden>Play drum</button><button id="kbEdit">Edit sound</button></div>
 <div id="kbTone">
+<div id="kbBoard">
+<div class="line"><nav id="kbInstrument" aria-label="Tuning"></nav><nav id="kbPosition" aria-label="Fret position"></nav><nav id="kbStrings" aria-label="String range"></nav></div>
+<div class="line"><span id="kbFret"></span><span id="kbRange"></span></div>
+</div>
 <div class="line"><button id="kbDown" aria-label="Octave down">−</button><span id="kbOct"></span><button id="kbUp" aria-label="Octave up">+</button>
 <label>Attenuation <input type="range" min="0" max="32" id="kbAtt"><output></output></label></div>
 <div class="line"><button id="kbMod" aria-pressed="false">MOD Off</button>
@@ -364,13 +402,13 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <p>Step follows one channel silently. In BGM marks channels present in the selected music header. An accepted effect takes over those slots until its tracks end. Press Play above, then Trigger SFX. Open music with Z80Drv_0925_Final.bin for PSG.</p>
 </section>
 <section id="chipPanel" hidden>
-<strong>Sound chip writes</strong>
-<p>Press Play, run Code or play A W S E D F T G Y H U J K here using the selected Keyboard sound.</p>
+<strong>Sound Chip</strong>
+<p>Press Play, run Code or use the Keyboard tab’s fretboard shortcuts or DAC pads here.</p>
 <div id="chipTraces">
 <div id="songTrace" hidden><strong>Sequence · playback frame</strong>
-<output id="dacWrites"></output><pre id="writes"></pre></div>
-<div id="codeTrace" hidden><strong>Code · render frame</strong><output></output><pre></pre></div>
-<div id="keyTrace" hidden><strong>Keyboard · render frame</strong><output></output><pre></pre></div>
+<div class="chip-view" id="songView" hidden></div><output id="dacWrites"></output><pre id="writes"></pre></div>
+<div id="codeTrace" hidden><strong>Code · render frame</strong><div class="chip-view" id="codeTraceView" hidden></div><output></output><pre></pre></div>
+<div id="keyTrace" hidden><strong>Keyboard · render frame</strong><div class="chip-view" id="keyTraceView" hidden></div><output></output><pre></pre></div>
 </div>
 </section>
 <section id="mixerPanel" hidden>

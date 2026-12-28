@@ -35,6 +35,15 @@ duplicated into the next slot. Only the last extra voice can be removed,
 and the editor checks for sequence references first. Numbered slots have
 fixed paths. Right-click empty space in Files for project actions.
 
+Use **+ Folder** or **+ File** to create project documents. Right-click a
+folder to create a child, or duplicate, move, rename or delete the whole
+subtree. **Copy** keeps a text snapshot in the app. Right-click the destination
+folder and choose **Paste…**. For example, save a copy of `fm/00.hex` under
+`ideas/`, edit it there, then copy it and use **Paste into fm/01.hex as draft…**
+on an existing voice. Check the draft and **Apply** to change the sound.
+User documents are stored under `workspace/` in Project ZIP. They do not
+allocate driver IDs or run as JavaScript. Only `index.js` runs in Code.
+
 - **Lanterns · Demo** plays four original bars. Follow FM1 as it changes
   from glass pluck ($00) to reed ($02) over FM2 bass ($01), PSG1 and DAC.
 - **Empty sequence** starts silent with the same sounds. In Source, add
@@ -56,7 +65,7 @@ data. **Stop** rewinds. You can switch tabs while listening.
 | Sequence → Edit | Write events in Source or edit the selected instrument. |
 | Sequence → Disassembly | Follow a single track with Step instruction, independent of playback. |
 | SFX | Trigger an imported effect over music. |
-| Sound Chip | Inspect the last 24 non-sample writes for each source. Pause freezes Sequence. |
+| Sound Chip | Inspect FM and PSG channels, the recent DAC waveform and 24 non-sample writes per source. |
 | Monitor | Follow all tracks or run a silent trace. |
 | Code | Run index.js and update live loops with Apply. |
 | Keyboard | Play applied FM voices, PSG envelopes and DAC drums from the current project. |
@@ -123,7 +132,7 @@ an envelope from Header.
 
 ## Play SMPS instruments from JavaScript
 
-Open **New project… → Lanterns**, then **Files → index.js** or **Code**.
+Open **New project… → Template → Lanterns**, then **Files → index.js** or **Code**.
 Monaco loads on first use. Type `smps.fm.` to see methods or hover over a
 method for its signature. Inside the quotes in `setInstrument` or
 `smps.dac.play`, press Ctrl+Space for files in that bank. **API Reference**
@@ -176,12 +185,16 @@ liveLoop("lead", async () => {
 
 ## Play project sounds
 
-Choose **New project… → Lanterns** and open **Keyboard**. Select an
+Choose **New project… → Template → Lanterns** and open **Keyboard**. Select an
 applied file and use **Edit sound** to open it in Sequence. Apply edits
 before returning. Banks missing from the project are disabled.
 
 - **FM** and **PSG** use one independent track each, one at a time.
-  Press A W S E D F T G Y H U J K or play the keys with a pointer.
+  Play the fretboard with a pointer or the four keyboard rows starting
+  with 1, Q, A and Z. Each row is a string. Move right one semitone per key.
+  Guitar starts on strings 6–3 (Z, A, Q, 1 from low to high). Choose
+  Open, 5th or 12th fret, change string range or switch to Bass or Ukulele.
+  FM starts at octave offset 0 and PSG at −1. Unavailable notes are dimmed.
   The latest key wins. The octave buttons shift the written SMPS notes.
   The template PSG table starts at concert C3 for written C0. Imported
   banks use their own period tables.
@@ -201,6 +214,11 @@ Master affect the preview. It uses independent channels.
 ### Sound Chip
 
 Sequence follows audible playback and counts DAC writes per frame.
+The FM2612 Synth register decoders and channel views display six YM2612
+channels with operator envelope guides and four Sega PSG channels. These
+are programmed parameters, not measured output levels. The waveform plots
+the last 512 DAC bytes in write order, centered on 128. Gaps between writes
+are not time-scaled. Pause freezes the Sequence display.
 Code and Keyboard each show their own rendered blocks (about 60 per
 second), which can lead audible output by a few tens of milliseconds.
 Frame zero includes setup. Each live view reports FM key gates, the
@@ -225,8 +243,9 @@ Leaving the editor stops the preview. **Apply** updates the project voice.
 
 Opening the game folder loads `SFX_Final` automatically. To load effects
 separately, choose **SFX → Open .sfx files…** and select the files together.
-A single-song Project ZIP does not include this bank. The effect selector is independent of the
-music project. **In BGM** compares hardware slots with the selected song
+Expand **Files → sfx/** and choose a file to inspect its tracks.
+A single-song Project ZIP includes the selected project's entire SFX bank
+because several effects can share code. The driver binary is not saved. **In BGM** compares hardware slots with the selected song
 header. It does not indicate whether a note is sounding. **Source** names
 the file containing the entry point. A different name indicates shared code.
 Use **Step** on a row to follow that channel silently, or **Reset tracks**

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {cursor,decode,hex,step} from './driver.js';
-import {parseEffect,effectBank} from './sfx.js';
+import {prepareBank} from './sfx.js';
 
-export function mountEffects(root,getMusic,trigger) {
+export function mountEffects(root,getMusic,trigger,onImport) {
   const find=id=>root.querySelector('#'+id);
   const input=find('sfxFiles'), select=find('effect'), status=find('effectStatus');
   const body=root.querySelector('tbody');
@@ -77,17 +77,21 @@ export function mountEffects(root,getMusic,trigger) {
   async function prepare(files) {
     if(files.length>256 || files.some(f=>f.size>65536 || !/\.sfx$/i.test(f.name)))
       throw Error('Select up to 256 .sfx files of at most 64 KiB each.');
-    const next=await Promise.all(files.map(async f=>parseEffect(new Uint8Array(await f.arrayBuffer()),f.name)));
-    const loaded=next.length ? effectBank(next) : null;
-    return ()=>{
-      effects=next;
-      bank=loaded;
-      select.replaceChildren(...effects.map(e=>new Option(e.name)));
-      select.disabled=find('resetEffect').disabled=!bank;
-      fire.disabled=!playing || !bank;
-      document.getElementById('effectCount').textContent=bank?' ('+effects.length+')':'';
-      render();
-    };
+    return prepareBank(await Promise.all(files.map(async f=>({
+      name:f.name,bytes:new Uint8Array(await f.arrayBuffer())
+    }))));
+  }
+  let group;
+  function bind(next) {
+    if(group===next) return;
+    group=next;
+    effects=group?.effects??[];
+    bank=group?.bank;
+    select.replaceChildren(...effects.map(e=>new Option(e.name)));
+    select.disabled=find('resetEffect').disabled=!bank;
+    fire.disabled=!playing || !bank;
+    document.getElementById('effectCount').textContent=bank?' ('+effects.length+')':'';
+    render();
   }
   input.onchange=async()=>{
     const files=Array.from(input.files);
@@ -95,8 +99,9 @@ export function mountEffects(root,getMusic,trigger) {
     if(!files.length) return;
     find('openEffects').disabled=true;
     try {
-      const apply=await prepare(files);
-      apply();
+      const next=await prepare(files);
+      bind(next);
+      onImport(next);
     } catch(error) { status.textContent=error.message; }
     finally { find('openEffects').disabled=false; }
   };
@@ -106,5 +111,5 @@ export function mountEffects(root,getMusic,trigger) {
     fire.disabled=!playing || !bank;
     find('effectSlots').textContent=oneUp?'1UP · SFX disabled':fadeFrames?'BGM fade-in · SFX disabled':slots?.length?'SFX · '+slots.join(' + '):'';
   }
-  return {render,sync,prepare};
+  return {render,sync,prepare,bind,open(index){select.selectedIndex=index;render();}};
 }

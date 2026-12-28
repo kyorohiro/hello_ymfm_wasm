@@ -46,3 +46,14 @@ export function effectBank(effects) {
   }
   return {regionAt,ringLeft:regions.find(r=>/^ce\.sfx$/i.test(r.name)),offset:pc=>regionAt(pc).offset(pc)};
 }
+
+export function prepareBank(files) {
+  if(files.length>256) throw Error('Select up to 256 sound effects.');
+  const seen=new Set();
+  const effects=files.map(({name,bytes})=>{
+    if(!/^[^/\\]+\.sfx$/i.test(name) || seen.has(name)) throw Error('Invalid or duplicate SFX name: '+name);
+    seen.add(name);
+    return parseEffect(bytes,name);
+  });
+  return effects.length ? {effects,bank:effectBank(effects)} : null;
+}

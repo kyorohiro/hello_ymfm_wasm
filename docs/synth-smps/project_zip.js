@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createStoredZipBytes} from '../vgm_analyzer/stored_zip.js';
 import {MAX_CASSETTE_BYTES} from '../vgm_analyzer/zip_reader.js';
+import {validateDocuments} from './workspace.js';
+import {prepareBank} from './sfx.js';
 import {parseSong,hex} from './driver.js';
 import {assembleSource} from './source.js';
 import {createProject,readHex} from './project.js';
@@ -20,10 +22,18 @@ export function exportProject(project) {
   const encoder=new TextEncoder();
   function add(name,value) {
     const data=typeof value==='string' ? encoder.encode(value) : value;
-    size+=76+2*name.length+data.length;
+    size+=76+2*encoder.encode(name).length+data.length;
     if(size>MAX_CASSETTE_BYTES) throw Error('Project ZIP exceeds 16 MiB.');
     entries.push({name,data});
   }
+  if(project.documents?.size) {
+    validateDocuments(project.documents);
+    manifest.folders=[];
+    for(const [path,text] of project.documents)
+      if(text===null) manifest.folders.push(path);
+      else add('workspace/'+path,text);
+  }
+  for(const effect of project.effects?.effects??[]) add('sfx/'+effect.name,effect.bytes);
   add(manifestPath,JSON.stringify(manifest,null,2));
   for(const [path,file] of files) {
     add(path,file.text);
@@ -124,6 +134,20 @@ export async function importProject(entries) {
     project.selectTrack(meta.track);
     if(pending.has('drafts/sequence.seq')) project.listing.draft=await text('drafts/sequence.seq');
   }
+  if(meta.folders!==undefined && (!Array.isArray(meta.folders) || meta.folders.some(p=>typeof p!=='string')))
+    throw Error('Invalid folder list.');
+  project.documents=new Map((meta.folders??[]).map(path=>[path,null]));
+  const effects=[];
+  for(const path of pending.keys()) {
+    if(path.startsWith('sfx/')) effects.push({name:path.slice(4),bytes:await take(path)});
+    if(path.startsWith('workspace/')) {
+      const name=path.slice(10);
+      if(project.documents.has(name)) throw Error('Duplicate document path.');
+      project.documents.set(name,await text(path));
+    }
+  }
+  validateDocuments(project.documents);
+  project.effects=prepareBank(effects);
   if(pending.size) throw Error('Unexpected project file.');
   return project;
 }

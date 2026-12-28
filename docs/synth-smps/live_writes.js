@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {chipState} from './chip_state.js';
 import {hex} from './driver.js';
 
-// Each live engine has its own render cursor. Never store streamed PCM bytes.
+// Each live engine has its own render cursor and bounded monitor.
 export function liveWrites(changed) {
   const writes=[],keys=new Set(),levels=new Map();
+  let chip=chipState();
   let frame=0,bytes=0,dirty=false,active=false;
   function clear() {
+    chip=chipState();
     writes.length=0;
     keys.clear();
     levels.clear();
@@ -15,6 +18,7 @@ export function liveWrites(changed) {
     changed();
   }
   function record(port,reg,value) {
+    chip.write(port,reg,value);
     if(port===0 && reg===0x2a) {
       bytes++;
       dirty=true;
@@ -38,6 +42,7 @@ export function liveWrites(changed) {
     psg(value){record(2,0,value);},
     advance(){frame++; if(dirty) {dirty=false; changed();}},
     get active(){return active;},
+    get chip(){return chip.snapshot();},
     get writes(){return writes;},
     get summary(){
       const parts=[...keys].sort().map(ch=>'FM'+ch+' On');
