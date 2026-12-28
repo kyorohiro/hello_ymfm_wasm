@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {createStoredZipBytes} from '../vgm_analyzer/stored_zip.js';
+import {MAX_CASSETTE_BYTES} from '../vgm_analyzer/zip_reader.js';
+import {parseSong,hex} from './driver.js';
+import {createProject,readHex} from './project.js';
+
+export const manifestPath='smps-project.json';
+const version='tetorica-smps-sonic2-1';
+
+export function exportProject(project) {
+  const {song,files,selected,samples}=project;
+  const manifest={version,base:song.base,selected,
+    voices:[...files.keys()].filter(path=>path.startsWith('fm/')).length,
+    periods:song.psg?.periods,initialTL:song.initialTL && Array.from(song.initialTL),
+    samples:samples ? [...samples.keys()] : []};
+  const entries=[];
+  let size=22;
+  const encoder=new TextEncoder();
+  function add(name,value) {
+    const data=typeof value==='string' ? encoder.encode(value) : value;
+    size+=76+2*name.length+data.length;
+    if(size>MAX_CASSETTE_BYTES) throw Error('Project ZIP exceeds 16 MiB.');
+    entries.push({name,data});
+  }
+  add(manifestPath,JSON.stringify(manifest,null,2));
+  for(const [path,file] of files) {
+    add(path,file.text);
+    if(file.draft!==file.text) add('drafts/'+path,file.draft);
+  }
+  for(const [id,pcm] of samples ?? []) add('samples/'+hex(id)+'.pcm',pcm);
+  return createStoredZipBytes(entries);
+}
+
+const integer=(n,max)=>Number.isInteger(n) && n>=0 && n<=max;
+const vector=(xs,n,max)=>Array.isArray(xs) && xs.length===n && xs.every(x=>integer(x,max));
+
+export async function importProject(entries) {
+  const pending=new Map(entries.map(entry=>[entry.path,entry]));
+  if(pending.size!==entries.length) throw Error('Duplicate project entry.');
+  const decoder=new TextDecoder('utf-8',{fatal:true});
+  async function take(path) {
+    const entry=pending.get(path);
+    if(!entry) throw Error('Missing project file '+path);
+    pending.delete(path);
+    return entry.read();
+  }
+  const text=async path=>decoder.decode(await take(path));
+  const meta=JSON.parse(await text(manifestPath));
+  if(meta?.version!==version) throw Error('Unsupported SMPS project version.');
+  const {base,voices,selected,periods,initialTL,samples}=meta;
+  if(!integer(base,65535) || !integer(voices,2621) ||
+     (periods!==undefined && !vector(periods,70,65535)) ||
+     (initialTL!==undefined && !vector(initialTL,4,255)) ||
+     !Array.isArray(samples) || samples.length>7 || new Set(samples).size!==samples.length ||
+     samples.some(id=>!integer(id,0x87) || id<0x81)) throw Error('Invalid SMPS project metadata.');
+
+  const applied=new Map();
+  async function data(path) {
+    const value=await text(path);
+    applied.set(path,value);
+    return readHex(value);
+  }
+  const seq=await data('sequence.hex');
+  if(seq.length+25*voices>65536-base) throw Error('Project exceeds Z80 address space.');
+  const bytes=new Uint8Array(seq.length+25*voices);
+  bytes.set(seq);
+  for(let i=0;i<voices;i++) {
+    const voice=await data('fm/'+hex(i)+'.hex');
+    if(voice.length!==25) throw Error('Expected 25 bytes per FM voice.');
+    bytes.set(voice,seq.length+25*i);
+  }
+  const song=parseSong(bytes,'',base);
+  song.origin='project';
+  if(voices && song.voice!==base+seq.length) throw Error('FM bank address mismatch.');
+  if(initialTL) song.initialTL=Uint8Array.from(initialTL);
+  if(periods) {
+    const envelopes=[null];
+    for(let i=1;i<=13;i++) {
+      const env=await data('psg/'+hex(i)+'.hex');
+      if(env.includes(0x80) || env.length>65535) throw Error('Invalid PSG envelope.');
+      envelopes.push(env);
+    }
+    song.psg={periods,envelopes};
+  }
+  const pool=new Map();
+  if(samples.length) {
+    if(song.tracks.some(t=>t.label==='FM6')) throw Error('FM6 replaces DAC.');
+    for(const id of samples) {
+      const pcm=await take('samples/'+hex(id)+'.pcm');
+      if(!pcm.length) throw Error('Empty DAC sample.');
+      pool.set(id,pcm);
+    }
+    song.dac=new Map();
+    for(let key=0x81;key<=0x91;key++) {
+      const row=await data('dac/'+hex(key)+'.hex');
+      const [id,delay]=row;
+      if(row.length!==2 || !pool.has(id) || !delay) throw Error('Invalid DAC assignment.');
+      song.dac.set(key,{id,delay,pcm:pool.get(id)});
+    }
+  }
+  const project=createProject(song,pool);
+  if(!project.files.has(selected) || project.files.size!==applied.size)
+    throw Error('Project file layout mismatch.');
+  project.selected=selected;
+  for(const [path,file] of project.files) {
+    file.text=applied.get(path);
+    file.draft=pending.has('drafts/'+path) ? await text('drafts/'+path) : file.text;
+  }
+  if(pending.size) throw Error('Unexpected project file.');
+  return project;
+}

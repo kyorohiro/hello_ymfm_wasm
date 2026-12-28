@@ -107,6 +107,22 @@ for (const engine of [chromium,webkit]) {
     await page.selectOption('#songs',{index});
     await page.click('#project');
     assert.equal(await page.inputValue('#editor'),edited);
+    await page.fill('#editor','unfinished');
+    const download=page.waitForEvent('download');
+    await page.click('#saveProject');
+    const archive=await download;
+    assert.match(archive.suggestedFilename(),/\.smps\.zip$/);
+    await page.click('#inspect');
+    await page.setInputFiles('#file',{name:archive.suggestedFilename(),mimeType:'application/zip',
+      buffer:await readFile(await archive.path())});
+    await page.waitForSelector('#project[aria-pressed=true]');
+    assert.equal(await page.locator('#songs option').count(),index+2);
+    assert.equal(await page.inputValue('#editor'),'unfinished');
+    await page.click('#revert');
+    assert.equal(await page.inputValue('#editor'),edited);
+    await page.click('#listen');
+    await page.waitForSelector('#play:has-text("Pause")');
+    await page.click('#restart');
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'passed');
   } finally { await browser.close(); }

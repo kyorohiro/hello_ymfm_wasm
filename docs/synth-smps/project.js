@@ -2,7 +2,7 @@
 import {hex,parseSong} from './driver.js';
 
 const format = bytes => Array.from(bytes,b=>hex(b)).join(' ');
-function readHex(text) {
+export function readHex(text) {
   const bytes=[];
   for(const [i,line] of text.split('\n').entries()) {
     for(const token of line.split(';',1)[0].match(/\S+/g) ?? []) {
@@ -28,7 +28,7 @@ function voiceText(bytes) {
 }
 
 // Each project owns its edits. Imported driver tables may be shared by many songs.
-export function createProject(original) {
+export function createProject(original, samplePool) {
   const files=new Map();
   const project={song:original,files,selected:'sequence.hex',apply};
   const {voice,base,bytes,tracks}=original;
@@ -61,7 +61,8 @@ export function createProject(original) {
     }});
   });
   if(original.dac) {
-    const samples=new Map([...original.dac.values()].map(s=>[s.id,s.pcm]));
+    const samples=samplePool ?? new Map([...original.dac.values()].map(s=>[s.id,s.pcm]));
+    project.samples=samples;
     for(const [key,sample] of original.dac) {
       const text=format([sample.id,sample.delay]);
       files.set('dac/'+hex(key)+'.hex',{text,draft:text,hint:'Sample ID ('+format(samples.keys())+') and delay ($01–$FF)',update(song,data) {

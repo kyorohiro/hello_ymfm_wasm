@@ -26,13 +26,29 @@ returns to its last applied text. Comments following a semicolon are ignored.
   These files require the DAC bank and are omitted for FM6 playback.
 
 Each song and base address has its own in-memory edits. Switching songs
-preserves drafts. Opening a new import or closing the page discards them.
+preserves drafts. Opening a regular SM2 collection or closing the page discards them.
 **Export SM2** writes applied sequence and FM bytes with the base in the
-filename. PSG and DAC belong to the driver and require separate project
-storage. Original files on disk are untouched.
+filename. Original files on disk are untouched.
 
-The local check in `scripts/check_smps_local.mjs` reapplies every file and
-compares SM2 bytes and both banks before rendering. All 31 local entries
+### Save and reopen one project
+
+Choose **Save Project ZIP** to keep the current song including PSG and DAC.
+Use **Open .sm2 / ZIP…** with just that archive to append a separate project
+and return to its selected file. The last applied version plays even if a
+draft contains a syntax error. Other songs and alternate bases are separate.
+
+The v1 archive is a Tetorica format. The root `smps-project.json` records
+the profile, Z80 base, selected path, FM voice count and optional PSG period
+table, initial TL values and sample IDs. Applied hex files use the Files
+paths above. The matching `drafts/` paths hold unapplied text. The
+`samples/` directory holds the decoded unsigned 8-bit PCM pool, including
+samples no longer assigned to drums. No driver executable is required.
+Keep these archives private when they include third-party music or samples.
+The archive size limit is 16 MiB.
+
+The local check in `scripts/check_smps_local.mjs` reapplies every file,
+saves and reopens a ZIP, and compares SM2 bytes, both banks and initial TL
+before rendering the restored song. All 31 local entries
 passed across 277 tracks and 173,258 frames. See [source notes](SOURCES.md)
 for the profile and observations behind the file layout.
 

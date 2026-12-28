@@ -6,6 +6,7 @@ import {advance,startClock} from './clock.js';
 import {readDAC,sampleId} from './dac.js';
 import {readPSG} from './psg.js';
 import {audition} from './audio.js';
+import {manifestPath,exportProject,importProject} from './project_zip.js';
 import {createProject} from './project.js';
 import {probe,fmProbe} from './demo.js';
 
@@ -118,7 +119,7 @@ function displaySong() {
 function list(index) {
   songs.replaceChildren(...sources.map(s=>new Option(s.path)));
   songs.selectedIndex = index;
-  address.value = '';
+  address.value = sources[index].address ?? '';
   load();
 }
 byId('open').onclick = () => byId('file').click();
@@ -143,6 +144,16 @@ byId('directory').onchange = byId('file').onchange = async e => {
     for (const file of files) {
       if (/\.zip$/i.test(file.name)) {
         const items = await readZipEntries(new Uint8Array(await file.arrayBuffer()),crc32);
+        if(items.some(e=>e.path===manifestPath)) {
+          if(files.length!==1) throw Error('Open one Project ZIP at a time.');
+          const project=await importProject(items);
+          const {base,bytes,psg,dac,initialTL}=project.song;
+          sources.push({path:file.name,address:hex(base,4),read:()=>bytes,psg,dac,initialTL,
+            projects:new Map([[base,project]])});
+          list(sources.length-1);
+          byId('project').click();
+          return;
+        }
         const binary=items.find(e=>driver(e.path));
         if(binary) driverBytes=await binary.read();
         for(const item of items) {
@@ -342,12 +353,20 @@ function openProject() {
   byId('apply').onclick=()=>apply(false);
   byId('listen').disabled=!song.voice;
   byId('listen').onclick=()=>apply(true);
-  byId('download').onclick=()=>{
+  byId('download').onclick=()=>download('edited.'+hex(song.base,4)+'.sm2',song.bytes);
+  byId('saveProject').onclick=()=>{
+    try {
+      const name=source.path.split('/').pop().replace(/(\.smps\.zip|\.sm2)$/i,'');
+      download(name+'.smps.zip',exportProject(project));
+      status.textContent='Project ZIP prepared · includes drafts';
+    } catch(error) { showError(error); }
+  };
+}
+function download(name,data) {
     const link=document.createElement('a');
-    link.download='edited.'+hex(song.base,4)+'.sm2';
-    link.href=URL.createObjectURL(new Blob([song.bytes]));
+    link.download=name;
+    link.href=URL.createObjectURL(new Blob([data]));
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-  };
 }
 list(0);

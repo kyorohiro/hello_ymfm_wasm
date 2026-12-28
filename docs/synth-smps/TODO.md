@@ -16,9 +16,8 @@
   All 599,795 non-sample writes matched in combined YM2612/PSG order.
   Cycle-level timing and $2A interleaving remain separate research tasks.
 - M5 · Fixed-size sequence and FM editing, PSG envelopes, DAC mappings,
-  per-song drafts, audition and SM2 export implemented. Round trip checked
-  for 31 local entries. Next, save and reopen project edits including PSG
-  and DAC without packaging the original driver. Mnemonic editing and
-  relocation remain open.
+  per-song drafts, audition, SM2 export and Project ZIP implemented.
+  Checked save, reopen and rendering for 31 local entries. Next, edit
+  instructions by mnemonic with fixed sizes before adding relocation.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

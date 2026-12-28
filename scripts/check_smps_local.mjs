@@ -11,6 +11,9 @@ import {SegaPSG} from '../docs/js/segapsg.js';
 import moduleFactory from '../docs/generated/segapsg_wasm.js';
 import {readDAC,sampleId} from '../docs/synth-smps/dac.js';
 import {readPSG} from '../docs/synth-smps/psg.js';
+import {exportProject,importProject} from '../docs/synth-smps/project_zip.js';
+import {readZipEntries} from '../docs/vgm_analyzer/zip_reader.js';
+import {crc32} from '../docs/vgm_analyzer/stored_zip.js';
 import {createProject} from '../docs/synth-smps/project.js';
 import {startClock} from '../docs/synth-smps/clock.js';
 
@@ -67,8 +70,8 @@ for (const [index,name] of files.entries()) {
       }
     }
     chip.reset();
-    song.initialTL=driver?.slice(0,4); song.psg=bank;
-    song.dac=dac;
+    song.initialTL=driver && new Uint8Array(driver.subarray(0,4)); song.psg=bank;
+    song.dac=song.tracks.some(t=>t.label==='FM6') ? null : dac;
     const project=createProject(song);
     assert.equal([...project.files.keys()].filter(path=>path.startsWith('fm/')).length,voiceBytes/25);
     for(const path of project.files.keys()) {
@@ -77,8 +80,12 @@ for (const [index,name] of files.entries()) {
     }
     assert.ok(Buffer.from(project.song.bytes).equals(bytes),'SM2 edit round trip changed bytes');
     assert.deepEqual(project.song.psg,bank);
-    assert.deepEqual(project.song.dac,dac);
-    song=project.song;
+    const restored=await importProject(await readZipEntries(exportProject(project),crc32));
+    assert.ok(Buffer.from(restored.song.bytes).equals(bytes),'ZIP changed SM2 bytes');
+    assert.deepEqual(restored.song.psg,bank,'ZIP changed PSG bank');
+    assert.deepEqual(restored.song.dac ?? null,song.dac,'ZIP changed DAC bank');
+    assert.deepEqual(restored.song.initialTL,song.initialTL,'ZIP changed initial TL');
+    song=restored.song;
     const before=dacWrites;
     psg?.reset();
     const clock=startClock(song,(...args)=>{ if(args[0]===0x2a) dacWrites++; else writes++; chip.writeRegister(...args); },psg ? x=>{psgWrites++;psg.write(x);} : null);
