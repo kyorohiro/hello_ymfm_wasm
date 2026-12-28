@@ -221,8 +221,7 @@ export async function importProject(entries) {
     }
   }
   validateDocuments(project.documents);
-  if(sonic1 && effects.length) throw Error('Sonic 1 SFX are unsupported.');
-  project.effects=prepareBank(effects);
+  project.effects=prepareBank(effects,project.song.profile);
   if(pending.size) throw Error('Unexpected project file.');
   if(!game) return project;
   const collection=linkCollection(songs);

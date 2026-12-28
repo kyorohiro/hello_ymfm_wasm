@@ -880,14 +880,28 @@ for (const engine of [chromium,webkit]) {
       assert.equal(await page.textContent('#download'),'Export SMP');
       await page.click('#restart');
       assert.equal(await page.inputValue('#songs'),'test.smp');
+      await page.click('#effects');
+      await page.setInputFiles('#sfxFiles',{name:'local.sfx',mimeType:'application/octet-stream',
+        buffer:Buffer.from([0,15,1,1,128,2,0,10,0,0,239,0,165,96,242,...voice])});
+      await page.click('[aria-label="Step FM3"]');
+      assert.match(await page.textContent('#effectStatus'),/VOICE/);
+      await page.click('#previewEffect');
+      await page.waitForSelector('#effectStatus:has-text("Playing local.sfx")');
+      await page.click('#previewEffect');
       await page.selectOption('#songs',{label:'other.smp'});
       await page.waitForFunction(()=>document.querySelector('#editor').value!=='' && document.querySelector('#download').textContent==='Export SMP');
       assert.equal(await page.inputValue('#songs'),'other.smp');
+      await page.waitForSelector('[data-file-path="sfx/local.sfx"]',{state:'attached'});
       await page.setInputFiles('#s1Folder',root);
       await page.click('#s1Edit:enabled');
       await page.waitForFunction(()=>document.querySelector('#songLabel').textContent==='Project');
       await page.waitForSelector('#editor');
       assert.equal(await page.inputValue('#songs'),'other.smp');
+      assert.equal(await page.locator('[data-file-path="sfx/local.sfx"]').count(),0);
+      await page.click('#effects');
+      await page.click('#exampleEffect');
+      assert.equal(await page.inputValue('#effect'),'FM3-test.sfx');
+      assert.ok(await page.isHidden('#exampleEffect'));
     } finally { await rm(root,{recursive:true,force:true}); }
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'passed');

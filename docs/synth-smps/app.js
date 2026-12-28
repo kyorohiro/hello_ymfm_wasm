@@ -111,7 +111,6 @@ async function load() {
   byId('songLabel').textContent=source.collection?'Song':'Project';
   const sonic1=source.profile==='sonic1';
   address.disabled=sonic1;
-  byId('effects').hidden=sonic1;
   byId('addressTitle').textContent=sonic1?'SMP file offsets':'SM2 load address';
   byId('addressHint').hidden=sonic1;
   renderOpcodes(sonic1);
@@ -319,7 +318,7 @@ async function previewEffect(effect,bank) {
     message.textContent=error?error.message:'Finished '+effect.name;
   };
   try {
-    const solo={psg:song?.psg,initialTL:song?.initialTL,tracks:[],tempo:0};
+    const solo={profile:song?.profile,psg:song?.psg,initialTL:song?.initialTL,tracks:[],tempo:0};
     session=preview=audition(solo,volume.value/100,null,finish,null,mix);
     byId('previewEffect').textContent='Stop SFX';
     message.textContent='Loading '+effect.name;

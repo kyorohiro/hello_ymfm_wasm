@@ -27,7 +27,7 @@ or select a voice, envelope or drum in Files and choose **Apply & play**.
 **Save Project ZIP** keeps edits, drafts and loaded banks together. Reopen
 with **Open .sm2 / ZIP / driver…**. **Export SMP** contains the applied
 sequence and FM voices only. Use the original banks for unmodified
-PSG and DAC data. Effects remain Sonic 2 only.
+PSG and DAC data.
 Playback uses nominal 60 Hz timing. Out-of-range PSG pitches are muted
 and counted. See [playback notes](SOURCES.md#sonic-1-psg-and-dac).
 
@@ -299,7 +299,21 @@ It uses the sequence driver's pitch and voice writes without track effects.
 The latest key takes priority. Release tails are limited to two seconds.
 Leaving the editor stops the preview. **Apply** updates the project voice.
 
-## Inspect sound effects
+## Sonic 1 · try a regular sound effect
+
+Open a Sonic 1 Project, choose **SFX → Add FM3 test sound**, then **Play SFX**.
+The button appears when the project has no effects. Start music and use
+**Trigger over BGM** to hear the test sound take FM3 temporarily.
+**Step** follows a command without playing audio.
+
+**Open .sfx files…** replaces the project's effect list with your standalone
+68000 effects. Each file needs its own header, tracks and any FM voices it uses.
+PSG effects need the folder's PSG.lst. The retail SMP folder tested here
+contains no separate effects. They cannot be inferred from the songs.
+Files under `sfx/` are shared across the collection and saved in Project ZIP.
+See [format and limitations](SOURCES.md#sonic-1-regular-effects).
+
+## Inspect sound effects · Sonic 2
 
 Opening the game folder loads `SFX_Final` automatically. To load effects
 separately, choose **SFX → Open .sfx files…** and select the files together.

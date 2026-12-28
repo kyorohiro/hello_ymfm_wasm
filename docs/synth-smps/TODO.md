@@ -71,4 +71,5 @@
 - [ ] Verify FM operator order, modulation, PSG envelopes and DAC timing.
 - [x] Edit a selected retail song, relocate 68000 branches and save SMP or a single-song Project ZIP.
 - [x] Open retail songs together with shared PSG and DAC banks and restore the active song from ZIP.
-- [ ] Investigate Sonic 1 SFX formats and channel ownership separately.
+- [x] Read standalone Sonic 1 regular effects, step commands, preview, overlay on music and preserve in Project ZIP (synthetic tests).
+- [ ] Check regular SFX against user-supplied effects and 68000 register traces. Verify dispatch priority, repeat rules and special FM4/PSG3 effects separately.

@@ -398,6 +398,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 </section>
 <section id="effectPanel" hidden>
 <div class="line">
+<button id="exampleEffect" hidden>Add FM3 test sound</button>
 <button id="openEffects">Open .sfx files…</button><input type="file" id="sfxFiles" accept=".sfx" multiple hidden>
 <select id="effect" aria-label="Sound effect" disabled></select>
 <button id="previewEffect" disabled>Play SFX</button>
@@ -411,7 +412,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <p id="effectHeader">Select files together from SFX_Final to resolve shared tracks and voices.</p>
 <div class="scroll"><table><thead><tr><th>Channel</th><th>Slot</th><th>In BGM</th><th>Start</th><th>Source</th><th>Transpose</th><th>Att.</th><th>Next instruction</th><th>Trace</th></tr></thead><tbody></tbody></table></div>
 <p role="status" id="effectStatus"></p>
-<p>Step follows one channel silently. In BGM marks channels present in the selected music header. An accepted effect takes over those slots until its tracks end. Play SFX auditions the effect alone. During music playback, Trigger over BGM uses the music channels. Open music with Z80Drv_0925_Final.bin for PSG.</p>
+<p id="effectHelp">Step follows one channel silently. In BGM marks channels present in the selected music header. An accepted effect takes over those slots until its tracks end. Play SFX auditions the effect alone. During music playback, Trigger over BGM uses the music channels. Open music with Z80Drv_0925_Final.bin for PSG.</p>
 </section>
 <section id="chipPanel" hidden>
 <strong>Sound Chip</strong>
@@ -478,7 +479,7 @@ liveLoop("lead", async () => {
 <strong>Import music</strong>
 <p>For Sonic 1, open the retail folder or SMP from Import, choose a song and select Edit selected or Edit all songs. Branch labels use signed relative offsets.</p>
 <p>Open an uncompressed Sonic 2 final SM2 for FM. Open its folder with Z80Drv_0925_Final.bin for PSG and DAC_81.bin through DAC_87.bin for drums.</p>
-<p>Monitor follows all tracks. Sequence → Disassembly steps one track independently. Sonic 2 SFX lets you load effects and trigger them over playback.</p>
+<p>Monitor follows all tracks. Sequence → Disassembly steps one track independently. SFX lets you load effects and trigger them over playback.</p>
 <strong>Sequence commands</strong>
 <p>Use ; for comments, $ for hexadecimal and labels for branches. NOTE and REST can reuse the previous duration. In Source, press Ctrl+Space or choose Complete… for commands, notes, sound files and branch labels.</p>
 <table><thead><tr><th>Byte</th><th>Source</th><th>Bytes</th><th>Operands and effect</th></tr></thead><tbody id="opcodes"></tbody></table>

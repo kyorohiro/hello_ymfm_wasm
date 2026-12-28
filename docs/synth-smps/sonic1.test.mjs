@@ -204,3 +204,48 @@ test('SMP collection shares PSG and DAC edits but keeps FM drafts and bank tails
   assert.equal(copy.song.dac.get(129).delay,3);
   assert.equal(copy.song.psg.envelopes[1][1],5);
 });
+
+import {prepareBank} from './sfx.js';
+import {queueEffect,triggerEffect} from './clock.js';
+
+test('68000 SFX use independent local offsets, override FM3 and PSG3, then release each slot',async()=>{
+  const voice=sonic1Probe().slice(-25);
+  const bytes=Uint8Array.of(0,24,1,2,128,2,0,16,0,0,128,192,0,21,0,0,
+    239,0,165,3,242,165,2,242,...voice);
+  const project=createProject(parseSonic1(sonic1Probe()));
+  project.effects=prepareBank(['da.sfx','b5.sfx'].map(name=>({name,bytes})),'sonic1');
+  const copy=await importProject(await readZipEntries(exportProject(project),crc32));
+  const {effects,bank}=copy.effects;
+  assert.equal(effects.length,2);
+  const song=copy.song;
+  song.psg=sonic1PSG(Uint8Array.of(76,83,84,95,69,78,86,9,...Array(9).fill([0,2,1,128]).flat()));
+  song.tracks.find(t=>t.label==='FM1').label='FM3';
+  const writes=[],psg=[];
+  const clock=startClock(song,(r,v)=>writes.push([r,v]),v=>psg.push(v));
+  advance(clock);
+  psg.length=writes.length=0;
+  queueEffect(clock,effects[0],bank);
+  advance(clock);
+  assert.deepEqual([...clock.effects.keys()],['FM3','PSG3']);
+  assert.equal(clock.effects.get('FM3').fm.sonic1,true);
+  assert.ok(writes.some(([reg,v])=>reg===40 && v===0xf2));
+  assert.deepEqual(psg.slice(0,2),[0xdf,0xff]);
+  advance(clock);
+  advance(clock);
+  assert.deepEqual([...clock.effects.keys()],['FM3']);
+  advance(clock);
+  assert.equal(clock.effects.size,0);
+  assert.equal(triggerEffect(clock,effects[0],bank),'da.sfx');
+  assert.equal(triggerEffect(clock,effects[1],bank),'b5.sfx');
+});
+
+test('Sonic 1 SFX validate offsets, relative jumps and driver profile',()=>{
+  const read=bytes=>prepareBank([{name:'local.sfx',bytes:Uint8Array.from(bytes)}],'sonic1').effects[0];
+  const header=[0,0,1,1,128,4,0,10,0,0];
+  const fx=read([...header,246,0,2,0,242]);
+  const t=cursor(fx.tracks[0]);
+  assert.equal(step(fx,t).target,14);
+  assert.equal(step(fx,t).name,'END');
+  assert.throws(()=>read([...header.slice(0,6),10,0,0,0,242]),/offset/);
+  assert.throws(()=>triggerEffect(startClock({tracks:[]}),fx,{}),/mismatch/);
+});

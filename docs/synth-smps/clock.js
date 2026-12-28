@@ -268,7 +268,9 @@ export function queueEffect(clock,effect,bank,slot=clock.requests.indexOf(null),
 export function triggerEffect(clock,effect,bank) {
   if(clock.ended) throw Error('Start music before triggering an effect.');
   if(clock.oneUp || clock.fadeFrames) return null;
-  const match=/^([a-f][0-9a-f])(?:\.[0-9a-f]{4})?\.sfx$/i.exec(effect.name);
+  const sonic1=clock.song.profile==='sonic1';
+  if(sonic1!==(effect.profile==='sonic1')) throw Error('SFX driver mismatch.');
+  const match=!sonic1 && /^([a-f][0-9a-f])(?:\.[0-9a-f]{4})?\.sfx$/i.exec(effect.name);
   const id=match && parseInt(match[1],16);
   const priority=clock.song.psg?.sfxPriority?.[id-0xa0];
   if(priority<clock.sfxPriority) return null;
@@ -280,19 +282,21 @@ export function triggerEffect(clock,effect,bank) {
   const spin=id===0xe0 && clock.frame<clock.spinUntil ? Math.min(11,clock.spinOffset+1) : 0;
   const ring=bank.ringLeft && id===0xb5;
   if(ring && !clock.ringRight) effect=bank.ringLeft;
-  const song={...bank,initialTL:clock.song.initialTL};
+  const song=sonic1?effect:{...bank,initialTL:clock.song.initialTL};
   const tracks=effect.tracks.map(t=>{
     if(spin) t={...t,transpose:(t.transpose+spin)<<24>>24};
-    const fm=initFM(t);
+    const fm=initFM(t,sonic1);
     if(fm && !clock.write) throw Error('FM output unavailable.');
     if(!fm && (!clock.song.psg || !clock.writePSG))
-      throw Error('Open the music with Z80Drv_0925_Final.bin for PSG effects.');
+      throw Error(sonic1?'Open the Sonic 1 folder with PSG.lst for PSG effects.':'Open the music with Z80Drv_0925_Final.bin for PSG effects.');
     // Resolve shared references before overriding any music slot.
     const rows=reachable(song,t,65536);
     for(const {op,raw} of rows.values()) {
       if(op===0xef && fm) {
-        const region=bank.regionAt(effect.voice);
-        Object.assign(song,{bytes:region.bytes,base:region.base,voice:effect.voice});
+        if(!sonic1) {
+          const region=bank.regionAt(effect.voice);
+          Object.assign(song,{bytes:region.bytes,base:region.base,voice:effect.voice});
+        }
         readVoice(song,raw[1]);
       }
       if(op===0xf5 && !fm && raw[1] && !clock.song.psg.envelopes[raw[1]])
@@ -300,7 +304,8 @@ export function triggerEffect(clock,effect,bank) {
       if([0xe4,0xea,0xeb].includes(op)) throw Error('Unsupported global command in SFX.');
     }
     const psg=initPSG({...t,envelope:0},clock.song.psg,clock.writePSG);
-    return {...cursor(t),song,fm,psg,divider:effect.divider,wait:1,saved:0,event:null};
+    if(sonic1 && psg) psg.latch=t.channel;
+    return {...cursor(t),channel:t.channel,song,fm,psg,divider:effect.divider,wait:1,saved:0,event:null};
   });
   if(priority<128) clock.sfxPriority=priority;
   if(id===0xda) clock.skipGloop=true;
@@ -310,7 +315,7 @@ export function triggerEffect(clock,effect,bank) {
   }
   if(ring) clock.ringRight=!clock.ringRight;
   for(const track of tracks) {
-    if(track.label==='PSG3') clock.muteNoiseSlot=true;
+    if(track.label==='PSG3' && (!sonic1 || track.channel===0xc0)) clock.muteNoiseSlot=true;
     clock.effects.set(track.label,track);
   }
   return effect.name;

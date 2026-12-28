@@ -646,3 +646,30 @@ round trip. The collection format `tetorica-smps-sonic1-game-1` stores the
 optional trailing byte per song and the PSG/DAC banks once. This layout
 is an editor choice. The check also verifies the selected song and excludes
 DAC assignments from FM6 songs. The 31 skipped PSG triggers remain unresolved.
+
+## Sonic 1 regular effects
+
+Sonic Retro contributors, s1disasm AS, revision
+`8fb2443cb65388f7db07bd476db2fae8114a2a78`. Consulted the disassembly
+for behavior only. No driver code or game effects are bundled.
+
+- [Dispatch and channel assignments](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L977-L1112).
+  The standalone import convention places one regular header at offset zero.
+  Read a big-endian voice offset, divider byte and track count. Each six-byte
+  entry has control (supported subset $80), slot, big-endian track offset,
+  signed transpose and attenuation. Both offsets use the effect header as
+  origin. Require local tracks before the voice bank. Zero voice offset
+  permits tracks without VOICE. The .sfx suffix is an app convention.
+- [Update order](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L235-L258)
+  and [track end](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2489-L2566).
+  Ordinary effects use FM3–5 and PSG1–3. Noise shares PSG3. Music advances
+  under the override. Each finished effect track releases its own slot.
+
+The local retail folder had no standalone .sfx files. Run
+`node --test docs/synth-smps/sonic1.test.mjs` for generated two-track
+fixtures, separate address spaces, slot release, branch and ZIP checks.
+The FM3 test sound uses the project's synthetic FM probe. The browser test
+checks import, stepping, preview and collection scope. Actual game effects,
+priority arbitration, special effects, ring alternation, push suppression
+and exact write timing have not been verified. File names do not select
+Sonic 2 dispatch rules in a Sonic 1 project.

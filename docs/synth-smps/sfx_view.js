@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {cursor,decode,hex,step} from './driver.js';
+import {fmProbe} from './demo.js';
 import {prepareBank} from './sfx.js';
 
 export function mountEffects(root,getMusic,trigger,onImport,preview,stopPreview) {
   const find=id=>root.querySelector('#'+id);
   const input=find('sfxFiles'), select=find('effect'), status=find('effectStatus');
   const body=root.querySelector('tbody');
-  const emptyHeader=find('effectHeader').textContent;
+  const emptyHeader=find('effectHeader').textContent,help=find('effectHelp').textContent;
   let effects=[],bank;
   let requestVersion=0;
   function render() {
@@ -15,9 +16,18 @@ export function mountEffects(root,getMusic,trigger,onImport,preview,stopPreview)
     const effect=effects[select.selectedIndex];
     body.replaceChildren();
     status.textContent='';
-    if(!effect) { find('effectHeader').textContent=emptyHeader; return; }
+    const sonic1=getMusic()?.profile==='sonic1';
+    find('exampleEffect').hidden=!sonic1 || !!bank;
+    find('effectHelp').textContent=sonic1
+      ? 'Step reads one channel silently. Play SFX previews it with the other channels. Trigger over BGM temporarily takes their slots. PSG requires PSG.lst. Priority and special effects are not emulated.'
+      : help;
+    if(!effect) {
+      find('effectHeader').textContent=sonic1?'Open standalone Sonic 1 .sfx files with local offsets and FM voices.':emptyHeader;
+      return;
+    }
+    const scope=sonic1?effect:bank;
     const where=pc=>{
-      try {return bank.regionAt(pc).name;}
+      try {return sonic1?effect.name:bank.regionAt(pc).name;}
       catch {return 'not loaded';}
     };
     const fm=effect.tracks.some(t=>t.label.startsWith('FM'));
@@ -40,13 +50,13 @@ export function mountEffects(root,getMusic,trigger,onImport,preview,stopPreview)
           button.disabled=true;
           return;
         }
-        const r=decode(bank,state.pc,t.label);
+        const r=decode(scope,state.pc,t.label);
         cell.textContent='$'+hex(state.pc,4)+' · '+r.name+' '+r.detail;
       }
       function update(run) {
         try {
           if(run) {
-            const r=step(bank,state);
+            const r=step(scope,state);
             status.textContent=t.label+' · $'+hex(r.pc,4)+' · '+r.name+' '+r.detail;
           }
           draw();
@@ -77,12 +87,12 @@ export function mountEffects(root,getMusic,trigger,onImport,preview,stopPreview)
     } catch(error) { status.textContent=error.message; }
   };
   // Parse first so cancelling project replacement leaves the current bank intact.
-  async function prepare(files) {
+  async function prepare(files,profile) {
     if(files.length>256 || files.some(f=>f.size>65536 || !/\.sfx$/i.test(f.name)))
       throw Error('Select up to 256 .sfx files of at most 64 KiB each.');
     return prepareBank(await Promise.all(files.map(async f=>({
       name:f.name,bytes:new Uint8Array(await f.arrayBuffer())
-    }))));
+    }))),profile);
   }
   let group;
   function bind(next) {
@@ -97,13 +107,22 @@ export function mountEffects(root,getMusic,trigger,onImport,preview,stopPreview)
     document.getElementById('effectCount').textContent=bank?' ('+effects.length+')':'';
     render();
   }
+  find('exampleEffect').onclick=()=>{
+    if(bank || getMusic()?.profile!=='sonic1') return;
+    const bytes=Uint8Array.of(0,15,1,1,128,2,0,10,0,4,239,0,165,24,242,...fmProbe().slice(-25));
+    const next=prepareBank([{name:'FM3-test.sfx',bytes}],'sonic1');
+    bind(next);
+    onImport(next);
+  };
   input.onchange=async()=>{
     const files=Array.from(input.files);
     input.value='';
     if(!files.length) return;
     find('openEffects').disabled=true;
     try {
-      const next=await prepare(files);
+      const music=getMusic();
+      const next=await prepare(files,music?.profile);
+      if(getMusic()!==music) return;
       bind(next);
       onImport(next);
     } catch(error) { status.textContent=error.message; }
