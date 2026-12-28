@@ -142,6 +142,14 @@ a PSG track to hear this envelope. **Apply & play** restarts the sequence.
 Every track using the same ID shares the change. Save a **Project ZIP**
 to keep edited envelopes. An SM2 export only carries references to them.
 
+- Hold a **Try draft** key to hear the edited envelope before Apply. Use
+  the same A–K layout as FM or press the on-screen keys. The preview uses
+  PSG1 on a separate Sega PSG with the project period table, PSG mixer gain
+  and Master. Unavailable pitches are disabled. No driver data is bundled.
+- Each press starts at step 1. The preview runs at 60 updates per second,
+  holds the last attenuation until release and uses **Preview base**.
+  Editing the current step changes the held sound. Press again to hear
+  changes to earlier steps. An empty draft is silent.
 - Click a step to select it, then drag vertically or type the raw decimal
   **Delta**. **Insert after** copies the selected step (zero if empty).
   Use the step number to move through long envelopes in pages of 128.

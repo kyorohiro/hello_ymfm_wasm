@@ -628,7 +628,8 @@ function openProject() {
           : 'Drag values or use − / +. Select OP1–OP4 to edit its envelope guide. Apply to update the voice.';
         disposeEditor=dac
           ? mountDrum(panel,draft,onDraft,{key:parseInt(path.slice(4,6),16),samples:project.samples,volume,showError})
-          : psg?mountEnvelope(panel,draft,onDraft):mountVoice(panel,draft,onDraft,{volume,mix,showError});
+          : psg?mountEnvelope(panel,draft,onDraft,{volume,mix,showError,periods:song.psg.periods})
+          : mountVoice(panel,draft,onDraft,{volume,mix,showError});
       }
     };
     button.onclick=()=>{

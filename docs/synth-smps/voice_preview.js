@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createYm2612} from '../js/ym2612.js';
+import {SegaPSG} from '../js/segapsg.js';
+import {initPSG,updatePSG,commandPSG,attenuation} from './psg.js';
 import {noteName} from './driver.js';
 import {initFM,updateFM,writeVoice} from './fm.js';
 
@@ -16,7 +18,33 @@ export function previewTrack(bytes,write) {
   }};
 }
 
-function previewAudio(bytes,volume,mix,onReady,onError) {
+// Use the project period table and a private envelope slot. The first step
+// is already written by the trigger, before the first PCM block.
+export function previewPSG({periods,values,base},write) {
+  const t={label:'PSG1',volume:0,envelope:1,transpose:0};
+  const p=t.psg=initPSG(t,{periods,envelopes:[null,values]},write);
+  function stop() { commandPSG(p,{op:0xf2,raw:[0xf2]}); }
+  return {
+    play(event) {
+      if(!event || !values.length) return stop();
+      t.event=event;
+      p.volume=base();
+      updatePSG(t,true);
+    },
+    tick() { if(p.key) updatePSG(t,false); },
+    refresh() {
+      if(!p.key) return;
+      if(!values.length) return stop();
+      // Recompute the current level without advancing or restarting the note.
+      p.volume=base();
+      p.index=Math.min(p.index,values.length);
+      p.level=attenuation(p.volume,values[p.index-1]);
+      write(p.latch|16|p.level);
+    }
+  };
+}
+
+function previewAudio(bytes,{volume,mix,psg},onReady,onError) {
   const ctx=new AudioContext(), gain=ctx.createGain();
   gain.connect(ctx.destination);
   let chip,track,timer,closed=false,event,next=0,until=0;
@@ -42,11 +70,12 @@ function previewAudio(bytes,volume,mix,onReady,onError) {
         chip.reset();
         return;
       }
-      gain.gain.value=volume.valueAsNumber/100*mix.fm;
+      gain.gain.value=volume.valueAsNumber/100*mix[psg?'psg':'fm'];
       next=Math.max(now+0.002,next);
-      const rate=chip.sampleRate(), n=Math.round(rate/100);
+      const rate=chip.sampleRate(), n=Math.round(rate/(psg?60:100));
       while(next<now+0.035) {
         const {left,right}=chip.generateStereoView(n);
+        track.tick?.();
         const buffer=ctx.createBuffer(2,n,rate);
         buffer.copyToChannel(left.subarray(0,n),0);
         buffer.copyToChannel(right.subarray(0,n),1);
@@ -62,17 +91,17 @@ function previewAudio(bytes,volume,mix,onReady,onError) {
     event=note;
     if(!track || closed) return;
     track.play(event);
-    if(!note) until=ctx.currentTime+2;
+    if(!note) until=ctx.currentTime+(psg?0:2);
     timer??=setInterval(pump,10);
     pump();
   }
   async function start() {
-    const [,module]=await Promise.all([ctx.resume(),import('../generated/ym2612_wasm.js')]);
+    const [,module]=await Promise.all([ctx.resume(),psg?import('../generated/segapsg_wasm.js'):import('../generated/ym2612_wasm.js')]);
     if(closed) return;
-    chip=await createYm2612(module.default);
+    chip=psg?await SegaPSG.create({moduleFactory:module.default,sampleRate:44100}):await createYm2612(module.default);
     if(closed) { chip.dispose(); return; }
     chip.reset();
-    track=previewTrack(bytes,(reg,value,port)=>chip.writeRegister(reg,value,port));
+    track=psg?previewPSG(psg,value=>chip.write(value)):previewTrack(bytes,(reg,value,port)=>chip.writeRegister(reg,value,port));
     onReady();
     if(event) play(event);
   }
@@ -80,8 +109,12 @@ function previewAudio(bytes,volume,mix,onReady,onError) {
   return {play,close,refresh(){ if(event && track && !closed) track.refresh(); }};
 }
 
-export function mountPreview(root,bytes,{volume,mix,showError}) {
+export function mountPreview(root,bytes,options) {
+  const {psg,showError}=options;
+  root.prepend(document.getElementById('draftKeyboard'));
+  const available=index=>!psg || (index<psg.periods.length && !(psg.periods[index]&0x8000));
   const keys=root.querySelector('[data-keys]'), label=root.querySelector('[data-note]');
+  keys.setAttribute('aria-label',(psg?'PSG':'FM')+' draft keyboard');
   const down=root.querySelector('[data-down]'), up=root.querySelector('[data-up]');
   const controller=new AbortController();
   const listen=(el,name,fn)=>el.addEventListener(name,fn,{signal:controller.signal});
@@ -89,10 +122,11 @@ export function mountPreview(root,bytes,{volume,mix,showError}) {
   let octave=3,held=null,audio;
   function paint() {
     down.disabled=octave===0;
-    up.disabled=octave===6;
+    up.disabled=octave===(psg?5:6);
     label.textContent=noteName(0x81+octave*12+(held?.index??0));
     for(const [i,key] of [...keys.children].entries()) {
       key.setAttribute('aria-pressed',String(held?.index===i));
+      key.disabled=!available(octave*12+i);
       key.title=noteName(0x81+octave*12+i);
     }
   }
@@ -103,11 +137,12 @@ export function mountPreview(root,bytes,{volume,mix,showError}) {
     paint();
   }
   function press(index,id) {
+    if(!available(octave*12+index)) return;
     try {
       if(!audio) {
         status.textContent='Loading…';
         const ready=()=>{status.textContent='Try draft';};
-        audio=previewAudio(bytes,volume,mix,ready,error=>{ready(); audio=null; release(); showError(error);});
+        audio=previewAudio(bytes,options,ready,error=>{ready(); audio=null; release(); showError(error);});
       }
       held={index,id};
       audio.play(0x81+octave*12+index);

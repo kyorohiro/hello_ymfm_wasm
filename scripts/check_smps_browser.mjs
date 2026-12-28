@@ -5,6 +5,14 @@ import {readFile} from 'node:fs/promises';
 import {probe,fmProbe} from '../docs/synth-smps/demo.js';
 import {createStoredZipBytes} from '../docs/vgm_analyzer/stored_zip.js';
 
+import {parseSong} from '../docs/synth-smps/driver.js';
+import {createProject} from '../docs/synth-smps/project.js';
+import {exportProject} from '../docs/synth-smps/project_zip.js';
+
+const tone=parseSong(fmProbe());
+tone.psg={periods:Array(70).fill(254),envelopes:[null,...Array.from({length:13},()=>Uint8Array.of(4,5,6))]};
+const testProject=createProject(tone);
+testProject.selected='psg/01.hex';
 const zip = createStoredZipBytes([
   {name:'test/demo.0000.sm2',data:probe},
   {name:'test/short.sm2',data:probe.slice(0,3)},
@@ -412,6 +420,32 @@ for (const engine of [chromium,webkit]) {
       assert.equal(await page.locator('#effectPanel tbody button:enabled').count(),4);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     }
+    await page.setInputFiles('#file',{name:'preview.smps.zip',mimeType:'application/zip',
+      buffer:Buffer.from(exportProject(testProject))});
+    await page.waitForSelector('#psgPanel [data-keys]');
+    await page.evaluate(()=>{
+      const original=AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start=function(...args){
+        if(this.buffer?.length===735 && this.buffer.getChannelData(0).some(v=>Math.abs(v)>0.0001)) {
+          window.psgSound=true;
+          AudioBufferSourceNode.prototype.start=original;
+        }
+        return original.apply(this,args);
+      };
+    });
+    await page.click('[data-up]');
+    await page.click('[data-up]');
+    assert.ok(await page.isDisabled('[data-up]'));
+    assert.ok(await page.locator('[data-keys] button').last().isDisabled());
+    await page.keyboard.down('s');
+    await page.waitForFunction(()=>window.psgSound);
+    assert.equal(await page.textContent('[data-note]'),'D5');
+    await page.click('[data-insert]');
+    assert.match(await page.inputValue('#editor'),/^04 04 05 06/);
+    await page.keyboard.up('s');
+    await page.click('#files button:text-is("fm/00.hex")');
+    await page.waitForSelector('#voicePanel [data-keys]');
+    assert.equal(await page.locator('[data-keys]').count(),1);
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'passed');
   } finally { await browser.close(); }

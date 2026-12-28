@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mountPreview} from './voice_preview.js';
 import {hex} from './driver.js';
 import {readHex,checkEnvelope} from './project.js';
 import {attenuation} from './psg.js';
@@ -25,12 +26,14 @@ export function envelopeDraft(text) {
   return {values,change};
 }
 
-export function mountEnvelope(root,{values,change},onDraft) {
+export function mountEnvelope(root,{values,change},onDraft,options) {
   const get=name=>root.querySelector('[data-'+name+']');
   const graph=get('graph'), base=get('base'), delta=get('delta'), step=get('step');
   const width=800, height=180, page=128;
   let index=0, first=0, count=0, drag=null;
   base.value=0;
+  const preview=mountPreview(root,null,{...options,
+    psg:{periods:options.periods,values,base:()=>Number(base.value)}});
 
   function render() {
     const n=values.length;
@@ -64,6 +67,7 @@ export function mountEnvelope(root,{values,change},onDraft) {
     try {
       const at=index+(insert && values.length?1:0);
       onDraft(change(at,value,insert));
+      preview.refresh();
       index=at;
       render();
     } catch(error) {
@@ -77,6 +81,7 @@ export function mountEnvelope(root,{values,change},onDraft) {
   delta.onchange=()=>edit(delta.valueAsNumber);
   base.onchange=()=>{
     base.value=Math.max(0,Math.min(255,Math.round(base.valueAsNumber||0)));
+    preview.refresh();
     render();
   };
   get('insert').onclick=()=>edit(values[index]??0,true);
@@ -99,4 +104,7 @@ export function mountEnvelope(root,{values,change},onDraft) {
   };
   graph.onlostpointercapture=graph.onpointercancel=graph.onpointerup=()=>{drag=null;};
   render();
+  const dispose=()=>preview.dispose();
+  dispose.stop=preview.stop;
+  return dispose;
 }

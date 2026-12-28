@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {envelopeDraft} from './psg_editor.js';
+import {previewPSG} from './voice_preview.js';
 import {attenuation} from './psg.js';
 import {readHex,createProject} from './project.js';
 import {parseSong} from './driver.js';
@@ -37,9 +38,39 @@ test('PSG preview agrees with applied attenuation, byte wrap, clamp and hold',()
   file.draft=draft.change(2,255);
   assert.equal(song.psg.envelopes[1][2],1);
   const writes=[];
+  const previewWrites=[];
+  const preview=previewPSG({periods:song.psg.periods,values:draft.values,base:()=>3},v=>previewWrites.push(v));
+  preview.play(129);
+  for(let i=0;i<6;i++) preview.tick();
   const clock=startClock(project.apply(),null,x=>writes.push(x));
   writes.length=0;
   for(let i=0;i<7;i++) advance(clock);
   assert.deepEqual(draft.values.map(x=>attenuation(3,x)),[3,15,2]);
+  assert.deepEqual(previewWrites,writes);
   assert.deepEqual(writes.slice(2),[0x93,0x9f,0x92]);
+});
+
+test('held PSG edits preserve the step, hold the tail and mute on release or empty draft',()=>{
+  const writes=[], values=[1,2,3];
+  let base=0;
+  const preview=previewPSG({periods:[0x123],values,base:()=>base},v=>writes.push(v));
+  preview.play(129);
+  assert.deepEqual(writes,[0x83,0x12,0x91]);
+  writes.length=0;
+  values[0]=4;
+  preview.refresh();
+  preview.tick();
+  preview.tick();
+  preview.tick();
+  base=2;
+  preview.refresh();
+  preview.play(null);
+  preview.tick();
+  preview.refresh();
+  assert.deepEqual(writes,[0x94,0x92,0x93,0x95,0x9f]);
+  preview.play(129);
+  assert.equal(writes.at(-1),0x96);
+  values.length=0;
+  preview.refresh();
+  assert.equal(writes.at(-1),0x9f);
 });
