@@ -92,10 +92,10 @@ export function mountEffects(root,getMusic,trigger) {
     finally { find('openEffects').disabled=false; }
   };
   let playing=false;
-  function sync(enabled,slots) {
-    playing=enabled;
+  function sync(enabled,slots,oneUp) {
+    playing=enabled && !oneUp;
     fire.disabled=!playing || !bank;
-    find('effectSlots').textContent=slots?.length?'SFX · '+slots.join(' + '):'';
+    find('effectSlots').textContent=oneUp?'1UP · SFX disabled':slots?.length?'SFX · '+slots.join(' + '):'';
   }
   return {render,sync};
 }

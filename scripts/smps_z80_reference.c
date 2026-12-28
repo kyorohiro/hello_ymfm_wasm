@@ -31,7 +31,7 @@ int main(int argc,char **argv) {
     uint8_t requests[7201][3]={0};
     for(int i=5;i<argc;i+=2) {
         int code=atoi(argv[i]), slot=code/256, id=code%256, when=atoi(argv[i+1]);
-        if(id<160 || id>240 || slot>2 || when<1 || when>=frames || requests[when][slot]) return 8;
+        if(id<129 || id>240 || slot>2 || when<1 || when>=frames || requests[when][slot]) return 8;
         requests[when][slot]=id;
     }
     int previous=argc>=5?atoi(argv[4]):0;
@@ -50,6 +50,11 @@ int main(int argc,char **argv) {
             if((pins&(Z80_IORQ|Z80_M1))==(Z80_IORQ|Z80_M1)) {
                 if(frame>=0) emit(++irq,3,0,0);
                 if(argc>5 && irq>0 && irq<=frames) {
+                    unsigned active=0;
+                    for(int j=0;j<6;j++) active|=(ram[0x1b98+(10+j)*42]>>7)<<j;
+                    unsigned flags=(ram[0x1b91]?1:0)|(ram[0x1b8e]?2:0);
+                    emit(irq,7,flags,active);
+                    emit(irq,8,0,ram[0x1b80]);
                     for(int slot=0;slot<3;slot++) {
                         unsigned addr=0x1b89+slot;
                         // Observe what survived the previous interrupt before new host writes.

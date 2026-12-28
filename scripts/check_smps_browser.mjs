@@ -72,6 +72,18 @@ for (const engine of [chromium,webkit]) {
       await page.setInputFiles('#directory',process.argv[2]);
       await page.waitForFunction(()=>document.querySelector('#songs').length===32 || document.querySelector('#status').textContent);
       assert.equal(await page.textContent('#status'),'');
+      const oneUp=await page.locator('#songs option').evaluateAll(options=>options.findIndex(o=>o.text.includes('2-15 ')));
+      assert.ok(oneUp>0);
+      await page.selectOption('#songs',{index:oneUp});
+      await page.click('#effects');
+      await page.waitForSelector('#effectSlots:has-text("1UP")');
+      await page.click('#effectPlay');
+      await page.waitForSelector('#effectPlay:has-text("Pause")');
+      assert.ok(await page.isDisabled('#triggerEffect'));
+      await page.click('#effectStop');
+      await page.selectOption('#songs',{index:1});
+      await page.waitForFunction(()=>!document.querySelector('#effectSlots').textContent);
+      await page.click('#monitor');
       await page.waitForSelector('#play:has-text("Play FM + PSG + DAC")');
       await page.click('#play');
       await page.waitForFunction(()=>document.querySelector('#clock tbody tr:last-child td:nth-child(6)')?.textContent==='15' || document.querySelector('#clock tbody tr:last-child td:nth-child(5)')?.textContent==='On' || document.querySelector('#status').textContent);

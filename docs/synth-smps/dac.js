@@ -6,6 +6,17 @@ export function checkDriver(bytes) {
     throw Error('Expected the Sonic 2 Z80Drv_0925_Final.bin revision.');
 }
 
+// Use the final rip naming convention only with the validated driver.
+export function musicCommand(driver,path) {
+  const match=/^([12])-([0-9a-f]{2})(?=[ ._-])/i.exec(path.split('/').pop());
+  if(!match) return;
+  const index=parseInt(match[2],16);
+  if(index>31) return;
+  const key=(match[1]==='2'?128:0)|index;
+  const i=driver.subarray(0x11f5,0x11f5+31).findIndex(v=>(v&0x9f)===key);
+  if(i>=0) return 0x81+i;
+}
+
 // Restrict full-tree imports to this game's retail samples.
 export function sampleId(path) {
   if(/(^|\/)(Music_[^/]*|Compressed_Data|__MACOSX)\//i.test(path)) return null;

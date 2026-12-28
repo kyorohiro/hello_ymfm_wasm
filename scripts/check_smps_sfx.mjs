@@ -61,6 +61,76 @@ if(process.argv[4]) {
   const input=Buffer.concat([driver,rom,bytes]);
   let matched=0,finished=0,writes=0;
   const byId=new Map(effects.map(fx=>[parseInt(fx.name,16),fx]));
+  if(process.argv.includes('--switch')) {
+    const {changeEffectMusic,restoreEffectMusic,advanceEffectQueue}=await import('../docs/synth-smps/clock.js');
+    const {musicCommand}=await import('../docs/synth-smps/dac.js');
+    const jingle=(await readdir(root)).find(n=>n.endsWith('.sm2') && musicCommand(driver,n)===0x98);
+    const cue=startClock(parseSong(await readFile(join(root,jingle)),jingle));
+    while(!cue.ended && cue.frame<600) advance(cue);
+    assert.ok(cue.restore);
+    assert.equal(cue.frame,211);
+    // Observe active SFX, pending bytes and dispatch independently of the audio trace.
+    function transition(target,first,second,third) {
+      const args=[id,370,music.base,0,first,27,target,30,second+256,30,third+512,30];
+      if(target===0x98) args.push(0xa0,80,0xa0,260,0xa0,360,0xa0,361);
+      const run=spawnSync(process.argv[4],args.map(String),{input,maxBuffer:16*1024*1024});
+      assert.equal(run.status,0);
+      const states=[],pending=[],dispatch=[],priority=[];
+      const buf=run.stdout;
+      for(let i=0;i<buf.length;i+=9) {
+        const f=buf.readUInt16LE(i),port=buf[i+2],reg=buf[i+3],v=buf[i+4];
+        if(port===5 && f>=30) dispatch.push([f,v]);
+        if(port===6 && f>=30) pending.push([f,reg,v]);
+        if(port===7) states[f]={mode:reg,active:v};
+        if(port===8) priority[f]=v;
+      }
+      // Compare the request path only. The sequencer supplies the RESTORE boundary.
+      const host=startClock(music,()=>{},()=>{});
+      const actual=[],waiting=[];
+      for(let f=1;f<=361;f++) {
+        if(f>=30) host.requests.forEach((request,slot)=>{
+          if(request) waiting.push([f,slot,parseInt(request.effect.name,16)]);
+        });
+        for(let j=4;j<args.length;j+=2) if(args[j+1]===f && (args[j]&255)>=160) {
+          queueEffect(host,byId.get(args[j]&255),bank,args[j]>>8,(name,error)=>{
+            if(error) throw error;
+            if(name && host.frame>=29) actual.push([host.frame+1,parseInt(name,16)]);
+          });
+        }
+        if(f===30) {
+          assert.ok(host.effects.size);
+          changeEffectMusic(host,target);
+          assert.equal(host.effects.size,0);
+        } else if(f<30) {
+          advance(host);
+          continue;
+        } else advanceEffectQueue(host);
+        host.frame++;
+        if(target===0x98 && f===29+cue.frame) restoreEffectMusic(host);
+      }
+      assert.deepEqual(actual,dispatch);
+      assert.deepEqual(waiting,pending);
+      assert.ok(states[30].active, 'no active effect '+first);
+      assert.equal(states[31].active,0);
+      assert.equal(priority[31],0);
+      if(target===0x98) {
+        assert.deepEqual(pending,[[31,1,second],[241,1,second],[241,2,third],[242,2,third]]);
+        assert.deepEqual(dispatch,[[361,0xa0]]);
+        for(let f=31;f<=361;f++) {
+          assert.equal(states[f].mode,f<=240?1:2);
+          assert.equal(states[f].active,0);
+        }
+        assert.equal(states[362].mode,0);
+        assert.ok(states[362].active);
+      } else {
+        assert.deepEqual(pending,[[31,1,second]]);
+        assert.deepEqual(dispatch,[[31,second]]);
+      }
+    }
+    for(let target=0x81;target<=0x9f;target++) transition(target,0xec,0xda,0xa0);
+    for(const fx of byId.keys()) transition(0x98,0xec,fx,0xa0);
+    console.log('Music transitions passed');
+  }
   const cases=[...byId.keys()].map(id=>[[id,30]]);
   if(process.argv.includes('--overlap')) {
     for(const id of byId.keys()) {

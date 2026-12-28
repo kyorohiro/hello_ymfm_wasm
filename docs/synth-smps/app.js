@@ -3,7 +3,7 @@ import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
 import {crc32} from '../vgm_analyzer/stored_zip.js';
 import {cursor, decode, hex, noteName, parseSong, step} from './driver.js';
 import {advance,startClock} from './clock.js';
-import {readDAC,sampleId} from './dac.js';
+import {readDAC,sampleId,musicCommand} from './dac.js';
 import {readPSG} from './psg.js';
 import {audition} from './audio.js';
 import {manifestPath,exportProject,importProject} from './project_zip.js';
@@ -97,6 +97,7 @@ async function load() {
     if (token !== revision) return;
     song = parseSong(bytes, source.path, value ? parseInt(value,16) : undefined);
     song.psg=source.psg;
+    song.musicId=source.musicId;
     song.initialTL=source.initialTL;
     source.dacInfo ??= '';
     song.dac=song.tracks.some(t=>t.label==='FM6') ? null : source.dac;
@@ -185,7 +186,10 @@ byId('directory').onchange = byId('file').onchange = async e => {
     const psg=driverBytes && readPSG(driverBytes);
     const dac=driverBytes && samples.size===7 ? readDAC(driverBytes,samples) : null;
     const dacInfo=driverBytes ? ' · DAC files '+samples.size+'/7' : ' · FM only';
-    for(const entry of entries) Object.assign(entry,{psg,dac,dacInfo,initialTL:driverBytes?.slice(0,4)});
+    for(const entry of entries) {
+      Object.assign(entry,{psg,dac,dacInfo,initialTL:driverBytes?.slice(0,4)});
+      if(driverBytes) entry.musicId=musicCommand(driverBytes,entry.path);
+    }
     if(sources.slice(1).some(s=>s.modified) && !confirm('Replace all imported and new projects, including edits?')) return;
     sources.splice(1,Infinity,...entries);
     list(1);
@@ -258,7 +262,7 @@ function renderClock() {
   byId('effectPlay').disabled=play.disabled;
   byId('effectPlay').textContent=busy?'Loading…':!player?'Play BGM':paused?'Resume':'Pause';
   byId('effectStop').disabled=!player;
-  effects.sync(!!player && !paused && !busy,clock?.slots);
+  effects.sync(!!player && !paused && !busy,clock?.slots,song?.musicId===0x98);
   byId('time').textContent = clock ? 'Frame '+clock.frame+' · Tick '+clock.ticks+
     ' · Tempo $'+hex(clock.tempo)+' · Acc $'+hex(clock.accumulator)+
     (clock.restore ? ' · Restore requested' : clock.ended ? ' · Halted' : '') : '';

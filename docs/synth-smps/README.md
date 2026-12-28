@@ -26,6 +26,11 @@ request per interrupt, starting at the lowest occupied slot. A skipped
 request still consumes that turn. A fourth click while all slots are full
 reports an error and preserves the pending requests.
 Select files with their original hexadecimal IDs for special repeat rules.
+With the final driver and original numbered SM2 filenames, command $98
+shows **1UP · SFX disabled**. The standalone player stops at RESTORE.
+[Music change tests](SOURCES.md#music-changes-and-1up) exercise the saved
+request queue independently. Editing a song or switching files in the
+browser does not simulate a host command or resume an earlier song.
 Without the driver priority table, FM effects can still replace occupied slots
 without priority filtering. Load the driver again after opening a project ZIP.
 

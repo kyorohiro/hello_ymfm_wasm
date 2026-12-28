@@ -35,7 +35,7 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
     if(psg) writePSG=value=>{ dac.psgWrites++; psg(value); };
   }
   return {
-    song, write, writePSG, effects:new Map(), requests:[null,null,null], sfxPriority:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
+    song, write, writePSG, effects:new Map(), requests:[null,null,null], sfxPriority:0, oneUp:song.musicId===0x98, fadeFrames:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
       ...cursor(t), fm:write && initFM(t), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
@@ -43,11 +43,30 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
   };
 }
 
-// One retail music update, excluding PAL compensation.
-// No carry means TempoWait's increment cancels the track decrement.
-export function advance(clock) {
-  if (clock.ended) return;
-  if(clock.dac) clock.dac.fmWrites=clock.dac.psgWrites=clock.dac.pauseCycles=0;
+// Host transition model only. The player still halts at RESTORE without
+// a previous song. Call after consuming the music command for this IRQ.
+export function changeEffectMusic(clock,musicId) {
+  clock.effects.clear();
+  clock.sfxPriority=0;
+  clock.muteNoiseSlot=false;
+  if(musicId===0x98 && !clock.oneUp) clock.savedRequests=clock.requests.slice();
+  clock.oneUp=musicId===0x98;
+  if(!clock.oneUp) clock.savedRequests=null;
+  clock.fadeFrames=0;
+  clock.requests[2]=null;
+}
+
+export function restoreEffectMusic(clock) {
+  if(!clock.savedRequests) throw Error('No saved SFX queue.');
+  clock.requests=clock.savedRequests;
+  clock.savedRequests=null;
+  clock.oneUp=false;
+  // Fade updates precede dispatch. The 121st update reopens SFX.
+  clock.fadeFrames=121;
+}
+
+export function advanceEffectQueue(clock) {
+  if(clock.fadeFrames) clock.fadeFrames--;
   const slot=clock.requests.findIndex(Boolean);
   if(slot>=0) {
     const {effect,bank,report}=clock.requests[slot];
@@ -61,6 +80,14 @@ export function advance(clock) {
     }
     if(name!==undefined) report?.(name);
   }
+}
+
+// One retail music update, excluding PAL compensation.
+// No carry means TempoWait's increment cancels the track decrement.
+export function advance(clock) {
+  if (clock.ended) return;
+  if(clock.dac) clock.dac.fmWrites=clock.dac.psgWrites=clock.dac.pauseCycles=0;
+  advanceEffectQueue(clock);
   clock.frame++;
   if(clock.muteNoiseSlot) {
     clock.writePSG(0xdf);
@@ -150,6 +177,7 @@ export function queueEffect(clock,effect,bank,slot=clock.requests.indexOf(null),
 // One host request before the next interrupt. Priority is global across slots.
 export function triggerEffect(clock,effect,bank) {
   if(clock.ended) throw Error('Start music before triggering an effect.');
+  if(clock.oneUp || clock.fadeFrames) return null;
   const match=/^([a-f][0-9a-f])(?:\.[0-9a-f]{4})?\.sfx$/i.exec(effect.name);
   const id=match && parseInt(match[1],16);
   const priority=clock.song.psg?.sfxPriority?.[id-0xa0];

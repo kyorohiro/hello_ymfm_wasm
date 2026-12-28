@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseEffect,effectBank} from './sfx.js';
 import {cursor,step,parseSong} from './driver.js';
-import {advance,startClock,triggerEffect,queueEffect} from './clock.js';
+import {musicCommand} from './dac.js';
+import {advance,startClock,triggerEffect,queueEffect,changeEffectMusic,restoreEffectMusic,advanceEffectQueue} from './clock.js';
 import {fmProbe} from './demo.js';
 
 test('SFX header uses physical slots and can place a voice before the first instruction',()=>{
@@ -182,4 +183,46 @@ test('bad queued effect reports its error without stopping playback or losing la
   assert.match(failure.message,/PSG/);
   advance(clock);
   assert.ok(clock.effects.has('FM5'));
+});
+
+test('normal music change stops effects, clears priority and drops slot 2',()=>{
+  const {clock,request,enqueue}=requestFixture();
+  request('A1');
+  enqueue('A2',4,1);
+  enqueue('A0',2,2);
+  changeEffectMusic(clock,0x82);
+  assert.equal(clock.effects.size,0);
+  assert.equal(clock.sfxPriority,0);
+  assert.equal(clock.requests[2],null);
+  advance(clock);
+  assert.deepEqual([...clock.effects.keys()],['FM4']);
+  assert.throws(()=>restoreEffectMusic(clock),/No saved/);
+});
+
+test('1UP restores pending bytes but suppresses SFX through the fade',()=>{
+  const {clock,request,enqueue}=requestFixture();
+  enqueue('DA',4,1);
+  enqueue('A0',2,2);
+  changeEffectMusic(clock,0x98);
+  advanceEffectQueue(clock);
+  assert.equal(clock.requests[1],null);
+  assert.equal(request('B5'),null);
+  restoreEffectMusic(clock);
+  assert.ok(clock.requests[1] && clock.requests[2]);
+  for(let i=0;i<120;i++) advanceEffectQueue(clock);
+  assert.equal(clock.effects.size,0);
+  assert.equal(request('DA'),null);
+  enqueue('DA',4);
+  advanceEffectQueue(clock);
+  assert.deepEqual([...clock.effects.keys()],['FM4']);
+});
+
+test('standalone 1UP detection uses the final driver index and exact rip prefix',()=>{
+  const driver=new Uint8Array(4872);
+  driver[0x11f5+23]=0xb5;
+  assert.equal(musicCommand(driver,'music/2-15 Example.sm2'),0x98);
+  assert.equal(musicCommand(driver,'2-150.sm2'),undefined);
+  assert.equal(musicCommand(driver,'1-15.sm2'),undefined);
+  const song={...parseSong(fmProbe()),musicId:0x98};
+  assert.equal(triggerEffect(startClock(song),{},{}),null);
 });

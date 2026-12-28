@@ -47,5 +47,8 @@
   matched 330 cases including singles, priority, ring, Gloop and spin dash.
   [Queue checks](SOURCES.md#multiple-host-requests)
   matched 573 cases including pending requests and slot replacement.
-  Next check pending SFX during music changes and 1-up restoration.
+  [Music changes](SOURCES.md#music-changes-and-1up)
+  verified for SFX dispatch and queue contents. Standalone 1UP blocks SFX.
+  Next restore the previous BGM track clocks and compare the first
+  post-RESTORE FM and PSG writes, including fade-in levels.
 - M7 · JavaScript instruments, keyboard and original project templates.

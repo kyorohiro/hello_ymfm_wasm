@@ -414,3 +414,31 @@ With BGM $81, all 573 cases (330 previous plus 243 queue cases) matched
 through IRQ 600, including 1,481,990 chip writes under the same exclusions.
 All effects finished. This covers SFX requests during ordinary music.
 Music changes, special commands and the 1-up restore path are separate cases.
+
+### Music changes and 1UP
+
+Rebuild the reference helper and add `--switch` to the queue command above.
+Port 7 records the 1UP and fade flags and the six active SFX track bits.
+Port 8 records global SFX priority. Observations are taken at IRQ entry,
+before injecting host requests. Use the final driver with fixes disabled
+when reading the [memory layout](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L176-L223).
+
+- Start $81 and trigger $EC on IRQ 27. At IRQ 30 request each music ID
+  $81–$9F in slot 0 alongside $DA and $A0 in slots 1 and 2.
+  All 31 changes stopped active effects and cleared priority. The 30
+  ordinary loads kept slot 1 for IRQ 31 and dropped slot 2.
+  See [music startup](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L1667-L1725)
+  and [queue preservation](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L2580-L2624).
+- Repeat $98 with each of 81 IDs in slot 1. The jingle consumed the
+  pending slot 1 silently. RESTORE on its 211th update (IRQ 240) brought
+  back both saved requests. IRQs 241 and 242 consumed them silently.
+  The $A0 probes at IRQs 80, 260 and 360 did not dispatch. IRQ 361 did.
+  See the [SFX gate](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L2116-L2122),
+  [restore](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L3086-L3159)
+  and [fade counter](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L2724-L2746).
+
+Both sweeps matched pending bytes and dispatch interrupts. The host model
+tests only effect state across transitions. It does not verify the resumed
+BGM audio, its track positions or the volume ramp. The browser identifies
+the jingle from the final driver index and rip filename, so renamed files
+or project ZIPs without the driver may not be recognized.
