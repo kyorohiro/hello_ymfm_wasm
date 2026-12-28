@@ -30,6 +30,32 @@ preserves drafts. Opening a regular SM2 collection or closing the page discards 
 **Export SM2** writes applied sequence and FM bytes with the base in the
 filename. Original files on disk are untouched.
 
+### Edit instructions by track
+
+Select `sequence.hex` and choose FM1, DAC or another track above the editor.
+Hex returns to the byte view. Apply or discard the active sequence draft
+before switching views. Project ZIP also preserves an unfinished track draft.
+
+Each row starts with a fixed Z80 address. The listing follows both edges
+of loops and calls, then sorts reachable instructions by address. Use
+Instructions to step in execution order. A shared address edits the same
+bytes for every track named in its comment. The listing is regenerated
+after Apply, so custom comments in this view only survive in drafts.
+Existing Hex comments are preserved.
+
+- Operands are decimal or prefixed with `$` for hexadecimal. Names follow
+  Instructions with spaces replaced by underscores, such as `FM_VOL`.
+- `NOTE` and `DRUM` take a raw event code ($81–$DF) and optional duration.
+  `REST` takes just the optional duration. Omit duration to reuse the saved
+  length. `DURATION` takes one byte in the range 0–127 and reuses the event.
+- `CALL` and `JUMP` take a Z80 address. `LOOP` takes slot, count and address.
+  The editor writes addresses low byte first. Other operands are raw bytes.
+
+Keep the address order and encoded size of each row. Apply rejects new
+instruction boundaries, including a duration accidentally absorbed by the
+preceding note. These checks do not guarantee valid musical control flow.
+Tracks with undecodable branches can still be examined in Hex.
+
 ### Save and reopen one project
 
 Choose **Save Project ZIP** to keep the current song including PSG and DAC.
@@ -46,7 +72,7 @@ samples no longer assigned to drums. No driver executable is required.
 Keep these archives private when they include third-party music or samples.
 The archive size limit is 16 MiB.
 
-The local check in `scripts/check_smps_local.mjs` reapplies every file,
+The local check in `scripts/check_smps_local.mjs` reapplies every file and track listing,
 saves and reopens a ZIP, and compares SM2 bytes, both banks and initial TL
 before rendering the restored song. All 31 local entries
 passed across 277 tracks and 173,258 frames. See [source notes](SOURCES.md)

@@ -78,6 +78,11 @@ for (const [index,name] of files.entries()) {
       project.selected=path;
       project.apply();
     }
+    project.selected='sequence.hex';
+    for(const track of song.tracks) {
+      project.selectTrack(track.label);
+      project.apply();
+    }
     assert.ok(Buffer.from(project.song.bytes).equals(bytes),'SM2 edit round trip changed bytes');
     assert.deepEqual(project.song.psg,bank);
     const restored=await importProject(await readZipEntries(exportProject(project),crc32));

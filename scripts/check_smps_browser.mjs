@@ -87,6 +87,18 @@ for (const engine of [chromium,webkit]) {
       }
     }
     await page.click('#newProject');
+    await page.click('#sequenceModes button:text-is("FM1")');
+    const listing=await page.inputValue('#editor');
+    assert.match(listing,/VOICE/);
+    await page.fill('#editor',listing.replace(', 96',''));
+    await page.click('#apply');
+    assert.match(await page.textContent('#status'),/Keep 2 bytes/);
+    await page.click('#revert');
+    await page.fill('#editor',listing.replace(', 96',', 72'));
+    await page.click('#apply');
+    assert.match(await page.inputValue('#editor'),/, 72/);
+    await page.click('#sequenceModes button:text-is("Hex")');
+    assert.match(await page.inputValue('#editor'),/A5 48/);
     await page.click('#files button:has-text("fm/00.hex")');
     const voice=await page.inputValue('#editor');
     await page.fill('#editor','XX');

@@ -17,7 +17,8 @@
   Cycle-level timing and $2A interleaving remain separate research tasks.
 - M5 · Fixed-size sequence and FM editing, PSG envelopes, DAC mappings,
   per-song drafts, audition, SM2 export and Project ZIP implemented.
-  Checked save, reopen and rendering for 31 local entries. Next, edit
-  instructions by mnemonic with fixed sizes before adding relocation.
+  Fixed-size per-track mnemonic editing and ZIP drafts implemented.
+  Checked byte round trips, reopen and rendering for 31 local entries
+  covering 277 tracks. Next, add labels and relocation for variable sizes.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {instructionView} from './instructions.js';
 import {hex,parseSong} from './driver.js';
 
 const format = bytes => Array.from(bytes,b=>hex(b)).join(' ');
@@ -30,7 +31,7 @@ function voiceText(bytes) {
 // Each project owns its edits. Imported driver tables may be shared by many songs.
 export function createProject(original, samplePool) {
   const files=new Map();
-  const project={song:original,files,selected:'sequence.hex',apply};
+  const project={song:original,files,selected:'sequence.hex',apply,selectTrack,listing:null};
   const {voice,base,bytes,tracks}=original;
   const split=voice && voice<=base+bytes.length && tracks.every(t=>t.pc<voice) &&
     (base+bytes.length-voice)%25===0 ? voice-base : bytes.length;
@@ -74,8 +75,30 @@ export function createProject(original, samplePool) {
       }});
     }
   }
+  function selectTrack(label) {
+    const seq=files.get('sequence.hex');
+    const current=project.listing ?? seq;
+    if(current.draft!==current.text) throw Error('Apply or discard the sequence draft first.');
+    project.listing=label ? instructionView(project.song,label,split) : null;
+  }
   function apply() {
     const file=files.get(project.selected);
+    const view=project.listing;
+    if(view && project.selected==='sequence.hex') {
+      const data=view.assemble(view.draft);
+      const next=file.update(project.song,data);
+      const listing=instructionView(next,view.label,split);
+      // Patch only changed byte tokens, retaining the original hex comments.
+      let i=0;
+      file.text=file.draft=file.text.replace(/;[^\n]*|[0-9a-f]{2}/gi,token=>{
+        if(token.startsWith(';')) return token;
+        const value=data[i++];
+        return value===project.song.bytes[i-1] ? token : hex(value);
+      });
+      project.listing=listing;
+      project.song=next;
+      return next;
+    }
     project.song=file.update(project.song,readHex(file.draft));
     file.text=file.draft;
     return project.song;

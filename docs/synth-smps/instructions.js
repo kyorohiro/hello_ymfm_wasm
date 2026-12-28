@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {decode,flags,hex} from './driver.js';
+
+const names=flags.map(([name])=>name.replaceAll(' ','_'));
+const address=pc=>'$'+hex(pc,4);
+const byte=n=>'$'+hex(n);
+
+// Follow both loop edges and both the callee and continuation of a call.
+// One row per address, even for recursive or endlessly looping input.
+function reachable(song,track,limit) {
+  const rows=new Map(), pending=[track.pc];
+  while(pending.length) {
+    const pc=pending.pop();
+    if(rows.has(pc)) continue;
+    const row=decode(song,pc,track.label);
+    if(row.next>limit) throw Error('Instruction overlaps FM bank at '+address(pc));
+    rows.set(pc,row);
+    if(row.target!=null) pending.push(row.target);
+    if(![0xe3,0xe4,0xf2,0xf6].includes(row.op)) pending.push(row.next);
+  }
+  return rows;
+}
+
+function format({pc,op,raw,target,name}) {
+  const args=Array.from(raw.slice(1),byte);
+  if(target!=null) args.splice(-2,2,address(target));
+  if(op<128) args.push(String(op));
+  else if(op<224) {
+    if(args.length) args[0]=String(raw[1]);
+    if(op!==128) args.unshift(byte(op));
+  }
+  return address(pc)+'  '+name.replaceAll(' ','_')+(args.length?' '+args.join(', '):'');
+}
+
+function number(token,max=255) {
+  const n=/^\$[0-9a-f]+$/i.test(token) ? parseInt(token.slice(1),16)
+    : /^\d+$/.test(token) ? Number(token) : NaN;
+  if(!Number.isInteger(n) || n>max) throw Error('Expected 0–'+max+' or $hex.');
+  return n;
+}
+
+function encode(command,args,label) {
+  const index=names.indexOf(command);
+  if(index>=0) {
+    const op=224+index;
+    const branch=op>=0xf6 && op<=0xf8;
+    if(args.length!==flags[index][1]-1-Number(branch)) throw Error('Wrong operand count for '+command);
+    const target=branch ? number(args.pop(),65535) : null;
+    const bytes=[op,...args.map(x=>number(x))];
+    if(branch) bytes.push(target&255,target>>8);
+    return bytes;
+  }
+  if(command==='DURATION' && args.length===1) return [number(args[0],127)];
+  const event=label==='DAC'?'DRUM':'NOTE';
+  if(command!=='REST' && command!==event) throw Error('Unknown or invalid command '+command+' on '+label);
+  const op=command==='REST'?128:number(args.shift(),223);
+  if(op<129 && command!=='REST') throw Error(event+' requires $81–$DF.');
+  if(args.length>1) throw Error('Expected at most one duration.');
+  return args.length ? [op,number(args[0],127)] : [op];
+}
+
+export function instructionView(song,label,length) {
+  const limit=song.base+length;
+  const owners=new Map(), all=new Map();
+  for(const track of song.tracks) {
+    const rows=reachable(song,track,limit);
+    all.set(track.label,rows);
+    for(const pc of rows.keys()) {
+      if(!owners.has(pc)) owners.set(pc,[]);
+      owners.get(pc).push(track.label);
+    }
+  }
+  const selected=all.get(label);
+  if(!selected) throw Error('Unknown track.');
+  const rows=[...selected.values()].sort((a,b)=>a.pc-b.pc);
+  const text=rows.map(row=>{
+    const shared=owners.get(row.pc).filter(t=>t!==label);
+    return format(row)+(shared.length?'  ; shared with '+shared.join(', '):'');
+  }).join('\n');
+  return {label,text,draft:text,assemble};
+
+  function assemble(input) {
+    const bytes=new Uint8Array(song.bytes);
+    let index=0;
+    for(const [line,source] of input.split('\n').entries()) {
+      const code=source.split(';',1)[0].trim();
+      if(!code) continue;
+      try {
+        const [pc,command,...args]=code.toUpperCase().split(/\s*,\s*|\s+/);
+        const row=rows[index++];
+        if(!row || pc!==address(row.pc)) throw Error('Keep the original addresses and order.');
+        const data=encode(command,args,label);
+        if(data.length!==row.raw.length) throw Error('Keep '+row.raw.length+' bytes at '+pc+'.');
+        bytes.set(data,row.pc-song.base);
+      } catch(error) { throw Error('Line '+(line+1)+' · '+error.message); }
+    }
+    if(index!==rows.length) throw Error('Missing instruction at '+address(rows[index].pc));
+    // A following duration byte can silently change the preceding note's size.
+    const next={...song,bytes};
+    for(const track of song.tracks) {
+      const previous=all.get(track.label);
+      for(const [pc,row] of reachable(next,track,limit)) {
+        if(previous.get(pc)?.next!==row.next)
+          throw Error(track.label+' · Changed instruction boundary at '+address(pc));
+      }
+    }
+    return bytes.subarray(0,length);
+  }
+}

@@ -13,6 +13,7 @@ export function exportProject(project) {
     voices:[...files.keys()].filter(path=>path.startsWith('fm/')).length,
     periods:song.psg?.periods,initialTL:song.initialTL && Array.from(song.initialTL),
     samples:samples ? [...samples.keys()] : []};
+  if(project.listing) manifest.track=project.listing.label;
   const entries=[];
   let size=22;
   const encoder=new TextEncoder();
@@ -27,6 +28,8 @@ export function exportProject(project) {
     add(path,file.text);
     if(file.draft!==file.text) add('drafts/'+path,file.draft);
   }
+  if(project.listing && project.listing.text!==project.listing.draft)
+    add('drafts/sequence.seq',project.listing.draft);
   for(const [id,pcm] of samples ?? []) add('samples/'+hex(id)+'.pcm',pcm);
   return createStoredZipBytes(entries);
 }
@@ -105,6 +108,10 @@ export async function importProject(entries) {
   for(const [path,file] of project.files) {
     file.text=applied.get(path);
     file.draft=pending.has('drafts/'+path) ? await text('drafts/'+path) : file.text;
+  }
+  if(meta.track!==undefined) {
+    project.selectTrack(meta.track);
+    if(pending.has('drafts/sequence.seq')) project.listing.draft=await text('drafts/sequence.seq');
   }
   if(pending.size) throw Error('Unexpected project file.');
   return project;

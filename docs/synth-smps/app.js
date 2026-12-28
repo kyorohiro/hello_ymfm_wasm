@@ -312,7 +312,10 @@ function openProject() {
   const editor=byId('editor'), files=byId('files');
   byId('workspace').hidden=false;
   files.replaceChildren();
-  for(const [path,file] of project.files) {
+  const modes=byId('sequenceModes');
+  for(const [path,original] of project.files) {
+    const sequence=path==='sequence.hex';
+    let file=sequence && project.listing || original;
     const button=document.createElement('button');
     function mark() {
       button.textContent=path+(file.draft===file.text?'':' *');
@@ -324,7 +327,25 @@ function openProject() {
       button.setAttribute('aria-pressed','true');
       project.selected=path;
       byId('path').textContent=path;
-      byId('hint').textContent=file.hint;
+      modes.hidden=!sequence;
+      if(sequence) {
+        modes.replaceChildren();
+        for(const label of ['',...song.tracks.map(t=>t.label)]) {
+          const mode=document.createElement('button');
+          mode.textContent=label || 'Hex';
+          mode.setAttribute('aria-pressed',String(label===(project.listing?.label ?? '')));
+          mode.onclick=()=>{
+            try {
+              project.selectTrack(label);
+              file=project.listing ?? original;
+              status.textContent='';
+              select();
+            } catch(error) { showError(error); }
+          };
+          modes.append(mode);
+        }
+      }
+      byId('hint').textContent=file.hint ?? 'Edit one instruction per address · $hex or decimal · keep byte lengths · shared edits affect all listed tracks';
       editor.value=file.draft;
       editor.oninput=()=>{
         file.draft=editor.value;
@@ -342,8 +363,11 @@ function openProject() {
   }
   const apply=listen=>{
     try {
+      const scroll=editor.scrollTop, caret=editor.selectionStart;
       song=project.apply();
       displaySong();
+      editor.setSelectionRange(caret,caret);
+      editor.scrollTop=scroll;
       if(listen) {
         byId('monitor').click();
         play.click();
