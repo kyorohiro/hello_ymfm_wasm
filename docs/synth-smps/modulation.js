@@ -7,7 +7,8 @@ export function restartMod(f) {
   f.speed=speed;
   f.delta=signed(delta);
   f.steps=steps>>1;
-  if (!f.hold) f.bend=0;
+  // A held row only calls restartMod for an explicit F0.
+  if (!f.hold || f.sonic1 || f.bank?.sonic1) f.bend=0;
 }
 
 export function advanceMod(f) {

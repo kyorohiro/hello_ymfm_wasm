@@ -69,7 +69,8 @@
 - [x] Preview retail PSG.lst and DAC samples from a local Sonic 1 folder.
 - [x] Model the five [retail PSG indices](SOURCES.md#sonic-1-adjacent-psg-reads) used by 31 previously muted triggers.
 - [ ] Independently compare those tone writes against a matching 68000 trace.
-- [ ] Verify FM operator order, modulation, PSG envelopes and DAC timing.
+- [x] Test [68000 modulation and key timing](SOURCES.md#sonic-1-modulation-and-key-timing) across holds, rests and gate expiry.
+- [ ] Verify FM operator order, modulation, PSG envelopes and DAC timing against independent traces.
 - [x] Edit a selected retail song, relocate 68000 branches and save SMP or a single-song Project ZIP.
 - [x] Open retail songs together with shared PSG and DAC banks and restore the active song from ZIP.
 - [x] Read standalone Sonic 1 regular effects, step commands, preview, overlay on music and preserve in Project ZIP (synthetic tests).

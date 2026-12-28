@@ -39,7 +39,7 @@ for(const [i,entry] of restored.collection.entries.entries()) {
 }
 const empty={left:new Float32Array(735),right:new Float32Array(735)};
 const chip={generateStereoView:()=>empty};
-const counts={outOfTable:{},collectionRoundTrips:restored.collection.entries.length,roundTrips:0,psgWrites:0,skipped:0,dacBytes:0,files:files.length,tracks:0,ended:0,repeated:0,jumps:0,calls:0,loops:0,frames:0,fmKeyOns:0,voices:0};
+const counts={outOfTable:{},collectionRoundTrips:restored.collection.entries.length,roundTrips:0,psgWrites:0,skipped:0,dacBytes:0,files:files.length,tracks:0,ended:0,repeated:0,jumps:0,calls:0,loops:0,frames:0,fmPitchWrites:0,fmKeyOffModWrites:0,fmKeyOns:0,voices:0};
 for(const file of files) {
   try {
     const song=parseSonic1(await readFile(join(dir,file)));
@@ -53,12 +53,19 @@ for(const file of files) {
     assert.ok(Buffer.from(saved.song.bytes).equals(song.bytes),'ZIP mismatch');
     counts.roundTrips++;
     const before=counts.fmKeyOns;
+    const channels=new Map();
     let clock;
-    clock=startClock(saved.song,(reg,value)=>{
+    clock=startClock(saved.song,(reg,value,port)=>{
       if(reg===0x2a && clock?.frame) counts.dacBytes++;
+      if(reg>=0xa0 && reg<=0xa2) {
+        counts.fmPitchWrites++;
+        const track=channels.get(port*3+reg-0xa0);
+        if(track && !track.fm.key && track.lastFrame!==clock.frame) counts.fmKeyOffModWrites++;
+      }
       if(reg===0x28 && (value&240)) counts.fmKeyOns++;
       if(reg>=0xb0 && reg<=0xb2) counts.voices++;
     },banks.psg?()=>counts.psgWrites++:null);
+    for(const track of clock.tracks) if(track.fm) channels.set(track.fm.channel,track);
     const previous=new Map();
     while(!clock.ended && clock.frame<7200) {
       advance(clock);
@@ -108,4 +115,7 @@ if(process.argv.includes('--check-retail')) {
   });
   assert.equal(counts.skipped,0);
   assert.equal(counts.psgWrites,101428);
+  assert.equal(counts.fmPitchWrites,70940);
+  assert.equal(counts.fmKeyOffModWrites,19364);
+  assert.equal(counts.fmKeyOns,16885);
 }

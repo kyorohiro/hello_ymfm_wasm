@@ -75,7 +75,7 @@ test('Sonic 1 FM drives the YM2612 WASM output',async()=>{
 });
 
 import {sonic1PSG,sonic1DAC} from './sonic1_banks.js';
-import {initPSG,updatePSG} from './psg.js';
+import {initPSG,updatePSG,commandPSG} from './psg.js';
 import {triggerDAC,renderDAC} from './dac.js';
 
 test('retail PSG list uses big-endian lengths and holds the last level',()=>{
@@ -266,4 +266,59 @@ test('retail PSG adjacent words use ten-bit tone writes including zero and detun
     const adjusted=((high*16+low)-1)&1023;
     assert.deepEqual(writes.slice(-3),[128|(adjusted&15),adjusted>>4,146]);
   }
+});
+
+function fmFrames(events,tempo=0) {
+  const writes=[];
+  const clock=startClock(parseSonic1(sonic1Probe(events,tempo)),(reg,value)=>writes.push([reg,value]));
+  return ()=>{
+    writes.length=0;
+    advance(clock);
+    return writes.slice();
+  };
+}
+
+test('68000 gate expiry skips modulation once, later FM writes do not re-key',()=>{
+  const frame=fmFrames([0xf0,1,1,2,4,0xe8,4,0xa5,9,0xf2],2);
+  assert.deepEqual(frame(),[[0x28,0],[0xa4,26],[0xa0,132],[0x28,240]]);
+  assert.deepEqual(frame(),[]); // wait
+  assert.deepEqual(frame(),[[0xa4,26],[0xa0,134]]); // duration stalled
+  assert.deepEqual(frame(),[[0xa4,26],[0xa0,136]]);
+  assert.deepEqual(frame(),[[0x28,0]]);
+  assert.deepEqual(frame(),[]); // reverse direction
+  assert.deepEqual(frame(),[[0xa4,26],[0xa0,134]]);
+  assert.deepEqual(frame(),[[0xa4,26],[0xa0,132]]);
+});
+
+test('68000 rest resets modulation around zero, signed delta wraps in a word',()=>{
+  const frame=fmFrames([0xf0,0,1,255,4,0xa5,2,0x80,4,0xf2]);
+  frame();
+  assert.deepEqual(frame(),[[0xa4,26],[0xa0,131]]);
+  assert.deepEqual(frame(),[[0x28,0]]);
+  assert.deepEqual(frame(),[[0xa4,255],[0xa0,255]]);
+});
+
+test('68000 held duration keeps frequency and gate, explicit F0 clears bend',()=>{
+  const frame=fmFrames([0xf0,0,1,2,8,0xe8,2,0xa5,2,0xe9,1,0xe7,0xf0,0,1,3,8,4,0xf2]);
+  frame();
+  assert.deepEqual(frame(),[[0xa4,26],[0xa0,134]]);
+  assert.deepEqual(frame(),[[0xa4,26],[0xa0,132],[0x28,240]]);
+  assert.deepEqual(frame(),[]); // gate expired during hold
+  assert.deepEqual(frame(),[[0xa4,26],[0xa0,135]]);
+});
+
+test('68000 PSG rests advance the envelope and modulation without a pitch write',()=>{
+  const writes=[];
+  const t={label:'PSG1',event:128,last:{op:128},transpose:0,envelope:1,volume:0};
+  const p=t.psg=initPSG(t,{sonic1:true,periods:[256],envelopes:[null,[1,2,3]]},v=>writes.push(v));
+  commandPSG(p,{op:0xf0,raw:[0xf0,0,1,2,8]});
+  updatePSG(t,true);
+  updatePSG(t,false);
+  assert.deepEqual(writes,[0x9f]);
+  assert.deepEqual([p.index,p.bend],[2,2]);
+  p.hold=true;
+  t.last.op=t.event=129;
+  updatePSG(t,true);
+  updatePSG(t,false);
+  assert.deepEqual(writes.slice(1),[0x80,16,0x93,0x84,16]);
 });

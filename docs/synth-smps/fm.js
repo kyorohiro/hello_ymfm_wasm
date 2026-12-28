@@ -101,13 +101,17 @@ export function updateFM(t,write,trigger) {
   const f=t.fm;
   if (trigger) {
     if (!f.hold) key(t,false,write);
-    if (!f.hold) f.gate=f.fill;
+    if (!f.hold) {
+      f.gate=f.fill;
+      if (f.sonic1) restartMod(f); // FinishTrackUpdate includes rests.
+    }
     if (t.event == null || t.event===0x80) {
       f.pitch=0;
       return;
     }
-    f.pitch=pitchWord((t.event-128+f.transpose)&127);
-    if (!f.hold) {
+    // Duration-only rows bypass FMSetFreq, even after a transpose.
+    if (!(f.sonic1 && t.last?.op<128)) f.pitch=pitchWord((t.event-128+f.transpose)&127);
+    if (!f.sonic1 && !f.hold) {
       f.bend=0;
       restartMod(f);
     }
@@ -115,8 +119,9 @@ export function updateFM(t,write,trigger) {
     key(t,true,write);
     if(f.sonic1) return;
   } else if (f.gate && !--f.gate) {
-    key(t,false,write);
+    if (!f.sonic1 || !f.hold) key(t,false,write);
     return;
   }
-  if (f.key && f.pitch && advanceMod(f)) frequency(t,write,true);
+  // 68000 modulation calls FMUpdateFreq directly, bypassing the rest check.
+  if ((f.sonic1 || (f.key && f.pitch)) && advanceMod(f)) frequency(t,write,true);
 }

@@ -575,7 +575,7 @@ and [tempo command](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7
 Frame one evaluates the first events with the initial timeout intact.
 Later frames decrement an unsigned byte. At zero, reload and cancel the
 duration decrement. Zero periods wrap over 256 frames. EA resets both values.
-[Held FM frames](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L331-L343)
+[Held FM frames](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L349-L361)
 still update modulation and gate while durations are delayed.
 
 [Voice loader, masks and register tables](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2221-L2356).
@@ -708,3 +708,25 @@ two duration reuses at index 75. Skipped triggers fell from 31 to zero,
 and PSG writes rose to 101,428 including initialization and volume updates.
 The optional check locks these counts for this corpus. Unobserved indices
 outside the normal table still mute and increment the skipped count.
+
+## Sonic 1 modulation and key timing
+
+Sonic Retro contributors, s1disasm AS, retail path. See
+[FM event dispatch and modulation](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L349-L551),
+[FM key control](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1668-L1698),
+[PSG update and volume](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1813-L1987)
+and [F0 setup](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2471-L2487).
+
+- A duration alone reuses the stored frequency. Detune applies at output.
+  Hold skips FM key-off and counter reload, but the note still writes key-on.
+  Explicit F0 clears the accumulated offset even on a held row.
+- A normal rest reloads enabled modulation. The gate expiry frame skips the
+  modulation step. Further frames can write FM pitch without a new key-on.
+  PSG advances modulation and the envelope cursor but suppresses output at rest.
+- Run `node --test docs/synth-smps/sonic1.test.mjs` for synthetic frame
+  traces. The retail check above counts one pitch update per A0–A2 write
+  across both ports. Updates increased from 51,576 to 70,940. All 19,364
+  additional updates are accounted for by key-off frames excluding event
+  frames (which also write pitch before key-on). Key-ons stayed at 16,885.
+  Key-off does not imply silence during release. These are emulator regression
+  counts, pending independent 68000 register capture.

@@ -78,12 +78,14 @@ export function updatePSG(t,trigger) {
   const p=t.psg;
   if(trigger) {
     if(!p.hold) {
-      p.index=p.bend=0;
+      p.index=0;
+      if(!p.bank.sonic1) p.bend=0;
       p.gate=p.fill;
       restartMod(p);
     }
     if(t.event==null || t.event===128) {
       if(t.last.op===128) mute(p);
+      if(p.bank.sonic1) volume(p);
       return;
     }
     // A duration without a new note reuses the saved frequency on 68000.
@@ -105,6 +107,7 @@ export function updatePSG(t,trigger) {
   } else if(p.gate && !--p.gate) return mute(p);
   // The envelope cursor advances before the driver checks the rest flag.
   if(trigger || p.voiceId) volume(p);
-  if(!p.key) return;
-  if(!(trigger && p.bank.sonic1) && advanceMod(p)) pitch(p,true);
+  // The 68000 advances modulation during rests but suppresses PSG writes.
+  if(p.bank.sonic1 ? trigger : !p.key) return;
+  if(advanceMod(p) && p.key) pitch(p,true);
 }
