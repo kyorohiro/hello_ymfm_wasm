@@ -7,6 +7,7 @@ import {readDAC,sampleId,musicCommand} from './dac.js';
 import {readPSG} from './psg.js';
 import {audition} from './audio.js';
 import {manifestPath,exportProject,importProject} from './project_zip.js';
+import {soundLinks} from './sound_links.js';
 import {createProject} from './project.js';
 import {headerDraft,mountHeader} from './header_editor.js';
 import {mountDrum,drumDraft} from './dac_editor.js';
@@ -388,6 +389,49 @@ function newTone(psg,dac) {
   sources.push({path:'Tone '+(++serial)+'.0000.sm2',read:()=>fmProbe(),newTone:true,psg,dac});
   list(sources.length-1);
 }
+function bindSoundLinks(editor,listing,buttons) {
+  const bar=byId('sounds'), menu=byId('soundLinks'), edit=byId('openSound');
+  bar.hidden=true;
+  editor.onclick=editor.onkeyup=editor.onselect=null;
+  menu.onchange=edit.onclick=byId('findSound').onclick=null;
+  menu.replaceChildren();
+  if(!listing) return ()=>{};
+  let links=[];
+  const current=()=>links[menu.selectedIndex];
+  function sync() {
+    const pos=editor.selectionStart;
+    const index=links.findIndex(link=>pos>=link.start && pos<=link.end);
+    if(index>=0) menu.selectedIndex=index;
+    edit.disabled=!buttons.has(current()?.path);
+  }
+  function refresh() {
+    const selected=menu.selectedIndex;
+    links=soundLinks(editor.value,listing.label==='Source');
+    menu.replaceChildren(...links.map(({line,command,path})=>{
+      const target=!path?'No envelope':buttons.has(path)?path:path+' (missing)';
+      return new Option('L'+line+' · '+command+' → '+target);
+    }));
+    bar.hidden=!links.length;
+    const index=selected<0?listing.position?.sound:selected;
+    if(index>=0 && index<links.length) menu.selectedIndex=index;
+    sync();
+  }
+  function locate() {
+    const link=current();
+    if(!link) return;
+    editor.focus();
+    editor.setSelectionRange(link.start,link.end);
+    editor.scrollTop=(link.line-1)*parseFloat(getComputedStyle(editor).lineHeight)-editor.clientHeight/3;
+    editor.scrollLeft=0;
+  }
+  editor.onclick=editor.onkeyup=editor.onselect=sync;
+  menu.onchange=()=>{ edit.disabled=!buttons.has(current()?.path); };
+  byId('findSound').onclick=locate;
+  edit.onclick=()=>buttons.get(current()?.path)?.click();
+  refresh();
+  return refresh;
+}
+
 let disposeEditor;
 function openProject() {
   const source=sources[songs.selectedIndex];
@@ -429,6 +473,9 @@ function openProject() {
     button.onclick=()=>changeStructure(action);
     modes.append(button);
   }
+  const buttons=new Map();
+  let selectInitial;
+  const back=byId('backSequence');
   const groups={fm:'FM voices',psg:'PSG envelopes',dac:'DAC drums'};
   let group;
   for(const [path,original] of project.files) {
@@ -450,6 +497,7 @@ function openProject() {
     }
     mark();
     files.append(button);
+    buttons.set(path,button);
     const select=()=>{
       files.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
       button.setAttribute('aria-pressed','true');
@@ -515,13 +563,27 @@ function openProject() {
         : sequence && project.listing && project.listing.label!=='DAC'
         ? 'NOTE C4, 12 · F#4 or Gb4 · before transpose · '+hint : hint;
       editor.value=file.draft;
+      const listing=sequence && project.listing;
+      const refresh=bindSoundLinks(editor,listing,buttons);
+      back.hidden=sequence;
+      back.textContent='← '+(project.listing?.label ?? 'Sequence');
+      back.onclick=()=>buttons.get('sequence.hex').click();
+      if(listing?.position) {
+        const {start,end,top,left}=listing.position;
+        editor.focus({preventScroll:true});
+        editor.setSelectionRange(start,end);
+        editor.scrollTop=top;
+        editor.scrollLeft=left;
+      }
       editor.oninput=()=>{
         file.draft=editor.value;
+        refresh();
         source.modified=true;
         mark();
       };
       byId('revert').onclick=()=>{
         editor.value=file.draft=file.text;
+        refresh();
         status.textContent='';
         mark();
         if(!panel.hidden || (sequence && project.header)) select();
@@ -566,9 +628,19 @@ function openProject() {
           : (psg?mountEnvelope:mountVoice)(panel,draft,onDraft);
       }
     };
-    button.onclick=()=>{ status.textContent=''; showView('project'); showEditor(true); select(); };
-    if(project.selected===path) select();
+    button.onclick=()=>{
+      if(project.selected==='sequence.hex' && project.listing) {
+        project.listing.position={start:editor.selectionStart,end:editor.selectionEnd,
+          top:editor.scrollTop,left:editor.scrollLeft,sound:byId('soundLinks').selectedIndex};
+      }
+      status.textContent='';
+      showView('project');
+      showEditor(true);
+      select();
+    };
+    if(project.selected===path) selectInitial=select;
   }
+  selectInitial?.();
   const apply=listen=>{
     try {
       const scroll=editor.scrollTop, caret=editor.selectionStart;

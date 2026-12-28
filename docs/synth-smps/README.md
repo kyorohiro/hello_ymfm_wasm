@@ -8,8 +8,8 @@ Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 1. Press **Play**. The initial project plays one synthetic FM tone.
 2. In **Sequence → Edit**, change `NOTE C3, 96` to `NOTE E3, 48`.
    Press **Apply & play** to hear the change without leaving the editor.
-3. In **Files**, select `fm/00.hex` to edit the instrument used by
-   `VOICE $00`. Select `sequence.hex` to return to the notes.
+3. In **Sounds**, choose `VOICE $00 → fm/00.hex` and press **Edit sound**.
+   Apply the voice changes, then press **← Source** to return to the notes.
 4. Use **Save Project ZIP** to keep the current song and its drafts.
    Opening a regular SM2 collection replaces imported and new projects.
 
@@ -31,6 +31,19 @@ data. **Stop** rewinds. You can switch tabs while listening.
 
 The bundled synthetic probe demonstrates MOD → CALL → NOTE → RETURN → LOOP
 twice, then END. It contains no game data. This probe has no FM bank and is silent.
+
+## Find a sound in the sequence
+
+In Source or a track listing, **Sounds** lists explicit `VOICE`, `PSG_ENV`
+and `DRUM` commands in draft line order. Click a command in the editor or
+choose it from the list. **Go to line** selects that line. **Edit sound**
+opens its project file, even with Files hidden. The back button restores
+the sequence draft, selection and scroll position.
+
+A missing file disables **Edit sound**. `PSG_ENV $00` turns off the envelope.
+The list does not infer a sound for each NOTE. A shared routine may use
+different voices depending on its caller, and a PSG track can start with
+an envelope from Header.
 
 ## Inspect sound effects
 

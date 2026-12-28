@@ -55,6 +55,9 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #volume{width:110px;vertical-align:middle;accent-color:#81dacb}
 #time,#hint,#sequenceModes,#path{font-size:13px}
 #sequenceModes{gap:4px}
+#sounds{margin-top:6px;font-size:13px;gap:5px}
+#sounds select{flex:0 1 29em;min-width:0;width:100%;font-family:monospace}
+#sounds button,#backSequence{padding:3px 7px;font-size:13px}
 #sequenceModes button{padding:3px 7px}
 #content section{min-width:0}
 #content nav{gap:4px}
@@ -134,8 +137,12 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div id="sequenceView">
 <nav aria-label="Sequence tools"><button id="edit" aria-pressed="true">Edit</button><button id="inspect">Disassembly</button></nav>
 <section id="projectPanel">
-<div class="line"><strong id="path"></strong><button id="apply">Apply</button><button id="listen">Apply &amp; play</button><button id="revert">Discard draft</button></div>
+<div class="line"><button id="backSequence" hidden></button><strong id="path"></strong><button id="apply">Apply</button><button id="listen">Apply &amp; play</button><button id="revert">Discard draft</button></div>
 <div class="line" id="sequenceModes" aria-label="Sequence view" style="margin-top:8px"></div>
+<div id="sounds" class="line" hidden>
+<label for="soundLinks">Sounds</label><select id="soundLinks"></select>
+<button id="findSound">Go to line</button><button id="openSound">Edit sound</button>
+</div>
 <p id="hint"></p>
 <div id="headerPanel" hidden>
 <output data-timing></output>
