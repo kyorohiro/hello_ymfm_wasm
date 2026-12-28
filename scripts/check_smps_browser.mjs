@@ -30,7 +30,7 @@ for (const engine of [chromium,webkit]) {
     // WebKit also routes blob: worker URLs through a catch-all handler.
     await page.route('http://localhost/**',async route=>{
       const path = new URL(route.request().url()).pathname;
-      if (!path.startsWith("/synth-dmg/vendor/monaco/vs/") && !/^\/(synth-smps|synth|playground|vgm_analyzer|js|generated)\/[a-z0-9_.-]+$/.test(path)) return route.abort();
+      if (!path.startsWith("/synth-dmg/vendor/monaco/vs/") && !/^\/(synth-smps|synth-spu|synth|playground|vgm_analyzer|js|generated)\/[a-z0-9_.-]+$/.test(path)) return route.abort();
       await route.fulfill({body:await readFile(new URL('../docs'+path,import.meta.url)),
         contentType:path.endsWith('.wasm')?'application/wasm':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'});
     });
@@ -41,6 +41,28 @@ for (const engine of [chromium,webkit]) {
     assert.match(await page.textContent('#soundLinks'),/VOICE \$00 → fm\/00.hex/);
     const initial=await page.inputValue('#editor');
     assert.equal(await page.inputValue('#guide select'),'FM1');
+    const fileMenu=page.locator('#spuFileContextMenu');
+    const fmFile=page.locator('[data-file-path="fm/00.hex"]');
+    await fmFile.click({button:'right'});
+    assert.equal(await page.textContent('#path'),'sequence.hex');
+    await fileMenu.getByText('Duplicate as VOICE $01').click();
+    assert.equal(await page.textContent('#path'),'fm/01.hex');
+    await page.locator('[data-file-path="fm/01.hex"]').press('Shift+F10');
+    page.once('dialog',dialog=>dialog.accept());
+    await fileMenu.getByText('Remove VOICE $01…').click();
+    assert.equal(await page.textContent('#path'),'fm/00.hex');
+    await page.click('[data-file-path="sequence.hex"]');
+    await page.locator('#indexJS').click({button:'right'});
+    await page.keyboard.press('Escape');
+    assert.ok(await fileMenu.isHidden());
+    assert.equal(await page.inputValue('#editor'),initial);
+    await fmFile.click({button:'right'});
+    await fileMenu.getByText('Go to first reference').click();
+    assert.match(await page.locator('#editor').evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),/VOICE/);
+    await page.locator('[data-file-path="sequence.hex"]').click({button:'right'});
+    const seqDownload=page.waitForEvent('download');
+    await fileMenu.getByText('Download sequence.seq').click();
+    assert.equal(await readFile(await (await seqDownload).path(),'utf8'),initial);
     const longSource=initial.replace('NOTE C3','; spacer\n'.repeat(42)+'NOTE C3');
     await page.fill('#editor',longSource.replace('NOTE C3','NOTE Z9'));
     await page.click('#apply');
@@ -293,7 +315,11 @@ for (const engine of [chromium,webkit]) {
         assert.equal(await page.textContent('#status'),'');
       }
     }
-    await page.click('#newProject');
+    await page.click('#projectMenu summary');
+    await page.keyboard.press('Escape');
+    assert.ok(await page.isHidden('#menuNew'));
+    await page.click('#projectMenu summary');
+    await page.click('#menuNew');
     await page.keyboard.press('Escape');
     assert.ok(await page.isHidden('#templates'));
     await page.click('#newProject');
@@ -489,6 +515,7 @@ for (const engine of [chromium,webkit]) {
     assert.equal(await page.inputValue('#editor'),edited);
     await page.fill('#editor','unfinished');
     const download=page.waitForEvent('download');
+    await page.click('#projectMenu summary');
     await page.click('#saveProject');
     const archive=await download;
     assert.match(archive.suggestedFilename(),/\.smps\.zip$/);
@@ -667,13 +694,14 @@ for (const engine of [chromium,webkit]) {
     let prompt='';
     page.once('dialog',async dialog=>{prompt=dialog.message();await dialog.dismiss();});
     await page.setInputFiles('#file',{name:'replacement.0000.sm2',mimeType:'application/octet-stream',buffer:Buffer.from(fmProbe())});
-    await page.waitForSelector('#open:enabled');
+    await page.waitForFunction(()=>!document.getElementById('open').disabled);
     assert.match(prompt,/Replace all/);
     assert.equal(await page.inputValue('#songs'),beforeImport);
     await page.selectOption('#songs',{index:1});
     await page.click('#code');
     assert.equal(await page.inputValue('#jsSource'),ownCode);
     const codeDownload=page.waitForEvent('download');
+    await page.click('#projectMenu summary');
     await page.click('#saveProject');
     const savedCode=await codeDownload;
     await page.setInputFiles('#file',{name:savedCode.suggestedFilename(),mimeType:'application/zip',

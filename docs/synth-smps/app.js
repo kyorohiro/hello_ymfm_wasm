@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mountMenus} from './menus.js';
 import {liveWrites,formatWrites} from './live_writes.js';
 import {mountCode} from './code.js';
 import {mountKeyboard} from './keyboard.js';
@@ -83,7 +84,9 @@ byId('step').onclick = () => {
     if (data.op === 0xe4) status.textContent = 'RESTORE requires previous song state. Trace halted.';
   } catch (error) { showError(error); byId('step').disabled = true; }
 };
+const bindMenus=mountMenus({showView,showError,download});
 async function load() {
+  bindMenus(null);
   pause();
   byId('code').disabled=byId('keyboard').disabled=true;
   showView('project');
@@ -570,7 +573,7 @@ function openProject() {
     mark();
     files.append(button);
     buttons.set(path,button);
-    button.dataset.path=path;
+    button.dataset.filePath=button.dataset.path=path;
     const select=()=>{
       currentFile=path;
       files.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
@@ -748,9 +751,11 @@ function openProject() {
   }
   const js=document.createElement('button');
   js.id='indexJS';
+  js.dataset.filePath='index.js';
   js.textContent='index.js';
   js.onclick=()=>showView('code');
   files.prepend(js);
+  bindMenus({project,buttons,changeStructure});
   code.bind(project,()=>{source.modified=true;});
   keyboard.bind(project,buttons);
   selectInitial?.();

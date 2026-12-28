@@ -88,7 +88,6 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
  aside{max-height:134px;padding:6px}
  #content{overflow:visible}
  #editor{min-height:50vh}
- #songs{min-width:100%}
  #time{width:100%}
  header small{display:none}
 }
@@ -167,29 +166,51 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #kbKeys.pads{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px}
 #kbKeys.pads button{height:62px}
 #kbKeys button[aria-pressed=true]:enabled{background:#88ddc8;color:#11171e}
+#projectMenu{position:relative}
+#projectMenu summary{cursor:pointer;list-style:none;font-size:19px;line-height:1.4;padding:3px 8px;background:#222e3a;border:1px solid #576979;border-radius:6px}
+#projectMenu summary::-webkit-details-marker{display:none}
+#projectMenu[open] summary{background:#88ddc8;color:#132025}
+#projectMenu>div,.spu-file-context-menu{z-index:50;padding:5px;background:#18222c;border:1px solid #576979;border-radius:8px;box-shadow:0 6px 22px #0008}
+#projectMenu>div{position:absolute;top:calc(100% + 5px);left:0;width:min(248px,92vw);max-height:75dvh;overflow:auto}
+#projectMenu strong{display:block;padding:5px 9px 2px;font-size:13px}
+#projectMenu button,.spu-file-context-menu button{display:block;width:100%;border:0;text-align:left;padding:6px 10px;background:transparent}
+:is(#projectMenu,.spu-file-context-menu) button:enabled:is(:hover,:focus-visible){background:#304c4d;color:#bcffed}
+#sidebar [data-file-path]{scroll-margin:5px}
+@media(max-width:760px){#songs{min-width:0}header img{display:none}}
 </style>
 <main>
-<header><img src="./icon.webp" width="36" height="36" alt=""><h1>Tetorica <strong>MD</strong> Sound Driver Synth</h1><small>SMPS Z80 Sequencer · Sonic 2 · Experimental</small>
+<header>
+<details id="projectMenu">
+<summary aria-label="Project menu" title="Project menu">☰</summary>
+<div>
+<strong>New</strong><button id="menuNew">New project…</button>
+<strong>Import</strong>
+<button id="open">Open .sm2 / ZIP / driver…</button><input id="file" type="file" accept=".sm2,.zip,.bin" multiple hidden>
+<button id="folder">Open folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
+<button id="menuEffects">SFX files…</button>
+<strong>Export</strong>
+<button id="saveProject" title="Save this song, sound banks, index.js and drafts">Save Project ZIP</button><button id="download" title="Export the applied sequence and FM bank only">Export SM2</button>
+</div>
+</details>
+<img src="./icon.webp" width="36" height="36" alt=""><h1>Tetorica <strong>MD</strong> Sound Driver Synth</h1><small>SMPS Z80 Sequencer · Sonic 2 · Experimental</small>
 <button id="toggleFiles" aria-pressed="true" aria-controls="sidebar">Files</button>
 <label>Master <input id="volume" type="range" min="0" max="100" value="70"></label></header>
 <div class="line">
-<button id="newProject" aria-haspopup="dialog">New project…</button>
+
 <dialog id="templates" aria-labelledby="templatesTitle">
 <header><strong id="templatesTitle">New project</strong><form method="dialog"><button>Cancel</button></form></header>
 <button data-template="lanterns"><strong>Lanterns · Demo</strong><small>Four bars of FM lead, bass, PSG and DAC drums</small></button>
 <button data-template="empty"><strong>Empty sequence</strong><small>Same tracks and sounds, ready for your first notes</small></button>
 <button data-template="tone"><strong>Single FM tone</strong><small>One note and one voice for testing</small></button>
 </dialog>
-<button id="open">Open .sm2 / ZIP / driver…</button><input id="file" type="file" accept=".sm2,.zip,.bin" multiple hidden>
-<button id="folder">Open folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
-<select id="songs" aria-label="Music file"></select>
-<button id="saveProject" title="Save this song, sound banks, index.js and drafts">Save Project ZIP</button><button id="download" title="Export the applied sequence and FM bank only">Export SM2</button>
+<label for="songs">Project</label><select id="songs" aria-label="Music file"></select>
+<button id="newProject" title="New project" aria-label="New project" aria-haspopup="dialog">＋</button>
 </div>
 <div class="line"><button id="play">Play</button><button id="restart">Stop</button>
 <span id="soundMode"></span><span id="time"></span></div>
 <p id="status" role="alert"></p>
 <div id="workspace">
-<aside id="sidebar"><strong>Files</strong><div id="files"></div></aside>
+<aside id="sidebar" tabindex="0" aria-label="Files" title="Right-click or press Shift+F10 for file actions"><strong>Files</strong><div id="files"></div></aside>
 <div id="content">
 <nav aria-label="View"><button id="project" aria-pressed="true">Sequence</button><button id="effects">SFX</button><button id="chip">Sound Chip</button><button id="monitor">Monitor</button><button id="mixer">Mixer</button><button id="setting">Setting</button><button id="reference">Reference</button><button id="code" disabled>Code</button><button id="keyboard" disabled>Keyboard</button></nav>
 <section id="codePanel" hidden>

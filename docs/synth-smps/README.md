@@ -13,7 +13,17 @@ Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 4. Use **Save Project ZIP** to keep the current song and its drafts.
    Opening a regular SM2 collection replaces imported and new projects.
 
-Choose **New project…** to add a project to the song selector.
+The **☰** menu at the top left groups **New**, **Import** and **Export**.
+Use **New project…** or **＋** beside Project to add a song.
+Import SFX files opens the SFX view. Export operates on the selected project.
+
+Right-click a Files entry or focus it and press **Shift+F10**. Choose Open,
+Copy path or Download. Download saves the current text including draft edits.
+For sequence.hex in Source or track view this is a .seq text file.
+Sound files also offer navigation to the first reference. FM voices can be
+duplicated into the next slot. Only the last extra voice can be removed,
+and the editor checks for sequence references first. Numbered slots have
+fixed paths. Right-click empty space in Files for project actions.
 
 - **Lanterns · Demo** plays four original bars. Follow FM1 as it changes
   from glass pluck ($00) to reed ($02) over FM2 bass ($01), PSG1 and DAC.
