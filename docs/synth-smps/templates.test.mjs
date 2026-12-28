@@ -14,6 +14,8 @@ for(const kind of ['empty','lanterns']) {
     assert.equal(restored.listing.draft,p.listing.text);
     assert.deepEqual(restored.song.bytes,p.song.bytes);
     assert.deepEqual(restored.song.psg,p.song.psg);
+    assert.ok(restored.song.psg.periods.every(v=>v>0 && v<=1023));
+    assert.equal(restored.song.psg.periods[21],254); // A1 in the template = 440 Hz
     assert.deepEqual(restored.song.dac,p.song.dac);
     assert.equal(restored.samples.size,3);
     assert.equal(restored.files.size,1+3+13+17);

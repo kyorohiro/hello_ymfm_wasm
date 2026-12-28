@@ -44,7 +44,7 @@ export function previewPSG({periods,values,base},write) {
   };
 }
 
-function previewAudio(bytes,{volume,mix,psg},onReady,onError) {
+export function previewAudio(bytes,{volume,mix,psg,makeTrack},onReady,onError) {
   const ctx=new AudioContext(), gain=ctx.createGain();
   gain.connect(ctx.destination);
   let chip,track,timer,closed=false,event,next=0,until=0;
@@ -64,17 +64,17 @@ function previewAudio(bytes,{volume,mix,psg},onReady,onError) {
     if(!track || closed || ctx.state!=='running') return;
     try {
       const now=ctx.currentTime;
-      if(!event && now>=until) {
+      if(track.ended || (!event && now>=until)) {
         clearInterval(timer);
         timer=null;
-        chip.reset();
+        if(!track.ended) chip.reset();
         return;
       }
       gain.gain.value=volume.valueAsNumber/100*mix[psg?'psg':'fm'];
       next=Math.max(now+0.002,next);
-      const rate=chip.sampleRate(), n=Math.round(rate/(psg?60:100));
-      while(next<now+0.035) {
-        const {left,right}=chip.generateStereoView(n);
+      const rate=chip.sampleRate(), n=Math.round(rate/(psg || makeTrack?60:100));
+      while(!track.ended && next<now+0.035) {
+        const {left,right}=track.render?.(chip,n,rate) ?? chip.generateStereoView(n);
         track.tick?.();
         const buffer=ctx.createBuffer(2,n,rate);
         buffer.copyToChannel(left.subarray(0,n),0);
@@ -101,7 +101,8 @@ function previewAudio(bytes,{volume,mix,psg},onReady,onError) {
     chip=psg?await SegaPSG.create({moduleFactory:module.default,sampleRate:44100}):await createYm2612(module.default);
     if(closed) { chip.dispose(); return; }
     chip.reset();
-    track=psg?previewPSG(psg,value=>chip.write(value)):previewTrack(bytes,(reg,value,port)=>chip.writeRegister(reg,value,port));
+    const write=psg?value=>chip.write(value):(reg,value,port)=>chip.writeRegister(reg,value,port);
+    track=makeTrack?makeTrack(write):psg?previewPSG(psg,write):previewTrack(bytes,write);
     onReady();
     if(event) play(event);
   }

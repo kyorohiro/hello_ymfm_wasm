@@ -18,7 +18,7 @@ const voices=[
 function psgBank() {
   // Template convention: PSG C0 is concert C3. Use equal temperament.
   const periods=Array.from({length:70},(_,i)=>
-    Math.round(SEGAPSG_CLOCK/(32*440*2**((i-33)/12))));
+    Math.round(SEGAPSG_CLOCK/(32*440*2**((i-21)/12))));
   const envelopes=[null];
   for(const frames of [8,16,32,4,6,10,12,20,24,40,48,56,64]) {
     envelopes.push(Uint8Array.from({length:frames+1},(_,i)=>Math.round(15*i/frames)));

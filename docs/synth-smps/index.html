@@ -144,6 +144,19 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #templates header{justify-content:space-between;border:0}
 #templates [data-template]{display:block;width:100%;text-align:left;margin-top:10px;padding:10px}
 #templates small{display:block;color:#c0d2df}
+#keyboardPanel .line{margin-bottom:12px}
+#keyboardPanel label{display:inline-flex;align-items:center;gap:4px}
+#keyboardPanel input{width:100px;accent-color:#88ddc8}
+#keyboardPanel output{font:14px monospace;color:#88ddc8;min-width:4ch}
+#kbNote{flex:1}
+#kbKeys{display:flex;position:relative;touch-action:none;user-select:none}
+#kbKeys button{min-width:0;padding:3px;font: bold 14px monospace}
+#kbKeys:not(.pads) button{flex:1;height:145px;background:#eeeadd;color:#18222c;display:grid;align-content:end;gap:6px}
+#kbKeys:not(.pads) button.black{position:absolute;width:8%;height:60%;background:#11171e;color:#eeeadd;transform:translateX(-50%)}
+#kbKeys:not(.pads) button:disabled{opacity:1;color:#717982;background:#303b47}
+#kbKeys.pads{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px}
+#kbKeys.pads button{height:62px}
+#kbKeys button[aria-pressed=true]:enabled{background:#88ddc8;color:#11171e}
 </style>
 <main>
 <header><img src="./icon.webp" width="36" height="36" alt=""><h1>Tetorica <strong>MD</strong> Sound Driver Synth</h1><small>SMPS Z80 Sequencer · Sonic 2 · Experimental</small>
@@ -168,7 +181,23 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div id="workspace">
 <aside id="sidebar"><strong>Files</strong><div id="files"></div></aside>
 <div id="content">
-<nav aria-label="View"><button id="project" aria-pressed="true">Sequence</button><button id="effects">SFX</button><button id="chip">Sound Chip</button><button id="monitor">Monitor</button><button id="mixer">Mixer</button><button id="setting">Setting</button><button id="reference">Reference</button></nav>
+<nav aria-label="View"><button id="project" aria-pressed="true">Sequence</button><button id="effects">SFX</button><button id="chip">Sound Chip</button><button id="monitor">Monitor</button><button id="mixer">Mixer</button><button id="setting">Setting</button><button id="reference">Reference</button><button id="keyboard" disabled>Keyboard</button></nav>
+<section id="keyboardPanel" hidden>
+<nav aria-label="Keyboard source"><button data-bank="fm">FM</button><button data-bank="psg">PSG</button><button data-bank="dac">DAC</button></nav>
+<div class="line"><select aria-label="Project sound" id="kbSound"></select><button id="kbHit" hidden>Play drum</button><button id="kbEdit">Edit sound</button></div>
+<div id="kbTone">
+<div class="line"><button id="kbDown" aria-label="Octave down">−</button><span id="kbOct"></span><button id="kbUp" aria-label="Octave up">+</button>
+<label>Attenuation <input type="range" min="0" max="32" id="kbAtt"><output></output></label></div>
+<div class="line"><button id="kbMod" aria-pressed="false">MOD Off</button>
+<label>Delay <input type="range" min="0" max="255" value="8"><output></output></label>
+<label>Speed <input type="range" min="1" max="255" value="2"><output></output></label>
+<label>Delta <input type="range" min="-128" max="127" value="1"><output></output></label>
+<label>Steps <input type="range" min="1" max="255" value="6"><output></output></label></div>
+</div>
+<div class="line"><output id="kbNote" aria-live="polite"></output><button id="kbStop">Silence</button></div>
+<div id="kbKeys"></div>
+<p id="kbInfo"></p>
+</section>
 <div id="sequenceView">
 <nav aria-label="Sequence tools"><button id="edit" aria-pressed="true">Edit</button><button id="inspect">Disassembly</button></nav>
 <section id="projectPanel">

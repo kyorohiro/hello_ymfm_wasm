@@ -38,6 +38,7 @@ data. **Stop** rewinds. You can switch tabs while listening.
 | SFX | Trigger an imported effect over music. |
 | Sound Chip | Pause to read the last 24 non-sample writes and the frame's DAC byte count. |
 | Monitor | Follow all tracks or run a silent trace. |
+| Keyboard | Play applied FM voices, PSG envelopes and DAC drums from the current project. |
 | Mixer | Adjust YM2612 including DAC and Sega PSG before Master. |
 | Setting | Override the Z80 address if automatic detection fails. |
 | Reference | Find the source command for an opcode and its encoded length. |
@@ -98,6 +99,29 @@ A missing file disables **Edit sound**. `PSG_ENV $00` turns off the envelope.
 The list does not infer a sound for each NOTE. A shared routine may use
 different voices depending on its caller, and a PSG track can start with
 an envelope from Header.
+
+## Play project sounds
+
+Choose **New project… → Lanterns** and open **Keyboard**. Select an
+applied file and use **Edit sound** to open it in Sequence. Apply edits
+before returning. Banks missing from the project are disabled.
+
+- **FM** and **PSG** use one independent track each, one at a time.
+  Press A W S E D F T G Y H U J K or play the keys with a pointer.
+  The latest key wins. The octave buttons shift the written SMPS notes.
+  The template PSG table starts at concert C3 for written C0. Imported
+  banks use their own period tables.
+- Set attenuation (0 is loudest) and switch **MOD** on for pitch movement.
+  Delay and speed count driver updates at 60 Hz. Delta changes the FM
+  pitch word or PSG period per step. Steps sets the length of each sweep,
+  starting with a half sweep. These controls affect the next note only
+  and do not change the sequence. PSG envelopes advance while held.
+- **DAC** maps each pad to one DRUM event. Release lets the sample finish.
+  Another hit replaces it. **Play drum** auditions the selected mapping.
+
+**Silence**, Escape, leaving Keyboard or losing window focus closes the
+keyboard preview. The preview follows the mixer and Master. It does not
+consume song channels or appear in the song register monitor.
 
 ## Try an FM voice before Apply
 

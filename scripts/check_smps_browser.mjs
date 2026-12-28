@@ -302,6 +302,30 @@ for (const engine of [chromium,webkit]) {
     await page.waitForFunction(()=>document.querySelector('#guide output').textContent.includes('NOTE'));
     await page.click('#restart');
     assert.equal(await page.textContent('#status'),'');
+    await page.click('#keyboard');
+    await page.selectOption('#kbSound','fm/02.hex');
+    await page.click('#kbUp');
+    await page.click('#kbMod');
+    for(const [bank,label] of [['fm','C4'],['psg','C1'],['dac','DRUM $81']]) {
+      await page.click('[data-bank="'+bank+'"]');
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+      await page.keyboard.down('a');
+      await page.waitForFunction(text=>document.querySelector('#kbNote').textContent.startsWith(text),label);
+      await page.keyboard.up('a');
+      assert.equal(await page.textContent('#kbNote'),'Ready');
+      assert.equal(await page.textContent('#status'),'');
+    }
+    assert.equal(await page.locator('#kbKeys button').count(),17);
+    await page.selectOption('#kbSound','dac/82.hex');
+    await page.click('#kbHit');
+    assert.match(await page.textContent('#kbNote'),/DRUM \$82/);
+    await page.click('#kbStop');
+    assert.equal(await page.textContent('#kbNote'),'Ready');
+    await page.click('[data-bank="fm"]');
+    assert.equal(await page.inputValue('#kbSound'),'fm/02.hex');
+    await page.click('#kbEdit');
+    await page.waitForSelector('#voicePanel');
+    assert.equal(await page.textContent('#files button[aria-pressed=true]'),'fm/02.hex');
     await page.click('#files button:text-is("dac/81.hex")');
     assert.equal(await page.locator('[data-pads] button').count(),3);
     await page.click('#newProject');

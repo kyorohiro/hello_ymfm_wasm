@@ -55,4 +55,5 @@
   checked for 389 interruptions. At RESTORE the remaining sample count
   differs by up to four writes. Exact cycle timing remains open.
 - [x] M7 · Original project templates with FM, PSG and DAC, including Project ZIP round trips.
-- [ ] M7 · JavaScript instruments and keyboard.
+- [x] M7 · Project keyboard with FM, PSG, MOD and DAC pads.
+- [ ] M7 · JavaScript instruments.

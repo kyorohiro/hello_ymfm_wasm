@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mountKeyboard} from './keyboard.js';
 import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
 import {crc32} from '../vgm_analyzer/stored_zip.js';
 import {cursor, decode, flags, hex, noteName, parseSong, step} from './driver.js';
@@ -82,6 +83,8 @@ byId('step').onclick = () => {
 };
 async function load() {
   pause();
+  byId('keyboard').disabled=true;
+  showView('project');
   playbackGuide=null;
   clock = null;
   effects.render();
@@ -217,6 +220,7 @@ function isMusic(path) {
 let clock, timer, player, paused=false, busy=false;
 const play=byId('play'), volume=byId('volume');
 const mix={fm:1,psg:1};
+const keyboard=mountKeyboard({volume,mix,showError});
 for(const key of ['fm','psg']) {
   const input=byId(key+'Gain');
   input.oninput=()=>{
@@ -258,6 +262,7 @@ play.onclick=async()=>{
   } catch(error) { finish(error); }
 };
 function pause() {
+  keyboard.stop();
   disposeEditor?.stop?.();
   if(player) {
     stopAudio();
@@ -357,8 +362,9 @@ function showWrites() {
   byId('dacWrites').textContent='DAC bytes this frame · '+(clock?.samples ?? 0);
 }
 const views={project:'sequenceView',effects:'effectPanel',chip:'chipPanel',monitor:'clock',
-  mixer:'mixerPanel',setting:'settingPanel',reference:'referencePanel'};
+  mixer:'mixerPanel',setting:'settingPanel',reference:'referencePanel',keyboard:'keyboardPanel'};
 function showView(id) {
+  if(id!=='keyboard') keyboard.stop();
   if(id!=='project') disposeEditor?.stop?.();
   for(const [tab,panel] of Object.entries(views)) {
     byId(panel).hidden=id!==tab || (tab==='project' && !clock);
@@ -694,6 +700,7 @@ function openProject() {
     };
     if(project.selected===path) selectInitial=select;
   }
+  keyboard.bind(project,buttons);
   selectInitial?.();
   const apply=listen=>{
     try {
