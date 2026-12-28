@@ -139,13 +139,25 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #dacPanel input{flex:1;min-width:80px;accent-color:#81dacb}
 #dacPanel output{font:14px monospace;color:#81dacb}
 #dacPanel [data-delay-value]{min-width:10ch}
+#templates{width:min(420px,94vw);color:inherit;background:#18222c;border:1px solid #576979;border-radius:12px}
+#templates::backdrop{background:#080e16aa}
+#templates header{justify-content:space-between;border:0}
+#templates [data-template]{display:block;width:100%;text-align:left;margin-top:10px;padding:10px}
+#templates small{display:block;color:#c0d2df}
 </style>
 <main>
 <header><img src="./icon.webp" width="36" height="36" alt=""><h1>Tetorica <strong>MD</strong> Sound Driver Synth</h1><small>SMPS Z80 Sequencer · Sonic 2 · Experimental</small>
 <button id="toggleFiles" aria-pressed="true" aria-controls="sidebar">Files</button>
 <label>Master <input id="volume" type="range" min="0" max="100" value="70"></label></header>
 <div class="line">
-<button id="newProject">New project</button><button id="open">Open .sm2 / ZIP / driver…</button><input id="file" type="file" accept=".sm2,.zip,.bin" multiple hidden>
+<button id="newProject" aria-haspopup="dialog">New project…</button>
+<dialog id="templates" aria-labelledby="templatesTitle">
+<header><strong id="templatesTitle">New project</strong><form method="dialog"><button>Cancel</button></form></header>
+<button data-template="lanterns"><strong>Lanterns · Demo</strong><small>Four bars of FM lead, bass, PSG and DAC drums</small></button>
+<button data-template="empty"><strong>Empty sequence</strong><small>Same tracks and sounds, ready for your first notes</small></button>
+<button data-template="tone"><strong>Single FM tone</strong><small>One note and one voice for testing</small></button>
+</dialog>
+<button id="open">Open .sm2 / ZIP / driver…</button><input id="file" type="file" accept=".sm2,.zip,.bin" multiple hidden>
 <button id="folder">Open folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
 <select id="songs" aria-label="Music file"></select>
 <button id="saveProject">Save Project ZIP</button><button id="download">Export SM2</button>
@@ -294,7 +306,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 </section>
 <section id="referencePanel" hidden>
 <strong>Make your first sound</strong>
-<p>New project opens a single FM note. Press Play, change <code>NOTE C3, 96</code> to <code>NOTE E3, 48</code> and press Apply &amp; play. Select <code>fm/00.hex</code> to edit the sound used by <code>VOICE $00</code>.</p>
+<p>Choose New project → Lanterns to try all three sound sources, or Single FM tone for one note. Press Play, change <code>NOTE C3, 96</code> to <code>NOTE E3, 48</code> and press Apply &amp; play. Select <code>fm/00.hex</code> to edit the sound used by <code>VOICE $00</code>.</p>
 <p>Play uses applied data. Apply updates the selected file. Save Project ZIP keeps drafts and loaded samples for this song. Export SM2 writes the applied sequence and FM voices only.</p>
 <strong>Import music</strong>
 <p>Open an uncompressed Sonic 2 final SM2 for FM. Open its folder with Z80Drv_0925_Final.bin for PSG and DAC_81.bin through DAC_87.bin for drums.</p>

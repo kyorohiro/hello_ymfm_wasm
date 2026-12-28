@@ -13,6 +13,19 @@ Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 4. Use **Save Project ZIP** to keep the current song and its drafts.
    Opening a regular SM2 collection replaces imported and new projects.
 
+Choose **New project…** to add a project to the song selector.
+
+- **Lanterns · Demo** plays four original bars. Follow FM1 as it changes
+  from glass pluck ($00) to reed ($02) over FM2 bass ($01), PSG1 and DAC.
+- **Empty sequence** starts silent with the same sounds. In Source, add
+  `NOTE C4, 12` after `VOICE $00` in FM1 and `DRUM $81, 12` before
+  `END` in DAC. Press **Apply & play** to hear both together.
+- **Single FM tone** recreates the startup example.
+
+Lanterns and Empty include 13 PSG envelopes and three synthesized samples
+($81 kick, $82 snare, $83 closed hat). They need no external files.
+Use **Save Project ZIP** to keep these banks with the sequence.
+
 **Open .sm2 / ZIP / driver…** opens a song in the same workspace.
 Use **Open folder…** to include the PSG driver data and DAC samples.
 Switch songs with the selector at the top. **Play** uses the last applied
@@ -138,7 +151,7 @@ revisions separate. See [SFX checks](SOURCES.md#sound-effects--sonic-2-final).
 
 ## Edit a project
 
-Open a song or select **New project** for a single
+Open a song or select **New project… → Single FM tone** for a single
 synthetic FM tone. Select a file, edit Source, parameters or Hex
 and use **Apply** for inspection or **Apply & play** to restart playback.
 A star marks a draft. Apply affects only the selected file. Discard draft
@@ -151,7 +164,7 @@ returns to its last applied text. Comments following a semicolon are ignored.
 - `fm/00.hex` and subsequent hexadecimal IDs map to 25-byte VOICE records.
   Splitting requires a bank after all track starts aligned to 25-byte records
   through EOF. Otherwise the complete SM2 stays in the sequence file.
-- `psg/01.hex` and up hold attenuation deltas from the optional driver.
+- `psg/01.hex` and up hold attenuation deltas from the template or optional driver.
   The final hold marker is implicit.
 - `dac/81.hex` and up map a drum to a loaded sample ID and delay byte.
   These files require the DAC bank and are omitted for FM6 playback.
@@ -206,19 +219,19 @@ to keep edited envelopes. An SM2 export only carries references to them.
 
 ### Map and audition a DAC drum
 
-Open your own final driver with all seven files `DAC_81.bin` through
+Start with Lanterns or Empty. For imported music, open your own final driver with all seven files `DAC_81.bin` through
 `DAC_87.bin`. Include SM2 files to edit their mappings, or omit the
 music to start a new project. A song using FM6 has no DAC editor.
 
 Choose **Files → dac/81.hex → Sample**. The file number identifies
-the `DRUM $81` event. **Sample ID** selects one of the seven decoded
+the `DRUM $81` event. **Sample ID** selects one of the available
 sounds. The 17 drum events can reuse sounds with different speeds.
 The waveform shows unsigned 8-bit PCM. Changing Delay changes duration
 and pitch together and leaves the decoded sample intact.
 
 **Play sample** plays the assigned draft from the beginning through
 YM2612 at the current mixer and master levels. Use **Compare** or press
-**1–7** to audition samples $81–$87 at the draft delay without changing
+**1–3** (up to **7** for imported banks) to audition samples at the draft delay without changing
 the assignment. Click the displayed waveform to start at that position.
 The playhead and sample counter follow playback. **Stop** or **Esc**
 returns the display to the assigned sample.

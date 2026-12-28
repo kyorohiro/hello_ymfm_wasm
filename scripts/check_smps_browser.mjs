@@ -286,6 +286,26 @@ for (const engine of [chromium,webkit]) {
       }
     }
     await page.click('#newProject');
+    await page.keyboard.press('Escape');
+    assert.ok(await page.isHidden('#templates'));
+    await page.click('#newProject');
+    await page.click('[data-template="empty"]');
+    await page.waitForSelector('#guide');
+    assert.doesNotMatch(await page.inputValue('#editor'),/NOTE |DRUM /);
+    assert.equal(await page.locator('#tracks button').count(),4);
+    await page.click('#newProject');
+    await page.click('[data-template="lanterns"]');
+    await page.waitForSelector('#guide');
+    assert.match(await page.inputValue('#editor'),/Lanterns/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    await page.click('#play');
+    await page.waitForFunction(()=>document.querySelector('#guide output').textContent.includes('NOTE'));
+    await page.click('#restart');
+    assert.equal(await page.textContent('#status'),'');
+    await page.click('#files button:text-is("dac/81.hex")');
+    assert.equal(await page.locator('[data-pads] button').count(),3);
+    await page.click('#newProject');
+    await page.click('[data-template="tone"]');
     await page.waitForSelector('#sequenceModes button[aria-pressed=true]:text-is("Source")');
     const source=await page.inputValue('#editor');
     assert.match(source,/FM1:/);

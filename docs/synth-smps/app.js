@@ -17,6 +17,7 @@ import {voiceDraft} from './voice.js';
 import {envelopeDraft,mountEnvelope} from './psg_editor.js';
 import {mountVoice} from './voice_editor.js';
 import {mountEffects} from './sfx_view.js';
+import {createTemplate} from './templates.js';
 import {probe,fmProbe} from './demo.js';
 
 const byId = id => document.getElementById(id);
@@ -166,10 +167,7 @@ byId('directory').onchange = byId('file').onchange = async e => {
         if(items.some(e=>e.path===manifestPath)) {
           if(files.length!==1) throw Error('Open one Project ZIP at a time.');
           const project=await importProject(items);
-          const {base,bytes,psg,dac,initialTL}=project.song;
-          sources.push({path:file.name,address:hex(base,4),read:()=>bytes,psg,dac,initialTL,
-            projects:new Map([[base,project]])});
-          list(sources.length-1);
+          addProject(file.name,project);
           return;
         }
         const binary=items.find(e=>driver(e.path));
@@ -391,7 +389,24 @@ for(const row of [['$00–7F','DURATION',1],['$80','REST','1–2'],['$81–DF','
   for(const value of [...row,guide[row[1]]]) tr.insertCell().textContent=value;
 }
 let serial=0;
-byId('newProject').onclick=()=>newTone();
+function addProject(path,project) {
+  const {base,bytes,psg,dac,initialTL}=project.song;
+  sources.push({path,address:hex(base,4),read:()=>bytes,psg,dac,initialTL,
+    projects:new Map([[base,project]])});
+  list(sources.length-1);
+}
+const templates=byId('templates');
+byId('newProject').onclick=()=>templates.showModal();
+for(const button of templates.querySelectorAll('[data-template]')) {
+  button.onclick=()=>{
+    templates.close();
+    try {
+      const kind=button.dataset.template;
+      if(kind==='tone') return newTone();
+      addProject((kind==='empty'?'Empty':'Lanterns')+' '+(++serial),createTemplate(kind));
+    } catch(error) { showError(error); }
+  };
+}
 function newTone(psg,dac) {
   sources.push({path:'Tone '+(++serial)+'.0000.sm2',read:()=>fmProbe(),newTone:true,psg,dac});
   list(sources.length-1);

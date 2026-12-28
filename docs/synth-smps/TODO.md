@@ -54,4 +54,5 @@
   matched 270 cases including the final drum bytes. [DAC timing](SOURCES.md#dac-timing-across-restore)
   checked for 389 interruptions. At RESTORE the remaining sample count
   differs by up to four writes. Exact cycle timing remains open.
-- M7 · JavaScript instruments, keyboard and original project templates.
+- [x] M7 · Original project templates with FM, PSG and DAC, including Project ZIP round trips.
+- [ ] M7 · JavaScript instruments and keyboard.
