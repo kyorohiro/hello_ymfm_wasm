@@ -69,4 +69,5 @@
 - [x] Preview retail PSG.lst and DAC samples from a local Sonic 1 folder.
 - [ ] Compare out-of-range PSG reads against a 68000 trace (31 skipped triggers).
 - [ ] Verify FM operator order, modulation, PSG envelopes and DAC timing.
-- [ ] Add separate project import, relative branch encoding and playback once verified.
+- [x] Edit a selected retail song, relocate 68000 branches and save SMP or a single-song Project ZIP.
+- [ ] Investigate shared banks for a multi-song Sonic 1 project and separate SFX support.

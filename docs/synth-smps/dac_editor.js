@@ -4,12 +4,12 @@ import {dacCycles,dacClock} from './dac.js';
 import {readHex,dacAssignment} from './project.js';
 import {audition} from './audio.js';
 
-export function drumDraft(text,samples) {
-  const sample=dacAssignment(samples,readHex(text));
+export function drumDraft(text,samples,sonic1=false) {
+  const sample=dacAssignment(samples,readHex(text),sonic1);
   function change(id,delay) {
     if(!Number.isInteger(delay) || delay<1 || delay>255) throw Error('Delay must be 1–255.');
     const data=[id,delay];
-    Object.assign(sample,dacAssignment(samples,data));
+    Object.assign(sample,dacAssignment(samples,data,sonic1));
     let i=0;
     text=text.replace(/;[^\n]*|[0-9a-f]{2}/gi,token=>{
       if(token.startsWith(';')) return token;
@@ -61,7 +61,7 @@ export function mountDrum(root,{sample,change},onDraft,{key,samples,volume,mix,s
     get('delay-value').textContent=sample.delay+' ($'+hex(sample.delay)+')';
     get('faster').disabled=sample.delay===1;
     get('slower').disabled=sample.delay===255;
-    const rate=dacClock/dacCycles(sample.delay);
+    const rate=dacClock/(sample.cycles??dacCycles(sample.delay));
     get('rate').textContent=rate.toFixed(1)+' Hz · '+(preview.pcm.length/rate).toFixed(3)+' s · '+preview.pcm.length+' samples';
     if(redraw) draw(wave,preview.pcm);
     for(const button of pads.children)

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {assembleSource,disassembleSource,headerSize,removeTrackSource} from './source.js';
 import {instructionView,reachable} from './instructions.js';
-import {hex,parseSong} from './driver.js';
+import {sonic1Cycles} from './sonic1_banks.js';
+import {hex,reparse} from './driver.js';
 
 const format = bytes => Array.from(bytes,b=>hex(b)).join(' ');
 export function readHex(text) {
@@ -20,10 +21,10 @@ export function checkEnvelope(data) {
   return data;
 }
 
-export function dacAssignment(samples,data) {
+export function dacAssignment(samples,data,sonic1=false) {
   const [id,delay]=data;
   if(data.length!==2 || !samples.has(id) || !delay) throw Error('Enter a loaded sample ID and a nonzero delay.');
-  return {id,delay,pcm:samples.get(id)};
+  return {id,delay,pcm:samples.get(id),...(sonic1?{cycles:sonic1Cycles(delay)}:{})};
 }
 
 function sequenceText(bytes,base) {
@@ -45,8 +46,11 @@ export function createProject(original, samplePool) {
   const files=new Map();
   const project={song:original,files,selected:'sequence.hex',apply,selectTrack,addTrack,removeTrack,duplicateVoice,removeVoice,listing:null};
   const {voice,base,bytes,tracks}=original;
+  const sonic1=original.profile==='sonic1';
+  const hint=sonic1?'FM voice · operator order 1, 2, 3, 4':'FM voice · operator order 1, 3, 2, 4';
+  const tail=sonic1 && voice && (bytes.length-voice)%25===1 ? 1 : 0;
   let split=voice && voice<=base+bytes.length && tracks.every(t=>t.pc<voice) &&
-    (base+bytes.length-voice)%25===0 ? voice-base : bytes.length;
+    (base+bytes.length-tail-voice)%25===0 ? voice-base : bytes.length;
   function region(path,offset,end,hint,render,input=bytes.subarray(offset,end)) {
     const text=render(input,base+offset);
     const bankOffset=offset-split;
@@ -59,14 +63,14 @@ export function createProject(original, samplePool) {
       next.set(data,isSequence ? 0 : split+bankOffset);
       if(next.subarray(0,4).some((b,i)=>b!==song.bytes[i]))
         throw Error('Keep the voice pointer and track counts (first four bytes) unchanged.');
-      const parsed=parseSong(next,'',base);
+      const parsed=reparse(original,next);
       if(parsed.tracks.some(t=>t.pc>=base+split)) throw Error('Track starts inside the FM bank.');
       return {...song,...parsed,origin:original.origin};
     }});
   }
   region('sequence.hex',0,split,'Header and track data · fixed length · first four bytes locked · row addresses in comments',sequenceText);
-  for(let i=split;i<bytes.length;i+=25)
-    region('fm/'+hex((i-split)/25)+'.hex',i,i+25,'FM voice · operator order 1, 3, 2, 4',voiceText);
+  for(let i=split;i<bytes.length-tail;i+=25)
+    region('fm/'+hex((i-split)/25)+'.hex',i,i+25,hint,voiceText);
   original.psg?.envelopes.forEach((env,id)=>{
     if(!env) return;
     const text=format(env);
@@ -84,7 +88,7 @@ export function createProject(original, samplePool) {
       const text=format([sample.id,sample.delay]);
       files.set('dac/'+hex(key)+'.hex',{text,draft:text,hint:'Sample ID ('+format(samples.keys())+') and delay ($01–$FF)',update(song,data) {
         const dac=new Map(song.dac);
-        dac.set(key,dacAssignment(samples,data));
+        dac.set(key,dacAssignment(samples,data,sonic1));
         return {...song,dac};
       }});
     }
@@ -140,7 +144,7 @@ export function createProject(original, samplePool) {
   function changeBank(remove) {
     requireCleanSequence();
     const {bytes,voice,tracks}=project.song;
-    const count=(bytes.length-split)/25;
+    const count=(bytes.length-tail-split)/25;
     const last='fm/'+hex(count-1)+'.hex';
     const file=files.get(project.selected);
     if(!count || voice!==base+split || !project.selected.startsWith('fm/'))
@@ -155,12 +159,13 @@ export function createProject(original, samplePool) {
     } else if(count>=256 || base+bytes.length+25>65536) throw Error('No space for another FM voice.');
     const next=new Uint8Array(bytes.length+(remove?-25:25));
     next.set(bytes.subarray(0,next.length));
-    if(!remove) next.set(readHex(file.text),bytes.length);
-    const parsed=parseSong(next,'',base);
+    if(!remove) next.set(readHex(file.text),bytes.length-tail);
+    if(tail) next[next.length-1]=bytes.at(-1);
+    const parsed=reparse(original,next);
     project.song={...project.song,...parsed,origin:original.origin};
     project.selected='fm/'+hex(remove?count-2:count)+'.hex';
     if(remove) files.delete(last);
-    else region(project.selected,bytes.length,next.length,'FM voice · operator order 1, 3, 2, 4',voiceText,next.subarray(bytes.length));
+    else region(project.selected,bytes.length-tail,next.length-tail,hint,voiceText,next.subarray(bytes.length-tail,next.length-tail));
   }
   function duplicateVoice() { changeBank(false); }
   function removeVoice() { changeBank(true); }

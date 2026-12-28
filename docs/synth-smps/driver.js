@@ -19,6 +19,9 @@ export function parseSong(bytes, name = '', address) {
 export function parseSonic1(bytes) {
   return parseHeader(bytes,'',0,true);
 }
+export function reparse(song,bytes) {
+  return song.profile==='sonic1' ? parseSonic1(bytes) : parseSong(bytes,'',song.base);
+}
 function parseHeader(bytes,name,address,sonic1) {
   const read = sonic1 ? (b,i)=>b[i]<<8 | b[i+1] : word;
   if (!(bytes instanceof Uint8Array) || bytes.length < 6 || bytes.length > 65536)

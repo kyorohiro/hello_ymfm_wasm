@@ -58,29 +58,6 @@ for (const engine of [chromium,webkit]) {
     assert.ok(await page.isDisabled('#s1Stop'));
     await page.click('#s1Preview form button');
     assert.equal(await page.inputValue('#editor'),initial);
-    const root=await mkdtemp(join(tmpdir(),'smps-probe-'));
-    try {
-      const add=(path,data)=>writeFile(join(root,path),Uint8Array.from(data));
-      const voice=sonic1Probe().slice(-25);
-      await mkdir(join(root,'Proto'));
-      await mkdir(join(root,'DAC'));
-      await add('test.smp',[0,31,2,1,1,6,0,20,0,0,0,23,0,0,0,28,0,0,0,1,
-        129,192,242,239,0,165,192,242,129,192,242,...voice]);
-      await add('Proto/ignore.smp',[]);
-      await add('PSG.lst',[76,83,84,95,69,78,86,9,...Array(9).fill([0,2,1,128]).flat()]);
-      for(const [i,size] of [850,1904,4118].entries())
-        await add('DAC/DAC_8'+(1+i)+'.bin',new Uint8Array(size).fill(25));
-      await page.setInputFiles('#s1Folder',root);
-      await page.waitForSelector('#s1Preview[open]');
-      await page.waitForFunction(()=>document.querySelector('#s1Status').textContent!=='Loading…');
-      assert.match(await page.textContent('#s1Banks'),/FM \+ PSG \+ DAC/,await page.textContent('#s1Status'));
-      assert.equal(await page.locator('#s1Songs option').count(),1);
-      await page.click('#s1Play');
-      await page.waitForSelector('#s1Tracks:has-text("PSG1")');
-      assert.match(await page.textContent('#s1Tracks'),/Drum \$81/);
-      await page.click('#s1Preview form button');
-      assert.equal(await page.inputValue('#editor'),initial);
-    } finally { await rm(root,{recursive:true,force:true}); }
     for(const tab of ['effects','chip','monitor','mixer','setting','reference','keyboard','code']) {
       await page.click('#'+tab);
       assert.ok(await page.isHidden('#sequenceView'),tab+' must hide Sequence');
@@ -870,6 +847,37 @@ for (const engine of [chromium,webkit]) {
     await page.click('#jsRun');
     await page.waitForFunction(()=>document.querySelector('#jsLog').textContent.includes('plain text'));
     await page.click('#jsStop');
+    const root=await mkdtemp(join(tmpdir(),'smps-probe-'));
+    try {
+      const add=(path,data)=>writeFile(join(root,path),Uint8Array.from(data));
+      const voice=sonic1Probe().slice(-25);
+      await mkdir(join(root,'Proto'));
+      await mkdir(join(root,'DAC'));
+      await add('test.smp',[0,31,2,1,1,6,0,20,0,0,0,23,0,0,0,28,0,0,0,1,
+        129,192,242,239,0,165,192,242,129,192,242,...voice]);
+      await add('Proto/ignore.smp',[]);
+      await add('PSG.lst',[76,83,84,95,69,78,86,9,...Array(9).fill([0,2,1,128]).flat()]);
+      for(const [i,size] of [850,1904,4118].entries())
+        await add('DAC/DAC_8'+(1+i)+'.bin',new Uint8Array(size).fill(25));
+      await page.setInputFiles('#s1Folder',root);
+      await page.waitForSelector('#s1Preview[open]');
+      await page.waitForFunction(()=>document.querySelector('#s1Status').textContent!=='Loading…');
+      assert.match(await page.textContent('#s1Banks'),/FM \+ PSG \+ DAC/,await page.textContent('#s1Status'));
+      assert.equal(await page.locator('#s1Songs option').count(),1);
+      await page.click('#s1Play');
+      await page.waitForSelector('#s1Tracks:has-text("PSG1")');
+      assert.match(await page.textContent('#s1Tracks'),/Drum \$81/);
+      await page.click('#s1Edit');
+      await page.waitForSelector('#driverLabel:has-text("68000")',{state:'attached'});
+      await page.waitForSelector('#editor');
+      const draft=await page.inputValue('#editor');
+      assert.match(draft,/NOTE C3/);
+      await page.fill('#editor',draft.replace('NOTE C3','NOTE D3'));
+      await page.click('#listen');
+      await page.click('#play:has-text("Pause"):enabled');
+      assert.equal(await page.textContent('#download'),'Export SMP');
+      await page.click('#restart');
+    } finally { await rm(root,{recursive:true,force:true}); }
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'passed');
   } finally { await browser.close(); }

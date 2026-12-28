@@ -6,7 +6,7 @@ const commands=['NOTE','REST','DRUM','DURATION','DATA',
 const folders={VOICE:'fm',PSG_ENV:'psg',DRUM:'dac'};
 
 // Only replace the current token. Leave labels, durations and comments intact.
-export function completions(text,start,end,files) {
+export function completions(text,start,end,files,sonic1=false) {
   const line=text.lastIndexOf('\n',start-1)+1;
   const before=text.slice(line,start);
   if(before.includes(';') || /[^\w$#]/.test(text.slice(start,end))) return [];
@@ -21,6 +21,10 @@ export function completions(text,start,end,files) {
       title:detail?value+' · '+detail:value});
   }
   if(!context && text[to]!==':') {
+    if(sonic1) {
+      add('CLEAR_PUSH','$ED');
+      add('STOP_SPECIAL_FM4','$EE');
+    }
     for(const name of commands) {
       const index=flags.findIndex(([flag])=>flag.replaceAll(' ','_')===name);
       add(name,index<0?'':'$'+hex(224+index),index<0 || flags[index][1]>1);
@@ -44,7 +48,7 @@ export function completions(text,start,end,files) {
   return choices;
 }
 
-export function bindCompletion(editor,button,menu,files) {
+export function bindCompletion(editor,button,menu,files,sonic1=false) {
   button.hidden=!files;
   menu.hidden=true;
   editor.onkeydown=button.onclick=menu.onclick=menu.onkeydown=null;
@@ -62,7 +66,7 @@ export function bindCompletion(editor,button,menu,files) {
     editor.dispatchEvent(new Event('input',{bubbles:true}));
   }
   function open() {
-    choices=completions(editor.value,editor.selectionStart,editor.selectionEnd,files);
+    choices=completions(editor.value,editor.selectionStart,editor.selectionEnd,files,sonic1);
     menu.replaceChildren(...choices.map(c=>new Option(c.title)));
     if(!choices.length) menu.add(new Option('No suggestions'));
     menu.selectedIndex=0;

@@ -109,3 +109,65 @@ test('retail DAC clock and persistent timpani speed stay local to the player',()
   assert.equal(d.sample.delay,18);
   assert.equal(bank.get(131).delay,27);
 });
+
+import {createProject} from './project.js';
+import {exportProject,importProject} from './project_zip.js';
+import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
+import {crc32} from '../vgm_analyzer/stored_zip.js';
+import {branchBytes} from './instructions.js';
+import {voiceDraft} from './voice.js';
+import {previewTrack} from './voice_preview.js';
+
+test('68000 Source relocates branch targets, track offsets and FM bank together',()=>{
+  const original=make(0xf8,0,7, 0xf7,0,2,0xff,0xf9, 0xf2, 0xed,0xe3);
+  const p=createProject(original);
+  p.selectTrack('Source');
+  p.listing.draft=p.listing.text.replace('LOOP','REST 3\n    LOOP');
+  const song=p.apply();
+  assert.equal(song.voice,23);
+  assert.equal(decode(song,10).target,21);
+  assert.equal(decode(song,15).target,10);
+  assert.equal(song.bytes[21],0xed);
+  assert.throws(()=>branchBytes(song,0,32769),/signed/);
+  p.selectTrack('DAC');
+  p.listing.draft=p.listing.text.replace('REST 3','REST 4');
+  assert.deepEqual(p.apply().bytes,song.bytes.with(14,4));
+  p.addTrack('PSG');
+  assert.equal(p.song.tracks[0].pc,16);
+  assert.equal(decode(p.song,16).target,27);
+});
+
+test('68000 voice edits preserve the extra byte and use the same slots in preview and ZIP',async()=>{
+  const bytes=Uint8Array.of(...sonic1Probe(),0xab);
+  const p=createProject(parseSonic1(bytes));
+  p.selected='fm/00.hex';
+  const file=p.files.get(p.selected);
+  const draft=voiceDraft(file.text,true);
+  draft.edit(2,'multi',3);
+  file.draft=draft.edit(3,'multi',5);
+  const writes=[];
+  previewTrack(draft.bytes,(r,v)=>writes.push([r,v]),true).refresh();
+  assert.deepEqual(writes.slice(2,4),[[0x38,3],[0x34,5]]);
+  p.apply();
+  p.duplicateVoice();
+  assert.equal(p.song.bytes.at(-1),0xab);
+  p.removeVoice();
+  const saved=await importProject(await readZipEntries(exportProject(p),crc32));
+  assert.equal(saved.song.profile,'sonic1');
+  assert.deepEqual(saved.song.bytes,bytes.with(bytes[1]+2,3).with(bytes[1]+3,5));
+});
+
+import {completions} from './completion.js';
+import {lineGuide,sonic1Guide} from './guide.js';
+import {headerDraft} from './header_editor.js';
+
+test('68000 command hints and tempo remain separate from the Z80 profile',()=>{
+  assert.equal(completions('CLEAR',5,5,new Map()).length,0);
+  assert.equal(completions('CLEAR',5,5,new Map(),true)[0].insert,'CLEAR_PUSH');
+  assert.match(lineGuide('TEMPO 6',true,sonic1Guide),/countdown/);
+  const project=createProject(parseSonic1(sonic1Probe()));
+  const header=headerDraft(project);
+  assert.equal(header.profile,'sonic1');
+  project.files.get('sequence.hex').draft=header.tempo.set(12);
+  assert.equal(project.apply().tempo,12);
+});

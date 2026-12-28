@@ -616,3 +616,23 @@ With both banks, the same local checker produced 101,142 PSG writes
 output rate and 31 skipped PSG pitches across 19 songs. The checker counts
 writes with a silent sink and a 7200-frame cap per song. These are coverage
 figures, not reference audio or register matches.
+
+## Sonic 1 Project editing (2026-12-29)
+
+Using the [same local retail input](#sonic-1-retail--structural-comparison-2026-12-29),
+run the checker above to disassemble each song into labelled Source,
+assemble it, export a Project ZIP in memory, reopen it and run the clock
+on the restored project. All 19 original SMP byte arrays matched after
+both assembly and ZIP import. The aggregate write counts above were unchanged.
+Eight files had one additional byte after the complete 25-byte FM records.
+Its purpose is unknown. Keep it verbatim after the last voice, including
+when adding or removing a voice. Save it as trailingByte in the Sonic 1
+manifest (tetorica-smps-sonic1-1).
+
+Header offsets are unsigned big-endian. For CALL, JUMP and LOOP subtract
+the file offset of the displacement's second byte from the target offset.
+Reject results outside −32768…32767. Synthetic tests in sonic1.test.mjs
+exercise forward and backward relocation, fixed-address editing, adding a
+track, separate OP2/OP3 writes, and preservation of the extra byte.
+Browser tests use generated data only. No original material is distributed.
+This checks internal consistency, not independent hardware accuracy.

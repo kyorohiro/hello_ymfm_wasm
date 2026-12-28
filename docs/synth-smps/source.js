@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {parseSong,hex,decode} from './driver.js';
-import {reachable,formatInstruction,encode,number} from './instructions.js';
+import {reparse,hex,decode} from './driver.js';
+import {branchBytes,reachable,formatInstruction,encode,number} from './instructions.js';
 
 export const headerSize=song=>6+4*song.bytes[2]+6*song.bytes[3];
 
@@ -98,7 +98,7 @@ export function assembleSource(song,length,text,addTrack,removeTrack) {
           args[args.length-1]='0';
           refs.push({name,index:output.length+(command==='LOOP'?3:1),line:i+1});
         }
-        const data=encode(command,args,command==='DRUM'?'DAC':'FM');
+        const data=encode(command,args,command==='DRUM'?'DAC':'FM',song);
         sizes.set(pc,{size:data.length,line:i+1,command});
         output.push(...data);
       }
@@ -107,6 +107,11 @@ export function assembleSource(song,length,text,addTrack,removeTrack) {
   }
   function pointer(index,value) {
     if(value>65535) throw Error('Pointer exceeds Z80 address space.');
+    if(song.profile==='sonic1') {
+      output[index]=value>>8;
+      output[index+1]=value&255;
+      return;
+    }
     output[index]=value&255;
     output[index+1]=value>>8;
   }
@@ -118,14 +123,15 @@ export function assembleSource(song,length,text,addTrack,removeTrack) {
   for(const {name,index,line} of refs) {
     const target=labels.get(name);
     if(!sizes.has(target)) throw Error((line?'Line '+line+' · ':'')+'Missing instruction at label '+name);
-    pointer(index,target);
+    if(line) [output[index],output[index+1]]=branchBytes(song,index,target);
+    else pointer(index,target);
   }
   const limit=base+output.length;
   if(voice) pointer(0,limit);
   const result=new Uint8Array(output.length+bank.length);
   result.set(output);
   result.set(bank,output.length);
-  const next={...song,...parseSong(result,'',base),origin:song.origin};
+  const next={...song,...reparse(song,result),origin:song.origin};
   for(const [pc,{size,line}] of sizes) {
     if(decode(next,pc).raw.length!==size) throw Error('Line '+line+' · Ambiguous duration. Put it on the event line.');
   }

@@ -34,18 +34,23 @@ export function headerDraft(project) {
     if(t.label!=='DAC') {
       row.transpose=field(offset+2,t.transpose,-128,127);
       row.volume=field(offset+3,t.volume);
-      if(t.envelope!==null) row.envelope=field(offset+5,t.envelope,0,13);
+      if(t.envelope!==null) row.envelope=field(offset+5,t.envelope,0,song.profile==='sonic1'?9:13);
     }
     return row;
   });
-  return {tempo:field(5,song.tempo),divider:field(4,song.divider),tracks};
+  return {profile:song.profile,tempo:field(5,song.tempo),divider:field(4,song.divider),tracks};
 }
 
-export function mountHeader(root,{tempo,divider,tracks},onDraft) {
+export function mountHeader(root,{profile,tempo,divider,tracks},onDraft) {
   const rows=root.querySelector('[data-headers]');
   const timing=root.querySelector('[data-timing]');
   rows.replaceChildren();
   function describe() {
+    if(profile==='sonic1') {
+      const interval=tempo.value || 256;
+      timing.textContent=(60*(interval-1)/interval).toFixed(2)+' ticks/s · skip every '+interval+' frames · duration × '+divider.value;
+      return;
+    }
     timing.textContent=tempo.value
       ? (60*tempo.value/256).toFixed(2)+' ticks/s · duration × '+divider.value+' (8-bit)'
       : 'Tempo 0 · no ticks';

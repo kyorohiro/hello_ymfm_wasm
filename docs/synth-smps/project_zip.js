@@ -4,13 +4,15 @@ import {MAX_CASSETTE_BYTES} from '../vgm_analyzer/zip_reader.js';
 import {validateDocuments,projectPath} from './workspace.js';
 import {checkSongName,linkCollection} from './collection.js';
 import {prepareBank} from './sfx.js';
-import {parseSong,hex} from './driver.js';
+import {sonic1Drums} from './sonic1_banks.js';
+import {parseSonic1,parseSong,hex} from './driver.js';
 import {assembleSource} from './source.js';
-import {createProject,readHex} from './project.js';
+import {createProject,readHex,dacAssignment} from './project.js';
 
 export const manifestPath='smps-project.json';
 const version='tetorica-smps-sonic2-2';
 
+const sonic1Version='tetorica-smps-sonic1-1';
 const gameVersion='tetorica-smps-game-1';
 
 function describe(project) {
@@ -28,6 +30,10 @@ export function exportProject(project) {
     songs:game.songs.map(({name,project})=>({name,...describe(project)})),
     overflow:song.psg?.overflow,priority:song.psg?.sfxPriority && Array.from(song.psg.sfxPriority)}
     :{version,...describe(project)};
+  if(song.profile==='sonic1') {
+    manifest.version=sonic1Version;
+    if(song.voice && (song.bytes.length-song.voice)%25===1) manifest.trailingByte=song.bytes.at(-1);
+  }
   Object.assign(manifest,{periods:song.psg?.periods,initialTL:song.initialTL && Array.from(song.initialTL),
     samples:samples ? [...samples.keys()] : []});
   const entries=[];
@@ -81,7 +87,11 @@ export async function importProject(entries) {
   const meta=JSON.parse(await text(manifestPath));
   const game=meta?.version===gameVersion;
   const legacy=meta?.version==='tetorica-smps-sonic2-1';
-  if(!legacy && !game && meta?.version!==version) throw Error('Unsupported SMPS project version.');
+  const sonic1=meta?.version===sonic1Version;
+  const tail=sonic1 && meta.trailingByte!==undefined;
+  if(sonic1 && (meta.base!==0 || (tail && !integer(meta.trailingByte,255)) ||
+     meta.musicId!==undefined || meta.initialTL!==undefined)) throw Error('Invalid Sonic 1 metadata.');
+  if(!legacy && !game && !sonic1 && meta?.version!==version) throw Error('Unsupported SMPS project version.');
   const {periods,initialTL,samples}=meta;
   if((periods!==undefined && !vector(periods,70,65535)) ||
      (initialTL!==undefined && !vector(initialTL,4,255)) ||
@@ -108,27 +118,30 @@ export async function importProject(entries) {
       return readHex(value);
     }
     const seq=await data('sequence.hex');
-    if(seq.length+25*voices>65536-base) throw Error('Project exceeds Z80 address space.');
-    const bytes=new Uint8Array(seq.length+25*voices);
+    if(seq.length+25*voices+Number(tail)>65536-base) throw Error('Project exceeds Z80 address space.');
+    const bytes=new Uint8Array(seq.length+25*voices+Number(tail));
     bytes.set(seq);
     for(let i=0;i<voices;i++) {
       const voice=await data('fm/'+hex(i)+'.hex');
       if(voice.length!==25) throw Error('Expected 25 bytes per FM voice.');
       bytes.set(voice,seq.length+25*i);
     }
-    const song=parseSong(bytes,'',base);
+    if(tail) bytes[bytes.length-1]=meta.trailingByte;
+    const song=sonic1?parseSonic1(bytes):parseSong(bytes,'',base);
+    if(sonic1 && song.voice!==seq.length) throw Error('Invalid Sonic 1 bank boundary.');
     song.origin='project';
     if(voices && song.voice!==base+seq.length) throw Error('FM bank address mismatch.');
     if(initialTL) song.initialTL=Uint8Array.from(initialTL);
     song.musicId=musicId;
     if(periods && !sharedPSG) {
       const envelopes=[null];
-      for(let i=1;i<=13;i++) {
+      for(let i=1;i<=(sonic1?9:13);i++) {
         const env=await data('psg/'+hex(i)+'.hex');
         if(env.includes(0x80) || env.length>65535) throw Error('Invalid PSG envelope.');
         envelopes.push(env);
       }
       sharedPSG={periods,envelopes};
+      if(sonic1) sharedPSG.sonic1=true;
       if(game && meta.overflow) sharedPSG.overflow=meta.overflow;
       if(game && meta.priority) sharedPSG.sfxPriority=Uint8Array.from(meta.priority);
     }
@@ -140,11 +153,12 @@ export async function importProject(entries) {
         pool.set(id,pcm);
       }
       sharedDAC=new Map();
-      for(let key=0x81;key<=0x91;key++) {
+      const keys=sonic1?sonic1Drums:Array.from({length:17},(_,i)=>129+i);
+      for(const key of keys) {
         const row=await data('dac/'+hex(key)+'.hex');
         const [id,delay]=row;
         if(row.length!==2 || !pool.has(id) || !delay) throw Error('Invalid DAC assignment.');
-        sharedDAC.set(key,{id,delay,pcm:pool.get(id)});
+        sharedDAC.set(key,dacAssignment(pool,row,sonic1));
       }
     }
     if(sharedPSG) song.psg=sharedPSG;
@@ -204,6 +218,7 @@ export async function importProject(entries) {
     }
   }
   validateDocuments(project.documents);
+  if(sonic1 && effects.length) throw Error('Sonic 1 SFX are unsupported.');
   project.effects=prepareBank(effects);
   if(pending.size) throw Error('Unexpected project file.');
   if(!game) return project;

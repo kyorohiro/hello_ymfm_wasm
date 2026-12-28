@@ -7,9 +7,9 @@ import {noteName} from './driver.js';
 import {initFM,updateFM,writeVoice} from './fm.js';
 
 // One isolated FM channel. Changing the voice does not retrigger the envelope.
-export function previewTrack(bytes,write) {
+export function previewTrack(bytes,write,sonic1=false) {
   const t={label:'FM1',volume:0,transpose:0};
-  t.fm=initFM(t);
+  t.fm=initFM(t,sonic1);
   t.fm.voice=bytes;
   const refresh=()=>writeVoice(t,write);
   return {refresh,play(event) {
@@ -45,7 +45,7 @@ export function previewPSG({periods,values,base},write) {
   };
 }
 
-export function previewAudio(bytes,{volume,mix,psg,makeTrack,trace},onReady,onError) {
+export function previewAudio(bytes,{volume,mix,psg,makeTrack,trace,sonic1},onReady,onError) {
   const ctx=new AudioContext(), gain=ctx.createGain();
   gain.connect(ctx.destination);
   let chip,track,timer,closed=false,event,next=0,until=0;
@@ -104,7 +104,7 @@ export function previewAudio(bytes,{volume,mix,psg,makeTrack,trace},onReady,onEr
     if(closed) { chip.dispose(); return; }
     chip.reset();
     const write=psg?value=>chip.write(value):(reg,value,port)=>chip.writeRegister(reg,value,port);
-    track=makeTrack?makeTrack(write):psg?previewPSG(psg,write):previewTrack(bytes,write);
+    track=makeTrack?makeTrack(write):psg?previewPSG(psg,write):previewTrack(bytes,write,sonic1);
     onReady();
     if(event) play(event);
   }

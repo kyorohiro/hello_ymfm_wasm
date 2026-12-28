@@ -19,7 +19,7 @@ export function liveTrack(song,bank,settings,write,channel=0) {
   }
   const fm=bank==='fm';
   const t={label:(fm?'FM':'PSG')+(channel+1),volume:0,transpose:0};
-  const state=fm?(t.fm=initFM(t)):(t.psg=initPSG(t,song.psg,write));
+  const state=fm?(t.fm=initFM(t,song.profile==='sonic1')):(t.psg=initPSG(t,song.psg,write));
   function command(op,...args) {
     const row={op,raw:[op,...args]};
     if(fm) commandFM(song,t,row,write);

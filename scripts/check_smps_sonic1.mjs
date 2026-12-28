@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Aggregate structural checks only. No game bytes are written to disk.
+import assert from 'node:assert/strict';
+import {createProject} from '../docs/synth-smps/project.js';
+import {exportProject,importProject} from '../docs/synth-smps/project_zip.js';
+import {readZipEntries} from '../docs/vgm_analyzer/zip_reader.js';
+import {crc32} from '../docs/vgm_analyzer/stored_zip.js';
 import {readdir,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {parseSonic1,cursor,step} from '../docs/synth-smps/driver.js';
@@ -22,14 +27,22 @@ for(const path of ['PSG.lst','Z80Drv.bin','DAC/DAC_81.bin','DAC/DAC_82.bin','DAC
 const banks=await sonic1Banks(assets);
 const empty={left:new Float32Array(735),right:new Float32Array(735)};
 const chip={generateStereoView:()=>empty};
-const counts={psgWrites:0,skipped:0,dacBytes:0,files:files.length,tracks:0,ended:0,repeated:0,jumps:0,calls:0,loops:0,frames:0,fmKeyOns:0,voices:0};
+const counts={roundTrips:0,psgWrites:0,skipped:0,dacBytes:0,files:files.length,tracks:0,ended:0,repeated:0,jumps:0,calls:0,loops:0,frames:0,fmKeyOns:0,voices:0};
 for(const file of files) {
   try {
     const song=parseSonic1(await readFile(join(dir,file)));
     Object.assign(song,banks);
+    if(song.tracks.some(t=>t.label==='FM6')) delete song.dac;
+    const project=createProject(song);
+    project.selectTrack('Source');
+    const rebuilt=project.apply();
+    assert.ok(Buffer.from(rebuilt.bytes).equals(song.bytes),'Source mismatch');
+    const saved=await importProject(await readZipEntries(exportProject(project),crc32));
+    assert.ok(Buffer.from(saved.song.bytes).equals(song.bytes),'ZIP mismatch');
+    counts.roundTrips++;
     const before=counts.fmKeyOns;
     let clock;
-    clock=startClock(song,(reg,value)=>{
+    clock=startClock(saved.song,(reg,value)=>{
       if(reg===0x2a && clock?.frame) counts.dacBytes++;
       if(reg===0x28 && (value&240)) counts.fmKeyOns++;
       if(reg>=0xb0 && reg<=0xb2) counts.voices++;

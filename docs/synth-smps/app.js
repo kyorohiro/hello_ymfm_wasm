@@ -9,13 +9,13 @@ import {mountCode} from './code.js';
 import {mountKeyboard} from './keyboard.js';
 import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
 import {crc32} from '../vgm_analyzer/stored_zip.js';
-import {cursor, decode, flags, hex, noteName, parseSong, step} from './driver.js';
+import {cursor, decode, flags, hex, noteName, parseSonic1, parseSong, step} from './driver.js';
 import {advance,startClock} from './clock.js';
 import {readDAC,sampleId,musicCommand} from './dac.js';
 import {readPSG} from './psg.js';
 import {audition} from './audio.js';
 import {manifestPath,exportProject,importProject} from './project_zip.js';
-import {bindGuide,guide} from './guide.js';
+import {bindGuide,guide,sonic1Guide} from './guide.js';
 import {bindCompletion} from './completion.js';
 import {soundLinks,soundReferences} from './sound_links.js';
 import {createProject} from './project.js';
@@ -109,6 +109,14 @@ async function load() {
   const source = sources[songs.selectedIndex];
   byId('saveProject').title=source.collection?'Save all songs, shared tables, samples, SFX and drafts':'Save this song and its sounds';
   byId('songLabel').textContent=source.collection?'Song':'Project';
+  const sonic1=source.profile==='sonic1';
+  address.disabled=sonic1;
+  byId('effects').hidden=sonic1;
+  byId('addressTitle').textContent=sonic1?'SMP file offsets':'SM2 load address';
+  byId('addressHint').hidden=sonic1;
+  renderOpcodes(sonic1);
+  byId('download').textContent=sonic1?'Export SMP':'Export SM2';
+  byId('driverLabel').textContent=sonic1?'SMPS 68000 · Sonic 1 · Experimental':'SMPS Z80 Sequencer · Sonic 2 · Experimental';
   const value = address.value.trim();
   status.textContent = '';
   byId('tracks').replaceChildren();
@@ -120,7 +128,7 @@ async function load() {
     // ZIP reader accounts for expanded bytes cumulatively, including rereads.
     const bytes = await (source.pending ??= source.read());
     if (token !== revision) return;
-    song = parseSong(bytes, source.path, value ? parseInt(value,16) : undefined);
+    song = sonic1 ? parseSonic1(bytes) : parseSong(bytes, source.path, value ? parseInt(value,16) : undefined);
     if(source.project && song.base!==source.project.song.base) {
       // Address experiments are independent of the parsed collection.
       sources.push({path:source.path+' @ $'+value,read:()=>bytes,address:value,
@@ -273,7 +281,7 @@ function isMusic(path) {
 let clock, timer, player, paused=false, busy=false;
 const play=byId('play'), volume=byId('volume');
 const mix={fm:1,psg:1};
-mountSonic1Preview({volume,mix,pause});
+mountSonic1Preview({volume,mix,pause,addProject});
 let pendingWrites=false;
 function scheduleWrites() {
   if(pendingWrites || byId('chipPanel').hidden) return;
@@ -385,7 +393,7 @@ function renderClock() {
   oneUpButton.disabled=!player || paused || busy || cueSession===player;
   effects.sync(!!player && !paused && !busy,clock?.slots,clock?.oneUp,clock?.fadeFrames);
   byId('time').textContent = clock ? 'Frame '+clock.frame+' · Tick '+clock.ticks+
-    ' · Tempo $'+hex(clock.tempo)+' · Acc $'+hex(clock.accumulator)+
+    ' · Tempo $'+hex(clock.tempo)+(song.profile==='sonic1'?' · Countdown $':' · Acc $')+hex(clock.accumulator)+
     (clock.oneUp && !clock.ended ? ' · 1UP' : clock.fadeFrames ? ' · BGM fade-in' : clock.restore ? ' · Restore requested' : clock.ended ? ' · Halted' : '') : '';
   if (!clock) { tbody.replaceChildren(); return; }
   while(tbody.rows.length>clock.tracks.length) tbody.deleteRow(-1);
@@ -533,15 +541,21 @@ byId('toggleFiles').onclick=()=>{
   const hidden=byId('workspace').classList.toggle('compact');
   byId('toggleFiles').setAttribute('aria-pressed',String(!hidden));
 };
-for(const row of [['$00–7F','DURATION',1],['$80','REST','1–2'],['$81–DF','NOTE','1–2'],['$81–DF','DRUM','1–2'],
-  ...flags.map(([name,n],i)=>['$'+hex(i+224),name.replaceAll(' ','_'),n])]) {
-  const tr=byId('opcodes').insertRow();
-  for(const value of [...row,guide[row[1]]]) tr.insertCell().textContent=value;
+function renderOpcodes(sonic1) {
+  const commands=sonic1?sonic1Guide:guide;
+  byId('opcodes').replaceChildren();
+  for(const row of [['$00–7F','DURATION',1],['$80','REST','1–2'],['$81–DF','NOTE','1–2'],['$81–DF','DRUM','1–2'],
+    ...flags.map(([name,n],i)=>['$'+hex(i+224),name.replaceAll(' ','_'),n])]) {
+    if(sonic1 && row[0]==='$ED') row.splice(1,2,'CLEAR_PUSH',1);
+    if(sonic1 && row[0]==='$EE') row.splice(1,2,'STOP_SPECIAL_FM4',1);
+    const tr=byId('opcodes').insertRow();
+    for(const value of [...row,commands[row[1]]]) tr.insertCell().textContent=value;
+  }
 }
 let serial=0;
 function addProject(path,project) {
   const {base,bytes,psg,dac,initialTL}=project.song;
-  sources.push({path,address:hex(base,4),read:()=>bytes,psg,dac,initialTL,
+  sources.push({path,profile:project.song.profile,address:hex(base,4),read:()=>bytes,psg,dac,initialTL,
     projects:new Map([[base,project]])});
   list(sources.length-1);
 }
@@ -622,6 +636,7 @@ function openProject() {
     catch(error) { showError(new Error('Opened Hex. Source unavailable · '+error.message)); }
     source.projects.set(song.base,fresh);
   }
+  const sonic1=song.profile==='sonic1';
   const project=source.projects.get(song.base);
   project.effects??=source.effects;
   effects.bind(project.effects);
@@ -768,7 +783,7 @@ function openProject() {
       editor.value=file.draft;
       const listing=sequence && project.listing;
       byId('hint').hidden=!!listing;
-      bindCompletion(editor,byId('complete'),byId('suggestions'),listing?.label==='Source'?project.files:null);
+      bindCompletion(editor,byId('complete'),byId('suggestions'),listing?.label==='Source'?project.files:null,sonic1);
       const refresh=bindSoundLinks(editor,listing,buttons);
       back.hidden=sequence;
       back.textContent='← '+(project.listing?.label ?? 'Sequence');
@@ -818,7 +833,7 @@ function openProject() {
       }
       if((fm || psg || dac) && !project[hexMode]) {
         let draft;
-        try { draft=dac?drumDraft(file.draft,project.samples):(psg?envelopeDraft:voiceDraft)(file.draft); }
+        try { draft=dac?drumDraft(file.draft,project.samples,sonic1):psg?envelopeDraft(file.draft):voiceDraft(file.draft,sonic1); }
         catch(error) {
           project[hexMode]=true;
           select();
@@ -835,7 +850,7 @@ function openProject() {
         disposeEditor=dac
           ? mountDrum(panel,draft,onDraft,{key:parseInt(path.slice(4,6),16),samples:project.samples,volume,mix,showError})
           : psg?mountEnvelope(panel,draft,onDraft,{volume,mix,showError,periods:song.psg.periods})
-          : mountVoice(panel,draft,onDraft,{volume,mix,showError});
+          : mountVoice(panel,draft,onDraft,{volume,mix,showError,sonic1});
       }
     };
     button.onclick=()=>{
@@ -890,10 +905,10 @@ function openProject() {
   byId('apply').onclick=()=>apply(false);
   byId('listen').disabled=!song.voice;
   byId('listen').onclick=()=>apply(true);
-  byId('download').onclick=()=>download('edited.'+hex(song.base,4)+'.sm2',song.bytes);
+  byId('download').onclick=()=>download(sonic1?'edited.smp':'edited.'+hex(song.base,4)+'.sm2',song.bytes);
   byId('saveProject').onclick=()=>{
     try {
-      const name=source.path.split('/').pop().replace(/(\.smps\.zip|\.sm2)$/i,'');
+      const name=source.path.split('/').pop().replace(/(\.smps\.zip|\.sm2|\.smp)$/i,'');
       download((project.collection?'SMPS collection':name)+'.smps.zip',exportProject(project));
       status.textContent=project.collection?'Project ZIP · '+project.collection.songs.length+' songs with drafts':'Project ZIP prepared · includes drafts';
     } catch(error) { showError(error); }

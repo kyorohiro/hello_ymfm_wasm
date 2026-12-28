@@ -35,11 +35,17 @@ export const guide={
   FM_RR_WRITE:'Write $0F to YM2612 release registers $88 and $8C.'
 };
 
-export function lineGuide(line,source) {
+export const sonic1Guide={...guide,
+  TEMPO:'byte 0–255 · Reload the countdown. Skip one tick every N frames (0 means 256).',
+  CLEAR_PUSH:'Clear push flag. Decoded only in this music player.',
+  STOP_SPECIAL_FM4:'Stop the special FM4 track. SFX restoration is not modeled.'
+};
+
+export function lineGuide(line,source,commands=guide) {
   const code=line.split(';',1)[0].trim().toUpperCase();
   const [name]=(source?code.replace(/^[A-Z_]\w*:\s*/,''):code.replace(/^\$[A-F0-9]{4}\s+/,'')).split(/[\s,]/);
-  if(!Object.hasOwn(guide,name)) return '';
-  const hint=guide[name];
+  if(!Object.hasOwn(commands,name)) return '';
+  const hint=commands[name];
   return name+' · '+hint+(/^(CALL|LOOP|JUMP)$/.test(name)?(source?' Use a label.':' Use a $0000–$FFFF address.'):'');
 }
 
@@ -89,7 +95,7 @@ export function bindGuide(root,editor,listing,song,hint) {
     const pos=editor.selectionStart, text=editor.value;
     const end=text.indexOf('\n',pos);
     const help=root.querySelector('span');
-    const description=lineGuide(text.slice(text.lastIndexOf('\n',pos-1)+1,end<0?text.length:end),source)
+    const description=lineGuide(text.slice(text.lastIndexOf('\n',pos-1)+1,end<0?text.length:end),source,song.profile==='sonic1'?sonic1Guide:guide)
       || hint;
     if(help.textContent!==description) {
       help.title=help.textContent=description;

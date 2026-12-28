@@ -29,12 +29,14 @@ export function sonic1PSG(bytes) {
   return {sonic1:true,periods,envelopes};
 }
 
+export const sonic1Cycles=delay=>(301+26*(delay-1))/2;
+export const sonic1Drums=[129,130,131,136,137,138,139];
 export function sonic1DAC(samples) {
   const deltas=Uint8Array.from({length:16},(_,i)=>i===0?0:i<=8?2**(i-1):-(2**(i-9)));
   const bank=new Map();
   function add(event,id,delay,pcm) {
     // DAC.ini lists cycles per pair of decoded nibbles.
-    bank.set(event,{id,delay,pcm,cycles:(301+26*(delay-1))/2});
+    bank.set(event,{id,delay,pcm,cycles:sonic1Cycles(delay)});
   }
   for(const [i,size] of [850,1904,4118].entries()) {
     const id=129+i;

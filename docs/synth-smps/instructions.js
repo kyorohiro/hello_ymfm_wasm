@@ -51,7 +51,20 @@ function noteCode(token) {
   throw Error('Expected a note from C0 to A#7 (C4, F#4, Bb3) or $81–$DF.');
 }
 
-export function encode(command,args,label) {
+// Header pointers are offsets, but 68000 branches count from the low byte.
+export function branchBytes(song,index,target) {
+  if(song?.profile!=='sonic1') return [target&255,target>>8];
+  const delta=target-(index+1);
+  if(delta < -32768 || delta > 32767) throw Error('Branch exceeds signed 16-bit range.');
+  return [(delta>>8)&255,delta&255];
+}
+
+export function encode(command,args,label,song,pc) {
+  if(song?.profile==='sonic1') {
+    if(!args.length && command==='CLEAR_PUSH') return [0xed];
+    if(!args.length && command==='STOP_SPECIAL_FM4') return [0xee];
+    if(['UNUSED_ED','UNUSED_EE'].includes(command)) throw Error('Invalid Sonic 1 command.');
+  }
   const index=names.indexOf(command);
   if(index>=0) {
     const op=224+index;
@@ -59,7 +72,10 @@ export function encode(command,args,label) {
     if(args.length!==flags[index][1]-1-Number(branch)) throw Error('Wrong operand count for '+command);
     const target=branch ? number(args.pop(),65535) : null;
     const bytes=[op,...args.map(x=>number(x))];
-    if(branch) bytes.push(target&255,target>>8);
+    if(branch) {
+      // Source labels are patched after layout. Fixed-address rows resolve now.
+      bytes.push(...(pc==null ? [target&255,target>>8] : branchBytes(song,pc+bytes.length,target)));
+    }
     return bytes;
   }
   if(command==='DURATION' && args.length===1) return [number(args[0],127)];
@@ -101,7 +117,7 @@ export function instructionView(song,label,length) {
         const [pc,command,...args]=code.toUpperCase().split(/\s*,\s*|\s+/);
         const row=rows[index++];
         if(!row || pc!==address(row.pc)) throw Error('Keep the original addresses and order.');
-        const data=encode(command,args,label);
+        const data=encode(command,args,label,song,row.pc);
         if(data.length!==row.raw.length) throw Error('Keep '+row.raw.length+' bytes at '+pc+'.');
         bytes.set(data,row.pc-song.base);
       } catch(error) { throw Error('Line '+(line+1)+' · '+error.message); }

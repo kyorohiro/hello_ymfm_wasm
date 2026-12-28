@@ -1,9 +1,9 @@
 # Tetorica MD Sound Driver Synth — SMPS Edition
 
-Experimental SMPS Z80 sequencer for **Sonic 2 final** music data.
+Experimental SMPS sequencer for **Sonic 2 final** (Z80) and **Sonic 1 retail** (68000).
 Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 
-## Sonic 1 · experimental read-only preview
+## Sonic 1 · preview and edit one song
 
 Choose **☰ → Import → Sonic 1 · Folder (FM, PSG, DAC)…**. Select the
 retail directory containing the .smp files directly, not its parent.
@@ -14,7 +14,15 @@ Nested prototype songs are ignored. No game files are bundled.
 For standalone files use **Sonic 1 · FM preview…**. Choose a song and
 press **Play**. Pause to inspect each track's last command and voice,
 envelope or drum ID. Changing songs stops playback. Close to return to
-the unchanged Sonic 2 project. Editing, effects and export are Sonic 2 only.
+your previous project.
+
+Choose **Edit as Project** to work on a separate copy of the selected song.
+Use Source to insert instructions, Header to change tempo and transpose,
+or select a voice, envelope or drum in Files and choose **Apply & play**.
+**Save Project ZIP** keeps edits, drafts and loaded banks together. Reopen
+with **Open .sm2 / ZIP / driver…**. **Export SMP** contains the applied
+sequence and FM voices only. Use the original banks for unmodified
+PSG and DAC data. Effects and multi-song projects remain Sonic 2 only.
 Playback uses nominal 60 Hz timing. Out-of-range PSG pitches are muted
 and counted. See [playback notes](SOURCES.md#sonic-1-psg-and-dac).
 

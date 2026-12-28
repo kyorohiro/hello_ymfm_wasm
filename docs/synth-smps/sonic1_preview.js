@@ -3,8 +3,8 @@ import {parseSonic1,hex} from './driver.js';
 import {sonic1Banks} from './sonic1_banks.js';
 import {audition} from './audio.js';
 
-// Keep read-only 68k data out of the Z80 project and its absolute-address writer.
-export function mountSonic1Preview({volume,mix,pause}) {
+import {createProject} from './project.js';
+export function mountSonic1Preview({volume,mix,pause,addProject}) {
   const get=id=>document.getElementById(id);
   const dialog=get('s1Preview'), files=get('s1Files'), list=get('s1Songs');
   const play=get('s1Play'), toggle=get('s1Pause'), stop=get('s1Stop'), status=get('s1Status');
@@ -20,6 +20,7 @@ export function mountSonic1Preview({volume,mix,pause}) {
     get('s1Tracks').textContent='';
   }
   get('openSonic1').onclick=()=>files.click();
+  const edit=get('s1Edit');
   const folder=get('s1Folder');
   get('openSonic1Folder').onclick=()=>folder.click();
   files.onchange=folder.onchange=async({target})=>{
@@ -31,6 +32,7 @@ export function mountSonic1Preview({volume,mix,pause}) {
     pause();
     list.replaceChildren();
     reset('Loading…');
+    edit.disabled=true;
     const token=session={};
     play.disabled=true;
     get('s1Banks').textContent='Read-only preview';
@@ -43,6 +45,7 @@ export function mountSonic1Preview({volume,mix,pause}) {
       if(session!==token) return;
       banks=loaded;
       get('s1Banks').textContent='Read-only · FM'+(banks.psg?' + PSG':'')+(banks.dac?' + DAC':'');
+      edit.disabled=false;
       list.replaceChildren(...selection.map(file=>new Option(file.name)));
       reset();
     } catch(error) { if(session===token) status.textContent=error.message; }
@@ -50,7 +53,7 @@ export function mountSonic1Preview({volume,mix,pause}) {
   list.onchange=()=>reset();
   dialog.onclose=()=>{ if(dialog.open) return; reset(); banks={}; selection=[]; list.replaceChildren(); };
   stop.onclick=()=>reset('Stopped');
-  play.onclick=async()=>{
+  async function open(editing) {
     const file=selection[list.selectedIndex];
     const active=session={};
     play.disabled=true;
@@ -63,6 +66,16 @@ export function mountSonic1Preview({volume,mix,pause}) {
       const song=Object.assign(parseSonic1(bytes),banks);
       if(!song.voice || !song.tracks.some(t=>t.label.startsWith('FM')))
         throw Error('No local FM bank or FM tracks.');
+      if(editing) {
+        if(song.tracks.some(t=>t.label==='FM6')) delete song.dac;
+        if((bytes.length-song.voice)%25>1 || bytes.length-song.voice<25)
+          throw Error('Cannot separate this FM bank. Use Play to preview.');
+        const project=createProject(song);
+        project.selectTrack('Source');
+        dialog.close();
+        addProject(file.name,project);
+        return;
+      }
       active.audio=audition(song,volume.value/100,state=>{
         if(active!==session) return;
         status.textContent='Playing · Frame '+state.frame+' · Tempo $'+hex(state.tempo)+' · Countdown '+state.accumulator;
@@ -77,7 +90,9 @@ export function mountSonic1Preview({volume,mix,pause}) {
       await active.audio.start();
       if(active===session) toggle.disabled=false;
     } catch(error) { if(active===session) reset(error.message); }
-  };
+  }
+  play.onclick=()=>open(false);
+  edit.onclick=()=>{ reset(); open(true); };
   toggle.onclick=async()=>{
     const active=session;
     toggle.disabled=true;
