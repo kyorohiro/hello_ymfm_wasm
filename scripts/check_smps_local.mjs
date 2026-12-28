@@ -11,6 +11,7 @@ import {SegaPSG} from '../docs/js/segapsg.js';
 import moduleFactory from '../docs/generated/segapsg_wasm.js';
 import {readDAC,sampleId} from '../docs/synth-smps/dac.js';
 import {readPSG} from '../docs/synth-smps/psg.js';
+import {createProject} from '../docs/synth-smps/project.js';
 import {startClock} from '../docs/synth-smps/clock.js';
 
 const root = process.argv[2];
@@ -22,7 +23,7 @@ const chip=await createYm2612(factory,{wasmBinary:await readFile(new URL('../doc
 const driver=await readFile(join(root,'Z80Drv_0925_Final.bin')).catch(e=>{
   if(e.code!=='ENOENT') throw e;
 });
-const bank=driver && readPSG(driver);
+const bank=driver && readPSG(new Uint8Array(driver));
 const raw=new Map();
 if(driver) {
   const dir=join(root,'DAC');
@@ -39,7 +40,7 @@ const bases = new Map(), flags = new Set();
 for (const [index,name] of files.entries()) {
   try {
     const bytes = new Uint8Array(await readFile(join(root,name)));
-    const song = parseSong(bytes,name);
+    let song = parseSong(bytes,name);
     const {base,voice}=song;
     const voiceBytes = base+bytes.length-voice;
     assert.ok(voiceBytes>=0 && voiceBytes%25===0,'Inconsistent voice table extent');
@@ -68,6 +69,16 @@ for (const [index,name] of files.entries()) {
     chip.reset();
     song.initialTL=driver?.slice(0,4); song.psg=bank;
     song.dac=dac;
+    const project=createProject(song);
+    assert.equal([...project.files.keys()].filter(path=>path.startsWith('fm/')).length,voiceBytes/25);
+    for(const path of project.files.keys()) {
+      project.selected=path;
+      project.apply();
+    }
+    assert.ok(Buffer.from(project.song.bytes).equals(bytes),'SM2 edit round trip changed bytes');
+    assert.deepEqual(project.song.psg,bank);
+    assert.deepEqual(project.song.dac,dac);
+    song=project.song;
     const before=dacWrites;
     psg?.reset();
     const clock=startClock(song,(...args)=>{ if(args[0]===0x2a) dacWrites++; else writes++; chip.writeRegister(...args); },psg ? x=>{psgWrites++;psg.write(x);} : null);

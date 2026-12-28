@@ -33,11 +33,16 @@ a{color:#84d7cc}
 #clock td{min-width:6ch}
 #clock tr.changed{background:#294748}
 #time{font:14px monospace;color:#ffc079}
+#workspace{display:grid;grid-template-columns:180px minmax(0,1fr);gap:14px}
+#files{display:grid;gap:4px;margin-top:6px;max-height:50vh;overflow:auto}
+#files button{text-align:left;font:14px monospace}
+#editor{display:block;width:100%;height:42vh;background:#101820;color:#eef5ff;font:15px/1.65 monospace;padding:10px;border:1px solid #576979;border-radius:6px}
+@media(max-width:640px){#workspace{grid-template-columns:minmax(0,1fr)}#files{max-height:118px}}
 </style>
 <main>
 <header><h1>Tetorica <strong>MD</strong> Sound Driver Synth</h1>SMPS Z80 · Sonic 2 · Experimental</header>
 <div class="line">
-<button id="open">Open .sm2 / ZIP…</button><input id="file" type="file" accept=".sm2,.zip,.bin" multiple hidden>
+<button id="newProject">New project</button><button id="open">Open .sm2 / ZIP…</button><input id="file" type="file" accept=".sm2,.zip,.bin" multiple hidden>
 <button id="folder">Open folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
 <select id="songs" aria-label="Music file"></select>
 <label>Base $ <input id="address" size="5" maxlength="4" placeholder="Auto" autocomplete="off"></label>
@@ -45,7 +50,16 @@ a{color:#84d7cc}
 </div>
 <p id="status" role="alert"></p>
 <p id="header"></p>
-<nav aria-label="View"><button id="inspect" aria-pressed="true">Instructions</button><button id="monitor" aria-pressed="false">Track monitor</button></nav>
+<nav aria-label="View"><button id="inspect" aria-pressed="true">Instructions</button><button id="monitor" aria-pressed="false">Track monitor</button><button id="project" aria-pressed="false">Project</button></nav>
+<div id="projectPanel" hidden>
+<section id="workspace" hidden>
+<aside><strong>Files</strong><div id="files"></div></aside>
+<div>
+<div class="line"><strong id="path"></strong><button id="apply">Apply</button><button id="listen">Apply &amp; play</button><button id="revert">Discard draft</button><button id="download">Export SM2</button></div>
+<p id="hint"></p>
+<textarea id="editor" aria-labelledby="path" wrap="off" spellcheck="false" maxlength="400000"></textarea>
+<p>Hex bytes · Use ; for comments. Export includes applied sequence and FM edits only. PSG and DAC edits last for this session.</p>
+</div></section></div>
 <div id="inspection">
 <nav id="tracks" aria-label="Track"></nav>
 <section>

@@ -6,7 +6,8 @@ import {advance,startClock} from './clock.js';
 import {readDAC,sampleId} from './dac.js';
 import {readPSG} from './psg.js';
 import {audition} from './audio.js';
-import {probe} from './demo.js';
+import {createProject} from './project.js';
+import {probe,fmProbe} from './demo.js';
 
 const byId = id => document.getElementById(id);
 const songs = byId('songs'), address = byId('address'), status = byId('status');
@@ -71,6 +72,7 @@ byId('step').onclick = () => {
 async function load() {
   pause();
   clock = null;
+  byId('workspace').hidden=true;
   renderClock();
   const token = ++revision;
   const source = sources[songs.selectedIndex];
@@ -90,19 +92,28 @@ async function load() {
     song.initialTL=source.initialTL;
     source.dacInfo ??= '';
     song.dac=song.tracks.some(t=>t.label==='FM6') ? null : source.dac;
-    byId('header').textContent = 'Base $'+hex(song.base,4)+' ('+song.origin+') · Divider '+song.divider+
-      ' · Tempo $'+hex(song.tempo)+' · Voice pointer $'+hex(song.voice,4)+(song.psg?' · PSG bank loaded':'')+
-      (song.dac?' · DAC bank loaded':song.tracks.some(t=>t.label==='FM6')?' · FM6 replaces DAC':source.dacInfo);
-    for (const t of song.tracks) {
-      const button = document.createElement('button');
-      button.textContent = t.label;
-      button.onclick = () => selectTrack(t);
-      byId('tracks').append(button);
-    }
-    resetClock();
-    byId('reset').disabled = false;
-    selectTrack(song.tracks.find(t=>t.label==='FM1') ?? song.tracks[0]);
+    const existing=source.projects?.get(song.base);
+    if(existing) song=existing.song;
+    source.address=value;
+    displaySong();
   } catch (error) { if (token === revision) showError(error); }
+}
+function displaySong() {
+  byId('tracks').replaceChildren();
+  const source=sources[songs.selectedIndex];
+  byId('header').textContent = 'Base $'+hex(song.base,4)+' ('+song.origin+') · Divider '+song.divider+
+    ' · Tempo $'+hex(song.tempo)+' · Voice pointer $'+hex(song.voice,4)+(song.psg?' · PSG bank loaded':'')+
+    (song.dac?' · DAC bank loaded':song.tracks.some(t=>t.label==='FM6')?' · FM6 replaces DAC':source.dacInfo);
+  for (const t of song.tracks) {
+    const button = document.createElement('button');
+    button.textContent = t.label;
+    button.onclick = () => selectTrack(t);
+    byId('tracks').append(button);
+  }
+  resetClock();
+  byId('reset').disabled = false;
+  selectTrack(song.tracks.find(t=>t.label==='FM1') ?? song.tracks[0]);
+  if(!byId('projectPanel').hidden) openProject();
 }
 function list(index) {
   songs.replaceChildren(...sources.map(s=>new Option(s.path)));
@@ -152,12 +163,13 @@ byId('directory').onchange = byId('file').onchange = async e => {
     const dac=driverBytes && samples.size===7 ? readDAC(driverBytes,samples) : null;
     const dacInfo=driverBytes ? ' · DAC files '+samples.size+'/7' : ' · FM only';
     for(const entry of entries) Object.assign(entry,{psg,dac,dacInfo,initialTL:driverBytes?.slice(0,4)});
+    if(sources.slice(1).some(s=>s.modified) && !confirm('Replace all imported and new projects, including edits?')) return;
     sources.splice(1,Infinity,...entries);
     list(1);
   } catch (error) { showError(error); }
   finally { byId('open').disabled = byId('folder').disabled = false; }
 };
-songs.onchange = () => { address.value = ''; load(); };
+songs.onchange = () => { address.value = sources[songs.selectedIndex].address ?? ''; load(); };
 byId('load').onclick = load;
 
 // Accept a full rip tree, a game folder, or an independent folder of probes.
@@ -266,12 +278,76 @@ byId('run').onclick = () => {
 };
 byId('frame').onclick = () => { pause(); frame(); };
 byId('restart').onclick = resetClock;
-for (const id of ['monitor','inspect']) byId(id).onclick = () => {
+const views={monitor:'clock',inspect:'inspection',project:'projectPanel'};
+for(const id of Object.keys(views)) byId(id).onclick=()=>{
   pause();
-  const monitor = id === 'monitor';
-  byId('inspection').hidden = monitor;
-  byId('clock').hidden = !monitor;
-  byId('inspect').setAttribute('aria-pressed',String(!monitor));
-  byId('monitor').setAttribute('aria-pressed',String(monitor));
+  for(const [tab,panel] of Object.entries(views)) {
+    byId(panel).hidden=id!==tab;
+    byId(tab).setAttribute('aria-pressed',String(id===tab));
+  }
+  if(id==='project' && clock) openProject();
 };
+let serial=0;
+byId('newProject').onclick=()=>{
+  sources.push({path:'Tone '+(++serial)+'.0000.sm2',read:()=>fmProbe()});
+  list(sources.length-1);
+  byId('project').click();
+};
+function openProject() {
+  const source=sources[songs.selectedIndex];
+  source.projects ??= new Map();
+  if(!source.projects.has(song.base)) source.projects.set(song.base,createProject(song));
+  const project=source.projects.get(song.base);
+  const editor=byId('editor'), files=byId('files');
+  byId('workspace').hidden=false;
+  files.replaceChildren();
+  for(const [path,file] of project.files) {
+    const button=document.createElement('button');
+    function mark() {
+      button.textContent=path+(file.draft===file.text?'':' *');
+    }
+    mark();
+    files.append(button);
+    const select=()=>{
+      files.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+      button.setAttribute('aria-pressed','true');
+      project.selected=path;
+      byId('path').textContent=path;
+      byId('hint').textContent=file.hint;
+      editor.value=file.draft;
+      editor.oninput=()=>{
+        file.draft=editor.value;
+        source.modified=true;
+        mark();
+      };
+      byId('revert').onclick=()=>{
+        editor.value=file.draft=file.text;
+        status.textContent='';
+        mark();
+      };
+    };
+    button.onclick=()=>{ status.textContent=''; select(); };
+    if(project.selected===path) select();
+  }
+  const apply=listen=>{
+    try {
+      song=project.apply();
+      displaySong();
+      if(listen) {
+        byId('monitor').click();
+        play.click();
+      } else status.textContent='Applied '+project.selected;
+    } catch(error) { showError(error); }
+  };
+  byId('apply').onclick=()=>apply(false);
+  byId('listen').disabled=!song.voice;
+  byId('listen').onclick=()=>apply(true);
+  byId('download').onclick=()=>{
+    const link=document.createElement('a');
+    link.download='edited.'+hex(song.base,4)+'.sm2';
+    link.href=URL.createObjectURL(new Blob([song.bytes]));
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  };
+}
 list(0);

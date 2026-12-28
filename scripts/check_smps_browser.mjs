@@ -86,6 +86,27 @@ for (const engine of [chromium,webkit]) {
         assert.equal(await page.textContent('#status'),'');
       }
     }
+    await page.click('#newProject');
+    await page.click('#files button:has-text("fm/00.hex")');
+    const voice=await page.inputValue('#editor');
+    await page.fill('#editor','XX');
+    await page.click('#apply');
+    assert.match(await page.textContent('#status'),/Line 1/);
+    await page.click('#revert');
+    assert.equal(await page.inputValue('#editor'),voice);
+    const edited=voice.replace(/^07/,'06');
+    assert.notEqual(edited,voice);
+    await page.fill('#editor',edited);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    await page.click('#listen');
+    await page.waitForSelector('#play:has-text("Pause")');
+    await page.click('#restart');
+    assert.equal(await page.locator('#tracks button').count(),2);
+    const index=await page.evaluate(()=>document.querySelector('#songs').selectedIndex);
+    await page.selectOption('#songs',{index:0});
+    await page.selectOption('#songs',{index});
+    await page.click('#project');
+    assert.equal(await page.inputValue('#editor'),edited);
     assert.deepEqual(errors,[]);
     console.log(engine.name(),'passed');
   } finally { await browser.close(); }

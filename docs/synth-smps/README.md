@@ -5,10 +5,41 @@ Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 The bundled synthetic probe demonstrates MOD → CALL → NOTE → RETURN → LOOP
 twice, then END. It contains no game data. This probe has no FM bank and is silent.
 
+## Edit a project
+
+Open **Project** after loading a song, or select **New project** for a single
+synthetic FM tone. Select a file, change space-separated hexadecimal bytes
+and use **Apply** for inspection or **Apply & play** to restart in Track monitor.
+A star marks a draft. Apply affects only the selected file. Discard draft
+returns to its last applied text. Comments following a semicolon are ignored.
+
+- `sequence.hex` contains the header and shared track data. Row comments give
+  Z80 addresses. Preserve the byte count, voice pointer and track counts.
+  Absolute jumps and calls are not relocated. The editor checks header and
+  track starts. Invalid instructions may still fail during execution.
+- `fm/00.hex` and subsequent hexadecimal IDs map to 25-byte VOICE records.
+  Splitting requires a bank after all track starts aligned to 25-byte records
+  through EOF. Otherwise the complete SM2 stays in the sequence file.
+- `psg/01.hex` and up hold attenuation deltas from the optional driver.
+  The final hold marker is implicit.
+- `dac/81.hex` and up map a drum to a loaded sample ID and delay byte.
+  These files require the DAC bank and are omitted for FM6 playback.
+
+Each song and base address has its own in-memory edits. Switching songs
+preserves drafts. Opening a new import or closing the page discards them.
+**Export SM2** writes applied sequence and FM bytes with the base in the
+filename. PSG and DAC belong to the driver and require separate project
+storage. Original files on disk are untouched.
+
+The local check in `scripts/check_smps_local.mjs` reapplies every file and
+compares SM2 bytes and both banks before rendering. All 31 local entries
+passed across 277 tracks and 173,258 frames. See [source notes](SOURCES.md)
+for the profile and observations behind the file layout.
+
 ## Inspect a track
 
 1. Open one or more local uncompressed .sm2 files, or a ZIP with those files.
-   A ZIP can contain folders. Only SM2 entries are read. Select up to 512 files
+   A ZIP can contain folders. Optional driver and DAC files are also read. Select up to 512 files
    and 16 MiB of input. The shared ZIP reader also limits expanded size per ZIP.
    No game data is uploaded or persisted.
 2. Check Base. A name ending in .ABCD.sm2 supplies hexadecimal address ABCD.
