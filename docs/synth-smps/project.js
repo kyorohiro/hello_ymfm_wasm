@@ -20,6 +20,12 @@ export function checkEnvelope(data) {
   return data;
 }
 
+export function dacAssignment(samples,data) {
+  const [id,delay]=data;
+  if(data.length!==2 || !samples.has(id) || !delay) throw Error('Enter a loaded sample ID and a nonzero delay.');
+  return {id,delay,pcm:samples.get(id)};
+}
+
 function sequenceText(bytes,base) {
   const lines=[];
   for(let i=0;i<bytes.length;i+=16)
@@ -77,10 +83,8 @@ export function createProject(original, samplePool) {
     for(const [key,sample] of original.dac) {
       const text=format([sample.id,sample.delay]);
       files.set('dac/'+hex(key)+'.hex',{text,draft:text,hint:'Sample ID ('+format(samples.keys())+') and delay ($01–$FF)',update(song,data) {
-        const [id,delay]=data;
-        if(data.length!==2 || !samples.has(id) || !delay) throw Error('Enter a loaded sample ID and a nonzero delay.');
         const dac=new Map(song.dac);
-        dac.set(key,{id,delay,pcm:samples.get(id)});
+        dac.set(key,dacAssignment(samples,data));
         return {...song,dac};
       }});
     }

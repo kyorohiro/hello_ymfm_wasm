@@ -31,6 +31,9 @@
   selection, envelope key edits, Hex switching and discard.
   PSG Envelope and Hex share edits. Tested drag, insert/delete, preview
   and playback in Chromium and WebKit. All 421 local steps round-trip.
+  DAC Sample and Hex share mappings. Added waveform, solo audition,
+  delay editing and new projects from driver plus samples. Checked 17
+  drums against their decoded bytes and stereo output in YM2612 WASM.
   Track removal and editing header parameters in Source remain future work.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

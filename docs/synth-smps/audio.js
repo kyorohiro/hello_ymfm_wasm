@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createYm2612} from '../js/ym2612.js';
 import {SegaPSG} from '../js/segapsg.js';
-import {renderDAC} from './dac.js';
+import {initDAC,triggerDAC,renderDAC} from './dac.js';
 import {advance,startClock} from './clock.js';
 
 export function renderFrame(clock,chip,psg) {
@@ -20,8 +20,22 @@ export function renderFrame(clock,chip,psg) {
   return {left:out.left.subarray(0,n),right:out.right.subarray(0,n),tone:tone?.left.subarray(0,n)};
 }
 
+// Direct drum audition uses the same YM2612 writes without music IRQ pauses.
+export function startDrum(key,sample,write) {
+  const dac=initDAC({tracks:[{label:'DAC'}],dac:new Map([[key,sample]])},write);
+  triggerDAC(dac,key);
+  return {dac,ended:false};
+}
+
+export function renderDrum(clock,chip) {
+  const rate=chip.sampleRate();
+  const out=renderDAC(clock.dac,chip,Math.round(rate/60),rate);
+  clock.ended=!clock.dac.active;
+  return out;
+}
+
 // One context per audition. Suspension freezes both queued PCM and monitor time.
-export function audition(song,volume,display,finish) {
+export function audition(song,volume,display,finish,drum=null) {
   const ctx=new AudioContext();
   const gain=ctx.createGain();
   gain.gain.value=volume;
@@ -46,7 +60,7 @@ export function audition(song,volume,display,finish) {
       if(clock.ended && now>=next) return finish();
       next=Math.max(next,now+0.005);
       while(!clock.ended && next<now+0.12) {
-        const {left,right}=renderFrame(clock,chip,psg);
+        const {left,right}=drum?renderDrum(clock,chip):renderFrame(clock,chip,psg);
         const buffer=ctx.createBuffer(2,left.length,chip.sampleRate());
         buffer.copyToChannel(left,0);
         buffer.copyToChannel(right,1);
@@ -54,6 +68,10 @@ export function audition(song,volume,display,finish) {
         source.buffer=buffer;
         source.connect(gain);
         source.start(next);
+        if(drum) {
+          next+=buffer.duration;
+          continue;
+        }
         // Only retain the monitor fields, never the mutable driver or WASM views.
         const tracks=clock.tracks.map(t=>({
           label:t.label,pc:t.pc,last:t.last,lastFrame:t.lastFrame,stopped:t.stopped,
@@ -73,14 +91,16 @@ export function audition(song,volume,display,finish) {
     chip=await createYm2612(module.default);
     if(closed) { chip.dispose(); return; }
     chip.reset();
-    if(song.psg) {
+    if(!drum && song.psg) {
       const {default:moduleFactory}=await import('../generated/segapsg_wasm.js');
       if(closed) return;
       psg=await SegaPSG.create({moduleFactory,sampleRate:chip.sampleRate()});
       if(closed) { psg.dispose(); return; }
       psg.reset();
     }
-    clock=startClock(song,(...args)=>chip.writeRegister(...args),psg ? value=>psg.write(value) : null);
+    const write=(...args)=>chip.writeRegister(...args);
+    clock=drum ? startDrum(drum.key,drum.sample,write)
+      : startClock(song,write,psg ? value=>psg.write(value) : null);
     timer=setInterval(pump,16);
     pump();
   }

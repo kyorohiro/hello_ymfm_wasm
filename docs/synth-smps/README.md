@@ -65,6 +65,29 @@ to keep edited envelopes. An SM2 export only carries references to them.
   which steps actually play. The implicit $80 terminator ends level writes
   and leaves the previous attenuation in place. An empty list writes nothing.
 
+### Map and audition a DAC drum
+
+Open your own final driver with all seven files `DAC_81.bin` through
+`DAC_87.bin`. Include SM2 files to edit their mappings, or omit the
+music to start a new project. A song using FM6 has no DAC editor.
+
+Choose **Project → dac/81.hex → Sample**. The file number identifies
+the `DRUM $81` event. **Sample ID** selects one of the seven decoded
+sounds. The 17 drum events can reuse sounds with different speeds.
+The waveform shows unsigned 8-bit PCM. Changing Delay changes duration
+and pitch together and leaves the decoded sample intact.
+
+**Play sample** auditions the draft through YM2612 using the monitor
+volume. Drag Delay during playback to change the speed of upcoming
+audio. Lower values are faster. The rate and duration are nominal
+because the solo preview skips music interrupts. **Hex** shares the
+same draft, with the sample ID first and the delay byte second.
+
+Use **Apply** to update the mapping for that drum in this song.
+To hear it in a new project, insert `DRUM $81, 96` before the DAC
+track's END and choose **Apply & play**. Save **Project ZIP** to keep
+mappings and samples. SM2 stores the drum events only.
+
 ### Add tracks and FM voices
 
 In **Source**, select **+ FM2** or **+ PSG1** to append the next channel.

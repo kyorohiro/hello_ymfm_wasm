@@ -79,6 +79,30 @@ for (const engine of [chromium,webkit]) {
       await page.waitForFunction(()=>document.querySelector('#clock tbody tr:first-child td:nth-child(4)')?.textContent.startsWith('$') || document.querySelector('#status').textContent);
       assert.equal(await page.textContent('#status'),'');
       await page.click('#restart');
+      await page.click('#project');
+      await page.click('#files button:text-is("dac/81.hex")');
+      await page.waitForSelector('#dacPanel');
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+      assert.equal(await page.locator('#dacPanel option').count(),7);
+      const mapping=await page.inputValue('#editor');
+      await page.selectOption('#dacPanel select','130');
+      await page.press('#dacDelay','End');
+      assert.match(await page.textContent('#dacPanel [data-delay-value]'),/255/);
+      await page.click('#dacPanel [data-preview]');
+      await page.waitForSelector('#dacPanel [data-preview]:has-text("Playing")');
+      await page.click('#dacPanel [data-faster]');
+      await page.click('#dacPanel [data-stop]');
+      assert.ok(await page.isDisabled('#dacPanel [data-stop]'));
+      await page.click('#sequenceModes button:text-is("Hex")');
+      assert.equal(await page.inputValue('#editor'),'82 FE');
+      await page.click('#revert');
+      assert.equal(await page.inputValue('#editor'),mapping);
+      await page.click('#sequenceModes button:text-is("Sample")');
+      await page.press('#dacDelay','Home');
+      await page.click('#dacPanel [data-preview]');
+      await page.waitForSelector('#dacPanel [data-preview]:enabled');
+      assert.equal(await page.textContent('#status'),'');
+      await page.click('#monitor');
       for (let i=1;i<=31;i++) {
         await page.selectOption('#songs',{index:i});
         await page.click('#frame');
@@ -211,6 +235,19 @@ for (const engine of [chromium,webkit]) {
       await page.waitForSelector('#play:has-text("Pause")');
       await page.waitForFunction(()=>document.querySelector('#clock tbody tr:last-child td:nth-child(5)')?.textContent==='On');
       assert.equal(await page.textContent('#clock tbody tr:last-child td:nth-child(6)'),'12');
+      await page.click('#restart');
+      await page.setInputFiles('#file',[process.argv[2]+'/Z80Drv_0925_Final.bin',
+        ...Array.from({length:7},(_,i)=>process.argv[2]+'/DAC/DAC_8'+(i+1)+'.bin')]);
+      await page.waitForSelector('#header:has-text("DAC bank loaded")');
+      await page.click('#files button:text-is("dac/81.hex")');
+      await page.selectOption('#dacPanel select','130');
+      await page.press('#dacDelay','End');
+      await page.click('#apply');
+      await page.click('#files button:text-is("sequence.hex")');
+      const tone=await page.inputValue('#editor');
+      await page.fill('#editor',tone.replace('DAC:', 'DAC: DRUM $81, 96'));
+      await page.click('#listen');
+      await page.waitForFunction(()=>document.querySelector('#clock tbody tr:first-child td:nth-child(4)')?.textContent==='$81');
       await page.click('#restart');
     }
     assert.deepEqual(errors,[]);

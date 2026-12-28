@@ -65,6 +65,11 @@ a{color:#84d7cc}
 #psgPanel svg{width:100%;height:180px;background:#101820;touch-action:none;cursor:ns-resize;overflow:visible}
 #psgPanel [data-info]{font:14px monospace;color:#81dacb}
 #psgPanel [data-error]{color:#ffc079}
+#dacPanel canvas{display:block;width:100%;height:160px;background:#101820;border-radius:6px;margin:12px 0}
+#dacPanel select{min-width:5em}
+#dacPanel input{flex:1;min-width:80px;accent-color:#81dacb}
+#dacPanel output{font:14px monospace;color:#81dacb}
+#dacPanel [data-delay-value]{min-width:10ch}
 </style>
 <main>
 <header><h1>Tetorica <strong>MD</strong> Sound Driver Synth</h1>SMPS Z80 · Sonic 2 · Experimental</header>
@@ -85,6 +90,22 @@ a{color:#84d7cc}
 <div class="line"><strong id="path"></strong><button id="apply">Apply</button><button id="listen">Apply &amp; play</button><button id="revert">Discard draft</button><button id="saveProject">Save Project ZIP</button><button id="download">Export SM2</button></div>
 <div class="line" id="sequenceModes" aria-label="Sequence view" style="margin-top:8px"></div>
 <p id="hint"></p>
+<div id="dacPanel" hidden>
+<div class="line">
+<label>Sample ID <select data-sample></select></label>
+<button data-preview>Play sample</button><button data-stop>Stop</button>
+<output data-rate></output>
+</div>
+<canvas data-wave width="1024" height="160" aria-label="Decoded unsigned 8-bit DAC waveform"></canvas>
+<div class="line">
+<label for="dacDelay">Delay</label>
+<output data-delay-value for="dacDelay"></output>
+<button data-faster aria-label="Decrease delay">−</button>
+<input id="dacDelay" data-delay type="range" min="1" max="255">
+<button data-slower aria-label="Increase delay">+</button>
+</div>
+<p>Lower delay plays faster. Rate and duration assume uninterrupted DAC writes. Sequence updates can slow playback.</p>
+</div>
 <div id="psgPanel" hidden>
 <div class="line">
 <label>Preview base <input data-base type="number" min="0" max="255"></label>

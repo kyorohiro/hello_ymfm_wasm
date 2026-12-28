@@ -258,3 +258,19 @@ the entire parsed envelope after each restoration. All 421 checks passed.
 One envelope includes a delta of 16, so editing must preserve values beyond
 the visible attenuation range. [Synthetic tests](psg_editor.test.mjs) cover
 byte wrap, clipping, hold and the resulting PSG writes.
+
+## DAC sample editor
+
+See the DAC research above. [Sample view](dac_editor.js) uses the same
+[dacCycles](dac.js) interval as playback. Nominal rate is 3,579,545 divided
+by the cycle count. [Solo audition](audio.js) calls initDAC, triggerDAC
+and renderDAC without the music update. It omits estimated IRQ pauses.
+The waveform depicts decoded PCM before chip output or volume scaling.
+
+Local check · Read the final driver and seven user-supplied samples with
+readDAC. Reset YM2612 WASM before each startDrum, render through completion,
+and compare every $2A data write after the initialization byte to the PCM.
+All 67,732 bytes matched across 17 drum assignments. Both output channels
+varied for every drum. This checks the preview against decoded data, not
+cycle timing against hardware. [Synthetic tests](dac_editor.test.mjs)
+cover delays 1, 16 and 255, assignment isolation and draft validation.

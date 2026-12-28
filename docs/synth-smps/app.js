@@ -8,6 +8,7 @@ import {readPSG} from './psg.js';
 import {audition} from './audio.js';
 import {manifestPath,exportProject,importProject} from './project_zip.js';
 import {createProject} from './project.js';
+import {mountDrum,drumDraft} from './dac_editor.js';
 import {voiceDraft} from './voice.js';
 import {envelopeDraft,mountEnvelope} from './psg_editor.js';
 import {mountVoice} from './voice_editor.js';
@@ -172,8 +173,8 @@ byId('directory').onchange = byId('file').onchange = async e => {
         entries.push({path:file.name,read:async()=>new Uint8Array(await file.arrayBuffer())});
       }
     }
-    if(!entries.length && driverBytes && files.length===1) {
-      newTone(readPSG(driverBytes));
+    if(!entries.length && driverBytes) {
+      newTone(readPSG(driverBytes),samples.size ? readDAC(driverBytes,samples) : null);
       return;
     }
     if (!entries.length || entries.length>512) throw Error('Select 1–512 SM2 files.');
@@ -234,6 +235,7 @@ play.onclick=async()=>{
   } catch(error) { finish(error); }
 };
 function pause() {
+  if(!byId('dacPanel').hidden) disposeEditor?.();
   if(player) {
     stopAudio();
     clock=startClock(song);
@@ -307,12 +309,12 @@ for(const id of Object.keys(views)) byId(id).onclick=()=>{
 };
 let serial=0;
 byId('newProject').onclick=()=>newTone();
-function newTone(psg) {
-  sources.push({path:'Tone '+(++serial)+'.0000.sm2',read:()=>fmProbe(),newTone:true,psg});
+function newTone(psg,dac) {
+  sources.push({path:'Tone '+(++serial)+'.0000.sm2',read:()=>fmProbe(),newTone:true,psg,dac});
   list(sources.length-1);
   byId('project').click();
 }
-let disposeVoice;
+let disposeEditor;
 function openProject() {
   const source=sources[songs.selectedIndex];
   source.projects ??= new Map();
@@ -352,7 +354,8 @@ function openProject() {
   for(const [path,original] of project.files) {
     const sequence=path==='sequence.hex';
     const fm=path.startsWith('fm/'), psg=path.startsWith('psg/');
-    const hexMode=psg?'psgHex':'voiceHex';
+    const dac=path.startsWith('dac/');
+    const hexMode=dac?'dacHex':psg?'psgHex':'voiceHex';
     let file=sequence && project.listing || original;
     const button=document.createElement('button');
     function mark() {
@@ -365,12 +368,12 @@ function openProject() {
       button.setAttribute('aria-pressed','true');
       project.selected=path;
       byId('path').textContent=path;
-      disposeVoice?.();
-      disposeVoice=null;
-      const panel=byId(psg?'psgPanel':'voicePanel');
-      byId('voicePanel').hidden=byId('psgPanel').hidden=true;
+      disposeEditor?.();
+      disposeEditor=null;
+      const panel=byId(dac?'dacPanel':psg?'psgPanel':'voicePanel');
+      byId('voicePanel').hidden=byId('psgPanel').hidden=byId('dacPanel').hidden=true;
       editor.hidden=false;
-      modes.hidden=!sequence && !fm && !psg;
+      modes.hidden=!sequence && !fm && !psg && !dac;
       modes.replaceChildren();
       if(sequence) {
         for(const label of ['','Source',...song.tracks.map(t=>t.label)]) {
@@ -392,8 +395,8 @@ function openProject() {
           if(fm && fm<7) actionButton('+ FM'+fm,()=>project.addTrack('FM'));
           if(psg<3) actionButton('+ PSG'+(psg+1),()=>project.addTrack('PSG'));
         }
-      } else if(fm || psg) {
-        for(const name of [psg?'Envelope':'Parameters','Hex']) {
+      } else if(fm || psg || dac) {
+        for(const name of [dac?'Sample':psg?'Envelope':'Parameters','Hex']) {
           const mode=document.createElement('button');
           mode.textContent=name;
           mode.setAttribute('aria-pressed',String((name==='Hex')===!!project[hexMode]));
@@ -426,9 +429,9 @@ function openProject() {
         mark();
         if(!panel.hidden) select();
       };
-      if((fm || psg) && !project[hexMode]) {
+      if((fm || psg || dac) && !project[hexMode]) {
         let draft;
-        try { draft=(psg?envelopeDraft:voiceDraft)(file.draft); }
+        try { draft=dac?drumDraft(file.draft,project.samples):(psg?envelopeDraft:voiceDraft)(file.draft); }
         catch(error) {
           project[hexMode]=true;
           select();
@@ -437,13 +440,18 @@ function openProject() {
         }
         editor.hidden=true;
         panel.hidden=false;
-        byId('hint').textContent=psg
+        byId('hint').textContent=dac
+          ? 'DRUM $'+path.slice(4,6)+' · preview the draft here, then Apply to use it in the sequence.'
+          : psg
           ? 'PSG_ENV $'+path.slice(4,6)+' · one step per driver update · shared by all tracks using this envelope'
           : 'Drag values or use − / +. Select OP1–OP4 to edit its envelope guide. Apply to update the voice.';
-        disposeVoice=(psg?mountEnvelope:mountVoice)(panel,draft,text=>{
+        const onDraft=text=>{
           editor.value=text;
           editor.oninput();
-        });
+        };
+        disposeEditor=dac
+          ? mountDrum(panel,draft,onDraft,{key:parseInt(path.slice(4,6),16),samples:project.samples,volume,showError})
+          : (psg?mountEnvelope:mountVoice)(panel,draft,onDraft);
       }
     };
     button.onclick=()=>{ status.textContent=''; select(); };

@@ -75,6 +75,7 @@ export function triggerDAC(d,event) {
 }
 
 // Uninterrupted Z80 cycles between successive $2A writes, excluding IRQ work.
+export const dacClock=3579545;
 export function dacCycles(delay) {
   return 144+13*(delay-1);
 }
@@ -103,7 +104,7 @@ export function estimateDACPause({dac,tracks,frame},carry) {
 
 // Split generation at DAC writes. WASM views are reused on every call.
 export function renderDAC(d,chip,n,rate) {
-  const hz=3579545;
+  const hz=dacClock;
   // Hold the previous output during the IRQ. Consume this delay only once,
   // including when a caller renders the update in several chunks.
   if(d.pauseCycles) {
