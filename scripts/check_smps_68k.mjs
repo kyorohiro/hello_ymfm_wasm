@@ -19,6 +19,58 @@ const files=readdirSync(root);
 const categories=['key','pitch','psg','other','ordered'];
 const totals=Object.fromEntries(categories.map(k=>[k,{reference:0,actual:0,differentFrames:0}]));
 let compared=0;
+const held=[],requests=[],afterRequest=[];
+let openFrames=0,retunes=0;
+function compareBus(bytes,offset,clock) {
+  const track=clock.tracks[0];
+  const earlyReturn=track.label==='DAC' && track.lastFrame===clock.frame && track.last?.op===0xf2;
+  const event=clock.dac?.event;
+  let start,request,release,delay,code;
+  while(bytes[offset]!==255) {
+    assert.ok(offset+6<=bytes.length);
+    const type=bytes[offset],value=bytes[offset+1],cycle=bytes.readUInt32LE(offset+2);
+    offset+=6;
+    if(type===0 && value===1) {
+      assert.equal(start,undefined);
+      assert.equal(release,undefined);
+      assert.equal(cycle,20);
+      start=cycle;
+    } else {
+      assert.ok(start!==undefined);
+      if(type===0) {
+        assert.equal(value,0);
+        release=cycle;
+        held.push(cycle-start);
+        if(request!==undefined) afterRequest.push(cycle-request);
+        start=request=undefined;
+      } else if(type===1) {
+        assert.equal(code,undefined);
+        requests.push(cycle);
+        code=value;
+        request=cycle;
+      } else {
+        assert.equal(type,2);
+        assert.equal(code,undefined);
+        assert.equal(delay,undefined);
+        delay=value;
+        retunes++;
+      }
+    }
+  }
+  // F2 on DAC bypasses the normal bus release on this call. The caller
+  // outside UpdateMusic is not emulated, so do not invent an end time.
+  assert.equal(start!==undefined,earlyReturn);
+  if(earlyReturn) openFrames++;
+  else assert.ok(release>20);
+  assert.equal(code,event>=136 ? 131 : event);
+  assert.equal(delay,event>=136 ? dac.get(event).delay : undefined);
+  return offset+1;
+}
+function stats(values) {
+  values.sort((a,b)=>a-b);
+  return {count:values.length,min:values[0],median:values[values.length>>1],
+    p95:values[Math.floor(values.length*0.95)],max:values.at(-1)};
+}
 for(let id=1;id<=19;id++) {
   const prefix=id.toString(16).padStart(2,'0').toUpperCase();
   const matches=files.filter(name=>name.startsWith(prefix+' ') && /\.smp$/i.test(name));
@@ -28,7 +80,8 @@ for(let id=1;id<=19;id++) {
   song.psg=psg;
   if(!song.tracks.some(t=>t.label==='FM6')) song.dac=dac;
   const trace=execFileSync(helper,[id,frames],{input:rom,maxBuffer:32*1024*1024});
-  let pos=0;
+  const bus=execFileSync(helper,[id,frames,'--bus'],{input:rom,maxBuffer:32*1024*1024});
+  let pos=0,busPos=0;
   const actual=[];
   const clock=startClock(song,(reg,v,port)=>actual.push(port<<16|reg<<8|v),v=>actual.push(2<<16|v));
   const first={};
@@ -40,7 +93,9 @@ for(let id=1;id<=19;id++) {
     }
     pos++;
     actual.length=0;
+    if(clock.dac) clock.dac.event=undefined;
     advance(clock);
+    busPos=compareBus(bus,busPos,clock);
     compared++;
     for(const k of categories) {
       const filter=w=>{
@@ -60,8 +115,14 @@ for(let id=1;id<=19;id++) {
   if(first.ordered) console.log(prefix,first);
 }
 console.log({compared,totals});
+console.log({openFrames,held:stats(held),requests:stats(requests),afterRequest:stats(afterRequest),retunes});
 assert.equal(totals.ordered.differentFrames,0);
 if(frames===7200) {
   assert.equal(compared,83535);
+  assert.equal(openFrames,9);
+  assert.deepEqual(stats(held),{count:83526,min:1118,median:3432,p95:6868,max:57452});
+  assert.deepEqual(stats(requests),{count:4040,min:568,median:620,p95:860,max:1126});
+  assert.deepEqual(stats(afterRequest),{count:4040,min:1442,median:7118,p95:11338,max:56470});
+  assert.equal(retunes,392);
   assert.equal(totals.ordered.reference,292826);
 }

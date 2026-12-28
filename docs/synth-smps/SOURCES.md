@@ -820,3 +820,33 @@ through 3,500 cycles after the second request without shifting either trace.
 All 184 probes matched. These timings start at the RAM write. They do
 not measure the 68000 instruction offset within a frame, Z80 stalls
 during bus ownership changes, the real boot phase or analog output.
+
+### Sonic 1 68000 bus requests
+
+Rebuild the [68000 helper](../../scripts/smps_68k_reference.cpp) and run
+the [same comparison](#sonic-1-retail-68000-comparison). The checker now
+runs a second pass with `--bus`. It sums the cycles returned by
+[Musashi Execute](../../third_party/atari-audio/src/external/Musashi/m68k.cpp)
+for one instruction at a time. Timestamps are instruction completion offsets
+from UpdateMusic entry, in **68000 cycles**, not Z80 cycles. The helper
+records $A11100 (bus request), $A01FFF (DAC mailbox) and $A000EA (speed).
+The driver-side [dispatch](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L306-L345)
+and [DAC return path](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L203-L220)
+are useful for interpreting the trace.
+
+| Measurement | Count | Min | Median | P95 | Max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bus request to release | 83,526 | 1,118 | 3,432 | 6,868 | 57,452 |
+| Entry to DAC mailbox write | 4,040 | 568 | 620 | 860 | 1,126 |
+| Mailbox write to release | 4,040 | 1,442 | 7,118 | 11,338 | 56,470 |
+
+Quantiles use sorted index floor(count × fraction). All 83,535 calls
+asserted the request at cycle 20. Nine returned via DAC F2 without clearing
+it inside the routine. They have no measured duration and are excluded from
+the first row. The JS player matched every request frame, sample ID and
+all 392 speed changes. The remaining work after a mailbox write varies
+substantially, so the idle polling delay alone cannot predict DAC onset.
+
+Bus grants and YM readiness are immediate in this model. The helper does
+not execute the caller or Z80 concurrently. These are requested intervals,
+not measured hardware stalls. No fixed pause is added to browser playback.

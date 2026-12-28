@@ -73,7 +73,8 @@
 - [x] Verify FM operator order, modulation and PSG envelopes in the 19-song comparison window.
 - [x] Compare [Z80 DAC values and intervals](SOURCES.md#sonic-1-z80-dac-intervals) for seven uninterrupted drum events.
 - [x] Match [idle, retrigger and sample-end timing](SOURCES.md#sonic-1-dac-request-timing) in 184 isolated Z80 probes.
-- [ ] Measure 68000 request offsets and Z80 bus stalls. Startup, PAL compensation and previous-song restore also need separate traces.
+- [x] Measure [68000 bus request windows](SOURCES.md#sonic-1-68000-bus-requests) and compare DAC commands across all 19 entries.
+- [ ] Replay measured bus windows against the Z80 helper and quantify the effect on DAC writes. Check grant latency and the caller after DAC F2 separately. Startup, PAL compensation and previous-song restore also need separate traces.
 - [x] Edit a selected retail song, relocate 68000 branches and save SMP or a single-song Project ZIP.
 - [x] Open retail songs together with shared PSG and DAC banks and restore the active song from ZIP.
 - [x] Read standalone Sonic 1 regular effects, step commands, preview, overlay on music and preserve in Project ZIP (synthetic tests).
