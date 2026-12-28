@@ -6,7 +6,7 @@ import {initDAC,renderDAC,triggerDAC} from './dac.js';
 import {previewAudio} from './voice_preview.js';
 
 // A private track per keyboard source. No song PC or tempo carries.
-export function liveTrack(song,bank,settings,write) {
+export function liveTrack(song,bank,settings,write,channel=0) {
   if(bank==='dac') {
     const d=initDAC({dac:song.dac,tracks:[{label:'DAC'}]},write);
     return {
@@ -16,7 +16,7 @@ export function liveTrack(song,bank,settings,write) {
     };
   }
   const fm=bank==='fm';
-  const t={label:fm?'FM1':'PSG1',volume:0,transpose:0};
+  const t={label:(fm?'FM':'PSG')+(channel+1),volume:0,transpose:0};
   const state=fm?(t.fm=initFM(t)):(t.psg=initPSG(t,song.psg,write));
   function command(op,...args) {
     const row={op,raw:[op,...args]};

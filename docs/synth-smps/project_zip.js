@@ -29,6 +29,7 @@ export function exportProject(project) {
     add(path,file.text);
     if(file.draft!==file.text) add('drafts/'+path,file.draft);
   }
+  if(project.code!==undefined) add('index.js',project.code);
   if(project.source!==undefined) add('sequence.seq',project.source);
   if(project.listing && project.listing.text!==project.listing.draft)
     add('drafts/sequence.seq',project.listing.draft);
@@ -107,6 +108,7 @@ export async function importProject(entries) {
   if(!project.files.has(selected) || project.files.size!==applied.size)
     throw Error('Project file layout mismatch.');
   project.selected=selected;
+  if(pending.has('index.js')) project.code=await text('index.js');
   for(const [path,file] of project.files) {
     file.text=applied.get(path);
     file.draft=pending.has('drafts/'+path) ? await text('drafts/'+path) : file.text;

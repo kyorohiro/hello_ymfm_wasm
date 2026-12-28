@@ -29,7 +29,7 @@ for (const engine of [chromium,webkit]) {
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',async route=>{
       const path = new URL(route.request().url()).pathname;
-      if (!/^\/(synth-smps|synth|vgm_analyzer|js|generated)\/[a-z0-9_.]+$/.test(path)) return route.abort();
+      if (!/^\/(synth-smps|synth|vgm_analyzer|js|generated)\/[a-z0-9_.-]+$/.test(path)) return route.abort();
       await route.fulfill({body:await readFile(new URL('../docs'+path,import.meta.url)),
         contentType:path.endsWith('.wasm')?'application/wasm':path.endsWith('.js')?'text/javascript':'text/html'});
     });
@@ -302,6 +302,28 @@ for (const engine of [chromium,webkit]) {
     await page.waitForFunction(()=>document.querySelector('#guide output').textContent.includes('NOTE'));
     await page.click('#restart');
     assert.equal(await page.textContent('#status'),'');
+    await page.click('#indexJS');
+    await page.click('#jsRun');
+    await page.waitForFunction(()=>document.querySelector('#jsState').textContent.startsWith('Running'));
+    await page.fill('#jsSource', `const smps = await useSoundChip("smps");
+      smps.psg.setInstrument(PSG1, "psg/01.hex");
+      liveLoop("beat",async()=>{
+        smps.psg.noteOn(PSG1,"E1");
+        smps.dac.play(0x81);
+        await beat(.1);
+        smps.psg.noteOff(PSG1);
+        log("played");
+        await beat(.4);
+      });`);
+    await page.click('#jsApply');
+    await page.waitForFunction(()=>document.querySelector('#jsLog').textContent.includes('played'));
+    await page.click('#mixer');
+    await page.click('#code');
+    assert.ok(await page.isEnabled('#jsStop'));
+    assert.ok(await page.isEnabled('#restart'));
+    await page.click('#jsStop');
+    assert.ok(await page.isDisabled('#restart'));
+    assert.equal(await page.textContent('#jsState'),'Stopped');
     await page.click('#keyboard');
     await page.selectOption('#kbSound','fm/02.hex');
     await page.click('#kbUp');

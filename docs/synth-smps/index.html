@@ -49,7 +49,10 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #guide select{flex:none;min-width:0;padding:1px 4px}
 #guide output{font:13px monospace;color:#81dacb;width:21ch;white-space:nowrap}
 #guide span{flex:1 1 22em;min-width:0;white-space:nowrap;overflow-x:auto;scrollbar-width:none;color:#c0d2df}
-#editor{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/25px monospace;padding:10px;border:1px solid #576979;border-radius:6px}
+#codePanel:not([hidden]){display:flex;flex-direction:column;flex:1;gap:8px}
+#jsLog{white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto;color:#ffc079;margin:0}
+#jsLog:empty{display:none}
+#editor,#jsSource{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/25px monospace;padding:10px;border:1px solid #576979;border-radius:6px}
 #content,#sequenceView,#projectPanel{display:flex;flex-direction:column}
 #sequenceView,#projectPanel{flex:1}
 #content>nav{position:sticky;top:0;z-index:2;background:#11171e;padding-bottom:5px;border-bottom:1px solid #435261}
@@ -181,7 +184,26 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div id="workspace">
 <aside id="sidebar"><strong>Files</strong><div id="files"></div></aside>
 <div id="content">
-<nav aria-label="View"><button id="project" aria-pressed="true">Sequence</button><button id="effects">SFX</button><button id="chip">Sound Chip</button><button id="monitor">Monitor</button><button id="mixer">Mixer</button><button id="setting">Setting</button><button id="reference">Reference</button><button id="keyboard" disabled>Keyboard</button></nav>
+<nav aria-label="View"><button id="project" aria-pressed="true">Sequence</button><button id="effects">SFX</button><button id="chip">Sound Chip</button><button id="monitor">Monitor</button><button id="mixer">Mixer</button><button id="setting">Setting</button><button id="reference">Reference</button><button id="code" disabled>Code</button><button id="keyboard" disabled>Keyboard</button></nav>
+<section id="codePanel" hidden>
+<div class="line"><button id="jsRun">Run</button><button id="jsApply" disabled>Apply</button><button id="jsStop" disabled>Stop</button><span id="jsState" role="status">Idle</span></div>
+<label for="jsSource">index.js · Only run code you trust</label>
+<textarea id="jsSource" spellcheck="false" wrap="off"></textarea>
+<pre id="jsLog"></pre>
+<details><summary>SMPS JavaScript API</summary>
+<p>Run starts fresh using applied project sounds. Apply updates live loops. Use New project → Lanterns for all three banks.</p>
+<pre class="scroll">const smps = await useSoundChip("smps");
+smps.fm.setInstrument(CH1, "fm/00.hex", {attenuation: 4});
+smps.fm.noteOn(CH1, "C4");
+smps.psg.setInstrument(PSG1, "psg/01.hex", {attenuation: 7});
+smps.psg.noteOn(PSG1, "C1");
+smps.dac.play("dac/81.hex");
+await beat(1);
+smps.fm.noteOff(CH1);
+smps.psg.noteOff(PSG1);</pre>
+<p>Use written Sequence octaves. FM uses CH1–CH5 with DAC, CH1–CH6 without it. PSG uses PSG1–PSG3. File IDs can also be numbers such as 0x81.</p>
+</details>
+</section>
 <section id="keyboardPanel" hidden>
 <nav aria-label="Keyboard source"><button data-bank="fm">FM</button><button data-bank="psg">PSG</button><button data-bank="dac">DAC</button></nav>
 <div class="line"><select aria-label="Project sound" id="kbSound"></select><button id="kbHit" hidden>Play drum</button><button id="kbEdit">Edit sound</button></div>

@@ -38,6 +38,7 @@ data. **Stop** rewinds. You can switch tabs while listening.
 | SFX | Trigger an imported effect over music. |
 | Sound Chip | Pause to read the last 24 non-sample writes and the frame's DAC byte count. |
 | Monitor | Follow all tracks or run a silent trace. |
+| Code | Run index.js and update live loops with Apply. |
 | Keyboard | Play applied FM voices, PSG envelopes and DAC drums from the current project. |
 | Mixer | Adjust YM2612 including DAC and Sega PSG before Master. |
 | Setting | Override the Z80 address if automatic detection fails. |
@@ -99,6 +100,52 @@ A missing file disables **Edit sound**. `PSG_ENV $00` turns off the envelope.
 The list does not infer a sound for each NOTE. A shared routine may use
 different voices depending on its caller, and a PSG track can start with
 an envelope from Header.
+
+## Play SMPS instruments from JavaScript
+
+Open **New project… → Lanterns**, then **Files → index.js** or **Code**.
+Press **Run** to start the included FM loop. Edit it and press **Apply**
+to update live loops. Tab changes keep Code playing. **Stop** ends Code,
+as does starting sequence playback, applying sequence or sound edits,
+or loading another project. To hear changes to a project instrument,
+apply it in Sequence and run Code again.
+
+**Save Project ZIP** includes the editor text as `index.js`, even before
+Run. Opening a ZIP only loads the text. Review imported JavaScript before
+running it. Export SM2 contains no JavaScript.
+
+```js
+const smps = await useSoundChip("smps");
+setBpm(120);
+smps.fm.setInstrument(CH1, "fm/00.hex", {
+  attenuation: 4, mod: { delay: 8, speed: 2, delta: 1, steps: 6 }
+});
+smps.psg.setInstrument(PSG1, "psg/01.hex", { attenuation: 7 });
+liveLoop("lead", async () => {
+  smps.fm.noteOn(CH1, choose(scale("E3", "minorPentatonic", 2)));
+  smps.psg.noteOn(PSG1, "E1");
+  smps.dac.play("dac/81.hex");
+  await beat(0.75);
+  smps.fm.noteOff(CH1);
+  smps.psg.noteOff(PSG1);
+  await beat(0.25);
+});
+```
+
+- `fm` uses CH1–CH5 with a DAC bank, otherwise CH1–CH6. `psg` uses
+  PSG1–PSG3. Each section numbers channels from zero. Set an instrument
+  per channel by file path or hexadecimal ID, for example `0x01`.
+  PSG ID zero uses constant attenuation. Available banks depend on the project.
+- `setInstrument` replaces settings for the next note. FM attenuation is
+  0–127 (default 0), PSG is 0–15 (default 7). Optional MOD uses driver
+  bytes for delay, speed and steps (0–255), with signed delta (−128–127).
+- `noteOn` takes written SMPS pitches like the Keyboard. Numeric notes
+  use 60 for written C4. The audible PSG pitch depends on the period table.
+  `noteOff` releases that channel. A new DAC hit replaces the previous hit.
+- The Tetorica beat clock schedules note requests. FM modulation and PSG
+  envelopes advance on the 60 Hz driver clock. Code has a separate chip
+  instance from Sequence and uses the same Mixer and Master controls.
+  Its calls do not modify the Sequence or enter its register monitor.
 
 ## Play project sounds
 

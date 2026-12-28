@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mountCode} from './code.js';
 import {mountKeyboard} from './keyboard.js';
 import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
 import {crc32} from '../vgm_analyzer/stored_zip.js';
@@ -83,7 +84,7 @@ byId('step').onclick = () => {
 };
 async function load() {
   pause();
-  byId('keyboard').disabled=true;
+  byId('code').disabled=byId('keyboard').disabled=true;
   showView('project');
   playbackGuide=null;
   clock = null;
@@ -220,6 +221,7 @@ function isMusic(path) {
 let clock, timer, player, paused=false, busy=false;
 const play=byId('play'), volume=byId('volume');
 const mix={fm:1,psg:1};
+const code=mountCode({volume,mix,pause,renderClock});
 const keyboard=mountKeyboard({volume,mix,showError});
 for(const key of ['fm','psg']) {
   const input=byId(key+'Gain');
@@ -262,6 +264,7 @@ play.onclick=async()=>{
   } catch(error) { finish(error); }
 };
 function pause() {
+  code.stop();
   keyboard.stop();
   disposeEditor?.stop?.();
   if(player) {
@@ -281,7 +284,7 @@ function renderClock() {
   byId('soundMode').textContent=!clock?'':!song.voice?'Silent trace only':
     'FM'+(song.psg?' + PSG':'')+(song.dac?' + DAC':'');
   for (const id of ['run','frame']) byId(id).disabled = !!player || !clock || clock.ended;
-  byId('restart').disabled = !clock || (!player && !clock.frame && timer===undefined);
+  byId('restart').disabled = !code.active && (!clock || (!player && !clock.frame && timer===undefined));
   if(!byId('chipPanel').hidden) showWrites();
   const oneUpButton=byId('playOneUp');
   oneUpButton.hidden=!song?.psg || song.musicId===0x98 || !sources.some(s=>s.musicId===0x98 && s.psg===song.psg);
@@ -362,13 +365,16 @@ function showWrites() {
   byId('dacWrites').textContent='DAC bytes this frame · '+(clock?.samples ?? 0);
 }
 const views={project:'sequenceView',effects:'effectPanel',chip:'chipPanel',monitor:'clock',
-  mixer:'mixerPanel',setting:'settingPanel',reference:'referencePanel',keyboard:'keyboardPanel'};
+  mixer:'mixerPanel',setting:'settingPanel',reference:'referencePanel',keyboard:'keyboardPanel',code:'codePanel'};
 function showView(id) {
   if(id!=='keyboard') keyboard.stop();
   if(id!=='project') disposeEditor?.stop?.();
   for(const [tab,panel] of Object.entries(views)) {
     byId(panel).hidden=id!==tab || (tab==='project' && !clock);
     byId(tab).setAttribute('aria-pressed',String(id===tab));
+  }
+  for(const file of byId('files').querySelectorAll('button')) {
+    file.setAttribute('aria-pressed',String(id==='code'?file.id==='indexJS':file.dataset.path===currentFile));
   }
   byId('content').scrollTop=0;
   if(id==='chip') showWrites();
@@ -460,7 +466,7 @@ function bindSoundLinks(editor,listing,buttons) {
   return refresh;
 }
 
-let disposeEditor, playbackGuide;
+let disposeEditor, playbackGuide, currentFile;
 function openProject() {
   const source=sources[songs.selectedIndex];
   source.projects ??= new Map();
@@ -526,7 +532,9 @@ function openProject() {
     mark();
     files.append(button);
     buttons.set(path,button);
+    button.dataset.path=path;
     const select=()=>{
+      currentFile=path;
       files.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
       button.setAttribute('aria-pressed','true');
       if(sequence) file=project.listing ?? original;
@@ -700,6 +708,12 @@ function openProject() {
     };
     if(project.selected===path) selectInitial=select;
   }
+  const js=document.createElement('button');
+  js.id='indexJS';
+  js.textContent='index.js';
+  js.onclick=()=>showView('code');
+  files.prepend(js);
+  code.bind(project);
   keyboard.bind(project,buttons);
   selectInitial?.();
   const apply=listen=>{
