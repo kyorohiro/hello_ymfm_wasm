@@ -13,7 +13,7 @@ export function readVoice(song, id) {
   const offset = song.voice - song.base + id*25;
   if (!Number.isInteger(id) || id<0 || !song.voice || offset<0 || offset+25>song.bytes.length)
     throw Error('Missing local FM voice '+id);
-  song.offset(song.voice);
+  if(song.profile!=='sonic1') song.offset(song.voice);
   return song.bytes.subarray(offset,offset+25);
 }
 
@@ -22,14 +22,21 @@ import {restartMod,advanceMod} from './modulation.js';
 function output(t,base,value,write) {
   write(base+t.fm.channel%3,value&255,t.fm.channel>=3 ? 1 : 0);
 }
-function levels(t,write) {
+// Native voice byte order, expressed as YM2612 register slot indices.
+const z80Slots=[0,1,2,3], m68kSlots=[0,2,1,3];
+function levels(t,write,loading=false) {
   const f=t.fm;
   if (!f.voice) return;
   // Register order is OP1, OP3, OP2, OP4. Only output slots follow volume.
   const algorithm=f.voice[0]&7;
   const mask=algorithm<4 ? 8 : algorithm===4 ? 12 : algorithm===7 ? 15 : 14;
-  for(let slot=0;slot<4;slot++)
-    output(t,0x40+4*slot,f.voice[21+slot]+((mask>>slot)&1)*f.volume,write);
+  const slots=f.sonic1?m68kSlots:z80Slots;
+  for(let i=0;i<4;i++) {
+    const slot=slots[i],carrier=mask&(1<<slot);
+    const value=f.voice[21+i]+(carrier?f.volume:0);
+    if(f.sonic1 && !loading && (!carrier || value>255)) continue;
+    output(t,0x40+4*slot,value,write);
+  }
 }
 function frequency(t,write,modulated=false) {
   const f=t.fm;
@@ -42,9 +49,9 @@ function key(t,on,write) {
   f.key=on;
   write(0x28,(on?0xf0:0)+f.channel+(f.channel>=3?1:0),0);
 }
-export function initFM(t) {
+export function initFM(t,sonic1=false) {
   if (!t.label.startsWith('FM')) return null;
-  return {channel:Number(t.label.slice(2))-1,pan:0xc0,volume:t.volume,transpose:t.transpose,
+  return {sonic1,channel:Number(t.label.slice(2))-1,pan:0xc0,volume:t.volume,transpose:t.transpose,
     detune:0,bend:0,fill:0,gate:0,hold:false,key:false,pitch:0,enabled:false,voiceId:null};
 }
 export function writeVoice(t,write) {
@@ -52,9 +59,10 @@ export function writeVoice(t,write) {
   output(t,0xb0,f.voice[0],write);
   let index=1;
   for(const base of [0x30,0x50,0x60,0x70,0x80])
-    for(let slot=0;slot<4;slot++) output(t,base+slot*4,f.voice[index++],write);
+    for(const slot of f.sonic1?m68kSlots:z80Slots) output(t,base+slot*4,f.voice[index++],write);
+  if(f.sonic1) levels(t,write,true);
   output(t,0xb4,f.pan,write);
-  levels(t,write);
+  if(!f.sonic1) levels(t,write);
 }
 export function commandFM(song,t,row,write) {
   const f=t.fm;
@@ -81,6 +89,7 @@ export function commandFM(song,t,row,write) {
     }
     case 0xf0: f.enabled=true; f.mod=raw; restartMod(f); break;
     case 0xf1: f.enabled=true; break;
+    case 0xee: if(f.sonic1) key(t,false,write); break;
     case 0xf2: key(t,false,write); break;
     case 0xf4: f.enabled=false; break;
     case 0xf9: write(0x88,15,0); write(0x8c,15,0); break;
@@ -104,6 +113,7 @@ export function updateFM(t,write,trigger) {
     }
     frequency(t,write);
     key(t,true,write);
+    if(f.sonic1) return;
   } else if (f.gate && !--f.gate) {
     key(t,false,write);
     return;

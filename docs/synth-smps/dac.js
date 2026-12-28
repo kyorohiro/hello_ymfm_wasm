@@ -80,7 +80,9 @@ export function triggerDAC(d,event) {
   const sample=d.bank.get(event);
   if(!sample) throw Error('Unknown DAC drum $'+event.toString(16));
   d.event=event;
-  d.sample=sample;
+  // The 68k sequencer retunes the timpani slot until the next speed command.
+  if(sample.cycles && sample.id===0x83 && event!==0x83) d.timpani=sample;
+  d.sample=event===0x83 && d.timpani ? d.timpani : sample;
   d.index=d.remaining=0;
   d.active=true;
 }
@@ -139,7 +141,7 @@ export function renderDAC(d,chip,n,rate) {
     d.remaining+=rate*d.pauseCycles;
     d.pauseCycles=0;
   }
-  const interval=rate*dacCycles(d.sample.delay);
+  const interval=rate*(d.sample.cycles ?? dacCycles(d.sample.delay));
   if(!d.out || d.out.left.length<n)
     d.out={left:new Float32Array(n),right:new Float32Array(n)};
   for(let offset=0;offset<n;) {

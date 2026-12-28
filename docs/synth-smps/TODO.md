@@ -61,3 +61,12 @@
 - [x] M7 · Separate Code and Keyboard register histories in Sound Chip.
   Checked live-loop playback with concurrent keyboard input, held notes
   across tabs, PSG release, DAC counting and Stop in Chromium and WebKit.
+
+## Sonic 1 retail
+- [x] [Read-only header, command and branch analysis](SOURCES.md#sonic-1-retail--structural-comparison-2026-12-29) for local SMP files.
+- [x] Implement timeout, first frame, tempo reload and operator mapping in a separate FM preview.
+- [ ] Compare timing and FM register writes with independent 68000 traces.
+- [x] Preview retail PSG.lst and DAC samples from a local Sonic 1 folder.
+- [ ] Compare out-of-range PSG reads against a 68000 trace (31 skipped triggers).
+- [ ] Verify FM operator order, modulation, PSG envelopes and DAC timing.
+- [ ] Add separate project import, relative branch encoding and playback once verified.

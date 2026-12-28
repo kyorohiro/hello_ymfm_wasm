@@ -535,3 +535,84 @@ update. For dense loads (150+ FM writes), the empirical estimate uses
 weights calibrated on the same cases, not device access costs. The
 threshold and weights are provisional. There is no general model for
 missed interrupts during loading or arbitrary edited songs.
+
+## Sonic 1 retail · structural comparison (2026-12-29)
+
+* Valley Bell and contributors, smps-rips d7a49cb91932c99db013b880639f9d9eecb287a5.
+  Compare DefDrv.txt, DefCFlag.txt and config.ini in
+  [Sonic 1](https://github.com/sonicretro/smps-rips/tree/d7a49cb91932c99db013b880639f9d9eecb287a5/68k/Sonic%20The%20Hedgehog)
+  and [Sonic 2](https://github.com/sonicretro/smps-rips/tree/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%202).
+* Sonic Retro contributors, s1disasm AS, [tempo delay](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1478-L1490),
+  [special commands](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2175-L2193)
+  and [relative branches](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2475-L2505).
+  Research only. Redistribution rights unconfirmed. No external driver code or game assets included.
+
+24 of 26 command definitions ($E0–$F9) share a category and byte length.
+This does not establish equivalent execution. Sonic 1 $ED clears the push flag
+(one byte), $EE stops special FM4. Only command length and track termination
+are modeled here. The Sonic 2 profile consumes two and one bytes respectively.
+Sonic 1 uses big-endian song-relative header offsets and signed branches based
+on the last displacement byte. Sonic 2 uses absolute little-endian Z80 pointers.
+Sonic 1 periodically delays track durations on timeout. Sonic 2 uses addition
+and carry. The metadata also distinguishes modulation and instrument layout.
+The nominal FM and PSG frequency table names match.
+
+Run from the repository root with your local retail directory (excludes Proto):
+
+    node scripts/check_smps_sonic1.mjs "/path/to/68k/Sonic The Hedgehog"
+
+19 SMP files, 170 track descriptors. Static traversal per track found 90 jumps,
+179 loops and 288 calls (shared addresses counted per track). Stepping reached
+88 terminations including restore and 82 repeated PC/stack/loop-counter states.
+These counts concern control flow only. No timing, audio or register comparison.
+
+## Sonic 1 FM preview
+
+Sonic Retro contributors, s1disasm AS (revision above). Follow the
+[timeout before command dispatch](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L163-L209),
+[song setup](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L764-L776)
+and [tempo command](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2150-L2153).
+Frame one evaluates the first events with the initial timeout intact.
+Later frames decrement an unsigned byte. At zero, reload and cancel the
+duration decrement. Zero periods wrap over 256 frames. EA resets both values.
+[Held FM frames](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L331-L343)
+still update modulation and gate while durations are delayed.
+
+[Voice loader, masks and register tables](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L2221-L2356).
+Preserve 25-byte records. Write each group at offsets 0,8,4,12, including TL,
+then pan. Algorithm 4 attenuates the second and fourth stored TL bytes.
+Subsequent volume changes update carriers only and skip byte overflow.
+
+The local checker above now also runs each song until end/restore or 7200
+nominal frames, whichever comes first. 19 files yielded 83,522 updates,
+272 algorithm writes and 16,885 FM key-on writes including held events.
+Every file issued key-ons. Synthetic tests exercise stereo WASM output.
+No independent trace match claimed. Startup writes and pitch calibration
+reuse Sonic 2 defaults. Exact modulation, fades, PAL timing and SFX remain
+unverified. Standalone .smp files advance PSG and DAC tracks silently.
+
+## Sonic 1 PSG and DAC
+
+Local retail layout from [smps-rips metadata](https://github.com/sonicretro/smps-rips/tree/d7a49cb91932c99db013b880639f9d9eecb287a5/68k/Sonic%20The%20Hedgehog).
+PSG.lst has a seven-byte LST_ENV signature, nine records and big-endian
+lengths including the final $80 hold. Compare
+[PSG update order](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1728-L1890)
+and [tuning](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L1951-L1968).
+Dividers use rounded 3579545 / (32 × Hz). The masked index can exceed
+the 70 listed periods. SMP lacks the adjacent machine code read there.
+Mute that trigger and count it instead of guessing a ROM-dependent pitch.
+
+Pointers.txt describes the little-endian Z80 table at $D6. Only the
+7110-byte retail image (CRC32 92ADFE73) is accepted as a fallback data
+source. No binary executes. DAC.ini gives 301 base cycles plus 26 per
+additional delay unit per two samples. We space both nibbles evenly and
+omit Sonic 2 music IRQ stalls. DefDrum.txt maps $88–$8B to the third
+sample with four delays. Keep the last speed for $83 per player as in
+[DAC dispatch](https://github.com/sonicretro/s1disasm/blob/8fb2443cb65388f7db07bd476db2fae8114a2a78/s1.sounddriver.asm#L280-L325).
+No PCM logo playback or prototype support.
+
+With both banks, the same local checker produced 101,142 PSG writes
+(including startup), 10,040,478 streamed DAC bytes at a synthetic 44.1 kHz
+output rate and 31 skipped PSG pitches across 19 songs. The checker counts
+writes with a silent sink and a 7200-frame cap per song. These are coverage
+figures, not reference audio or register matches.

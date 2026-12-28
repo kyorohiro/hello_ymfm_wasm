@@ -96,7 +96,7 @@ export function audition(song,volume,display,finish,drum=null,mix) {
           label:t.label,pc:t.pc,last:t.last,lastFrame:t.lastFrame,stopped:t.stopped,
           wait:t.wait,divider:t.divider,depth:t.stack.length,voice:t.fm?.voiceId ?? t.psg?.voiceId,
           drum:t.label==='DAC' && clock.dac?.event,
-          key:t.label==='DAC' ? clock.dac?.active : t.fm?.key ?? t.psg?.key,level:t.psg?.level,noise:t.psg?.latch===0xe0
+          key:t.label==='DAC' ? clock.dac?.active : t.fm?.key ?? t.psg?.key,level:t.psg?.level,skipped:t.psg?.skipped,noise:t.psg?.latch===0xe0
         }));
         const {frame,ticks,tempo,accumulator,ended,restore,oneUp,fadeFrames}=clock;
         queue.push({time:next,snapshot:{chip:monitor.snapshot(),writes:writes.slice(),samples,oneUp,fadeFrames,slots:[...clock.effects.keys()],frame,ticks,tempo,accumulator,ended,restore,tracks}});

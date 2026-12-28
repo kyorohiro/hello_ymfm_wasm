@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {chromium,webkit} from 'playwright';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-import {probe,fmProbe} from '../docs/synth-smps/demo.js';
+import {pathToFileURL} from 'node:url';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {readFile,mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {probe,fmProbe,sonic1Probe} from '../docs/synth-smps/demo.js';
 import {createStoredZipBytes} from '../docs/vgm_analyzer/stored_zip.js';
 
 import {parseSong} from '../docs/synth-smps/driver.js';
@@ -21,6 +24,8 @@ const zip = createStoredZipBytes([
   {name:'test/short.sm2',data:probe.slice(0,3)},
   {name:'test/ignore.sfx',data:probe}
 ]);
+const bundle=process.env.SMPS_BUNDLE;
+const assets=bundle?pathToFileURL(bundle+'/'):new URL('../docs/',import.meta.url);
 for (const engine of [chromium,webkit]) {
   const browser = await engine.launch();
   try {
@@ -30,16 +35,52 @@ for (const engine of [chromium,webkit]) {
     // WebKit also routes blob: worker URLs through a catch-all handler.
     await page.route('http://localhost/**',async route=>{
       const path = new URL(route.request().url()).pathname;
-      if (!path.startsWith("/synth-dmg/vendor/monaco/vs/") && !/^\/(synth-smps|synth-spu|synth|playground|vgm_analyzer|js|generated)\/[a-z0-9_.-]+$/.test(path)) return route.abort();
-      await route.fulfill({body:await readFile(new URL('../docs'+path,import.meta.url)),
+      if (path!=='/index.html' && !path.startsWith("/synth-dmg/vendor/monaco/vs/") && !/^\/(synth-smps|synth-spu|synth|playground|vgm_analyzer|js|generated)\/[a-z0-9_.-]+$/.test(path)) return route.abort();
+      await route.fulfill({body:await readFile(new URL(path.slice(1),assets)),
         contentType:path.endsWith('.wasm')?'application/wasm':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'});
     });
-    await page.goto('http://localhost/synth-smps/index.html');
+    await page.goto(bundle?'http://localhost/index.html':'http://localhost/synth-smps/index.html');
     page.setDefaultTimeout(6000);
     await page.waitForSelector('#editor');
     assert.match(await page.inputValue('#editor'),/NOTE C3/);
     assert.match(await page.textContent('#soundLinks'),/VOICE \$00 → fm\/00.hex/);
     const initial=await page.inputValue('#editor');
+    await page.click('#projectMenu summary');
+    const picker=page.waitForEvent('filechooser');
+    await page.click('#openSonic1');
+    await (await picker).setFiles([{name:'probe.smp',mimeType:'application/octet-stream',buffer:Buffer.from(sonic1Probe())}]);
+    await page.click('#s1Play');
+    await page.waitForSelector('#s1Tracks:has-text("FM1")');
+    await page.click('#s1Pause');
+    await page.waitForSelector('#s1Pause:has-text("Resume")');
+    await page.click('#s1Pause');
+    await page.click('#s1Stop');
+    assert.ok(await page.isDisabled('#s1Stop'));
+    await page.click('#s1Preview form button');
+    assert.equal(await page.inputValue('#editor'),initial);
+    const root=await mkdtemp(join(tmpdir(),'smps-probe-'));
+    try {
+      const add=(path,data)=>writeFile(join(root,path),Uint8Array.from(data));
+      const voice=sonic1Probe().slice(-25);
+      await mkdir(join(root,'Proto'));
+      await mkdir(join(root,'DAC'));
+      await add('test.smp',[0,31,2,1,1,6,0,20,0,0,0,23,0,0,0,28,0,0,0,1,
+        129,192,242,239,0,165,192,242,129,192,242,...voice]);
+      await add('Proto/ignore.smp',[]);
+      await add('PSG.lst',[76,83,84,95,69,78,86,9,...Array(9).fill([0,2,1,128]).flat()]);
+      for(const [i,size] of [850,1904,4118].entries())
+        await add('DAC/DAC_8'+(1+i)+'.bin',new Uint8Array(size).fill(25));
+      await page.setInputFiles('#s1Folder',root);
+      await page.waitForSelector('#s1Preview[open]');
+      await page.waitForFunction(()=>document.querySelector('#s1Status').textContent!=='Loading…');
+      assert.match(await page.textContent('#s1Banks'),/FM \+ PSG \+ DAC/,await page.textContent('#s1Status'));
+      assert.equal(await page.locator('#s1Songs option').count(),1);
+      await page.click('#s1Play');
+      await page.waitForSelector('#s1Tracks:has-text("PSG1")');
+      assert.match(await page.textContent('#s1Tracks'),/Drum \$81/);
+      await page.click('#s1Preview form button');
+      assert.equal(await page.inputValue('#editor'),initial);
+    } finally { await rm(root,{recursive:true,force:true}); }
     for(const tab of ['effects','chip','monitor','mixer','setting','reference','keyboard','code']) {
       await page.click('#'+tab);
       assert.ok(await page.isHidden('#sequenceView'),tab+' must hide Sequence');

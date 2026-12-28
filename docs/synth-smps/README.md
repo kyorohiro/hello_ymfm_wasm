@@ -3,6 +3,21 @@
 Experimental SMPS Z80 sequencer for **Sonic 2 final** music data.
 Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 
+## Sonic 1 · experimental read-only preview
+
+Choose **☰ → Import → Sonic 1 · Folder (FM, PSG, DAC)…**. Select the
+retail directory containing the .smp files directly, not its parent.
+PSG.lst enables PSG. DAC/DAC_81.bin through DAC_83.bin enable drums.
+The matching local Z80Drv.bin can also supply those three samples.
+Nested prototype songs are ignored. No game files are bundled.
+
+For standalone files use **Sonic 1 · FM preview…**. Choose a song and
+press **Play**. Pause to inspect each track's last command and voice,
+envelope or drum ID. Changing songs stops playback. Close to return to
+the unchanged Sonic 2 project. Editing, effects and export are Sonic 2 only.
+Playback uses nominal 60 Hz timing. Out-of-range PSG pitches are muted
+and counted. See [playback notes](SOURCES.md#sonic-1-psg-and-dac).
+
 ## First sound
 
 1. Press **Play**. The initial project plays one synthetic FM tone.

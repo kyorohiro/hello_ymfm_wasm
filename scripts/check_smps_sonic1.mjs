@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Aggregate structural checks only. No game bytes are written to disk.
+import {readdir,readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {parseSonic1,cursor,step} from '../docs/synth-smps/driver.js';
+import {reachable} from '../docs/synth-smps/instructions.js';
+
+import {startClock,advance} from '../docs/synth-smps/clock.js';
+
+import {sonic1Banks} from '../docs/synth-smps/sonic1_banks.js';
+import {renderDAC} from '../docs/synth-smps/dac.js';
+
+const dir=process.argv[2];
+if(!dir) throw Error('Pass the Sonic 1 retail folder.');
+const files=(await readdir(dir)).filter(name=>/\.smp$/i.test(name));
+if(!files.length) throw Error('No SMP files.');
+const assets=new Map();
+for(const path of ['PSG.lst','Z80Drv.bin','DAC/DAC_81.bin','DAC/DAC_82.bin','DAC/DAC_83.bin']) {
+  const bytes=await readFile(join(dir,path)).catch(e=>{if(e.code!=='ENOENT') throw e;});
+  if(bytes) assets.set(path.toLowerCase(),{size:bytes.length,arrayBuffer:()=>bytes});
+}
+const banks=await sonic1Banks(assets);
+const empty={left:new Float32Array(735),right:new Float32Array(735)};
+const chip={generateStereoView:()=>empty};
+const counts={psgWrites:0,skipped:0,dacBytes:0,files:files.length,tracks:0,ended:0,repeated:0,jumps:0,calls:0,loops:0,frames:0,fmKeyOns:0,voices:0};
+for(const file of files) {
+  try {
+    const song=parseSonic1(await readFile(join(dir,file)));
+    Object.assign(song,banks);
+    const before=counts.fmKeyOns;
+    let clock;
+    clock=startClock(song,(reg,value)=>{
+      if(reg===0x2a && clock?.frame) counts.dacBytes++;
+      if(reg===0x28 && (value&240)) counts.fmKeyOns++;
+      if(reg>=0xb0 && reg<=0xb2) counts.voices++;
+    },banks.psg?()=>counts.psgWrites++:null);
+    while(!clock.ended && clock.frame<7200) {
+      advance(clock);
+      if(clock.dac?.active) renderDAC(clock.dac,chip,735,44100);
+    }
+    for(const t of clock.tracks) counts.skipped+=t.psg?.skipped??0;
+    counts.frames+=clock.frame;
+    if(counts.fmKeyOns===before) throw Error('No FM key on');
+    for(const track of song.tracks) {
+      counts.tracks++;
+      const rows=reachable(song,track,song.voice||song.bytes.length);
+      for(const {op} of rows.values()) {
+        if(op===0xf6) counts.jumps++;
+        if(op===0xf7) counts.loops++;
+        if(op===0xf8) counts.calls++;
+      }
+      const state=cursor(track),seen=new Set();
+      while(!state.stopped) {
+        const key=JSON.stringify([state.pc,state.stack,[...state.loops]]);
+        if(seen.has(key)) break;
+        if(seen.size>=100000) throw Error('Control flow limit');
+        seen.add(key);
+        step(song,state);
+      }
+      if(state.stopped) counts.ended++;
+      else counts.repeated++;
+    }
+  } catch(error) {
+    console.error(file,error.message);
+    process.exitCode=1;
+  }
+}
+console.log(counts);

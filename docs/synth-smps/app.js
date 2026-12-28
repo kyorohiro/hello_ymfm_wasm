@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mountSonic1Preview} from './sonic1_preview.js';
 import {openCollection} from './collection.js';
 import {projectPath} from './workspace.js';
 import {chipView} from './chip_view.js';
@@ -272,6 +273,7 @@ function isMusic(path) {
 let clock, timer, player, paused=false, busy=false;
 const play=byId('play'), volume=byId('volume');
 const mix={fm:1,psg:1};
+mountSonic1Preview({volume,mix,pause});
 let pendingWrites=false;
 function scheduleWrites() {
   if(pendingWrites || byId('chipPanel').hidden) return;

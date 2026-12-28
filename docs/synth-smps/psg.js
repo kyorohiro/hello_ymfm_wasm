@@ -83,6 +83,11 @@ export function updatePSG(t,trigger) {
     }
     const i=(t.event-129+p.transpose)&127;
     p.period=p.bank.periods[i] ?? p.bank.overflow?.[i-70];
+    if(p.bank.sonic1 && p.period==null) {
+      // Out-of-table reads depend on adjacent 68000 code, absent from SMP.
+      p.skipped=(p.skipped??0)+1;
+      return mute(p);
+    }
     if(p.period&0x8000) { p.key=false; return; }
     if(p.period==null) throw Error(t.label+' pitch outside PSG table: '+i);
     p.key=true;
@@ -91,5 +96,5 @@ export function updatePSG(t,trigger) {
   // The envelope cursor advances before the driver checks the rest flag.
   if(trigger || p.voiceId) volume(p);
   if(!p.key) return;
-  if(advanceMod(p)) pitch(p,true);
+  if(!(trigger && p.bank.sonic1) && advanceMod(p)) pitch(p,true);
 }

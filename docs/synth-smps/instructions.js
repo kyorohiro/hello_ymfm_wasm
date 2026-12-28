@@ -16,7 +16,7 @@ export function reachable(song,track,limit) {
     if(row.next>limit) throw Error('Instruction overlaps FM bank at '+address(pc));
     rows.set(pc,row);
     if(row.target!=null) pending.push(row.target);
-    if(![0xe3,0xe4,0xf2,0xf6].includes(row.op)) pending.push(row.next);
+    if(![0xe3,0xe4,0xf2,0xf6].includes(row.op) && !(song.profile==='sonic1' && row.op===0xee)) pending.push(row.next);
   }
   return rows;
 }

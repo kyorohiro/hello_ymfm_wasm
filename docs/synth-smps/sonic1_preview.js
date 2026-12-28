@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {parseSonic1,hex} from './driver.js';
+import {sonic1Banks} from './sonic1_banks.js';
+import {audition} from './audio.js';
+
+// Keep read-only 68k data out of the Z80 project and its absolute-address writer.
+export function mountSonic1Preview({volume,mix,pause}) {
+  const get=id=>document.getElementById(id);
+  const dialog=get('s1Preview'), files=get('s1Files'), list=get('s1Songs');
+  const play=get('s1Play'), toggle=get('s1Pause'), stop=get('s1Stop'), status=get('s1Status');
+  let banks={},session,selection=[],paused=false;
+  function reset(message='Ready') {
+    session?.audio?.close();
+    session=null;
+    paused=false;
+    play.disabled=false;
+    toggle.disabled=stop.disabled=true;
+    toggle.textContent='Pause';
+    status.textContent=message;
+    get('s1Tracks').textContent='';
+  }
+  get('openSonic1').onclick=()=>files.click();
+  const folder=get('s1Folder');
+  get('openSonic1Folder').onclick=()=>folder.click();
+  files.onchange=folder.onchange=async({target})=>{
+    if(!target.files.length) return;
+    const paths=new Map(Array.from(target.files,f=>[
+      (f.webkitRelativePath?.split('/').slice(1).join('/') || f.name).toLowerCase(),f
+    ]));
+    target.value='';
+    pause();
+    list.replaceChildren();
+    reset('Loading…');
+    const token=session={};
+    play.disabled=true;
+    get('s1Banks').textContent='Read-only preview';
+    dialog.showModal();
+    try {
+      selection=[...paths].filter(([path])=>/^[^/]+\.smp$/.test(path))
+        .map(([,file])=>file).sort((a,b)=>a.name.localeCompare(b.name));
+      if(!selection.length) throw Error('Choose the Sonic 1 folder containing retail .smp files.');
+      const loaded=await sonic1Banks(paths);
+      if(session!==token) return;
+      banks=loaded;
+      get('s1Banks').textContent='Read-only · FM'+(banks.psg?' + PSG':'')+(banks.dac?' + DAC':'');
+      list.replaceChildren(...selection.map(file=>new Option(file.name)));
+      reset();
+    } catch(error) { if(session===token) status.textContent=error.message; }
+  };
+  list.onchange=()=>reset();
+  dialog.onclose=()=>{ if(dialog.open) return; reset(); banks={}; selection=[]; list.replaceChildren(); };
+  stop.onclick=()=>reset('Stopped');
+  play.onclick=async()=>{
+    const file=selection[list.selectedIndex];
+    const active=session={};
+    play.disabled=true;
+    stop.disabled=false;
+    status.textContent='Loading…';
+    try {
+      if(file.size>65536 || !/\.smp$/i.test(file.name)) throw Error('Choose a Sonic 1 .smp file up to 64 KiB.');
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      if(active!==session) return;
+      const song=Object.assign(parseSonic1(bytes),banks);
+      if(!song.voice || !song.tracks.some(t=>t.label.startsWith('FM')))
+        throw Error('No local FM bank or FM tracks.');
+      active.audio=audition(song,volume.value/100,state=>{
+        if(active!==session) return;
+        status.textContent='Playing · Frame '+state.frame+' · Tempo $'+hex(state.tempo)+' · Countdown '+state.accumulator;
+        const dac=song.dac && !song.tracks.some(t=>t.label==='FM6');
+        get('s1Tracks').textContent=state.tracks.filter(t=>t.label==='DAC'?dac:t.label.startsWith('FM') || song.psg).map(t=>{
+          const id=t.label==='DAC'?t.drum:t.voice;
+          const source=t.label==='DAC'?'Drum':t.label.startsWith('PSG')?'Env':'Voice';
+          return t.label+'   '+(t.stopped?'End':t.key?'On ':'Off')+'   '+source+' '+(id==null?'—':'$'+hex(id))+
+            '   '+(t.last?'$'+hex(t.last.pc,4)+'  '+t.last.name:'—')+(t.skipped?' · skipped pitches '+t.skipped:'');
+        }).join('\n');
+      },error=>{if(active===session) reset(error?.message??'Ended');},null,mix);
+      await active.audio.start();
+      if(active===session) toggle.disabled=false;
+    } catch(error) { if(active===session) reset(error.message); }
+  };
+  toggle.onclick=async()=>{
+    const active=session;
+    toggle.disabled=true;
+    try {
+      if(paused) await active.audio.resume();
+      else await active.audio.pause();
+      if(active!==session) return;
+      paused=!paused;
+      toggle.textContent=paused?'Resume':'Pause';
+      status.textContent=status.textContent.replace(/^(Playing|Paused)/,paused?'Paused':'Playing');
+      toggle.disabled=false;
+    } catch(error) { if(active===session) reset(error.message); }
+  };
+}

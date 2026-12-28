@@ -8,6 +8,9 @@ import {readVoice,initFM, commandFM, updateFM} from './fm.js';
 import {initPSG,commandPSG,updatePSG} from './psg.js';
 
 export function startClock(song, write = null, writePSG = null, {previousDAC = false} = {}) {
+  const sonic1=song.profile==='sonic1';
+  if(sonic1 && ((song.psg && !song.psg.sonic1) || (song.dac && !song.dac.get(129)?.cycles)))
+    throw Error('Expected Sonic 1 banks.');
   const output={ym:write,psg:writePSG};
   // Startup writes precede the first music update and do not count
   // toward that update's DAC pause. The driver sweeps unused addresses too.
@@ -41,7 +44,7 @@ export function startClock(song, write = null, writePSG = null, {previousDAC = f
   return {
     song, write, writePSG, output, counters, effects:new Map(), requests:[null,null,null], sfxPriority:0, oneUp:song.musicId===0x98, fadeFrames:0, dac, previousDAC, frame:0, ticks:0, tempo:song.tempo, accumulator:song.tempo,
     tracks:song.tracks.map(t=>({
-      ...cursor(t), fm:write && initFM(t), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
+      ...cursor(t), fm:write && initFM(t,sonic1), psg:writePSG && initPSG(t,song.psg,writePSG), divider:song.divider, wait:1, saved:0, last:null, event:null
     })),
     ended:false
   };
@@ -166,9 +169,18 @@ export function advance(clock) {
     clock.writePSG(0xff);
     clock.muteNoiseSlot=false;
   }
-  const sum = clock.accumulator + clock.tempo;
-  clock.accumulator = sum & 255;
-  const carry = sum >= 256;
+  let carry;
+  if(clock.song.profile==='sonic1') {
+    // Song dispatch follows the timeout check, so frame 1 runs immediately.
+    // Expiry delays duration counters only. Gate and modulation still run.
+    if(clock.frame>1) clock.accumulator=(clock.accumulator-1)&255;
+    carry=clock.frame===1 || clock.accumulator!==0;
+    if(!carry) clock.accumulator=clock.tempo;
+  } else {
+    const sum = clock.accumulator + clock.tempo;
+    clock.accumulator = sum & 255;
+    carry = sum >= 256;
+  }
   if (carry) clock.ticks++;
   for(const track of clock.tracks) {
     const overridden=clock.effects.has(track.label);
@@ -186,7 +198,7 @@ export function advance(clock) {
     updateTrack(clock,fx,true,fx.song,clock.write);
     if(fx.stopped) releaseSlot(clock,label);
   }
-  if(stream?.active) stream.pauseCycles=estimateDACPause(clock,carry);
+  if(stream?.active && clock.song.profile!=='sonic1') stream.pauseCycles=estimateDACPause(clock,carry);
   clock.ended = !clock.requests.some(Boolean) && !clock.effects.size && clock.tracks.every(t=>t.stopped);
 }
 
@@ -232,7 +244,10 @@ function updateTrack(clock,track,carry,song,write) {
       break;
     }
     if (op === 0xe5) track.divider = raw[1];
-    if (op === 0xea) clock.tempo = raw[1];
+    if (op === 0xea) {
+      clock.tempo = raw[1];
+      if(song.profile==='sonic1') clock.accumulator=clock.tempo;
+    }
     if (op === 0xeb) for (const t of clock.tracks) t.divider = raw[1];
   }
 }
