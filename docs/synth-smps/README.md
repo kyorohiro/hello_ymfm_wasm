@@ -3,7 +3,7 @@
 Experimental SMPS sequencer for **Sonic 2 final** (Z80) and **Sonic 1 retail** (68000).
 Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 
-## Sonic 1 · preview and edit songs
+## Sonic 1 · import and edit songs
 
 Choose **☰ → Import → Sonic 1 · Folder (FM, PSG, DAC)…**. Select the
 retail directory containing the .smp files directly, not its parent.
@@ -11,17 +11,13 @@ PSG.lst enables PSG. DAC/DAC_81.bin through DAC_83.bin enable drums.
 The matching local Z80Drv.bin can also supply those three samples.
 Nested prototype songs are ignored. No game files are bundled.
 
-For standalone files use **Sonic 1 · FM preview…**. Choose a song and
-press **Play**. Pause to inspect each track's last command and voice,
-envelope or drum ID. Changing songs stops playback. Close to return to
-your previous project.
-
-**New project → Sonic 1** opens the same folder picker. Select a song to
-start on, then choose **Edit all** to open the whole folder as one Project.
+**New project → Sonic 1** opens the same folder picker. All top-level SMP
+files open together as one Project. The first song opens in Sequence.
+Use the Song list or Files to switch songs.
 Each song has its own sequence and FM voices under `songs/<SMP name>/`.
 All songs share `tables/psg/`, and songs with DAC share `tables/dac/` and
 `samples/`. Applying an envelope or drum change affects those songs too.
-Choose **Edit selected** for an isolated copy of just one song.
+Choose **Sonic 1 · Open .smp files…** for a single song or a selection without shared bank files.
 Use Source to insert instructions, Header to change tempo and transpose,
 or select a voice, envelope or drum in Files and choose **Apply & play**.
 **Save Project ZIP** keeps edits, drafts and loaded banks together. Reopen

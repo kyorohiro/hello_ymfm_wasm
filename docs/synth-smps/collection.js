@@ -11,7 +11,7 @@ export function checkSongName(name) {
 export function checkSonic1Bank(song) {
   const size=song.bytes.length-song.voice;
   if(!song.voice || !song.tracks.some(t=>t.label.startsWith('FM')) || size<25 || size%25>1)
-    throw Error('Cannot separate this FM bank. Use Play to preview.');
+    throw Error('Cannot separate this FM bank. Choose a retail SMP with a local FM bank.');
 }
 
 export async function openCollection(entries,progress=()=>{},profile='sonic2') {

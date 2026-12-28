@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {mountSonic1Preview} from './sonic1_preview.js';
-import {openCollection} from './collection.js';
+import {sonic1Banks} from './sonic1_banks.js';
+import {openCollection,checkSonic1Bank} from './collection.js';
 import {projectPath} from './workspace.js';
 import {chipView} from './chip_view.js';
 import {mountMenus} from './menus.js';
@@ -174,14 +174,40 @@ function list(index) {
 }
 byId('open').onclick = () => byId('file').click();
 byId('folder').onclick = () => byId('directory').click();
-byId('directory').onchange = byId('file').onchange = async e => {
-  const folder = e.target.id === 'directory';
+byId('openSonic1').onclick=()=>byId('s1Files').click();
+byId('openSonic1Folder').onclick=()=>byId('s1Folder').click();
+const importButtons=['fromSonic1','fromSonic','open','folder','openSonic1','openSonic1Folder'].map(byId);
+for(const id of ['directory','file','s1Folder','s1Files']) byId(id).onchange=importSongs;
+
+async function importSongs(e) {
+  const folder = e.target.hasAttribute('webkitdirectory');
+  const sonic1 = e.target.id==='s1Folder' || e.target.id==='s1Files';
   let files = [...e.target.files];
   e.target.value = '';
   if (!files.length) return;
-  byId('fromSonic1').disabled = byId('fromSonic').disabled = byId('open').disabled = byId('folder').disabled = true;
+  for(const button of importButtons) button.disabled=true;
   pause();
   try {
+    if(sonic1) {
+      const paths=new Map(files.map(f=>[(f.webkitRelativePath?.split('/').slice(1).join('/') || f.name).toLowerCase(),f]));
+      const selected=files.filter(f=>!f.name.startsWith('._') && /\.smp$/i.test(f.name) &&
+        (!folder || f.webkitRelativePath.split('/').length===2))
+        .sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
+      if(!selected.length) throw Error('Choose the Sonic 1 folder containing retail .smp files.');
+      const banks=await sonic1Banks(paths);
+      const entries=selected.map(file=>({path:file.name,...banks,read:async()=>{
+        if(file.size>65536) throw Error('Choose a Sonic 1 .smp file up to 64 KiB.');
+        return new Uint8Array(await file.arrayBuffer());
+      }}));
+      if(!folder && entries.length===1) {
+        const song=Object.assign(parseSonic1(await entries[0].read()),banks);
+        checkSonic1Bank(song);
+        const project=createProject(song);
+        project.selectTrack('Source');
+        addProject(entries[0].path,project);
+      } else await importCollection(entries,'sonic1');
+      return;
+    }
     const entries = [];
     let driverBytes;
     const samples=new Map();
@@ -249,19 +275,25 @@ byId('directory').onchange = byId('file').onchange = async e => {
     }
     const group=effectFiles.length ? await effects.prepare(effectFiles.sort((a,b)=>a.name.localeCompare(b.name))) : null;
     for(const entry of entries) entry.effects=group;
-    let imported=entries;
-    if(folder || (group && entries.length>1)) {
-      status.textContent='Reading '+entries.length+' songs…';
-      await new Promise(resolve=>requestAnimationFrame(resolve));
-      imported=(await openCollection(entries,(i,total)=>{status.textContent='Reading songs · '+i+' / '+total;})).entries;
-      status.textContent='';
-    }
-    if(sources.slice(1).some(s=>s.modified) && !confirm('Replace all imported and new projects, including edits?')) return;
-    sources.splice(1,Infinity,...imported);
-    list(1);
+    if(folder || (group && entries.length>1)) await importCollection(entries,'sonic2');
+    else replaceImports(entries);
   } catch (error) { showError(error); }
-  finally { byId('fromSonic1').disabled = byId('fromSonic').disabled = byId('open').disabled = byId('folder').disabled = false; }
-};
+  finally { for(const button of importButtons) button.disabled=false; }
+}
+
+async function importCollection(entries,profile) {
+  status.textContent='Reading '+entries.length+' songs…';
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  const group=await openCollection(entries,(i,total)=>{status.textContent='Reading songs · '+i+' / '+total;},profile);
+  status.textContent='';
+  replaceImports(group.entries);
+}
+
+function replaceImports(imported) {
+  if(sources.slice(1).some(s=>s.modified) && !confirm('Replace all imported and new projects, including edits?')) return;
+  sources.splice(1,Infinity,...imported);
+  list(1);
+}
 songs.onchange = () => { address.value = sources[songs.selectedIndex].address ?? ''; load(); };
 byId('load').onclick = load;
 
@@ -276,7 +308,7 @@ function isMusic(path) {
 let clock, timer, player, paused=false, busy=false;
 const play=byId('play'), volume=byId('volume');
 const mix={fm:1,psg:1};
-mountSonic1Preview({volume,mix,pause,addProject});
+
 let pendingWrites=false;
 function scheduleWrites() {
   if(pendingWrites || byId('chipPanel').hidden) return;

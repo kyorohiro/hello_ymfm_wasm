@@ -49,14 +49,11 @@ for (const engine of [chromium,webkit]) {
     const picker=page.waitForEvent('filechooser');
     await page.click('#openSonic1');
     await (await picker).setFiles([{name:'probe.smp',mimeType:'application/octet-stream',buffer:Buffer.from(sonic1Probe())}]);
-    await page.click('#s1Play');
-    await page.waitForSelector('#s1Tracks:has-text("FM1")');
-    await page.click('#s1Pause');
-    await page.waitForSelector('#s1Pause:has-text("Resume")');
-    await page.click('#s1Pause');
-    await page.click('#s1Stop');
-    assert.ok(await page.isDisabled('#s1Stop'));
-    await page.click('#s1Preview form button');
+    await page.waitForSelector('#driverLabel:has-text("68000")',{state:'attached'});
+    await page.waitForSelector('#editor');
+    assert.equal(await page.inputValue('#songs'),'probe.smp');
+    await page.reload();
+    await page.waitForSelector('#editor');
     assert.equal(await page.inputValue('#editor'),initial);
     for(const tab of ['effects','chip','monitor','mixer','setting','reference','keyboard','code']) {
       await page.click('#'+tab);
@@ -860,17 +857,14 @@ for (const engine of [chromium,webkit]) {
       await add('PSG.lst',[76,83,84,95,69,78,86,9,...Array(9).fill([0,2,1,128]).flat()]);
       for(const [i,size] of [850,1904,4118].entries())
         await add('DAC/DAC_8'+(1+i)+'.bin',new Uint8Array(size).fill(25));
+      page.once('dialog',dialog=>dialog.accept());
       await page.setInputFiles('#s1Folder',root);
-      await page.waitForSelector('#s1Preview[open]');
-      await page.waitForFunction(()=>document.querySelector('#s1Status').textContent!=='Loading…');
-      assert.match(await page.textContent('#s1Banks'),/FM \+ PSG \+ DAC/,await page.textContent('#s1Status'));
-      assert.equal(await page.locator('#s1Songs option').count(),2);
-      await page.selectOption('#s1Songs',{label:'test.smp'});
-      await page.click('#s1Play');
-      await page.waitForSelector('#s1Tracks:has-text("PSG1")');
-      assert.match(await page.textContent('#s1Tracks'),/Drum \$81/);
-      await page.click('#s1All');
       await page.waitForSelector('#driverLabel:has-text("68000")',{state:'attached'});
+      await page.waitForSelector('#editor');
+      assert.equal(await page.inputValue('#songs'),'other.smp');
+      for(const file of ['tables/psg/01.hex','tables/dac/81.hex']) assert.equal(await page.locator('#files [data-file-path="'+file+'"]').count(),1);
+      assert.equal(await page.locator('#files [data-file-path^="songs/"][data-file-path$="/sequence.hex"]').count(),2);
+      await page.selectOption('#songs',{label:'test.smp'});
       await page.waitForSelector('#editor');
       const draft=await page.inputValue('#editor');
       assert.match(draft,/NOTE C3/);
@@ -892,8 +886,7 @@ for (const engine of [chromium,webkit]) {
       await page.waitForFunction(()=>document.querySelector('#editor').value!=='' && document.querySelector('#download').textContent==='Export SMP');
       assert.equal(await page.inputValue('#songs'),'other.smp');
       await page.waitForSelector('[data-file-path="sfx/local.sfx"]',{state:'attached'});
-      await page.setInputFiles('#s1Folder',root);
-      await page.click('#s1Edit:enabled');
+      await page.setInputFiles('#s1Files',join(root,'other.smp'));
       await page.waitForFunction(()=>document.querySelector('#songLabel').textContent==='Project');
       await page.waitForSelector('#editor');
       assert.equal(await page.inputValue('#songs'),'other.smp');
