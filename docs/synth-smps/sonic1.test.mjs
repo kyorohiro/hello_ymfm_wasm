@@ -118,7 +118,8 @@ test('retail DAC clock and persistent timpani speed stay local to the player',()
 import {createProject} from './project.js';
 import {exportProject,importProject} from './project_zip.js';
 import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
-import {crc32} from '../vgm_analyzer/stored_zip.js';
+import {sonic1Effects,readSonic1Effects} from './sonic1_sfx_rom.js';
+import {crc32,createStoredZipBytes} from '../vgm_analyzer/stored_zip.js';
 import {branchBytes} from './instructions.js';
 import {voiceDraft} from './voice.js';
 import {previewTrack} from './voice_preview.js';
@@ -467,4 +468,11 @@ test('D0 advances behind FM4 effects and restores the correct voice in either en
     assert.equal(clock.effects.size,0);
     assert.deepEqual(voices,length===1?[3,5,3,bgm]:[3,5,bgm]);
   }
+});
+
+test('Sonic 1 ROM import refuses other revisions and ambiguous ZIPs',async()=>{
+  assert.throws(()=>sonic1Effects(new Uint8Array(512*1024)),/CRC32 AFE05EEE/);
+  const zip=createStoredZipBytes(['one.bin','two.md'].map(name=>({name,data:Uint8Array.of(0)})));
+  await assert.rejects(readSonic1Effects({name:'test.ZIP',size:zip.length,arrayBuffer:()=>zip}),/just one/);
+  await assert.rejects(readSonic1Effects({size:1024*1024+1}),/1 MiB/);
 });

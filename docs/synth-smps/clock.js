@@ -346,7 +346,7 @@ export function triggerEffect(clock,effect,bank) {
     }
     const psg=initPSG({...t,envelope:0},clock.song.psg,clock.writePSG);
     if(sonic1 && psg) psg.latch=t.channel;
-    return {...cursor(t),channel:t.channel,song,fm,psg,divider:effect.divider,wait:1,saved:0,event:null};
+    return {...cursor(t),channel:t.channel,effectName:effect.name,song,fm,psg,divider:effect.divider,wait:1,saved:0,event:null};
   });
   if(special) {
     clock.specialFM4=tracks[0];

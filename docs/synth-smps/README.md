@@ -303,6 +303,19 @@ The button appears when the project has no effects. Start music and use
 **Trigger over BGM** to hear the test sound take FM3 temporarily.
 **Step** follows a command without playing audio.
 
+To load the retail effects, open the Sonic 1 folder first, then choose
+**SFX → SFX from ROM…**. Select your own Japanese image (512 KiB, CRC32
+`AFE05EEE`) or a ZIP containing that one image. The file limit is 1 MiB.
+Confirm replacement if you already have effects. Choose **Files → sfx/**
+to inspect any of the 49 entries. **Play SFX** previews one effect alone.
+During **Trigger over BGM**, the six channel indicators show which effect
+owns each slot, BGM for a music track, or a dash for an unassigned slot.
+Ownership can persist through rests.
+
+The browser reads the image locally. Project ZIP contains the extracted
+effect data, including FM voices, but never the full cartridge image.
+Keep projects with game assets private.
+
 **Open .sfx files…** replaces the project's effect list with your standalone
 68000 effects. Each file needs its own header, tracks and any FM voices it uses.
 PSG effects need the folder's PSG.lst. The retail SMP folder tested here

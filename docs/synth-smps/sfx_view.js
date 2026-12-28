@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {cursor,decode,hex,step} from './driver.js';
+import {readSonic1Effects} from './sonic1_sfx_rom.js';
 import {fmProbe} from './demo.js';
 import {prepareBank} from './sfx.js';
 
@@ -8,6 +9,10 @@ export function mountEffects(root,getMusic,trigger,onImport,preview,stopPreview)
   const input=find('sfxFiles'), select=find('effect'), status=find('effectStatus');
   const body=root.querySelector('tbody');
   const emptyHeader=find('effectHeader').textContent,help=find('effectHelp').textContent;
+  const rom=find('effectROM'),openROM=find('openEffectROM');
+  const owners=find('effectOwners');
+  const channels=['FM3','FM4','FM5','PSG1','PSG2','PSG3'];
+  const cells=channels.map(()=>owners.appendChild(document.createElement('span')));
   let effects=[],bank;
   let requestVersion=0;
   function render() {
@@ -17,12 +22,14 @@ export function mountEffects(root,getMusic,trigger,onImport,preview,stopPreview)
     body.replaceChildren();
     status.textContent='';
     const sonic1=getMusic()?.profile==='sonic1';
+    document.getElementById('menuSonic1Effects').hidden=openROM.hidden=!sonic1;
+    owners.hidden=!sonic1;
     find('exampleEffect').hidden=!sonic1 || !!bank;
     find('effectHelp').textContent=sonic1
       ? 'Step reads one channel silently. Play SFX previews it with the other channels. Trigger over BGM temporarily takes their slots. PSG requires PSG.lst. A0.sfx–CF.sfx use driver priorities. D0.sfx uses the special FM4 slot.'
       : help;
     if(!effect) {
-      find('effectHeader').textContent=sonic1?'Open standalone Sonic 1 .sfx files with local offsets and FM voices.':emptyHeader;
+      find('effectHeader').textContent=sonic1?'Open .sfx files or import 49 effects from a Japanese Sonic 1 ROM (512 KiB, CRC32 AFE05EEE) or its ZIP.':emptyHeader;
       return;
     }
     const scope=sonic1?effect:bank;
@@ -114,6 +121,27 @@ export function mountEffects(root,getMusic,trigger,onImport,preview,stopPreview)
     bind(next);
     onImport(next);
   };
+  openROM.onclick=()=>rom.click();
+  rom.onchange=async()=>{
+    const file=rom.files[0],music=getMusic();
+    rom.value='';
+    if(!file || music?.profile!=='sonic1') return;
+    openROM.disabled=find('openEffects').disabled=true;
+    status.textContent='Reading effects…';
+    try {
+      const next=await readSonic1Effects(file);
+      if(getMusic()!==music) return;
+      if(bank && !confirm('Replace all sound effects in this project with the 49 ROM effects?')) {
+        status.textContent='Import cancelled.';
+        return;
+      }
+      bind(next);
+      onImport(next);
+      status.textContent='Imported 49 effects into sfx/.'+(music.psg?'':' Open the Sonic 1 folder with PSG.lst for PSG playback.');
+    } catch(error) {
+      if(getMusic()===music) status.textContent=error.message;
+    } finally { openROM.disabled=find('openEffects').disabled=false; }
+  };
   input.onchange=async()=>{
     const files=Array.from(input.files);
     input.value='';
@@ -133,7 +161,17 @@ export function mountEffects(root,getMusic,trigger,onImport,preview,stopPreview)
     playing=enabled && !oneUp && !fadeFrames;
     solo.disabled=!bank;
     fire.disabled=!playing || !bank;
-    find('effectSlots').textContent=oneUp?'1UP · SFX disabled':fadeFrames?'BGM fade-in · SFX disabled':slots?.length?'SFX · '+slots.join(' + '):'';
+    const active=Object.keys(slots??{});
+    if(getMusic()?.profile==="sonic1") channels.forEach((label,i)=>{
+      const owner=slots?.[label];
+      const text=label+'\n'+(owner || (slots && getMusic()?.tracks.some(t=>t.label===label)?'BGM':'—'));
+      const cell=cells[i];
+      if(cell.textContent===text) return;
+      cell.textContent=text;
+      cell.title=text;
+      cell.classList.toggle('active',!!owner);
+    });
+    find('effectSlots').textContent=oneUp?'1UP · SFX disabled':fadeFrames?'BGM fade-in · SFX disabled':active.length?'SFX · '+active.join(' + '):'';
   }
   return {render,sync,prepare,bind,open(index){select.selectedIndex=index;render();}};
 }

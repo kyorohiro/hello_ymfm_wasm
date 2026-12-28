@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Local comparison only. Do not export ROM assets or register traces.
 import assert from 'node:assert/strict';
-import {crc32} from '../docs/vgm_analyzer/stored_zip.js';
+import {sonic1Effects} from '../docs/synth-smps/sonic1_sfx_rom.js';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {parseSonic1} from '../docs/synth-smps/driver.js';
 import {startClock,advance,queueEffect} from '../docs/synth-smps/clock.js';
 import {sonic1PSG,sonic1DAC} from '../docs/synth-smps/sonic1_banks.js';
-import {prepareBank} from '../docs/synth-smps/sfx.js';
+
 
 const [root,archive,helper]=process.argv.slice(2);
 const rom=execFileSync('unzip',['-p',archive],{maxBuffer:524289});
-assert.equal(rom.length,524288);
-assert.equal(crc32(rom),0xafe05eee,'Expected Japanese Sonic 1 ROM');
-const pointer=i=>rom.readUInt32BE(0x78b44+4*i);
-const files=Array.from({length:48},(_,i)=>({
-  name:(160+i).toString(16)+'.sfx',bytes:rom.subarray(pointer(i),pointer(i+1))
-}));
-// D0 has one local 25-byte FM voice after its tracks.
-const special=pointer(48);
-files.push({name:'D0.sfx',bytes:rom.subarray(special,special+rom.readUInt16BE(special)+25)});
-const {effects,bank}=prepareBank(files,'sonic1');
+const {effects,bank}=sonic1Effects(rom);
+assert.equal(effects.length,49);
+assert.ok(effects.every(e=>e.bytes.buffer.byteLength===e.bytes.length));
 const psg=sonic1PSG(readFileSync(join(root,'PSG.lst')));
 const dac=sonic1DAC([81,82,83].map(n=>readFileSync(join(root,'DAC','DAC_'+n+'.bin'))));
 const frames=360;
@@ -52,7 +45,7 @@ function check(song,id,schedule) {
   assert.equal(pos,trace.length);
   if(diff) {failed++; console.log({id,commands,diff,first});}
 }
-const regular=files.slice(0,48);
+const regular=effects.slice(0,48);
 for(const id of [1,2,6]) {
   const file=readdirSync(root).find(f=>f.startsWith('0'+id+' ') && /\.smp$/i.test(f));
   const song=parseSonic1(readFileSync(join(root,file)));

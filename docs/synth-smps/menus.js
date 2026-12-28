@@ -9,6 +9,10 @@ export function mountMenus({showView,showError,download}) {
   const menu=get('projectMenu');
   const click=id=>()=>get(id).click();
   get('menuNew').onclick=click('newProject');
+  get('menuSonic1Effects').onclick=()=>{
+    showView('effects');
+    get('openEffectROM').click();
+  };
   get('menuEffects').onclick=()=>{
     showView('effects');
     get('openEffects').click();

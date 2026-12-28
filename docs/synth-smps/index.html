@@ -169,6 +169,9 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #dacPanel input{flex:1;min-width:80px;accent-color:#81dacb}
 #dacPanel output{font:14px monospace;color:#81dacb}
 #dacPanel [data-delay-value]{min-width:10ch}
+#effectOwners:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:5px;margin-top:8px}
+#effectOwners span{background:#222e3a;border-radius:5px;padding:4px 8px;font:13px/1.5 monospace;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+#effectOwners .active{color:#11171e;background:#81dacb;font-weight:bold}
 #templates{width:min(420px,94vw);color:inherit;background:#18222c;border:1px solid #576979;border-radius:12px}
 #templates::backdrop{background:#080e16aa}
 #templates header{justify-content:space-between;border:0}
@@ -221,6 +224,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <button id="openSonic1Folder">Sonic 1 · Folder (FM, PSG, DAC)…</button><input id="s1Folder" type="file" webkitdirectory multiple hidden>
 <button id="openSonic1">Sonic 1 · Open .smp files…</button><input id="s1Files" type="file" accept=".smp" multiple hidden>
 <button id="folder">Open Sonic 2 / SM2 folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
+<button id="menuSonic1Effects" hidden>Sonic 1 · SFX from ROM…</button>
 <button id="menuEffects">SFX files…</button>
 <strong>Export</strong>
 <button id="saveProject" title="Save this song, sound banks, index.js and drafts">Save Project ZIP</button><button id="download" title="Export the applied sequence and FM bank only">Export SM2</button>
@@ -392,6 +396,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 </section>
 <section id="effectPanel" hidden>
 <div class="line">
+<button id="openEffectROM" hidden>SFX from ROM…</button><input type="file" id="effectROM" accept=".bin,.md,.rom,.gen,.zip" hidden>
 <button id="exampleEffect" hidden>Add FM3 test sound</button>
 <button id="openEffects">Open .sfx files…</button><input type="file" id="sfxFiles" accept=".sfx" multiple hidden>
 <select id="effect" aria-label="Sound effect" disabled></select>
@@ -403,6 +408,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <button id="playOneUp" hidden disabled>Play 1UP</button>
 <button id="triggerEffect" disabled>Trigger over BGM</button><output id="effectSlots"></output>
 </div>
+<div id="effectOwners" hidden aria-label="Channel ownership"></div>
 <p id="effectHeader">Select files together from SFX_Final to resolve shared tracks and voices.</p>
 <div class="scroll"><table><thead><tr><th>Channel</th><th>Slot</th><th>In BGM</th><th>Start</th><th>Source</th><th>Transpose</th><th>Att.</th><th>Next instruction</th><th>Trace</th></tr></thead><tbody></tbody></table></div>
 <p role="status" id="effectStatus"></p>

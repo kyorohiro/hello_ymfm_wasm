@@ -418,7 +418,7 @@ function renderClock() {
   const oneUpButton=byId('playOneUp');
   oneUpButton.hidden=!song?.psg || song.musicId===0x98 || !sources.some(s=>s.musicId===0x98 && s.psg===song.psg);
   oneUpButton.disabled=!player || paused || busy || cueSession===player;
-  effects.sync(!!player && !paused && !busy,clock?.slots,clock?.oneUp,clock?.fadeFrames);
+  effects.sync(!!player && !paused && !busy,clock?.ended?undefined:clock?.slots,clock?.oneUp,clock?.fadeFrames);
   byId('time').textContent = clock ? 'Frame '+clock.frame+' · Tick '+clock.ticks+
     ' · Tempo $'+hex(clock.tempo)+(song.profile==='sonic1'?' · Countdown $':' · Acc $')+hex(clock.accumulator)+
     (clock.oneUp && !clock.ended ? ' · 1UP' : clock.fadeFrames ? ' · BGM fade-in' : clock.restore ? ' · Restore requested' : clock.ended ? ' · Halted' : '') : '';

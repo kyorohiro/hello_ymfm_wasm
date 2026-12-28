@@ -82,3 +82,4 @@
 - [x] Read standalone Sonic 1 regular effects, step commands, preview, overlay on music and preserve in Project ZIP (synthetic tests).
 - [x] Compare regular SFX, priority and repeat rules with the Japanese 68000 driver. [2,504 cases](SOURCES.md#sonic-1-regular-effects).
 - [x] Verify $D0 FM4 interruption, restoration and regular PSG3 interaction in [582 cases](SOURCES.md#sonic-1-special-fm4-effect). The tested ROM has no special PSG track.
+- [x] Import 49 Sonic 1 effects from the verified Japanese ROM or ZIP, show slot ownership and reopen the bank from Project ZIP.

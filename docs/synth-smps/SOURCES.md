@@ -676,6 +676,11 @@ For the Japanese ROM, build the helper below and run:
 node scripts/check_smps_sonic1_sfx.mjs "<retail SMP folder>" "<single ROM zip>" /tmp/smps68k
 ```
 
+The browser and checker share [the extraction code](sonic1_sfx_rom.js).
+Run `SMPS_SONIC1_ROM="<single ROM zip>" node scripts/check_smps_browser.mjs`
+to exercise import, Project ZIP recovery and FM4 takeover with a synthetic song
+in Chromium and WebKit. The optional input stays local.
+
 The checker reads 48 regular effects in memory from the pointer table at
 $78B44. The special pointer at $78C04 bounds the last regular effect and starts $D0.
 One request enters $FFF00A before each scheduled update. Each trial compares
