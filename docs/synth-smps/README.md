@@ -88,6 +88,26 @@ To hear it in a new project, insert `DRUM $81, 96` before the DAC
 track's END and choose **Apply & play**. Save **Project ZIP** to keep
 mappings and samples. SM2 stores the drum events only.
 
+### Edit initial track settings
+
+Open **Project → sequence.hex → Header**. Try setting FM1 Transpose to
+−12, then **Apply & play** to hear the same notes one octave lower.
+Drag a value sideways, use − / + or click the number to type it.
+
+- Tempo is an 8-bit increment. At 60 updates per second, 128 averages
+  30 ticks per second and 0 prevents the sequence from advancing.
+  Divider multiplies explicit durations. The driver keeps the low byte.
+- Attenuation is the initial raw volume offset. Start at 0 and increase
+  gradually to quiet the sound. Large values can wrap in driver arithmetic.
+- PSG Envelope chooses Off or a shared entry in the loaded PSG table.
+  A later PSG_ENV instruction overrides the initial choice.
+- The displayed addresses are track entry points. Edit DAC mappings in
+  the individual drum files.
+
+Header and Hex share a draft. Apply or discard before switching to Source.
+Changes to initial values preserve Source labels and comments. A saved
+unapplied header draft reopens in Hex.
+
 ### Add tracks and FM voices
 
 In **Source**, select **+ FM2** or **+ PSG1** to append the next channel.

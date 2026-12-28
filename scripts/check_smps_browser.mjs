@@ -122,6 +122,18 @@ for (const engine of [chromium,webkit]) {
     assert.match(await page.inputValue('#editor'),/JUMP \$0012/);
     await page.click('#sequenceModes button:text-is("Source")');
     assert.match(await page.inputValue('#editor'),/lead:/);
+    await page.click('#sequenceModes button:text-is("Header")');
+    await page.click('[aria-label="Increase Song Tempo"]');
+    await page.click('[aria-label="FM1 Transpose"]');
+    await page.fill('[aria-label="FM1 Transpose value"]','-12');
+    await page.press('[aria-label="FM1 Transpose value"]','Enter');
+    assert.ok(await page.locator('#headerPanel').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await page.click('#sequenceModes button:text-is("Hex")');
+    assert.match(await page.inputValue('#editor'),/01 81 .* F4 00/);
+    await page.click('#sequenceModes button:text-is("Header")');
+    await page.click('#apply');
+    await page.click('#sequenceModes button:text-is("Source")');
+    assert.match(await page.inputValue('#editor'),/lead:/);
     await page.fill('#editor',source.replace('NOTE C3','NOTE Db4'));
     await page.click('#apply');
     await page.click('#sequenceModes button:text-is("FM1")');
@@ -143,6 +155,8 @@ for (const engine of [chromium,webkit]) {
     const voice=await page.inputValue('#editor');
     await page.click('[aria-label="Decrease Algorithm"]');
     await page.click('[aria-label="Increase OP2 TL"]');
+    // The envelope guide only repaints when its canvas intersects the viewport.
+    await page.locator("[data-operator-envelope]").scrollIntoViewIfNeeded();
     await page.click('[data-envelope-operator="2"]');
     await page.waitForSelector('[data-envelope-operator="2"][aria-pressed=true]');
     await page.locator('[data-envelope-handle="attack"]').press('ArrowRight');
@@ -228,9 +242,13 @@ for (const engine of [chromium,webkit]) {
       await page.click('#apply');
       await page.click('#files button:text-is("sequence.hex")');
       await page.click('button:text-is("+ PSG1")');
+      await page.click('#sequenceModes button:text-is("Header")');
+      await page.selectOption('[aria-label="PSG1 Envelope"]','1');
+      await page.click('#apply');
+      await page.click('#sequenceModes button:text-is("Source")');
       const draft=await page.inputValue('#editor');
       assert.match(draft,/PSG1:\s+END/);
-      await page.fill('#editor',draft.replace('PSG1:', 'PSG1: PSG_ENV $01\n    NOTE C2, 96'));
+      await page.fill('#editor',draft.replace('PSG1:', 'PSG1:\n    NOTE C2, 96'));
       await page.click('#listen');
       await page.waitForSelector('#play:has-text("Pause")');
       await page.waitForFunction(()=>document.querySelector('#clock tbody tr:last-child td:nth-child(5)')?.textContent==='On');

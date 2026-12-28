@@ -2,7 +2,7 @@
 import {parseSong,hex,decode} from './driver.js';
 import {reachable,formatInstruction,encode,number} from './instructions.js';
 
-const headerSize=song=>6+4*song.bytes[2]+6*song.bytes[3];
+export const headerSize=song=>6+4*song.bytes[2]+6*song.bytes[3];
 
 // A track is an entry point. Shared subroutines must occupy only one range.
 export function disassembleSource(song,length) {

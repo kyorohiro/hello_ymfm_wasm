@@ -8,6 +8,7 @@ import {readPSG} from './psg.js';
 import {audition} from './audio.js';
 import {manifestPath,exportProject,importProject} from './project_zip.js';
 import {createProject} from './project.js';
+import {headerDraft,mountHeader} from './header_editor.js';
 import {mountDrum,drumDraft} from './dac_editor.js';
 import {voiceDraft} from './voice.js';
 import {envelopeDraft,mountEnvelope} from './psg_editor.js';
@@ -371,15 +372,15 @@ function openProject() {
       disposeEditor?.();
       disposeEditor=null;
       const panel=byId(dac?'dacPanel':psg?'psgPanel':'voicePanel');
-      byId('voicePanel').hidden=byId('psgPanel').hidden=byId('dacPanel').hidden=true;
+      byId('headerPanel').hidden=byId('voicePanel').hidden=byId('psgPanel').hidden=byId('dacPanel').hidden=true;
       editor.hidden=false;
       modes.hidden=!sequence && !fm && !psg && !dac;
       modes.replaceChildren();
       if(sequence) {
-        for(const label of ['','Source',...song.tracks.map(t=>t.label)]) {
+        for(const label of ['','Source','Header',...song.tracks.map(t=>t.label)]) {
           const mode=document.createElement('button');
           mode.textContent=label || 'Hex';
-          mode.setAttribute('aria-pressed',String(label===(project.listing?.label ?? '')));
+          mode.setAttribute('aria-pressed',String(label===(project.header?'Header':project.listing?.label ?? '')));
           mode.onclick=()=>{
             try {
               project.selectTrack(label);
@@ -427,8 +428,27 @@ function openProject() {
         editor.value=file.draft=file.text;
         status.textContent='';
         mark();
-        if(!panel.hidden) select();
+        if(!panel.hidden || (sequence && project.header)) select();
       };
+      const onDraft=text=>{
+        editor.value=text;
+        editor.oninput();
+      };
+      if(sequence && project.header) {
+        let draft;
+        try { draft=headerDraft(project); }
+        catch(error) {
+          project.selectTrack('');
+          select();
+          showError(error);
+          return;
+        }
+        editor.hidden=true;
+        const header=byId('headerPanel');
+        header.hidden=false;
+        byId('hint').textContent='Initial values · transpose in semitones · attenuation 0 = loudest. Track commands can change these during playback.';
+        mountHeader(header,draft,onDraft);
+      }
       if((fm || psg || dac) && !project[hexMode]) {
         let draft;
         try { draft=dac?drumDraft(file.draft,project.samples):(psg?envelopeDraft:voiceDraft)(file.draft); }
@@ -445,10 +465,6 @@ function openProject() {
           : psg
           ? 'PSG_ENV $'+path.slice(4,6)+' · one step per driver update · shared by all tracks using this envelope'
           : 'Drag values or use − / +. Select OP1–OP4 to edit its envelope guide. Apply to update the voice.';
-        const onDraft=text=>{
-          editor.value=text;
-          editor.oninput();
-        };
         disposeEditor=dac
           ? mountDrum(panel,draft,onDraft,{key:parseInt(path.slice(4,6),16),samples:project.samples,volume,showError})
           : (psg?mountEnvelope:mountVoice)(panel,draft,onDraft);

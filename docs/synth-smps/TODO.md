@@ -34,6 +34,8 @@
   DAC Sample and Hex share mappings. Added waveform, solo audition,
   delay editing and new projects from driver plus samples. Checked 17
   drums against their decoded bytes and stereo output in YM2612 WASM.
-  Track removal and editing header parameters in Source remain future work.
+  Header and Hex share tempo, divider, FM/PSG transpose and attenuation,
+  and PSG envelope edits. Reversed 644 individual edits in 31 local files.
+  Track removal remains future work.
 - M6 · Parse SFX headers separately and verify BGM channel takeover and restoration.
 - M7 · JavaScript instruments, keyboard and original project templates.

@@ -30,6 +30,17 @@ and [divider and tempo commands](https://github.com/sonicretro/s2disasm/blob/319
 The silent trace models duration changes only, with FixDriverBugs disabled.
 
 
+## Header editor checks
+
+The [editor](header_editor.js) uses the [music header parser](driver.js)
+and the [clock](clock.js) described above. The displayed tick rate assumes
+constant tempo at 60 updates/s. The [synthetic tests](header_editor.test.mjs)
+check that the clock receives edited settings and that Source survives ZIP
+reopening. For 31 locally supplied SM2 files, each editable field was moved
+one step and restored individually. All 644 changes altered exactly one byte
+and restored the original Hex text. This checks edit isolation and reversibility,
+not Z80 playback equivalence.
+
 ## FM observations · Sonic Retro retail profile
 
 - [Note update](https://github.com/sonicretro/s2disasm/blob/3195c1bca23bfd39e9772182f1c8277bbf077ef3/s2.sounddriver.asm#L821-L929)

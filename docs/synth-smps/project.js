@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {assembleSource,disassembleSource} from './source.js';
+import {assembleSource,disassembleSource,headerSize} from './source.js';
 import {instructionView,reachable} from './instructions.js';
 import {hex,parseSong} from './driver.js';
 
@@ -90,15 +90,20 @@ export function createProject(original, samplePool) {
     }
   }
   function selectTrack(label) {
-    const seq=files.get('sequence.hex');
-    const current=project.listing ?? seq;
-    if(current.draft!==current.text) throw Error('Apply or discard the sequence draft first.');
+    // Header and Hex are two presentations of the same draft.
+    const raw=!label || label==='Header';
+    if(!raw || project.listing) requireCleanSequence();
+    project.header=label==='Header';
+    if(raw) {
+      project.listing=null;
+      return;
+    }
     if(label==='Source') {
       const text=project.source ?? disassembleSource(project.song,split);
       project.listing={label,text,draft:text,hint:'All tracks · add or remove instructions · use labels for JUMP, CALL and LOOP · keep track labels'};
       return;
     }
-    project.listing=label ? instructionView(project.song,label,split) : null;
+    project.listing=instructionView(project.song,label,split);
   }
   function requireCleanSequence() {
     const current=project.listing ?? files.get('sequence.hex');
@@ -177,7 +182,13 @@ export function createProject(original, samplePool) {
       return next;
     }
     const next=file.update(project.song,readHex(file.draft));
-    if(project.selected==='sequence.hex' && next.bytes.some((b,i)=>b!==project.song.bytes[i])) delete project.source;
+    if(project.selected==='sequence.hex' && project.source!==undefined) {
+      // Source owns track entry labels and instructions, not the initial settings.
+      const start=headerSize(next);
+      if(next.tracks.some((t,i)=>t.pc!==project.song.tracks[i].pc) ||
+         next.bytes.subarray(start,split).some((b,i)=>b!==project.song.bytes[start+i]))
+        delete project.source;
+    }
     project.song=next;
     file.text=file.draft;
     return project.song;

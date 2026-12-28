@@ -38,18 +38,29 @@ a{color:#84d7cc}
 #files button{text-align:left;font:14px monospace}
 #editor{display:block;width:100%;height:42vh;background:#101820;color:#eef5ff;font:15px/1.65 monospace;padding:10px;border:1px solid #576979;border-radius:6px}
 @media(max-width:640px){#workspace{grid-template-columns:minmax(0,1fr)}#files{max-height:118px}}
-#voicePanel{container-type:inline-size}
+#voicePanel,#headerPanel{container-type:inline-size}
+#headerPanel output{font:14px monospace;color:#81dacb}
+[data-headers]>div{display:grid;grid-template-columns:66px repeat(3,minmax(0,156px));gap:8px;align-items:center;margin:8px 0}
+[data-headers] small{display:block;color:#aac5ce;font:12px monospace}
+[data-headers] span{grid-column:2/-1}
+[data-headers] label{font-size:12px;color:#aac5ce}
+[data-headers] select,[data-headers] input{display:block;width:100%;min-width:0;padding:3px}
+@container(max-width:540px){
+  [data-headers]>div{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  [data-headers] strong,[data-headers] span,[data-headers] label{grid-column:1/-1}
+  [data-headers] small{display:inline;margin-left:8px}
+}
 #editor[hidden]{display:none}
 #voicePanel .line{font:13px monospace}
 [data-common]{display:flex;gap:8px}
 [data-operators]>div{display:grid;grid-template-columns:54px repeat(10,minmax(0,1fr));gap:4px;align-items:end;padding:5px 0;border-bottom:1px solid #354552}
-#voicePanel .param-control{display:grid;grid-template-columns:1fr 2fr 1fr;background:#243641;border:1px solid #496175;border-radius:6px;overflow:hidden;text-align:center;min-width:0}
+:is(#voicePanel,#headerPanel) .param-control{display:grid;grid-template-columns:1fr 2fr 1fr;background:#243641;border:1px solid #496175;border-radius:6px;overflow:hidden;text-align:center;min-width:0}
 [data-common] .param-control{width:106px}
 #voicePanel button{padding:3px;font-size:13px}
-#voicePanel .param-control button{padding:2px 0;background:transparent;border:0;font:14px/1.6 monospace}
-#voicePanel .param-control button:hover,#voicePanel .param-control .is-on{background:#32655f}
-#voicePanel .param-label{grid-column:1/-1;color:#aac5ce;font-size:12px}
-#voicePanel .param-value{cursor:ew-resize;touch-action:none}
+:is(#voicePanel,#headerPanel) .param-control button{padding:2px 0;background:transparent;border:0;font:14px/1.6 monospace}
+:is(#voicePanel,#headerPanel) .param-control button:hover,:is(#voicePanel,#headerPanel) .param-control .is-on{background:#32655f}
+:is(#voicePanel,#headerPanel) .param-label{grid-column:1/-1;color:#aac5ce;font-size:12px}
+:is(#voicePanel,#headerPanel) .param-value{cursor:ew-resize;touch-action:none}
 #voicePanel .is-boolean button{grid-column:1/-1;cursor:pointer}
 #voicePanel .curve{position:relative;margin:8px 0}
 #voicePanel canvas{display:block;width:100%;height:clamp(126px,19cqi,190px);touch-action:none}
@@ -90,6 +101,10 @@ a{color:#84d7cc}
 <div class="line"><strong id="path"></strong><button id="apply">Apply</button><button id="listen">Apply &amp; play</button><button id="revert">Discard draft</button><button id="saveProject">Save Project ZIP</button><button id="download">Export SM2</button></div>
 <div class="line" id="sequenceModes" aria-label="Sequence view" style="margin-top:8px"></div>
 <p id="hint"></p>
+<div id="headerPanel" hidden>
+<output data-timing></output>
+<div data-headers></div>
+</div>
 <div id="dacPanel" hidden>
 <div class="line">
 <label>Sample ID <select data-sample></select></label>
