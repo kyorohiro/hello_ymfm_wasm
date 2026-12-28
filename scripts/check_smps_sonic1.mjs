@@ -14,7 +14,7 @@ import {reachable} from '../docs/synth-smps/instructions.js';
 import {startClock,advance} from '../docs/synth-smps/clock.js';
 
 import {sonic1Banks} from '../docs/synth-smps/sonic1_banks.js';
-import {renderDAC} from '../docs/synth-smps/dac.js';
+import {advanceDACIdle,renderDAC} from '../docs/synth-smps/dac.js';
 
 const dir=process.argv[2];
 if(!dir) throw Error('Pass the Sonic 1 retail folder.');
@@ -77,6 +77,7 @@ for(const file of files) {
         counts.outOfTable[key]=(counts.outOfTable[key]??0)+1;
       }
       if(clock.dac?.active) renderDAC(clock.dac,chip,735,44100);
+      else if(clock.dac) advanceDACIdle(clock.dac,735,44100);
     }
     for(const t of clock.tracks) counts.skipped+=t.psg?.skipped??0;
     counts.frames+=clock.frame;

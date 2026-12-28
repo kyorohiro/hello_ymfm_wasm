@@ -79,7 +79,7 @@ test('Sonic 1 FM drives the YM2612 WASM output',async()=>{
 
 import {sonic1PSG,sonic1DAC} from './sonic1_banks.js';
 import {initPSG,updatePSG,commandPSG} from './psg.js';
-import {triggerDAC,renderDAC} from './dac.js';
+import {advanceDACIdle,triggerDAC,renderDAC} from './dac.js';
 
 test('retail PSG list uses big-endian lengths and holds the last level',()=>{
   const bytes=Uint8Array.of(76,83,84,95,69,78,86,9,...Array(9).fill([0,3,1,4,128]).flat());
@@ -106,10 +106,11 @@ test('retail DAC clock and persistent timpani speed stay local to the player',()
   assert.deepEqual([...d.sample.pcm.slice(0,2)],[129,128]);
   const out=new Float32Array(441);
   renderDAC(d,{generateStereoView:()=>({left:out,right:out})},441,44100);
-  assert.equal(d.index,238);
+  assert.equal(d.index,235);
   triggerDAC(d,136);
   triggerDAC(d,129);
   triggerDAC(d,131);
+  renderDAC(d,{generateStereoView:()=>({left:out,right:out})},16,44100);
   assert.equal(d.sample.delay,18);
   assert.equal(bank.get(131).delay,27);
 });
@@ -339,20 +340,24 @@ test('68000 standalone E4 leaves DAC mode unchanged',()=>{
   assert.deepEqual(modes,[128]);
 });
 
-test('Sonic 1 DAC alternates nibble intervals across chunks and restarts on a high nibble',()=>{
+test('Sonic 1 DAC retriggers at the next byte check, even across render chunks',()=>{
   const bank=sonic1DAC([850,1904,4118].map(n=>new Uint8Array(n).fill(0x19)));
-  let cycle=0;
-  const writes=[];
-  const stream={bank,write:(_,v)=>writes.push([cycle,v])};
-  const left=new Float32Array(301),right=new Float32Array(301);
-  const chip={generateStereoView(n) { cycle+=n; return {left,right}; }};
-  const run=n=>renderDAC(stream,chip,n,3579545);
-  triggerDAC(stream,0x82);
-  run(112);
-  run(189);
-  run(1);
-  triggerDAC(stream,0x81);
-  run(301);
-  run(98);
-  assert.deepEqual(writes,[[0,129],[112,128],[301,129],[302,129],[700,128]]);
+  function retrigger(at) {
+    let cycle=0;
+    const writes=[];
+    const stream={bank,write:(_,v)=>writes.push([cycle,v])};
+    const left=new Float32Array(301),right=new Float32Array(301);
+    const chip={generateStereoView(n) { cycle+=n; return {left,right}; }};
+    function until(end) {
+      while(cycle<end) renderDAC(stream,chip,Math.min(301,end-cycle),3579545);
+    }
+    advanceDACIdle(stream,10000,3579545);
+    triggerDAC(stream,0x82);
+    until(at);
+    triggerDAC(stream,0x81);
+    until(1500);
+    return writes;
+  }
+  assert.deepEqual(retrigger(559),[[411,129],[523,128],[1004,129],[1402,128]]);
+  assert.deepEqual(retrigger(560),[[411,129],[523,128],[712,129],[824,128],[1305,129]]);
 });

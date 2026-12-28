@@ -74,6 +74,39 @@ export function initDAC(song,write) {
   return {bank:song.dac,write,active:false};
 }
 
+// Keep the idle poll phase even on frames that bypass renderDAC.
+export function advanceDACIdle(d,n,rate) {
+  d.rate=rate;
+  d.remaining=(d.remaining??0)-n*dacClock;
+}
+
+function requestSonic1(d,sample) {
+  // remaining is scaled by the output rate. Keep fractional cycles at frame boundaries.
+  const left=(d.remaining??0)/(d.rate??1);
+  const phase=t=>((t%21)+21)%21;
+  if(!d.sample) d.startCycles=410+phase(5+left);
+  else if(!d.active) {
+    // The last byte still has a request check before returning to idle.
+    const poll=left-153;
+    const idle=poll+75;
+    d.startCycles=poll>=0 ? poll+445 : 410+(idle>=0 ? idle : phase(idle));
+  } else if(!d.startCycles) {
+    if(d.index===0 && left>=410) {
+      d.sample=sample;
+      return;
+    }
+    if(d.index===0 && left>=382) return; // request cleared during dispatch
+    // The request is sampled 153 cycles before a high nibble. Finish both
+    // nibbles if that check already passed. The mailbox holds one request.
+    const boundary=d.index===0 ? 2 : d.index%2 ? d.index+1 : d.index+(left<153 ? 2 : 0);
+    d.pending={index:Math.min(boundary,d.sample.pcm.length),sample};
+    return;
+  }
+  d.sample=sample;
+  d.index=d.remaining=0;
+  d.active=true;
+}
+
 export function triggerDAC(d,event) {
   // A rest queues nothing. A duration alone retriggers the saved drum.
   if(event==null || event===128) return;
@@ -82,7 +115,8 @@ export function triggerDAC(d,event) {
   d.event=event;
   // The 68k sequencer retunes the timpani slot until the next speed command.
   if(sample.cycles && sample.id===0x83 && event!==0x83) d.timpani=sample;
-  d.sample=event===0x83 && d.timpani ? d.timpani : sample;
+  if(sample.cycles) return requestSonic1(d,event===0x83 && d.timpani ? d.timpani : sample);
+  d.sample=sample;
   d.index=d.remaining=0;
   d.active=true;
 }
@@ -143,16 +177,27 @@ export function renderDAC(d,chip,n,rate) {
   }
   // Sonic 1 decodes two nibbles per loop. Crossing a byte boundary
   // costs 77 more Z80 cycles. Keep the mean for rate display only.
-  const mean=d.sample.cycles ?? dacCycles(d.sample.delay);
-  const skew=d.sample.cycles==null ? 0 : 77/2;
-  const withinByte=rate*(mean-skew), nextByte=rate*(mean+skew);
+  d.rate=rate;
+  if(d.startCycles) {
+    d.remaining+=rate*d.startCycles;
+    d.startCycles=0;
+  }
   if(!d.out || d.out.left.length<n)
     d.out={left:new Float32Array(n),right:new Float32Array(n)};
   for(let offset=0;offset<n;) {
     if(d.active && d.remaining<=0) {
+      if(d.pending?.index===d.index) {
+        d.sample=d.pending.sample;
+        d.pending=null;
+        d.index=0;
+        d.remaining+=292*rate;
+        continue;
+      }
       d.write(0x2a,d.sample.pcm[d.index++],0);
-      d.remaining+=(d.index&1) ? withinByte : nextByte;
-      if(d.index===d.sample.pcm.length) d.active=false;
+      const interval=d.sample.cycles==null ? dacCycles(d.sample.delay)
+        : d.sample.cycles+((d.index&1) ? -38.5 : 38.5);
+      d.remaining+=rate*interval;
+      if(d.index===d.sample.pcm.length && !d.pending) d.active=false;
     }
     const size=d.active ? Math.min(n-offset,Math.ceil(d.remaining/hz)) : n-offset;
     const {left,right}=chip.generateStereoView(size);

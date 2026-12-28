@@ -791,10 +791,32 @@ node scripts/check_smps_sonic1_dac.mjs "<retail SMP folder>" /tmp/smps1z
 | $8B | 8236 | 476 | 553 |
 
 The second interval is 77 cycles longer. Around the existing mean this
-gives offsets of −38.5 and +38.5 cycles. From the first write all 46,688
-values and relative times matched at Z80 cycle resolution. At 44.1 and
-48 kHz the renderer matched the first output sample at or after each
-write, including across 257-sample chunks. Requests at cycles 10,000 and
-10,017 gave first-write delays of 411 and 415 cycles, respectively.
-The renderer still starts immediately. These isolated tests exclude bus
-contention, mid-stream requests and analog output.
+gives offsets of −38.5 and +38.5 cycles. Measured from the request, all 46,688
+writes matched in time and value at Z80 cycle resolution. At 44.1 and
+48 kHz each write landed on the first output sample at or after the
+reference cycle, including across 257-sample chunks.
+
+### Sonic 1 DAC request timing
+
+The [comparison script](../../scripts/check_smps_sonic1_dac.mjs) also runs
+184 two-request probes at cycle resolution. Each probe compares all writes
+through 3,500 cycles after the second request without shifting either trace.
+
+- 21 idle phases (first request at cycles 10,000–10,020). The first write
+  takes 410–430 cycles. Idle polls occur at cycle 5 modulo 21 relative to
+  the helper's reset. The browser uses that phase at the sequence origin.
+- 147 playing cases (7 × 7 drum pairs at three offsets). A request 153
+  cycles before the next high nibble replaces it with a new high nibble
+  292 cycles later than originally scheduled. One cycle later misses the
+  check and both original nibbles play. For $82 requested at 10,000,
+  a second request at +559 yields the replacement at +1,004. At +560 it
+  arrives at +1,305.
+- Four early writes to the mailbox ($81 then $82 at +1, +2, +29, +30).
+  The first replaces the request, the middle two are cleared during
+  dispatch, and the last takes effect after the first byte.
+- Twelve end cases ($81 and $82). The final check can still dispatch a
+  request. The first idle poll follows 75 cycles later, then every 21.
+
+All 184 probes matched. These timings start at the RAM write. They do
+not measure the 68000 instruction offset within a frame, Z80 stalls
+during bus ownership changes, the real boot phase or analog output.

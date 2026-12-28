@@ -84,7 +84,7 @@ export function mountDrum(root,{sample,change},onDraft,{key,samples,volume,mix,s
     session=null;
     const pcm=samples.get(id);
     const redraw=pcm!==preview.pcm;
-    preview={id,pcm,delay:sample.delay};
+    preview={...sample,id,pcm};
     let current;
     try {
       play.disabled=true;

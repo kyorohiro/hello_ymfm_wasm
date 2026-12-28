@@ -3,7 +3,7 @@ import {chipState} from './chip_state.js';
 import {ymFactory,psgFactory} from './chip_modules.js';
 import {createYm2612} from '../js/ym2612.js';
 import {SegaPSG} from '../js/segapsg.js';
-import {initDAC,triggerDAC,renderDAC,dacClock} from './dac.js';
+import {initDAC,triggerDAC,advanceDACIdle,renderDAC,dacClock} from './dac.js';
 import {advance,startClock,queueEffect,startOneUp} from './clock.js';
 
 export function renderFrame(clock,chip,psg,{fm=1,psg:level=1}={}) {
@@ -14,6 +14,7 @@ export function renderFrame(clock,chip,psg,{fm=1,psg:level=1}={}) {
   // Render the extra time without advancing music, SFX or the fade twice.
   const periods=clock.fadeFrames && stream?.active && stream.pauseCycles>dacClock/60 ? 2 : 1;
   const n=Math.round((clock.frame-1+periods)*rate/60)-Math.round((clock.frame-1)*rate/60);
+  if(stream && !stream.active && clock.song.profile==='sonic1') advanceDACIdle(stream,n,rate);
   const out=stream?.active ? renderDAC(stream,chip,n,rate) : chip.generateStereoView(n);
   // Chip views expose capacity, including a stale tail on shorter frames.
   const tone=psg?.generateStereoView(n);
