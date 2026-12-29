@@ -20,7 +20,7 @@ export function sonic3DAC(song,track,options,write,request) {
   return startTrack(song,track,options,write,false,request);
 }
 
-function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,onRequest,sfxControl},write,psg,request) {
+function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,onRequest,sfxControl,writeNoise},write,psg,request) {
   const validLabel=request || (psg?/^PSG[1-3]$/:/^FM[1-6]$/).test(track.label);
   if(song.profile!=='sonic3' || !validLabel || driver?.length!==7168)
     throw Error('Expected retail Sonic 3 track and driver');
@@ -175,7 +175,14 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
       if(op<224) return event(row);
       if(psg) {
         if(op===0xef || op===0xf5) { t.envelope=raw.at(-1); continue; }
-        if(op===0xf3) { write(0xdf); t.noise=a; write(a||0xff); continue; }
+        if(op===0xf3) {
+          // The driver sends both mode writes even while an SFX owns PSG3.
+          const modeWrite=writeNoise??write;
+          modeWrite(0xdf);
+          t.noise=a;
+          modeWrite(a||0xff);
+          continue;
+        }
         if(op===0xe4) { t.volume=15-((a>>3)&15); continue; }
         if(op===0xe0 || op===0xe5 || op===0xe6) continue;
         if(op===0xec) {

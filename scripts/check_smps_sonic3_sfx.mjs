@@ -88,6 +88,17 @@ for(const delay of ['1','3','12']) {
 assert.equal(count,5190);
 console.log({pairs:count,restoredNoise:true});
 
+function hostBatches(mode,a,b) {
+  if(mode==='--noise-change') return [[0x42]];
+  if(mode==='--change') return [[0x33]];
+  if(mode==='--chain') return [
+    [[b],[b],[b]],
+    [[0x36,0x33,b],[b,0x42,0x33],[0x35,b]],
+    [[0xbc,b],[0xab,b],[b,0xbc,0xab]]
+  ][a];
+  return [[[0x33,b,0x35],[b,0,0x35],[0,0x36,b],[b,b,b]][a]];
+}
+
 function checkHost(mode,total) {
   const bytes=execFileSync(probe,[mode],{input,maxBuffer:4000000});
   let start=0,count=0;
@@ -95,14 +106,18 @@ function checkHost(mode,total) {
     if(bytes[end]!==4) continue;
     const a=bytes[end+1],b=bytes[end+2],change=mode==='--change';
     const result=[];
-    const song={profile:'sonic3',tracks:change?[{label:'FM4',pc:32768,volume:0,transpose:0}]:[],
-      tempo:0,divider:1,global:true,voice:0x17d8,bytes:Uint8Array.of(0xef,b,0x81,100,0xf2),offset:pc=>pc-32768};
+    const noise=mode==='--noise-change';
+    const modes=[0,0xe0,0xe1,0xe2,0xe3,0xe4,0xe5,0xe6,0xe7];
+    const song={profile:'sonic3',tracks:change||noise?[{label:noise?'PSG3':'FM4',pc:32768,volume:0,transpose:0}]:[],
+      tempo:0,divider:1,global:true,voice:0x17d8,bytes:Uint8Array.of(noise?0xf3:0xef,noise?modes[b%9]:b,0x81,100,0xf2),offset:pc=>pc-32768};
     const c=sonic3Clock(song,folder,{ym:(r,v,p)=>result.push(p,r,v),psg:v=>result.push(2,0,v)});
     if(change) Object.assign(c.tracks[4].state,{wait:a,voice:folder.shared.subarray(0,25)});
-    const requests=change?[0x33]:[[0x33,b,0x35],[b,0,0x35],[0,0x36,b],[b,b,b]][a];
-    for(const id of requests) if(id) c.trigger(fx[id-51]);
+    if(noise) Object.assign(c.tracks[8].state,{wait:a,noise:modes[Math.floor(b/9)]});
+    const batches=hostBatches(mode,a,b);
     for(let i=start;i<end;i+=3) {
       if(bytes[i]!==3) continue;
+      const batch=batches[c.state.frame];
+      for(const id of batch??[]) if(id) c.trigger(fx[id-51]);
       c.tick();
       const context=[mode,a,b,c.state.frame].join(' ');
       assert.deepEqual(result,Array.from(bytes.subarray(start,i)),context);
@@ -122,3 +137,5 @@ function checkHost(mode,total) {
 }
 checkHost('--change',140);
 checkHost('--host',692);
+checkHost('--noise-change',22*9*9);
+checkHost('--chain',519);

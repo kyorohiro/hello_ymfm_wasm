@@ -19,7 +19,7 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
     if(i===0) return sonic3DAC(song,t,config,ym,request);
     // Keep advancing the score while the effect owns this physical channel.
     if(i<=5) return sonic3FM(song,t,config,(r,v,p)=>{if(!effects.has(t.label)) ym(r,v,p);});
-    return sonic3PSG(song,t,config,v=>{if(!effects.has(t.label)) psg(v);});
+    return sonic3PSG(song,t,{...config,writeNoise:psg},v=>{if(!effects.has(t.label)) psg(v);});
   });
   const pending=[],control={rev:0,continuation:0,alternate:false};
   function trigger(effect) {

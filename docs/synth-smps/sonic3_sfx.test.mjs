@@ -157,3 +157,23 @@ test('FM4 restores the latest voice before processing music on the release frame
     assert.deepEqual(algorithms,wait===2?[7]:[0,7]);
   }
 });
+
+test('PSG3 mode writes bypass takeover but pitch and volume wait for release',()=>{
+  for(const mode of [0,0xe3]) {
+    const writes=[];
+    const song={profile:'sonic3',tracks:[{label:'PSG3',pc:32768,volume:0,transpose:0}],
+      tempo:0,divider:1,bytes:Uint8Array.of(0xf3,mode,0x81,100,0xf2),offset:pc=>pc-32768};
+    const c=sonic3Clock(song,{driver:new Uint8Array(7168)},{psg:v=>writes.push(v)});
+    Object.assign(c.tracks[8].state,{wait:2,noise:0xe5});
+    c.trigger({start(){
+      const state={label:'PSG3',ticks:0};
+      return [{state,tick(){state.stopped=++state.ticks===2;}}];
+    }});
+    c.tick();
+    c.tick();
+    assert.deepEqual(writes,[0xdf,mode||0xff]);
+    writes.length=0;
+    c.tick();
+    assert.deepEqual(writes,mode?[mode,0xc0,0,0xf0]:[0xc0,0,0xd0]);
+  }
+});

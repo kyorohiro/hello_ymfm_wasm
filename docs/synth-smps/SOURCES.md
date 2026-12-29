@@ -1606,3 +1606,23 @@ directly. Each case starts with cleared work RAM and $1C28 = 1.
 The eight-entry UI backlog is a browser convenience. These tests start at
 the Z80 latches and do not model 68000 arbitration, special $1C16 states,
 or bus timing. They use a fresh CPU per interrupt with persistent RAM.
+
+### Sonic 3 consecutive requests and PSG3 takeover
+
+Run the [Z80 checker](#sonic-3-effect-playback) with the same local inputs.
+Both modes use the [host entry](#sonic-3-host-requests), retain RAM across
+interrupts and compare ordered chip writes and active slot masks every frame.
+
+- `--chain` fills three successive interrupts with [x] / [x] / [x],
+  [$36,$33,x] / [x,$42,$33] / [$35,x], or [$BC,x] / [$AB,x] / [x,$BC,$AB].
+  All 519 cases (x = $33–DF) matched through release. This covers the Z80
+  latches, independently of the browser's eight-entry pending limit.
+- `--noise-change` seeds PSG3 at $1DC0, requests $42 on frame 1 and
+  supplies a synthetic $F3 mode change followed by a held note at $8000.
+  Initial and target modes each cover tone ($00) and $E0–E7. Varying
+  the wait from 1 through release frame 22 gives 1,782 matching cases.
+  Even during takeover, $F3 writes $DF then the mode ($FF for tone).
+  Pitch and level remain suppressed. Release restores the latest nonzero
+  noise mode before music updates. On frame 22 itself the old mode is
+  restored first. The original preview incorrectly suppressed both $F3
+  writes. The register comparison does not measure analog output.

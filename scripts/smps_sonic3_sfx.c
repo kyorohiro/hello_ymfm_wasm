@@ -13,10 +13,11 @@ static unsigned word(const uint8_t *p){return p[0]+256*p[1];}
 static void emit(int type,int reg,int value){
     putchar(type); putchar(reg); putchar(value);
 }
-static int frames(int id,int second,int delay){
+static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int count){
     ram[0x1c28]=1;
     unsigned reg[2]={0};
     for(int frame=id?-1:0;frame<600;frame++){
+        if(frame>=0 && frame<count) memcpy(ram+0x1c0a,batch[frame],3);
         int load=frame<0 || (frame==delay && second);
         if(frame==delay && second) id=second;
         z80_t cpu;
@@ -49,15 +50,54 @@ static int frames(int id,int second,int delay){
         for(int i=0;i<7;i++) if(ram[0x1df0+48*i]&128) mask|=1<<i;
         emit(3,mask,load);
         if(frame==delay && second){second=0;frame--;continue;}
-        if(!mask && !second) return 0;
+        if(!mask && !second && frame+1>=count) return 0;
     }
     return 8;
+}
+static int frames(int id,int second,int delay){
+    return run_frames(id,second,delay,NULL,0);
 }
 int main(int argc,char **argv){
     uint8_t *driver=rom+0xe6000;
     if(fread(rom,1,sizeof rom,stdin)!=sizeof rom ||
        crc32(0,driver,7168)!=0x60294dc3u ||
        crc32(0,rom+0xf8000,32768)!=0x9afbfd54u) return 1;
+    if(argc==2 && !strcmp(argv[1],"--chain")){
+        for(int mode=0;mode<3;mode++){
+            for(int id=0x33;id<0xe0;id++){
+                memset(ram,0,sizeof ram);
+                memcpy(ram,driver,7168);
+                const uint8_t batches[][3][3]={
+                    {{id,0,0},{id,0,0},{id,0,0}},
+                    {{0x36,0x33,id},{id,0x42,0x33},{0x35,id,0}},
+                    {{0xbc,id,0},{0xab,id,0},{id,0xbc,0xab}}
+                };
+                int result=run_frames(0,0,0,batches[mode],3);
+                if(result) return result;
+                emit(4,mode,id);
+            }
+        }
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"--noise-change")){
+        const uint8_t modes[]={0,0xe0,0xe1,0xe2,0xe3,0xe4,0xe5,0xe6,0xe7};
+        for(int wait=1;wait<=22;wait++){
+            for(unsigned k=0;k<sizeof modes*sizeof modes;k++){
+                memset(ram,0,sizeof ram);
+                memcpy(ram,driver,7168);
+                uint8_t *t=ram+0x1dc0;
+                t[0]=128; t[1]=192; t[2]=1; t[4]=128; t[11]=wait;
+                if(k>=sizeof modes){t[0]|=1; t[26]=modes[k/sizeof modes];}
+                uint8_t test[]={0xf3,modes[k%sizeof modes],0x81,100,0xf2};
+                memcpy(rom+0xf8000,test,sizeof test);
+                ram[0x1c0a]=0x42;
+                int result=frames(0,0,0);
+                if(result) return result;
+                emit(4,wait,k);
+            }
+        }
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--host")){
         for(int mode=0;mode<4;mode++){
             for(int id=0x33;id<0xe0;id++){

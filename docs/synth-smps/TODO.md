@@ -112,4 +112,5 @@
 - [x] [Audition 173 isolated effects and check FM4 restoration](SOURCES.md#sonic-3-effect-playback).
 - [x] Compare [overlapping requests](SOURCES.md#sonic-3-overlapping-effects), continuation, repeated REV and PSG noise restoration.
 - [x] Match [normal host SFX batches and FM4 voice changes during takeover](SOURCES.md#sonic-3-host-requests).
-- [ ] Check special host states ($1C16 = $29 or $FF), successive interrupt batches and PSG noise changes during takeover.
+- [x] Compare [successive interrupt batches and PSG noise changes during takeover](SOURCES.md#sonic-3-consecutive-requests-and-psg3-takeover).
+- [ ] Check special host states ($1C16 = $29 or $FF).
