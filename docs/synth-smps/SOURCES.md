@@ -1086,8 +1086,8 @@ node scripts/check_smps_sonic3.mjs "<retail Sonic 3 folder>" /tmp/s3check
   59,902 rows and 21 distinct command bytes. No song playback is implied.
 - 991 FM selections include 357 shared and 634 with a local base.
   One of the latter (ID $20, FM4, voice 45) points to $A8E5, within ID
-  $21 in the same bank according to $0B48. Treat this as a candidate
-  address only. It may be unreachable or point into other data. Never
+  $21 in the same bank according to $0B48. The [isolated FM test](#sonic-3-isolated-fm-updates)
+  reaches this address twice. The intent remains unknown. Never
   default to voice 0. The checker provides the explicit bank resolver.
 - [Z80 probes](../../scripts/smps_sonic3_probe.c) enter $0D10 and stop at
   $04B6 before YM programming. All 128 low indices and 128 high-bit
@@ -1106,3 +1106,34 @@ node scripts/check_smps_sonic3.mjs "<retail Sonic 3 folder>" /tmp/s3check
   probes separate these values. Some jumps therefore read beyond the
   extracted envelope. Without the matching memory image the stepper
   stops with an error. Live RAM changes and full note timing remain open.
+
+### Sonic 3 isolated FM updates
+
+[FM stepper](sonic3_fm.js) · [Comparison](../../scripts/check_smps_sonic3_fm.mjs) ·
+[Reference harness](../../scripts/smps_sonic3_fm.c) ·
+[Pointer notes](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%203/Pointers.txt) ·
+[Test-only chips Z80 header](https://github.com/floooh/chips/blob/0949766ad765c7e1303d6539300f95d6515a2294/chips/z80.h)
+
+Use a local retail folder and place the pinned header in /tmp.
+
+```sh
+cc -O2 -I/tmp scripts/smps_sonic3_fm.c -lz -o /tmp/s3fm
+node scripts/check_smps_sonic3_fm.mjs "$SONIC3_FOLDER" /tmp/s3fm
+```
+
+- Run Z80Drv.bin (CRC32 60294DC3) at $01E6 with one synthetic track
+  block at $1C70, wait 1 and pan $C0. Retain RAM across calls. Overlay
+  the current file last in its reconstructed bank to handle overlapping
+  extracts. Reject missing or ambiguous external voice spans in JS.
+- Compare through stop or 7,200 calls per track. All 251 FM tracks
+  across 50 files matched for 1,540,867 updates, 2,423,149 ordered
+  YM2612 writes (port, register, value), 3,948 voice addresses at
+  $04B6, and next PC or stop after each update. ID $20 FM4 fetched
+  $A8E5 twice in this mapping. This does not establish musical intent.
+- IDs $07 and $08 FM1 exposed a REST followed by HOLD difference.
+  Without HOLD, the event clears speed and the low bend byte. REST
+  skips the modulation restart at $039B. HOLD keeps the resulting state.
+  A synthetic regression covers the first held and next fresh attack.
+- Scope is FM update calls. Global tempo and fade requests have no host
+  here. CPU cycle spacing, other tracks, SFX, live bank switches, DAC
+  and PSG remain outside this comparison. No driver or song is bundled.

@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Local-only, isolated retail FM track update. stdin: driver + mapped 32 KiB.
+// Record per-tick YM writes, voice fetch addresses and next track PC.
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <zlib.h>
+#define CHIPS_IMPL
+#include "z80.h"
+
+enum { T=0x1c70, RET=0x7000 };
+static uint8_t mem[65536];
+static void record(unsigned type,unsigned a,unsigned b) {
+    putchar(type); putchar(a); putchar(b);
+}
+int main(int argc,char **argv) {
+    if(argc!=4 || fread(mem,1,7168,stdin)!=7168 ||
+       crc32(0,mem,7168)!=0x60294dc3u ||
+       fread(mem+32768,1,32768,stdin)!=32768) return 1;
+    unsigned start=atoi(argv[1]),ch=atoi(argv[2]),ticks=atoi(argv[3]);
+    if(start<32768 || start>65536-34 || ch<1 || ch>6 || ticks<1 || ticks>7200) return 2;
+    const uint8_t *h=mem+start,*p=h+6+4*ch;
+    mem[0x1c37]=h[0]; mem[0x1c38]=h[1];
+    mem[T]=128; mem[T+1]=ch-1+(ch>=4); mem[T+2]=h[4];
+    mem[T+3]=p[0]; mem[T+4]=p[1]; mem[T+5]=p[2]; mem[T+6]=p[3];
+    mem[T+9]=48; mem[T+10]=192; mem[T+11]=1;
+    unsigned reg[2]={0};
+    for(unsigned tick=0;tick<ticks && (mem[T]&128);tick++) {
+        z80_t cpu;
+        z80_init(&cpu);
+        cpu.ix=T; cpu.sp=0x1ff0;
+        for(int i=0;i<8;i+=2) {mem[cpu.sp+i]=0;mem[cpu.sp+i+1]=RET>>8;}
+        uint64_t pins=z80_prefetch(&cpu,0x1e6);
+        for(int cycle=0;;cycle++) {
+            if(cycle>100000) return 3;
+            pins=z80_tick(&cpu,pins);
+            if(!(pins&Z80_MREQ)) continue;
+            unsigned a=Z80_GET_ADDR(pins);
+            if(pins&Z80_RD) {
+                if(pins&Z80_M1) {
+                    if(a==RET) break;
+                    if(a==0x4b6) record(2,cpu.l,cpu.h);
+                    if(a>=7168) return 4;
+                }
+                uint8_t byte=mem[a];
+                Z80_SET_DATA(pins,byte);
+            } else if(pins&Z80_WR) {
+                unsigned value=Z80_GET_DATA(pins);
+                if(a<8192) mem[a]=value;
+                else if(a>=0x4000 && a<0x4004) {
+                    unsigned port=(a>>1)&1;
+                    if(a&1) record(port,reg[port],value);
+                    else reg[port]=value;
+                } else {fprintf(stderr,"write %x pc %x\n",a,cpu.pc);return 5;}
+            }
+        }
+        if(mem[T]&128) record(3,mem[T+3],mem[T+4]);
+        else record(3,0,0);
+    }
+    return 0;
+}

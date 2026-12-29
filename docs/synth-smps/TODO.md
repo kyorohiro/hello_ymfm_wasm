@@ -88,5 +88,6 @@
 ## Sonic 3 retail
 - [x] Check [all 50 headers and shared FM bank](SOURCES.md#sonic-3-retail-header-survey).
 - [x] Survey [command differences, FM references and modulation](SOURCES.md#sonic-3-retail-commands-voices-and-modulation) across the retail folder.
-- [ ] Verify ID $20 FM4 in a running driver and compare FM writes and modulation timing.
+- [x] Verify ID $20 FM4 and compare [251 isolated FM tracks](SOURCES.md#sonic-3-isolated-fm-updates) with the retail Z80 update routine.
+- [ ] Check the shared tempo scheduler, live RAM, bank selection and interleaved channel ordering.
 - [ ] Implement retail PSG and DAC playback before enabling project import.

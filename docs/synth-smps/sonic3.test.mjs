@@ -60,3 +60,39 @@ test('Retail loop and multiplier read low memory. Signed offsets wrap at 16 bits
   assert.throws(()=>sonic3ModStep([130,0],state(),0),/memory/);
   assert.throws(()=>sonic3ModStep([128],state(),0),/loop/);
 });
+
+import {sonic3FM} from './sonic3_fm.js';
+
+function fmProbe(sequence) {
+  const voice=14+sequence.length, bytes=new Uint8Array(voice+25);
+  bytes.set([voice,128,2,0,1,90,14,128,0,0,14,128,0,4,...sequence]);
+  bytes.set([2,130,3,131],voice+21);
+  const song=parseSonic3(bytes,'probe.8000.s3k');
+  const driver=new Uint8Array(7168),writes=[];
+  driver.set([128,2],0xb30);
+  const fm=sonic3FM(song,song.tracks[1],{driver},(r,v,p)=>writes.push([r,v,p]));
+  return {...fm,writes};
+}
+
+test('Sonic 3 FM loads marked TL slots, writes pitch before key on and cuts at gate',()=>{
+  const {tick,writes,state}=fmProbe([0xef,0,0xe8,1,0x81,3,0xf2]);
+  tick();
+  assert.deepEqual(writes.slice(0,4).map(w=>w[0]),[128,132,136,140]);
+  assert.deepEqual(writes.slice(-8),[
+    [64,2,0],[72,6,0],[68,3,0],[76,7,0],[40,0,0],[164,2,0],[160,128,0],[40,240,0]]);
+  tick();
+  assert.deepEqual(writes.at(-1),[40,0,0]);
+  tick(); tick();
+  assert.equal(state.stopped,true);
+});
+
+test('Sonic 3 FM REST skips MOD restart and HOLD preserves that state',()=>{
+  const {tick,state,writes}=fmProbe([0xf0,2,1,5,4,0x80,2,0xe7,0x81,3,0x81,3,0xf2]);
+  tick(); tick();
+  assert.equal(state.delay,0);
+  tick(); tick();
+  assert.equal(state.delay,254);
+  assert.deepEqual(writes.at(-1),[160,128,0]);
+  tick(); tick(); tick();
+  assert.deepEqual(writes.at(-1),[160,133,0]);
+});
