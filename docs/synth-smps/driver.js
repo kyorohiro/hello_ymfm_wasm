@@ -72,6 +72,7 @@ export const flags = [
 
 export function decode(song, pc, label) {
   if(song.regionAt) song=song.regionAt(pc);
+  if(song.profile==='sonic3') throw Error('Use decodeSonic3 for Sonic 3.');
   const b = song.bytes, p = song.offset(pc), op = b[p];
   if (op >= 0xfa) throw Error('Unknown $' + hex(op) + ' at $' + hex(pc,4));
   const sonic1 = song.profile==='sonic1';

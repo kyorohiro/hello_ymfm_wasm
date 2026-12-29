@@ -8,6 +8,7 @@ import {readVoice,initFM, commandFM, updateFM} from './fm.js';
 import {initPSG,commandPSG,updatePSG} from './psg.js';
 
 export function startClock(song, write = null, writePSG = null, {previousDAC = false} = {}) {
+  if(song.profile==='sonic3') throw Error('Sonic 3 playback is not available yet.');
   const sonic1=song.profile==='sonic1';
   if(sonic1 && ((song.psg && !song.psg.sonic1) || (song.dac && !song.dac.get(129)?.cycles)))
     throw Error('Expected Sonic 1 banks.');

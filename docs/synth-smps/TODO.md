@@ -84,3 +84,9 @@
 - [x] Compare regular SFX, priority and repeat rules with the Japanese 68000 driver. [2,504 cases](SOURCES.md#sonic-1-regular-effects).
 - [x] Verify $D0 FM4 interruption, restoration and regular PSG3 interaction in [582 cases](SOURCES.md#sonic-1-special-fm4-effect). The tested ROM has no special PSG track.
 - [x] Import 49 Sonic 1 effects from the verified Japanese ROM or ZIP, show slot ownership and reopen the bank from Project ZIP.
+
+## Sonic 3 retail
+- [x] Check [all 50 headers and shared FM bank](SOURCES.md#sonic-3-retail-header-survey).
+- [x] Survey [command differences, FM references and modulation](SOURCES.md#sonic-3-retail-commands-voices-and-modulation) across the retail folder.
+- [ ] Verify ID $20 FM4 in a running driver and compare FM writes and modulation timing.
+- [ ] Implement retail PSG and DAC playback before enabling project import.

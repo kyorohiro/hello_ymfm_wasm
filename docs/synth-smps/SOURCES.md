@@ -1005,3 +1005,104 @@ node scripts/check_smps_sonic1_transitions.mjs "<retail SMP folder>" "<single RO
   All 108 cases plus standalone cue startup matched in order and by
   update (51,446 comparisons, 197,789 YM/PSG writes). This is a
   register comparison, not a waveform or cycle-exact hardware test.
+
+## Sonic 3 retail header survey
+
+The local [smps-rips retail directory](https://github.com/sonicretro/smps-rips/tree/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%203)
+at d7a49cb91932c99db013b880639f9d9eecb287a5 was used for structural checks only.
+See [file naming](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/README.md),
+[Pointers.txt](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%203/Pointers.txt)
+and [config.ini](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%203/config.ini).
+No rip assets or driver code are included.
+
+Run `node scripts/check_smps_sonic3_headers.mjs "<retail Sonic 3 folder>"`
+on the local folder with original filenames and .org companions. The checker
+reuses only the little-endian track header reader. It does not execute music.
+
+- All 50 retail .s3k files have in-file track starts. 39 FM pointers address
+  the song itself and 11 point at $17D8. The separate 875-byte bank matches
+  the driver at that offset (35 slots at 25 bytes each).
+- 11 names specify a base explicitly. With those overrides, 49 bases match
+  the pointer list at $161A. For ID $0D the raw .org header points before
+  its own $9345 start. The regular .s3k preserves the header and suffix
+  but inserts 630 bytes in between. Its inferred base is $90CF.
+- Keep private and global voice references distinct. Check DefCFlag.txt
+  (including $EF), Modulat.lst, PSG.lst and DAC.ini before enabling playback.
+  Prototype files and Sonic & Knuckles are outside this check.
+
+## Sonic 3 retail commands, voices and modulation
+
+This is an analysis module, not yet a playback profile. The survey above
+and the following checks use the same local snapshot. Compare the rip's
+[Sonic 2 flags](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%202/DefCFlag.txt)
+with the [Sonic 3 flags](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%203/DefCFlag.txt)
+and [driver definitions](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%203/DefDrv.txt).
+The definition files are labeled Sonic & Knuckles. Treat their names as
+hints. The probes below use the retail Sonic 3 Z80Drv.bin (7,168 bytes,
+CRC32 60294DC3), not the prototype or Z80Drv_extractmod.bin.
+No game binary is a build dependency.
+
+### Command differences
+
+Lengths include the command. These are decoding rules, not claims that
+each handler's hardware side effects have been reproduced. The retail
+dispatch tables start at $0BDF and $0C1F.
+
+| Byte | Sonic 2 | Sonic 3 | Length in Sonic 3 |
+| --- | --- | --- | --- |
+| E0, E1 | Pan, detune | Pan, detune | 2 |
+| E2, E3 | Communication, return | Fade request, mute and end | 2, 1 |
+| E4, E5 | Restore, divider | Absolute and paired levels | 2, 3 |
+| E6, E7, E8 | FM level, hold, fill | FM level, hold, scaled fill | 2, 1, 2 |
+| E9, EA, EB | Transpose, tempo, divider | Rev, DAC, loop exit | 1, 2, 4 |
+| EC, ED, EE | PSG level, unused, unused | PSG level, set transpose, YM write | 2, 2, 3 |
+| EF | FM voice | Voice or two-argument selection | 2 or 3 |
+| F0, F1 | Modulation, enable | Modulation, paired envelope | 5, 3 |
+| F2, F3 | End, PSG noise | End, PSG noise | 1, 2 |
+| F4, F5 | Disable modulation, PSG envelope | Modulation envelope, PSG envelope | 2, 2 |
+| F6–F8 | Jump, loop, call | Same little-endian target layout | 3, 5, 3 |
+| F9 | Sound off | Return | 1 |
+| FA–FC | — | Clear modulation bit 7, add transpose, continuous SFX | 1, 2, 3 |
+| FD–FF | — | Raw frequency mode, special FM3, meta | 2, 5, variable |
+
+FF subcommands 00–07 use 3, 3, 3, 5 + payload length, 3, 6, 4 and 2
+bytes respectively. Other subcommands are rejected. RAW mode decoding,
+special FM3 and SFX handling need separate execution tests.
+
+### Local checks
+
+Use the same test-only [chips Z80 header](https://github.com/floooh/chips/blob/0949766ad765c7e1303d6539300f95d6515a2294/chips/z80.h)
+as the Sonic 1 tests. The helper reads the local image from stdin.
+
+```sh
+cc -O2 -I"<directory containing z80.h>" scripts/smps_sonic3_probe.c -lz -o /tmp/s3check
+node scripts/check_smps_sonic3_headers.mjs "<retail Sonic 3 folder>"
+node scripts/check_smps_sonic3.mjs "<retail Sonic 3 folder>" /tmp/s3check
+```
+
+- [Static traversal](../../scripts/check_smps_sonic3.mjs) marks each
+  address and raw mode once per track. Both branch paths and call
+  continuations count, even when not taken at runtime. 50 files yielded
+  59,902 rows and 21 distinct command bytes. No song playback is implied.
+- 991 FM selections include 357 shared and 634 with a local base.
+  One of the latter (ID $20, FM4, voice 45) points to $A8E5, within ID
+  $21 in the same bank according to $0B48. Treat this as a candidate
+  address only. It may be unreachable or point into other data. Never
+  default to voice 0. The checker provides the explicit bank resolver.
+- [Z80 probes](../../scripts/smps_sonic3_probe.c) enter $0D10 and stop at
+  $04B6 before YM programming. All 128 low indices and 128 high-bit
+  selections with a synthetic song header gave base + 25 × index.
+  The high-bit form reads a second byte selecting a song from $161A
+  without switching banks here. No such FM form appeared in this scan.
+- F1 selects the first argument on PSG and second on FM. F4 sets one
+  index. FA clears bit 7, so it does not clear an ordinary envelope ID.
+  The first two Modulat.lst labels are swapped relative to the pointer
+  order. Use IDs 1–8 from $130E. The scan encountered 1, 2, 4, 6, 7, 8.
+- Enter $03C6 with base pitch $0400 for up to 128 calls per envelope.
+  [The independent stepper](sonic3.js) matched 569 return values including
+  skipped writes. Signed offsets are added to the base, with 16-bit wrap.
+  $81 and $83 suppress the write. $82 and $84 take their argument from
+  low Z80 RAM at index + 1, **not** the following table byte. Two synthetic
+  probes separate these values. Some jumps therefore read beyond the
+  extracted envelope. Without the matching memory image the stepper
+  stops with an error. Live RAM changes and full note timing remain open.
