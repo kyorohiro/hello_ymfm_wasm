@@ -44,12 +44,14 @@ export async function sonic3Folder(files) {
     if(paths.has(key)) throw Error('Duplicate Sonic 3 path '+name);
     paths.set(key,{name,file});
   }
+  const originals=new Map();
   async function read(path,max=65535) {
     const file=paths.get(path.toLowerCase())?.file;
     if(!file) throw Error('Missing Sonic 3 file '+path);
     if((file.size??file.length)>max) throw Error('Oversized '+path);
     const data=file instanceof Uint8Array?file:new Uint8Array(await file.arrayBuffer());
     if(!data.length || data.length>max) throw Error('Invalid size for '+path);
+    originals.set(paths.get(path.toLowerCase()).name,data);
     return data;
   }
   const driver=await read('Z80Drv.bin',7168);
@@ -78,7 +80,7 @@ export async function sonic3Folder(files) {
         request(value,drum);
       }});
   }
-  return {driver,shared,bank,songs,drums,bankAt,clock};
+  return {originals,driver,shared,bank,songs,drums,bankAt,clock};
 }
 
 export function sonic3Music(driver,entries) {

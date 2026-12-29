@@ -1390,3 +1390,16 @@ invalid draft across song switches, a pitch change across track switches,
 a tempo change, binary export, playback and restoration in Chromium and
 WebKit. Exact conversion does not establish runtime support for every
 command. No automatic relocation is attempted.
+
+### Sonic 3 Project ZIP
+
+[Project ZIP](sonic3_zip.js) is a Tetorica format. Version 1 stores the active
+music ID and per-ID applied hex, pending hex and selected track source in
+`smps-sonic3.json`. Only inputs read by the [folder loader](sonic3_folder.js)
+go under `original/`. The loader rebuilds all applied bank spans before
+running playback checks. Unfinished drafts stay outside the playback data.
+
+Run `SMPS_SONIC3_FOLDER="<retail folder>" node scripts/check_smps_browser.mjs`
+from the repository root. The 50-song test edits one song, leaves a syntax
+error in another, rejects a malformed manifest, reopens the saved project
+and checks the active song, draft, applied bytes and original bytes.

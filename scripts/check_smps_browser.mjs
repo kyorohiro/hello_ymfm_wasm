@@ -104,7 +104,26 @@ for (const engine of [chromium,webkit]) {
         await page.click('#files details:nth-child(2) summary');
         await page.click('#files button:text("DAC.ini")');
         assert.match(await page.textContent('#s3Data'),/Rate/);
-        await page.selectOption('#songs',{index:1});
+        await page.click('#s3Source');
+        const unfinished=(await page.inputValue('#s3SourceText'))+'\nINVALID';
+        await page.fill('#s3SourceText',unfinished);
+        const saving=page.waitForEvent('download');
+        await page.click('#projectMenu summary');
+        await page.click('#saveProject');
+        const saved=await saving;
+        const broken=createStoredZipBytes([{name:'smps-sonic3.json',data:Buffer.from('{}')}]);
+        await page.setInputFiles('#file',{name:'bad.zip',mimeType:'application/zip',buffer:Buffer.from(broken)});
+        await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Invalid Sonic 3 project'));
+        assert.equal(await page.inputValue('#s3SourceText'),unfinished);
+        assert.equal(await page.locator('#songs option').count(),51);
+        await page.setInputFiles('#file',{name:saved.suggestedFilename(),mimeType:'application/zip',
+          buffer:await readFile(await saved.path())});
+        await page.waitForFunction(()=>document.querySelector('#songs').selectedIndex===52);
+        assert.equal(await page.inputValue('#s3SourceText'),unfinished);
+        await page.click('#s3Discard');
+        await page.selectOption('#songs',{index:51});
+        await page.click('#s3Bytes');
+        assert.equal(await page.inputValue('#s3Hex'),edited);
         await page.click('#s3Restore');
         await page.click('#s3Apply');
         await page.click('#s3Bytes');

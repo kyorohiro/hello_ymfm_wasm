@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {sonic3Manifest,sonic3Sources,saveSonic3,openSonic3} from './sonic3_zip.js';
 import {sonic3Folder} from './sonic3_folder.js';
 import {sonic3Edit} from './sonic3_edit.js';
 import {mountSonic3} from './sonic3_view.js';
@@ -136,6 +137,13 @@ async function load() {
       song={...folder.songs.get(musicId),folder,musicId,psg:true,dac:folder.drums};
       resetClock();
       const edit=source.edit??=sonic3Edit(folder,musicId);
+      byId('saveProject').disabled=false;
+      byId('saveProject').onclick=()=>{
+        try {
+          download('Sonic 3.smps.zip',saveSonic3(sources,source));
+          status.textContent='Project ZIP · '+folder.songs.size+' songs with drafts and original assets';
+        } catch(error) { showError(error); }
+      };
       byId('download').onclick=()=>download(source.path,song.bytes);
       playbackGuide=mountSonic3(song,id=>{
         list(sources.findIndex(s=>s.collection===folder && s.musicId===id));
@@ -213,8 +221,7 @@ async function importSongs(e) {
       status.textContent='Reading Sonic 3…';
       const collection=await sonic3Folder(files.map(f=>[f.webkitRelativePath.split('/').slice(1).join('/'),f]));
       status.textContent='';
-      replaceImports([...collection.songs].sort(([a],[b])=>a-b).map(([musicId,item])=>
-        ({path:item.path,profile:'sonic3',collection,musicId})));
+      replaceImports(sonic3Sources(collection));
       return;
     }
     if(sonic1) {
@@ -260,6 +267,14 @@ async function importSongs(e) {
     for (const file of files) {
       if (/\.zip$/i.test(file.name)) {
         const items = await readZipEntries(new Uint8Array(await file.arrayBuffer()),crc32);
+        if(items.some(e=>e.path===sonic3Manifest)) {
+          if(files.length!==1) throw Error('Open one Project ZIP at a time.');
+          const {entries,index}=await openSonic3(items);
+          const offset=sources.length;
+          sources.push(...entries);
+          list(offset+index);
+          return;
+        }
         if(items.some(e=>e.path===manifestPath)) {
           if(files.length!==1) throw Error('Open one Project ZIP at a time.');
           const project=await importProject(items);

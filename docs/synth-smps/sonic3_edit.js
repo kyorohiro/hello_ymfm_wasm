@@ -37,6 +37,7 @@ export function sonic3Edit(folder,id) {
       flushTrack();
       return edit.source=instructionView(parse(),label,original.bytes.length);
     },
+    get applied(){return applied;},
     get dirty(){return edit.text!==applied || edit.source?.draft!==edit.source?.text;},
     get changed(){return applied!==initial;},
     discard(){edit.source=null;edit.text=applied;},

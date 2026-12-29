@@ -39,9 +39,16 @@ the draft for review before Apply. Use **☰ → Export S3K** to save
 each applied song before closing. Keep its original name in a copy of
 the retail folder so the ID and load address remain available.
 
+**☰ → Save Project ZIP** saves all imported Sonic 3 songs together.
+Use **☰ → Open .sm2 / ZIP / driver…** to reopen the selected song and
+recover even unfinished Source and Hex drafts. Discard still returns to
+the last applied version and Restore original still uses the imported file.
+The ZIP includes the original sequences, driver and sound assets. Keep
+it private unless you have permission to redistribute its contents.
+
 This preview starts DAC samples at the requesting frame and omits
 interrupt delays. A music restore request ends playback. Shared table editing,
-SFX, Code, Keyboard and Project ZIP are unavailable for Sonic 3.
+SFX, Code and Keyboard are unavailable for Sonic 3.
 See [verification and limits](SOURCES.md#sonic-3-browser-preview).
 
 ## Sonic 1 · import and edit songs
