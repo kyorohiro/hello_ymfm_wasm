@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mountSounds} from './sonic3_sound_view.js';
+import {soundTarget} from './sonic3_sounds.js';
 import {decodeSonic3} from './sonic3.js';
 import {headerFields,mountHeader} from './header_editor.js';
 import {hex} from './driver.js';
@@ -6,7 +8,7 @@ import {hex} from './driver.js';
 const get=id=>document.getElementById(id);
 const dump=bytes=>Array.from(bytes,b=>hex(b)).join(' ');
 
-export function mountSonic3(song,select,show,edit,mark,reset) {
+export function mountSonic3(song,select,show,edit,mark,reset,options) {
   const files=get('files'),nav=get('s3Tracks'),path=get('s3Path'),view=get('s3Data');
   const folder=song.folder;
   let label=song.tracks.find(t=>t.label==='FM1')?.label??song.tracks[0].label;
@@ -16,22 +18,30 @@ export function mountSonic3(song,select,show,edit,mark,reset) {
   const track=get('s3Track'),text=get('s3SourceText');
   track.replaceChildren(...song.tracks.map(t=>new Option(t.label,t.label)));
   track.value=edit.source?.label??label;
-  const modes={s3Follow:get('s3Listing'),s3Source:get('s3SourcePanel'),s3Settings:header,s3Bytes:area};
+  const modes={s3Sounds:get('s3SoundPanel'),s3Follow:get('s3Listing'),s3Source:get('s3SourcePanel'),s3Settings:header,s3Bytes:area};
+  get('s3Sound').replaceChildren();
+  const sounds=mountSounds(song,edit,options,refresh);
   let mode;
   function refresh(error) {
-    apply.disabled=discard.disabled=!edit.dirty;
+    const current=sounds.shared??edit;
+    const sample=mode==='s3Sounds' && get('s3Sound').value.startsWith('dac:');
+    apply.disabled=discard.disabled=sample || !current.dirty;
+    apply.textContent=sounds.shared?'Apply shared':'Apply';
+    restore.textContent=sounds.shared?'Restore shared sound':'Restore original';
     get('download').disabled=edit.dirty;
-    restore.disabled=!edit.changed;
+    restore.disabled=sample || !current.changed;
     mark(edit.dirty || edit.changed);
-    message.textContent=error?.message ?? (edit.dirty?'Draft · Apply before playback or export':
+    message.textContent=error?.message ?? (sample?'':sounds.shared?
+      current.dirty?'Shared draft':current.changed?'Applied · Save Project ZIP':'Original':edit.dirty?'Draft · Apply before playback or export':
       edit.changed?'Applied · Export S3K to save':'Original · Fixed song size');
   }
   function change(text) {
     edit.text=text;
     refresh();
   }
-  function switchTo(id) {
+  function switchTo(id,key) {
     try {
+      if(id==='s3Sounds') sounds.select(key);
       if(id==='s3Source') {
         const source=edit.openTrack(track.value);
         text.value=source.draft;
@@ -44,6 +54,7 @@ export function mountSonic3(song,select,show,edit,mark,reset) {
       refresh(error);
       return;
     }
+    if(mode==='s3Sounds' && id!==mode) sounds.close();
     mode=id;
     for(const [key,panel] of Object.entries(modes)) {
       panel.hidden=key!==id;
@@ -56,17 +67,31 @@ export function mountSonic3(song,select,show,edit,mark,reset) {
     switchTo(id);
     if(id==='s3Follow') {label??=song.tracks[0].label;last=null;show();}
   };
+  get('s3JumpSound').onclick=()=>{
+    try {
+      const line=text.value.slice(0,text.selectionStart).split('\n').at(-1);
+      const full=text.value.slice(text.selectionStart-line.length).split('\n')[0];
+      const match=/^\s*\$([\da-f]{4})\s/i.exec(full);
+      if(!match || edit.source?.draft!==edit.source?.text) throw Error('Apply your edits and select a VOICE, PSG_ENV or DRUM line.');
+      const draft={...edit.parse(),folder,musicId:song.musicId};
+      const key=soundTarget(draft,decodeSonic3(draft,parseInt(match[1],16),track.value),track.value);
+      if(!key) throw Error('Select a VOICE, PSG_ENV or DRUM line.');
+      if(key.musicId!==undefined) return select(key.musicId,key.key);
+      switchTo('s3Sounds',key);
+    } catch(e) {refresh(e);}
+  };
   track.onchange=()=>switchTo('s3Source');
   area.oninput=()=>change(area.value);
-  discard.onclick=()=>{edit.discard();switchTo(mode);};
+  discard.onclick=()=>{(sounds.shared??edit).discard();switchTo(mode);};
   restore.onclick=()=>{
-    if(edit.dirty && !confirm('Replace this draft with the original song?')) return;
-    edit.restore();
+    if((sounds.shared??edit).dirty && !confirm(sounds.shared?'Restore this shared sound?':'Replace this draft with the original song?')) return;
+    (sounds.shared??edit).restore();
     switchTo(mode);
   };
   apply.onclick=()=>{
     try {
-      Object.assign(song,edit.apply());
+      if(sounds.shared) sounds.shared.apply();
+      else Object.assign(song,edit.apply());
       last=null;
       label??=song.tracks[0].label;
       reset();
@@ -108,22 +133,22 @@ export function mountSonic3(song,select,show,edit,mark,reset) {
       view.textContent=content();
     });
   }
-  const voices=bytes=>Array.from({length:Math.floor(bytes.length/25)},(_,i)=>
-    '$'+hex(i)+'   '+dump(bytes.subarray(i*25,i*25+25))).join('\n');
-  inspect(tables,'InsSet.17D8.bin',()=>voices(folder.shared));
-  if(!song.global) inspect(tables,'FM · '+song.path,()=>voices(song.bytes.subarray(song.offset(song.voice))));
+  function soundFile(parent,name,key) {
+    button(parent,name,()=>{show();switchTo('s3Sounds',key);});
+  }
+  soundFile(tables,'InsSet.17D8.bin','fm:0');
+  if(!song.global) soundFile(tables,'FM · '+song.path,'local:0');
+  soundFile(tables,'PSG envelopes','psg:1');
   inspect(tables,'Modulat.lst',()=>Array.from(folder.bank,([id,data])=>'$'+hex(id)+'   '+dump(data)).join('\n'));
   inspect(tables,'DAC.ini',()=>Array.from(folder.drums,([id,d])=>'$'+hex(id|128)+'   '+d.file+'   Rate '+d.rate).join('\n'));
   const samples=group('DAC');
-  for(const [name,data] of new Map(Array.from(folder.drums.values(),d=>[d.file,d.bytes])))
-    inspect(samples,name.slice(4),()=>data.length+' bytes · DPCM\n'+Array.from({length:Math.ceil(data.length/16)},(_,i)=>
-      hex(i*16,4)+'   '+dump(data.subarray(i*16,i*16+16))).join('\n'));
+  for(const [id,d] of folder.drums) soundFile(samples,'$'+hex(id|128)+' · '+d.file.slice(4),'dac:'+(id|128));
   nav.replaceChildren();
   for(const t of song.tracks) {
     if(t.label==='FM6' && song.tracks.some(p=>p.label==='PSG1')) continue;
     button(nav,t.label,()=>{label=t.label;if(!edit.source) track.value=label;last=null;show();});
   }
-  return {update(clock) {
+  return {openSound:key=>switchTo('s3Sounds',key),dispose:Object.assign(sounds.close,{stop:sounds.stop}),update(clock) {
     if(!clock || mode!=='s3Follow' || get('s3View').hidden) return;
     for(const b of nav.children) b.setAttribute('aria-pressed',String(b.textContent===label));
     if(!label) return;

@@ -112,6 +112,10 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
  #time{width:100%}
  header small{display:none}
 }
+#s3SoundBody > canvas{display:block;width:100%;height:160px;background:#101820;margin-top:8px}
+#s3SoundBody input[type=number]{width:5em}
+#s3SoundBody .line{margin:8px 0}
+#s3Sound{max-width:100%}
 #voicePanel,#headerPanel,#s3Header{container-type:inline-size}
 #headerPanel output,#s3Header output{font:14px monospace;color:#81dacb}
 [data-headers]>div{display:grid;grid-template-columns:66px repeat(3,minmax(0,156px));gap:8px;align-items:center;margin:8px 0}
@@ -296,13 +300,16 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 </section>
 <section id="s3View" hidden>
 <nav aria-label="Sonic 3 sequence tools">
-<button id="s3Follow">Disassembly</button><button id="s3Source">Source</button><button id="s3Settings">Header</button><button id="s3Bytes">Hex</button>
+<button id="s3Follow">Disassembly</button><button id="s3Source">Source</button><button id="s3Sounds">Sounds</button><button id="s3Settings">Header</button><button id="s3Bytes">Hex</button>
 </nav>
 <div class="line"><button id="s3Apply">Apply</button><button id="s3Discard">Discard</button><button id="s3Restore">Restore original</button><output id="s3Message" role="status"></output></div>
+<div id="s3SoundPanel" hidden>
+<div class="line"><select id="s3Sound" aria-label="Sonic 3 sound"></select><small id="s3Scope"></small></div>
+<div id="s3SoundBody"></div></div>
 <div id="s3Header" hidden><output data-timing></output><div data-headers></div></div>
 <div id="s3SourcePanel" hidden>
 <div class="line"><label>Track <select id="s3Track"></select></label>
-<small>Insert before a row with + REST 8. Prefix a row with <code>-</code> to delete. Shared lines affect all listed tracks.</small></div>
+<button id="s3JumpSound">Open sound at cursor</button><small>Insert before a row with + REST 8. Prefix a row with <code>-</code> to delete. Shared lines affect all listed tracks.</small></div>
 <textarea id="s3SourceText" aria-label="Sonic 3 track source" wrap="off" rows="18" spellcheck="false" maxlength="5000000"></textarea>
 </div>
 <textarea id="s3Hex" hidden wrap="off" rows="16" aria-label="Sonic 3 sequence bytes" spellcheck="false" maxlength="500000"></textarea>

@@ -145,9 +145,11 @@ async function load() {
         } catch(error) { showError(error); }
       };
       byId('download').onclick=()=>download(source.path,song.bytes);
-      playbackGuide=mountSonic3(song,id=>{
+      playbackGuide=mountSonic3(song,(id,key)=>{
         list(sources.findIndex(s=>s.collection===folder && s.musicId===id));
-      },()=>showView('project'),edit,modified=>{source.modified=modified;},resetClock);
+        if(key) playbackGuide?.openSound(key);
+      },()=>showView('project'),edit,modified=>{source.modified=modified;},resetClock,{volume,mix,showError});
+      disposeEditor=playbackGuide.dispose;
       showView('project');
       return;
     }
@@ -334,7 +336,7 @@ async function importCollection(entries,profile) {
 }
 
 function replaceImports(imported) {
-  if(sources.slice(1).some(s=>s.modified) && !confirm('Replace all imported and new projects, including edits?')) return;
+  if(sources.slice(1).some(s=>s.modified || s.collection?.sounds && [...s.collection.sounds.values()].some(v=>v.dirty||v.changed)) && !confirm('Replace all imported and new projects, including edits?')) return;
   sources.splice(1,Infinity,...imported);
   list(1);
 }

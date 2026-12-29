@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {localVoiceCount,soundBank,saveSounds,restoreSounds,soundPreview,soundTarget} from './sonic3_sounds.js';
+
+function fixture() {
+  const folder={driver:new Uint8Array(7168),shared:new Uint8Array(875)};
+  folder.driver.set([0xd5,0x13],0x1387);
+  folder.driver.set([2,5,0x83],0x13d5);
+  folder.driver.set([0x34,2],0xb30);
+  folder.sounds=soundBank(folder);
+  return folder;
+}
+test('Sonic 3 shared sound drafts and applied values restore independently',()=>{
+  const f=fixture(),fm=f.sounds.get('fm:1');
+  fm.draft[0]=5;
+  assert.equal(f.shared[25],0);
+  fm.apply();
+  fm.draft[0]=2;
+  const copy=fixture();
+  restoreSounds(copy,JSON.parse(JSON.stringify(saveSounds(f))));
+  const restored=copy.sounds.get('fm:1');
+  assert.equal(copy.shared[25],5);
+  assert.equal(restored.draft[0],2);
+  restored.discard();
+  assert.equal(restored.draft[0],5);
+  restored.restore();
+  restored.apply();
+  assert.deepEqual(saveSounds(copy),[]);
+  assert.throws(()=>restoreSounds(copy,[{key:'psg:1',applied:[128,1]}]),/Invalid/);
+  assert.throws(()=>restoreSounds(copy,[{key:'psg:1',applied:[1]}]),/Invalid/);
+});
+test('Sonic 3 FM audition writes OP2 in retail order and holds the key through edits',()=>{
+  const f=fixture(),bytes=f.sounds.get('fm:0').draft,writes=[];
+  bytes[22]=0x87;
+  const preview=soundPreview(f,bytes,(r,v)=>writes.push([r,v]));
+  preview.play(0x81);
+  assert.deepEqual(writes.filter(([r])=>r===0x48),[[0x48,7]]);
+  assert.deepEqual(writes.at(-1),[0x28,240]);
+  writes.length=0;
+  bytes[22]=10;
+  preview.refresh();
+  preview.refresh();
+  assert.deepEqual(writes.filter(([r])=>r===0x48),[[0x48,10],[0x48,10]]);
+  assert.ok(!writes.some(([r])=>r===0x28));
+  preview.play(null);
+  assert.deepEqual(writes.at(-1),[0x28,0]);
+});
+test('PSG audition uses a private envelope and respects its stop command',()=>{
+  const f=fixture(),bytes=f.sounds.get('psg:1').draft,writes=[];
+  const preview=soundPreview(f,bytes,v=>writes.push(v),1);
+  preview.play(0x81);
+  assert.equal(writes.at(-1),0x92);
+  bytes[1]=7;
+  preview.refresh();
+  preview.tick();
+  assert.equal(writes.at(-1),0x97);
+  preview.tick();
+  assert.equal(writes.at(-1),0x9f);
+  assert.equal(f.driver[0x13d6],5);
+});
+test('sound links distinguish voice ownership, PSG commands and drum IDs',()=>{
+  const s={global:true,bankId:2,folder:{songs:new Map([[3,{bankId:2}]])}};
+  assert.equal(soundTarget(s,{op:0xef,instrument:2},'FM1'),'fm:2');
+  assert.deepEqual(soundTarget(s,{op:0xef,instrument:2,musicId:3},'FM1'),{musicId:3,key:'local:2'});
+  for(const op of [0xef,0xf5]) assert.equal(soundTarget(s,{op,raw:[op,4]},'PSG2'),'psg:4');
+  assert.equal(soundTarget(s,{op:0x81},'DAC'),'dac:129');
+  assert.equal(soundTarget(s,{op:0x80},'DAC'),null);
+});
+test('local FM editing excludes overlapping instructions and partial records',()=>{
+  const s={profile:'sonic3',base:0,voice:1,offset:p=>p,bytes:new Uint8Array(49),tracks:[{label:'FM1',pc:0}]};
+  s.bytes[0]=0xf2;
+  assert.equal(localVoiceCount(s),1);
+  s.bytes[0]=0xef;
+  assert.equal(localVoiceCount(s),0);
+});

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {soundBank} from './sonic3_sounds.js';
 import {crc32} from '../vgm_analyzer/stored_zip.js';
 import {parseSonic3,sonic3Modulations} from './sonic3.js';
 import {sonic3Clock} from './sonic3_clock.js';
@@ -54,9 +55,9 @@ export async function sonic3Folder(files) {
     originals.set(paths.get(path.toLowerCase()).name,data);
     return data;
   }
-  const driver=await read('Z80Drv.bin',7168);
+  const driver=(await read('Z80Drv.bin',7168)).slice();
   if(driver.length!==7168 || crc32(driver)!==0x60294dc3) throw Error('Expected retail Sonic 3 Z80Drv.bin');
-  const shared=await read('InsSet.17D8.bin',875);
+  const shared=(await read('InsSet.17D8.bin',875)).slice();
   if(shared.length!==875) throw Error('Expected 35 shared FM voices');
   const bank=sonic3Modulations(await read('Modulat.lst'));
   const drums=sonic3Drums(new TextDecoder().decode(await read('DAC.ini')));
@@ -80,7 +81,7 @@ export async function sonic3Folder(files) {
         request(value,drum);
       }});
   }
-  return {originals,driver,shared,bank,songs,drums,bankAt,clock};
+  return {sounds:soundBank({driver,shared}),originals,driver,shared,bank,songs,drums,bankAt,clock};
 }
 
 export function sonic3Music(driver,entries) {

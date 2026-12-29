@@ -21,7 +21,7 @@ export function drumDraft(text,samples,sonic1=false) {
   return {sample,change};
 }
 
-function draw(canvas,pcm) {
+export function draw(canvas,pcm) {
   const ctx=canvas.getContext('2d');
   const {width,height}=canvas;
   ctx.clearRect(0,0,width,height);

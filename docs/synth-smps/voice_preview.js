@@ -115,7 +115,7 @@ export function previewAudio(bytes,{volume,mix,psg,makeTrack,trace,sonic1},onRea
 export function mountPreview(root,bytes,options) {
   const {psg,showError}=options;
   root.prepend(document.getElementById('draftKeyboard'));
-  const available=index=>!psg || (index<psg.periods.length && !(psg.periods[index]&0x8000));
+  const available=index=>!psg || (psg.noteCount!=null?index<psg.noteCount:index<psg.periods.length && !(psg.periods[index]&0x8000));
   const keys=root.querySelector('[data-keys]'), label=root.querySelector('[data-note]');
   keys.setAttribute('aria-label',(psg?'PSG':'FM')+' draft keyboard');
   const down=root.querySelector('[data-down]'), up=root.querySelector('[data-up]');

@@ -104,3 +104,5 @@
 - [x] [Insert, remove and replace instructions](SOURCES.md#sonic-3-in-place-relocation) within fixed bank spans.
 - [ ] Investigate overlapping song spans and growth beyond the original file size.
 - [x] Save and reopen multi-song drafts in [Project ZIP](SOURCES.md#sonic-3-project-zip).
+- [x] [Edit shared and song-local FM, PSG attenuation steps and audition DAC](SOURCES.md#sonic-3-sound-editing) from Files and track Source.
+- [ ] Resolve ambiguous local FM spans in IDs $8D and $B2 before enabling parameter edits there.

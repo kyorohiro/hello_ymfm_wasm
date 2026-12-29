@@ -5,7 +5,7 @@ import {dacClock} from './dac.js';
 // Preview policy: start at the requesting frame, with uninterrupted Z80
 // sample timing. No per-song IRQ costs are available from a folder.
 const streams=new WeakMap();
-function stream(drum) {
+export function stream(drum) {
   if(!streams.has(drum)) {
     const length=2*drum.bytes.length+2;
     const times=new Uint32Array(length),values=new Uint8Array(length);
@@ -42,23 +42,25 @@ export function startSonic3(song,ym,psg) {
     clock.restore=clock.command===255;
     clock.ended=clock.restore || (tracks.every(t=>t.stopped) && (silent || !dac.active));
   }
-  function render(chip,n,rate) {
-    if(!dac.out || dac.out.left.length<n)
-      dac.out={left:new Float32Array(n),right:new Float32Array(n)};
-    let offset=0;
-    while(offset<n) {
-      while(dac.active && dac.times[dac.index]*rate<=dac.elapsed) {
-        const i=dac.index++;
-        dac.active=dac.index<dac.values.length;
-        ym(i===0 || !dac.active?0x2b:0x2a,dac.values[i],0);
-      }
-      const count=dac.active?Math.min(n-offset,Math.ceil((dac.times[dac.index]*rate-dac.elapsed)/dacClock)):n-offset;
-      const view=chip.generateStereoView(count);
-      for(const side of ['left','right']) dac.out[side].set(view[side].subarray(0,count),offset);
-      offset+=count;
-      dac.elapsed+=count*dacClock;
-    }
-    return dac.out;
-  }
+  const render=(chip,n,rate)=>renderDrum(dac,ym,chip,n,rate);
   return Object.assign(clock,{tick,render});
+}
+
+export function renderDrum(dac,ym,chip,n,rate) {
+  if(!dac.out || dac.out.left.length<n)
+    dac.out={left:new Float32Array(n),right:new Float32Array(n)};
+  let offset=0;
+  while(offset<n) {
+    while(dac.active && dac.times[dac.index]*rate<=dac.elapsed) {
+      const i=dac.index++;
+      dac.active=dac.index<dac.values.length;
+      ym(i===0 || !dac.active?0x2b:0x2a,dac.values[i],0);
+    }
+    const count=dac.active?Math.min(n-offset,Math.ceil((dac.times[dac.index]*rate-dac.elapsed)/dacClock)):n-offset;
+    const view=chip.generateStereoView(count);
+    for(const side of ['left','right']) dac.out[side].set(view[side].subarray(0,count),offset);
+    offset+=count;
+    dac.elapsed+=count*dacClock;
+  }
+  return dac.out;
 }

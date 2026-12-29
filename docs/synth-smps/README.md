@@ -59,9 +59,30 @@ The ZIP includes the original sequences, driver and sound assets. Keep
 it private unless you have permission to redistribute its contents.
 
 This preview starts DAC samples at the requesting frame and omits
-interrupt delays. A music restore request ends playback. Shared table editing,
-SFX, Code and Keyboard are unavailable for Sonic 3.
+interrupt delays. A music restore request ends playback. The main
+SFX, Code and Keyboard tabs are unavailable for Sonic 3.
 See [verification and limits](SOURCES.md#sonic-3-browser-preview).
+
+### Sonic 3 · Sounds
+
+Open **Sequence → Sounds** or select a VOICE, PSG_ENV or DRUM line in
+applied Source and click **Open sound at cursor**. You can also open the
+banks from Files → tables/ or a sample from DAC/. Expand Hex for raw bytes.
+
+- **Song FM** edits the current song's 25-byte voices. Apply commits the
+  whole song draft, including other pending sequence changes. Export S3K
+  includes these edits. Discard and Restore original also act on the whole song.
+- **Shared FM** and **Shared PSG** affect every song using that entry.
+  Apply shared, Discard and Restore shared sound act on one entry.
+  Use **Save Project ZIP** to keep these changes and pending drafts.
+- Hold A W S E D F T G Y H U J K to audition FM or PSG before applying.
+  The isolated voice has zero track attenuation. The FM checkboxes select
+  which operators follow track attenuation during song playback.
+  PSG editing keeps the original number of steps and control bytes.
+- **DAC** shows decoded amplitude and plays the sample at its DAC.ini rate.
+  Sample replacement is unavailable.
+
+See [sound editing checks and limits](SOURCES.md#sonic-3-sound-editing).
 
 ## Sonic 1 · import and edit songs
 

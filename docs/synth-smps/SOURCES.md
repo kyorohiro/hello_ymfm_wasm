@@ -1422,3 +1422,30 @@ had insufficient space in the edited region and two had reachable code
 at or beyond the local voice pointer. Those edits were rejected. This
 checks one insertion per file and the normal bounded Apply probe, not
 whole-song equivalence or rewriting a ROM.
+
+### Sonic 3 sound editing
+
+The [sound model](sonic3_sounds.js) builds on the
+[FM register comparison](#sonic-3-isolated-fm-updates),
+[PSG pointer survey](#sonic-3-isolated-psg-updates) and
+[DAC timing probes](#sonic-3-isolated-dac-requests-and-sample-timing).
+The [editor](sonic3_sound_view.js) auditions a synthetic event through
+the [track stepper](sonic3_fm.js). FM updates use HOLD during a sustained
+key. Bytes 21–24 retain bit 7 as the per-operator track attenuation flag.
+The DAC preview reuses [frame rendering](sonic3_player.js).
+
+For the accepted retail driver CRC32 60294DC3, the 39 little-endian
+pointers at $1387 lead to editable attenuation runs within $13D5–$1619.
+Stop editing at the first byte with bit 7 set. Preserve control flow,
+including the $F0 byte in entry 11. Original assets remain untouched in
+the ZIP. Applied and draft values are saved separately by sound ID.
+
+Of the local 50-file set, 11 use the shared bank and 37 have local FM
+records after reachable instructions. IDs $8D and $B2 fail that boundary
+check. The editor excludes these local records and incomplete bank tails.
+Same-bank external VOICE references open the owning song when needed.
+
+Run `node --test docs/synth-smps/sonic3_sounds.test.mjs` for synthetic
+register and draft checks. The [Project ZIP test](#sonic-3-project-zip)
+also exercises FM and PSG editing, opening sounds from Source, local
+versus shared changes, DAC preview and restoring shared edits.

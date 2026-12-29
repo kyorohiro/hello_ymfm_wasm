@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createStoredZipBytes} from '../vgm_analyzer/stored_zip.js';
 import {MAX_CASSETTE_BYTES} from '../vgm_analyzer/zip_reader.js';
+import {saveSounds,restoreSounds} from './sonic3_sounds.js';
 import {sonic3Folder} from './sonic3_folder.js';
 import {sonic3Edit} from './sonic3_edit.js';
 
@@ -21,7 +22,7 @@ export function saveSonic3(sources,{collection,musicId}) {
       hex:text!==applied?text:undefined,
       track:source?.label,draft:source?.draft});
   }
-  const data=new TextEncoder().encode(JSON.stringify({version:1,active:musicId,edits}));
+  const data=new TextEncoder().encode(JSON.stringify({version:1,active:musicId,edits,sounds:saveSounds(collection)}));
   const files=[{name:sonic3Manifest,data}];
   for(const [name,bytes] of collection.originals) {
     if(name.includes('\\')) throw Error('Invalid Sonic 3 asset path');
@@ -44,6 +45,7 @@ export async function openSonic3(items) {
   }
   if(meta?.version!==1 || !Array.isArray(meta.edits)) throw Error('Invalid Sonic 3 project');
   const folder=await sonic3Folder(files);
+  restoreSounds(folder,meta.sounds);
   const entries=sonic3Sources(folder);
   const index=entries.findIndex(s=>s.musicId===meta.active);
   if(index<0) throw Error('Missing active Sonic 3 song');
