@@ -65,9 +65,14 @@ Code and Keyboard tabs are unavailable for Sonic 3.
 **SFX** lists the sound requests in a separately supplied retail Sonic 3
 ROM (unheadered 2 MiB image or single-file ZIP). The music folder alone
 does not include the SFX bank. Each row groups the channels started together.
-The list is local to the collection and is omitted from saved projects.
-[Header inspection](SOURCES.md#sonic-3-sfx-requests) only. Triggering effects
-over BGM is still pending.
+Only the effect bank stays in memory with this collection. It is omitted
+from saved projects. Choose **Play $xx** to audition an entry alone or
+start music first to hear it take over the corresponding channels.
+**Stop preview** ends a solo audition. Stop the music to end both.
+Wait for the previous effect to finish before triggering another over music.
+Each button plays its own table entry, including $33 and $34.
+See [header inspection](SOURCES.md#sonic-3-sfx-requests) and
+[playback limits](SOURCES.md#sonic-3-effect-playback).
 See [verification and limits](SOURCES.md#sonic-3-browser-preview).
 
 ### Sonic 3 · Sounds

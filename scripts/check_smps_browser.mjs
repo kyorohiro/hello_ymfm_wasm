@@ -54,6 +54,11 @@ for (const engine of [chromium,webkit]) {
           await page.waitForSelector('#s3Requests tr');
           assert.equal(await page.locator('#s3Requests tr').count(),173);
           assert.match(await page.textContent('#s3RomStatus'),/169 distinct/);
+          await page.click('#s3Requests button:text("Play $33")');
+          await page.waitForSelector('#s3Playing:text("Finished $33")');
+          await page.click('#s3Requests button:text("Play $36")');
+          await page.click('#s3Stop');
+          assert.ok(await page.isDisabled('#s3Stop'));
         }
         await page.click('#project');
         assert.equal(await page.locator('#files details:first-child button').count(),50);
@@ -165,6 +170,12 @@ for (const engine of [chromium,webkit]) {
         await page.click('#play');
         await page.waitForFunction(()=>document.querySelector('#play').textContent==='Pause' &&
           parseInt(document.querySelector('#time').textContent.split(' ')[1])>10);
+        if(process.env.SMPS_SONIC3_ROM) {
+          await page.click('#effects');
+          await page.click('#s3Requests button:text("Play $33")');
+          await page.waitForSelector('#s3Playing:text("Triggered $33")');
+          await page.click('#project');
+        }
         await page.click('#play');
         await page.waitForSelector('#play:text("Resume")');
         await page.click('#play');

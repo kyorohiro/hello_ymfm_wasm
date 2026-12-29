@@ -1534,3 +1534,31 @@ zero, $33 selects entry $34 (FM5). With it set to one, $33 selects
 $33 (FM4). The UI shows table entries before this toggle. This isolated
 test checks the copied bytes and voice pointer, not subsequent register
 writes, the first opcode's execution, repeated requests or BGM restoration.
+
+### Sonic 3 effect playback
+
+Using the same [retail image and Z80 harness](#sonic-3-sfx-requests),
+rebuild the probe and run from the repository root:
+
+```sh
+node scripts/check_smps_sonic3_sfx.mjs "$folder" "$SMPS_SONIC3_ROM" /tmp/s3fx
+```
+
+The probe enters the loader at $0699 with a fresh state for each ID
+($1C28 set to select $33 directly), then enters IM1 at $0038 until
+all effect slots stop. The independent JS interpreter matched 36,466
+ordered YM2612 and PSG writes across 173 entries, grouped by loader
+and interrupt. The browser issues loader writes just before the first
+update. This comparison checks frame boundaries, not cycles within a frame.
+It uses the original unedited folder tables. No reference traces are shipped.
+
+A second run sets up an active FM4 slot with a 100-frame wait and global
+voice zero. For $33, all 38 frames matched including the final key-off,
+instrument reload and frequency writes without another key-on. Music
+counters advance while the affected track's output is suppressed.
+
+The preview accepts one isolated effect at a time over music. It bypasses
+the game queue and does not model alternating requests, continuation
+or repeated REV state. $FC, $E9 and $FF $07 consume their operands in
+this limited path. Other music overlaps, especially PSG noise and voice
+changes while masked, have not been verified against Z80 execution.

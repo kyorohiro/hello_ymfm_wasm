@@ -109,4 +109,5 @@
 - [x] Plot and edit the eight shared modulation runs, preserving control bytes and the $01/$02 alias across ZIP saves.
 - [x] [Replace Sonic 3 DAC samples and adjust playback rate](SOURCES.md#sonic-3-drum-assignments) by request ID, including Project ZIP round trips.
 - [x] [Inspect SFX headers](SOURCES.md#sonic-3-sfx-requests) and compare all 173 request IDs with the Z80 loader.
-- [ ] Compare SFX track updates and register writes against the driver, including continued requests, BGM takeover and channel restoration, before enabling SFX playback.
+- [x] [Audition 173 isolated effects and check FM4 restoration](SOURCES.md#sonic-3-effect-playback).
+- [ ] Compare overlapping requests, continuation, REV, PSG noise restoration and BGM voice changes during takeover.

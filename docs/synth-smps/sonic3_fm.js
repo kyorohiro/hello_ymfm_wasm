@@ -27,7 +27,7 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
   const ch=request?5:Number(track.label.slice(-1))-1,port=Number(ch>=3),channel=ch%3;
   const t={...track,wait:1,divider:song.divider,pan:192,gate:0,fill:0,
     stack:[],loops:new Map(),pitch:0,detune:0,hold:false,rest:false,stopped:false,
-    drum:0,noise:0,cursor:0,modId:psg?song.bytes[10+4*song.bytes[2]+6*ch]:0,enabled:false,bend:0,delay:0,speed:0,delta:0,steps:0};
+    drum:0,noise:0,cursor:0,modId:psg&&!song.sfx?song.bytes[10+4*song.bytes[2]+6*ch]:0,enabled:false,bend:0,delay:0,speed:0,delta:0,steps:0};
   const latch=128+32*ch;
   function silence() {
     t.rest=true;
@@ -78,6 +78,9 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
     t.voice=sonic3Voice(song,row,shared,songs,bankAt);
     const owner=row.musicId===undefined?song:songs.get(row.musicId);
     onVoice?.(owner.voice+25*row.instrument);
+    programVoice();
+  }
+  function programVoice() {
     output(0xb4,t.pan);
     output(0xb0,t.voice[0]);
     let pos=1;
@@ -183,6 +186,8 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
         if(op===0xf2) {t.stopped=true; silence(); write(0xff); return;}
       }
       switch(op) {
+        // Isolated requests only. No continuation or second REV request.
+        case 0xfc: case 0xe9: if(song.sfx) break; throw Error("Unsupported track command "+op.toString(16));
         case 0xe2: onRequest?.(a); break;
         case 0xf5: break;
         case 0xe0: t.pan=(t.pan&63)|a; output(0xb4,t.pan); break;
@@ -212,12 +217,21 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
           t.pc=t.stack.pop(); break;
         case 0xfa: t.modId&=127; t.enabled=false; break;
         case 0xfb: t.transpose=signed(t.transpose+a); break;
-        case 0xff: if(a===0) {onTempo?.(raw[2]); break;} throw Error('Unsupported meta '+a);
-        case 0xf2: t.stopped=true; if(!request || !t.hold) key(false); return;
+        case 0xff: if(song.sfx && a===7) break; if(a===0) {onTempo?.(raw[2]); break;} throw Error('Unsupported meta '+a);
+        case 0xf2: t.stopped=true; if((!request && !song.sfx) || !t.hold) key(false); return;
         default: throw Error('Unsupported track command '+op.toString(16));
       }
     }
     throw Error('Too many commands in track tick');
   }
-  return {tick,state:t};
+  function restore() {
+    if(t.stopped) return;
+    if(psg) {
+      if(t.noise) write(t.noise);
+    } else {
+      t.key=false;
+      if(t.voice) programVoice();
+    }
+  }
+  return {tick,state:t,restore};
 }

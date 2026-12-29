@@ -97,6 +97,7 @@ byId('step').onclick = () => {
 const bindMenus=mountMenus({showView,showError,download});
 
 async function load() {
+  byId('s3Playing').textContent='';
   refreshDocuments=null;
   bindMenus(null);
   effects.bind(null);
@@ -383,9 +384,37 @@ volume.oninput=()=>{
 function stopPreview() {
   if(!preview) return;
   preview.close();
+  byId('s3Playing').textContent='';
+  byId('s3Stop').disabled=true;
   byId('effectStatus').textContent='Stopped';
   preview=null;
   byId('previewEffect').textContent='Play SFX';
+}
+byId('s3Stop').onclick=stopPreview;
+async function playSonic3Effect(effect) {
+  const status=byId('s3Playing');
+  if(player) {
+    if(busy || paused) {status.textContent='Resume music or stop it to preview.';return;}
+    try {
+      player.triggerSonic3(effect);
+      status.textContent='Triggered '+effect.effectName;
+    } catch(error) {status.textContent=error.message;}
+    return;
+  }
+  stopPreview();
+  const finish=error=>{
+    if(preview!==session) return;
+    stopPreview();
+    status.textContent=error?.message??'Finished '+effect.effectName;
+  };
+  const session=preview=audition({profile:'sonic3',folder:song.folder,psg:true,soloEffect:effect},
+    volume.value/100,null,finish,null,mix);
+  byId('s3Stop').disabled=false;
+  status.textContent='Loading '+effect.effectName;
+  try {
+    await session.start();
+    if(session===preview) status.textContent='Playing '+effect.effectName;
+  } catch(error) {finish(error);}
 }
 async function previewEffect(effect,bank) {
   if(preview) {stopPreview();return;}
@@ -588,7 +617,7 @@ const views={project:'sequenceView',effects:'effectPanel',chip:'chipPanel',monit
 function showView(id) {
   const sonic3=clock && song?.profile==='sonic3';
   byId('s3Effects').hidden=id!=='effects'||!sonic3;
-  if(sonic3 && id==='effects') showSfx(song.folder);
+  if(sonic3 && id==='effects') showSfx(song.folder,playSonic3Effect);
   byId('s3View').hidden=id!=='project'||!sonic3;
   byId('documentPanel').hidden=id!=='document';
   if(id!=='keyboard' && id!=='chip') keyboard.stop();

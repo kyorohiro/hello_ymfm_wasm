@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {effectFrames} from './sonic3_effect.js';
 import {crc32} from '../vgm_analyzer/stored_zip.js';
 import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
 import {decodeSonic3} from './sonic3.js';
@@ -39,20 +40,28 @@ export async function inspectSfx(file) {
   const driver=rom.subarray(0xe6000,0xe7c00),bank=rom.subarray(0xf8000,0x100000);
   if(rom.length!==0x200000 || crc32(driver)!==0x60294dc3 || crc32(bank)!==0x9afbfd54)
     throw Error('Expected the Sonic 3 retail driver and SFX bank in a 2 MiB unheadered image.');
-  return sfxHeaders(driver.subarray(0x167e,0x17d8),bank);
+  return {rows:sfxHeaders(driver.subarray(0x167e,0x17d8),bank),bank:bank.slice()};
 }
 
 const lists=new WeakMap();
-export function showSfx(folder) {
+export function showSfx(folder,play) {
   const input=document.getElementById('s3Rom'),body=document.getElementById('s3Requests');
   const status=document.getElementById('s3RomStatus');
-  function draw(rows) {
+  function draw({rows,bank}={}) {
     body.replaceChildren();
     status.textContent=rows?rows.length+' requests · '+new Set(rows.map(r=>r.address)).size+' distinct headers':'No ROM loaded';
     for(const r of rows??[]) {
       const tr=body.insertRow();
+      const button=document.createElement('button');
+      button.textContent='Play $'+hex(r.id);
+      button.onclick=()=>{
+        try {
+          play({...effectFrames(r,bank,folder),effectName:'$'+hex(r.id)});
+        } catch(error) { document.getElementById('s3Playing').textContent=error.message; }
+      };
+      tr.insertCell().append(button);
       const lines=fn=>r.tracks.map(fn).join('\n');
-      for(const value of ['$'+hex(r.id),'$'+hex(r.address,4),'$'+hex(r.voice,4),r.divider,
+      for(const value of ['$'+hex(r.address,4),'$'+hex(r.voice,4),r.divider,
         lines(t=>t.label),lines(t=>'$'+hex(t.pc,4)),lines(t=>t.transpose),lines(t=>t.attenuation),lines(t=>t.first)]) {
         const cell=tr.insertCell();
         cell.style.whiteSpace='pre';
@@ -69,9 +78,10 @@ export function showSfx(folder) {
     input.disabled=true;
     status.textContent='Reading SFX headers…';
     try {
-      const rows=await inspectSfx(file);
-      lists.set(folder,rows);
-      if(input.onchange===load) draw(rows);
+      const data=await inspectSfx(file);
+      if(input.onchange!==load) return;
+      lists.set(folder,data);
+      draw(data);
     } catch(error) {
       if(input.onchange===load) status.textContent=error.message;
     } finally {

@@ -25,3 +25,39 @@ test('SFX requests retain aliases and parallel FM and PSG tracks',()=>{
 test('reject unrelated ROM images before parsing',async()=>{
   await assert.rejects(inspectSfx(new File([new Uint8Array(0x200000)],'wrong.bin')),/retail/);
 });
+
+import {effectFrames} from './sonic3_effect.js';
+import {sonic3Clock} from './sonic3_clock.js';
+
+test('SFX releases each slot separately while the music counter advances',()=>{
+  const folder={driver:new Uint8Array(7168)};
+  const header={divider:1,tracks:[
+    {label:'FM4',pc:32768,attenuation:0,transpose:0},
+    {label:'PSG2',pc:32771,attenuation:0,transpose:0}
+  ]};
+  const effect=effectFrames(header,Uint8Array.of(128,1,242,128,3,242),folder);
+  const writes=[];
+  const music=sonic3Clock({profile:'sonic3',tempo:0,tracks:[{label:'FM4',volume:0}]},
+    folder,{ym:(r,v)=>writes.push([r,v]),psg:()=>{}});
+  const fm=music.tracks[4].state;
+  Object.assign(fm,{wait:10,voice:new Uint8Array(25),key:true});
+  music.trigger(effect);
+  assert.throws(()=>music.trigger(effect),/Wait/);
+  music.tick();
+  assert.equal(fm.wait,9);
+  assert.equal(writes.some(([r])=>r===0xb0),false);
+  music.tick();
+  assert.deepEqual([...music.effects.keys()],['PSG2']);
+  assert.ok(writes.some(([r])=>r===0xb0));
+  assert.equal(writes.some(([r,v])=>r===40 && v>=240),false);
+  music.tick();
+  music.tick();
+  assert.equal(music.effects.size,0);
+  assert.equal(fm.wait,6);
+});
+
+test('an endless effect is rejected before audition',()=>{
+  const h={divider:1,tracks:[{label:'FM4',pc:32768}]};
+  assert.throws(()=>effectFrames(h,Uint8Array.of(128,1,246,0,128),
+    {driver:new Uint8Array(7168)}),/preview limit/);
+});

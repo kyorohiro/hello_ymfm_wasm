@@ -422,10 +422,11 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 </section>
 <section id="s3Effects" hidden>
 <h2>Sonic 3 · SFX requests</h2>
-<p>The SMPS folder lacks the effect bank. Inspect your own retail ROM locally. This list is read-only and excluded from Project ZIPs.</p>
+<p>The SMPS folder lacks the effect bank. Inspect your own retail ROM locally. Play one effect alone or over running music. The bank is excluded from Project ZIPs.</p>
 <label>ROM or single-image ZIP <input type="file" id="s3Rom"></label>
+<button id="s3Stop" disabled>Stop preview</button> <span id="s3Playing" role="status"></span>
 <p id="s3RomStatus" role="status"></p>
-<p>Each row shows one request and its simultaneous tracks. Request $33 alternates between entries $33 and $34. Addresses are in Z80 space.</p>
+<p>Each row shows one request and its simultaneous tracks. Preview plays the selected entry directly, including $33 and $34. Addresses are in Z80 space.</p>
 <div style="overflow:auto"><table><thead><tr><th>ID</th><th>Header</th><th>FM table</th><th>Divider</th><th>Channel</th><th>Start PC</th><th>Transpose</th><th>Attenuation</th><th>First opcode</th></tr></thead>
 <tbody id="s3Requests"></tbody></table></div>
 </section>
