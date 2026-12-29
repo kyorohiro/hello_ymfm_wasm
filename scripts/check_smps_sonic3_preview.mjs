@@ -6,6 +6,8 @@ import {join} from 'node:path';
 import {sonic3Folder} from '../docs/synth-smps/sonic3_folder.js';
 import {instructionView} from '../docs/synth-smps/instructions.js';
 import {sonic3Edit} from '../docs/synth-smps/sonic3_edit.js';
+import {localVoiceCount} from '../docs/synth-smps/sonic3_sounds.js';
+import {sequenceText} from '../docs/synth-smps/project.js';
 import {headerFields} from '../docs/synth-smps/header_editor.js';
 import {startClock} from '../docs/synth-smps/clock.js';
 import {renderFrame} from '../docs/synth-smps/audio.js';
@@ -32,6 +34,19 @@ try {
       tracks++;
     }
     const edit=sonic3Edit(folder,musicId);
+    const count=localVoiceCount(item,folder);
+    assert.equal(count>0,!item.global);
+    if(musicId===0x8d || musicId===0xb2) {
+      assert.equal(count,musicId===0x8d?5:4);
+      const draft=item.bytes.slice();
+      const pos=item.voice-item.base+(count-1)*25+24;
+      draft[pos]^=1;
+      edit.text=sequenceText(draft,item.base);
+      assert.deepEqual(edit.apply().bytes,draft);
+      edit.restore();
+      assert.deepEqual(edit.apply().bytes,item.bytes);
+      folder.songs.set(musicId,item);
+    }
     const source=edit.openTrack('FM1');
     source.draft='+ REST 2\n'+source.text;
     try {

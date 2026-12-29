@@ -1440,12 +1440,41 @@ Stop editing at the first byte with bit 7 set. Preserve control flow,
 including the $F0 byte in entry 11. Original assets remain untouched in
 the ZIP. Applied and draft values are saved separately by sound ID.
 
-Of the local 50-file set, 11 use the shared bank and 37 have local FM
-records after reachable instructions. IDs $8D and $B2 fail that boundary
-check. The editor excludes these local records and incomplete bank tails.
+Of the local 50-file set, 11 use the shared bank and 39 use local FM.
+The [boundary scan](#sonic-3-local-fm-boundaries-and-shared-modulation)
+excludes reachable instructions and incomplete records.
 Same-bank external VOICE references open the owning song when needed.
 
 Run `node --test docs/synth-smps/sonic3_sounds.test.mjs` for synthetic
 register and draft checks. The [Project ZIP test](#sonic-3-project-zip)
 also exercises FM and PSG editing, opening sounds from Source, local
 versus shared changes, DAC preview and restoring shared edits.
+
+### Sonic 3 local FM boundaries and shared modulation
+
+Using the same user-provided retail files as the
+[header survey](#sonic-3-retail-header-survey), scan each track to the
+end of the file with [reachable](instructions.js). Cap the local FM
+span at the first reachable instruction intersecting or following the
+table and the shortest same-bank extraction with the same FM pointer.
+Count complete 25-byte records only.
+
+- $8D has code at offset +173 from the table. $8E contains the same
+  first 125 table bytes and ends there. Expose five records when both
+  files are loaded. The two extracted files retain independent edits.
+- $B2 has code at +100, allowing four records. Neither observation
+  establishes that data between the records and code can be relocated.
+
+Run `node scripts/check_smps_sonic3_preview.mjs "<retail folder>"`.
+This checks all 50 songs, changes one TL bit in the last exposed record
+of both files and checks Apply and Restore byte for byte.
+
+The [modulation editor](sonic3_sound_view.js) uses the driver pointers
+described in [the command survey](#sonic-3-retail-commands-voices-and-modulation).
+For CRC32 60294DC3 the eight spans occupy $131E through $1386.
+$01 begins one byte after $02 and ends at the same address. Validate
+Modulat.lst against the imported image, then use views into a working
+copy so both the [runtime](sonic3.js) and ZIP restore see the alias.
+Only offsets before the first $80–$84 control are editable. The plot
+shows stored offsets before loop processing, rather than a pitch trace.
+The browser check changes $01, checks $02 and reopens the ZIP.

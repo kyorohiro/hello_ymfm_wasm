@@ -65,7 +65,7 @@ See [verification and limits](SOURCES.md#sonic-3-browser-preview).
 
 ### Sonic 3 · Sounds
 
-Open **Sequence → Sounds** or select a VOICE, PSG_ENV or DRUM line in
+Open **Sequence → Sounds** or select a VOICE, PSG_ENV, MOD_ENV, MOD_ENV_PAIR or DRUM line in
 applied Source and click **Open sound at cursor**. You can also open the
 banks from Files → tables/ or a sample from DAC/. Expand Hex for raw bytes.
 
@@ -79,6 +79,12 @@ banks from Files → tables/ or a sample from DAC/. Expand Hex for raw bytes.
   The isolated voice has zero track attenuation. The FM checkboxes select
   which operators follow track attenuation during song playback.
   PSG editing keeps the original number of steps and control bytes.
+- **Shared modulation** opens from Files → tables/ → Modulat.lst.
+  Edit individual signed pitch offsets (−123 to 127), then Apply shared
+  and play a track using that ID. The graph shows the editable steps up
+  to the first control byte. ID $01 shares all its steps with $02 from
+  step 2 onward. Apply, Discard and Restore act on all eight IDs together.
+  Keep changes with Save Project ZIP.
 - **DAC** shows decoded amplitude and plays the sample at its DAC.ini rate.
   Sample replacement is unavailable.
 

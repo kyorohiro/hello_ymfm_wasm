@@ -9,6 +9,21 @@ import {stream,renderDrum} from './sonic3_player.js';
 import {draw} from './dac_editor.js';
 import {dacClock} from './dac.js';
 
+// Plot only the editable offsets, before any driver loop or hold command.
+function plotOffsets(canvas,values) {
+  const ctx=canvas.getContext('2d'),{width,height}=canvas;
+  const center=height/2,step=width/values.length;
+  const scale=(center-8)/Math.max(4,...values.map(Math.abs));
+  ctx.clearRect(0,0,width,height);
+  ctx.fillStyle='#496175';
+  ctx.fillRect(0,center,width,1);
+  values.forEach((offset,i)=>{
+    ctx.fillStyle=offset<0?'#ffbf80':'#81dacb';
+    ctx.fillRect(i*step+2,center,step-4,-offset*scale||1);
+  });
+  canvas.setAttribute('aria-label','Pitch offsets '+values.join(', '));
+}
+
 const get=id=>document.getElementById(id);
 export function mountSounds(song,edit,options,refresh) {
   const folder=song.folder,picker=get('s3Sound'),body=get('s3SoundBody');
@@ -27,10 +42,14 @@ export function mountSounds(song,edit,options,refresh) {
   function select(key) {
     edit.flushTrack();
     const draft=edit.parse();
-    const local=localVoiceCount(draft);
+    const local=localVoiceCount(draft,folder);
     const items=[];
     for(let i=0;i<local;i++) items.push(['local:'+i,'Song FM · VOICE $'+hex(i)]);
     for(const k of folder.sounds.keys()) {
+      if(k==='mod') {
+        for(const {id} of folder.sounds.get(k).runs) items.push(['mod:'+id,'Shared modulation · $'+hex(id)]);
+        continue;
+      }
       const [type,id]=k.split(':');
       items.push([k,(type==='fm'?'Shared FM · VOICE $':'Shared PSG · ENV $')+hex(+id)]);
     }
@@ -41,10 +60,14 @@ export function mountSounds(song,edit,options,refresh) {
     picker.replaceChildren(...items.map(([k,name])=>new Option(name,k)));
     picker.value=key;
     const [kind,index]=key.split(':'),id=Number(index);
-    shared=folder.sounds.get(key);
+    shared=folder.sounds.get(kind==='mod'?'mod':key);
     const hint=get('s3Scope');
     hint.textContent=shared?'Shared across songs · Save Project ZIP to keep changes':
       kind==='local'?song.path+' · Apply to include in Export S3K':'Sample preview · DAC.ini rate';
+    if(kind==='local') {
+      const copies=[...folder.songs.values()].filter(s=>s.path!==song.path && s.bankId===song.bankId && s.voice===song.voice);
+      if(copies.length) hint.textContent+=' · Separate copy in '+copies.map(s=>s.path).join(', ');
+    }
     const details=document.createElement('details'),summary=document.createElement('summary');
     const raw=document.createElement('pre');
     summary.textContent='Hex';
@@ -83,28 +106,41 @@ export function mountSounds(song,edit,options,refresh) {
       };
       body.append(button,' · '+(data.times.at(-1)/dacClock).toFixed(3)+' s',canvas);
       dispose=Object.assign(stop,{stop});
-    } else if(kind==='psg') {
-      const values=shared.draft;
+    } else if(kind==='psg' || kind==='mod') {
+      const mod=shared.runs?.find(r=>r.id===id);
+      const values=mod?shared.draft.subarray(mod.start,mod.start+mod.length):shared.draft;
+      const display=v=>mod?v<<24>>24:v;
+      const plot=document.createElement('canvas');
+      function redraw(){if(mod) plotOffsets(plot,Array.from(values,display));}
       details.ontoggle=()=>inspect(values);
       const grid=document.createElement('div');
       grid.className='line';
       for(const [i,v] of values.entries()) {
         const label=document.createElement('label'),input=document.createElement('input');
-        input.type='number';input.min=0;input.max=127;input.value=v;
+        input.type='number';input.min=mod?-123:0;input.max=127;input.value=display(v);
+        input.setAttribute('aria-label','Step '+(i+1));
         input.onchange=()=>{
           if(input.value && input.validity.valid) values[i]=input.valueAsNumber;
-          input.value=values[i];
+          input.value=display(values[i]);
           inspect(values);
+          redraw();
           refresh();
-          preview.refresh();
+          preview?.refresh();
         };
         label.append(String(i+1)+' ',input);
         grid.append(label);
       }
-      body.append('Attenuation by update · fixed control $'+hex(shared.control),grid);
-      const preview=mountPreview(body,null,{...options,psg:{noteCount:(0xb30-0xa88)/2},
+      if(mod) {
+        hint.textContent='Apply shared updates the whole modulation table · Save Project ZIP';
+        plot.width=800;
+        plot.height=160;
+        redraw();
+        body.append('Signed pitch offsets · fixed control $'+hex(mod.control),plot,grid);
+        if(id<=2) body.append('$01 starts at step 2 of $02. Changes to shared steps affect both.');
+      } else body.append('Attenuation by update · fixed control $'+hex(shared.control),grid);
+      const preview=mod?null:mountPreview(body,null,{...options,psg:{noteCount:(0xb30-0xa88)/2},
         makeTrack:write=>soundPreview(folder,values,write,id)});
-      dispose=Object.assign(()=>preview.dispose(),{stop:preview.stop});
+      if(preview) dispose=Object.assign(()=>preview.dispose(),{stop:preview.stop});
     } else {
       const start=draft.voice-draft.base+25*id;
       const bytes=shared?.draft??draft.bytes.subarray(start,start+25);

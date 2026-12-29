@@ -117,6 +117,13 @@ for (const engine of [chromium,webkit]) {
         await page.locator(step).blur();
         await page.click('#s3Apply');
         await audition();
+        await page.selectOption('#s3Sound','mod:1');
+        const firstOffset=page.locator(step).first();
+        await firstOffset.fill('-9');
+        await firstOffset.blur();
+        await page.selectOption('#s3Sound','mod:2');
+        assert.equal(await page.locator(step).nth(1).inputValue(),'-9');
+        await page.click('#s3Apply');
         await page.selectOption('#s3Sound',{label:await page.locator('#s3Sound option[value^="dac:"]').first().textContent()});
         await page.click('#s3SoundBody button');
         await page.waitForSelector('#s3SoundBody canvas');
@@ -172,6 +179,8 @@ for (const engine of [chromium,webkit]) {
         assert.equal(Number(await page.textContent(tl)),newTL);
         await page.selectOption('#s3Sound','psg:1');
         assert.equal(await page.inputValue(step),'7');
+        await page.selectOption('#s3Sound','mod:1');
+        assert.equal(await firstOffset.inputValue(),'-9');
         await page.click('#s3Source');
         const relocated=await page.inputValue('#s3SourceText');
         assert.match(relocated,/^\$[A-F0-9]{4}  REST 2\n/);

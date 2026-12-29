@@ -4,13 +4,24 @@ import {sonic3FM,sonic3PSG} from './sonic3_fm.js';
 
 // Never expose sequence bytes as instruments when the FM pointer lies inside
 // an overlapping extraction. Only complete, local 25-byte records are editable.
-export function localVoiceCount(song) {
+export function localVoiceCount(song,folder) {
   if(song.global) return 0;
   try {
-    for(const t of song.tracks) reachable(song,t,song.voice);
-    return Math.min(128,Math.floor((song.base+song.bytes.length-song.voice)/25));
+    const end=song.base+song.bytes.length;
+    let limit=end;
+    for(const t of song.tracks) for(const row of reachable(song,t,end).values()) {
+      if(row.next>song.voice) limit=Math.min(limit,row.pc);
+    }
+    // Some rips contain another song's full span before their own tracks.
+    for(const other of folder?.songs.values()??[]) {
+      if(other.bankId===song.bankId && other.voice===song.voice)
+        limit=Math.min(limit,other.base+other.bytes.length);
+    }
+    return Math.max(0,Math.min(128,Math.floor((limit-song.voice)/25)));
   } catch { return 0; }
 }
+
+const isControl=v=>v>=0x80 && v<=0x84;
 
 export function soundBank(folder) {
   const banks=new Map();
@@ -35,6 +46,23 @@ export function soundBank(folder) {
     add(key,folder.driver.subarray(start,end));
     Object.assign(banks.get(key),{start,control:folder.driver[end]});
   }
+  // The first two modulation IDs share a suffix. Keep a single draft for
+  // the entire table, and bind playback reads to the same driver image.
+  if(folder.bank) {
+    const runs=[];
+    for(const [id,data] of folder.bank) {
+      const p=0x130e+2*(id-1),start=folder.driver[p]+256*folder.driver[p+1];
+      const bytes=folder.driver.subarray(start,start+data.length);
+      if(start<0x131e || start+data.length>0x1387 || !data.every((v,i)=>bytes[i]===v))
+        throw Error('Modulation table does not match driver');
+      folder.bank.set(id,bytes);
+      const stop=data.findIndex(isControl);
+      if(stop<0) throw Error('Missing modulation control');
+      runs.push({id,start:start-0x131e,length:stop,control:data[stop]});
+    }
+    add('mod',folder.driver.subarray(0x131e,0x1387));
+    banks.get('mod').runs=runs;
+  }
   return banks;
 }
 
@@ -49,6 +77,13 @@ export function restoreSounds(folder,records=[]) {
       if(!Array.isArray(values) || values.length!==sound.bytes.length ||
         values.some(v=>!Number.isInteger(v)||v<0||v>(key.startsWith('psg:')?127:255)))
         throw Error('Invalid sound data for '+key);
+    }
+    if(key==='mod') {
+      const allowed=new Set(sound.runs.flatMap(r=>Array.from({length:r.length},(_,i)=>r.start+i)));
+      for(const values of [applied,draft??applied]) {
+        if(values.some((v,i)=>allowed.has(i)?isControl(v):v!==sound.original[i]))
+          throw Error('Cannot edit modulation controls');
+      }
     }
     sound.bytes.set(applied);
     sound.draft.set(draft??applied);
@@ -98,6 +133,7 @@ export function soundPreview(folder,bytes,write,envelope=0) {
 }
 
 export function soundTarget(song,row,label) {
+  if(row.modulation>=1 && row.modulation<=8) return 'mod:'+row.modulation;
   if(label==='DAC' && row.op>128 && row.op<224) return 'dac:'+row.op;
   if(label.startsWith('PSG')) {
     const id=row.op===0xef || row.op===0xf5?row.raw.at(-1):null;

@@ -105,4 +105,5 @@
 - [ ] Investigate overlapping song spans and growth beyond the original file size.
 - [x] Save and reopen multi-song drafts in [Project ZIP](SOURCES.md#sonic-3-project-zip).
 - [x] [Edit shared and song-local FM, PSG attenuation steps and audition DAC](SOURCES.md#sonic-3-sound-editing) from Files and track Source.
-- [ ] Resolve ambiguous local FM spans in IDs $8D and $B2 before enabling parameter edits there.
+- [x] Bound [local FM spans](SOURCES.md#sonic-3-local-fm-boundaries-and-shared-modulation) for $8D and $B2 without moving track data.
+- [x] Plot and edit the eight shared modulation runs, preserving control bytes and the $01/$02 alias across ZIP saves.

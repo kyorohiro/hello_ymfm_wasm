@@ -74,3 +74,36 @@ test('local FM editing excludes overlapping instructions and partial records',()
   s.bytes[0]=0xef;
   assert.equal(localVoiceCount(s),0);
 });
+test('local voices end before later code or a shorter same-bank copy',()=>{
+  const s={profile:'sonic3',base:0,voice:1,bankId:1,offset:p=>p,bytes:new Uint8Array(100),tracks:[{label:'FM1',pc:60}]};
+  s.bytes[60]=0xf2;
+  assert.equal(localVoiceCount(s),2);
+  const copy={...s,bytes:s.bytes.slice(0,26)};
+  assert.equal(localVoiceCount(s,{songs:new Map([[1,copy]])}),1);
+  copy.bankId=2;
+  assert.equal(localVoiceCount(s,{songs:new Map([[1,copy]])}),2);
+});
+test('overlapping modulation IDs share draft bytes, protecting controls on ZIP import',()=>{
+  const f=fixture();
+  f.driver.set([0x1f,0x13,0x1e,0x13],0x130e);
+  f.driver.set([1,2,0x82,4],0x131e);
+  f.bank=new Map([[1,Uint8Array.of(2,0x82,4)],[2,Uint8Array.of(1,2,0x82,4)]]);
+  f.sounds=soundBank(f);
+  const m=f.sounds.get('mod');
+  m.draft[m.runs[0].start]=-9;
+  assert.equal(f.bank.get(1)[0],2);
+  m.apply();
+  assert.equal(f.bank.get(1)[0],247);
+  assert.equal(f.bank.get(2)[1],247);
+  assert.equal(soundTarget({}, {modulation:2},'PSG1'),'mod:2');
+  const records=saveSounds(f);
+  m.restore();
+  m.apply();
+  restoreSounds(f,records);
+  assert.equal(f.bank.get(1)[0],247);
+  for(const pos of [0,2,3]) {
+    const applied=[...m.bytes];
+    applied[pos]=pos===0?0x81:0;
+    assert.throws(()=>restoreSounds(f,[{key:'mod',applied}]),/controls/);
+  }
+});

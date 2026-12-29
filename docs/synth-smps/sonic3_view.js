@@ -27,7 +27,7 @@ export function mountSonic3(song,select,show,edit,mark,reset,options) {
     const sample=mode==='s3Sounds' && get('s3Sound').value.startsWith('dac:');
     apply.disabled=discard.disabled=sample || !current.dirty;
     apply.textContent=sounds.shared?'Apply shared':'Apply';
-    restore.textContent=sounds.shared?'Restore shared sound':'Restore original';
+    restore.textContent=sounds.shared?.runs?'Restore modulation table':sounds.shared?'Restore shared sound':'Restore original';
     get('download').disabled=edit.dirty;
     restore.disabled=sample || !current.changed;
     mark(edit.dirty || edit.changed);
@@ -72,10 +72,10 @@ export function mountSonic3(song,select,show,edit,mark,reset,options) {
       const line=text.value.slice(0,text.selectionStart).split('\n').at(-1);
       const full=text.value.slice(text.selectionStart-line.length).split('\n')[0];
       const match=/^\s*\$([\da-f]{4})\s/i.exec(full);
-      if(!match || edit.source?.draft!==edit.source?.text) throw Error('Apply your edits and select a VOICE, PSG_ENV or DRUM line.');
+      if(!match || edit.source?.draft!==edit.source?.text) throw Error('Apply your edits and select a VOICE, PSG_ENV, MOD_ENV or DRUM line.');
       const draft={...edit.parse(),folder,musicId:song.musicId};
       const key=soundTarget(draft,decodeSonic3(draft,parseInt(match[1],16),track.value),track.value);
-      if(!key) throw Error('Select a VOICE, PSG_ENV or DRUM line.');
+      if(!key) throw Error('Select a VOICE, PSG_ENV, MOD_ENV or DRUM line.');
       if(key.musicId!==undefined) return select(key.musicId,key.key);
       switchTo('s3Sounds',key);
     } catch(e) {refresh(e);}
@@ -139,7 +139,7 @@ export function mountSonic3(song,select,show,edit,mark,reset,options) {
   soundFile(tables,'InsSet.17D8.bin','fm:0');
   if(!song.global) soundFile(tables,'FM · '+song.path,'local:0');
   soundFile(tables,'PSG envelopes','psg:1');
-  inspect(tables,'Modulat.lst',()=>Array.from(folder.bank,([id,data])=>'$'+hex(id)+'   '+dump(data)).join('\n'));
+  soundFile(tables,'Modulat.lst','mod:1');
   inspect(tables,'DAC.ini',()=>Array.from(folder.drums,([id,d])=>'$'+hex(id|128)+'   '+d.file+'   Rate '+d.rate).join('\n'));
   const samples=group('DAC');
   for(const [id,d] of folder.drums) soundFile(samples,'$'+hex(id|128)+' · '+d.file.slice(4),'dac:'+(id|128));
