@@ -42,7 +42,7 @@ export function soundBank(folder) {
     const start=folder.driver[p]+256*folder.driver[p+1];
     let end=start;
     while(folder.driver[end]<128 && end-start<256) end++;
-    if(start<0x13d5 || end>=0x161a || start===end) continue;
+    if(start<0x13d5 || end>=(folder.knuckles?0x1618:0x161a) || start===end) continue;
     const key='psg:'+i;
     add(key,folder.driver.subarray(start,end));
     Object.assign(banks.get(key),{start,control:folder.driver[end]});
@@ -108,7 +108,7 @@ export function saveSounds(folder) {
 export function soundPreview(folder,bytes,write,envelope=0) {
   const driver=folder.driver.slice();
   const psg=!!envelope;
-  const song={profile:'sonic3',global:true,divider:1,offset:p=>p,
+  const song={profile:'sonic3',knuckles:folder.knuckles,global:true,divider:1,offset:p=>p,
     bytes:null};
   const track={label:psg?'PSG1':'FM1',pc:psg?2:0,transpose:0,volume:0,envelope};
   const update=()=>{if(psg) driver.set(bytes,folder.sounds.get('psg:'+envelope).start);};

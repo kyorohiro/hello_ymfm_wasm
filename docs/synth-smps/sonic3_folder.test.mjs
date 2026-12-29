@@ -35,3 +35,19 @@ test('Sonic 3 folder ignores prototype paths and rejects conflicting drivers',as
   await assert.rejects(sonic3Folder([['Z80Drv.bin',file]]),/retail/);
   await assert.rejects(sonic3Folder([['Z80Drv.bin',file],['z80drv.bin',file]]),/Duplicate/);
 });
+
+test('Sonic & Knuckles keeps sparse drum IDs and separate retail bank addresses',async()=>{
+  const ini='[9C]\n[B2]\nCompr = DPCM\nFile = DAC/DAC_B2.bin\nRate = 0x10\n[C4]';
+  assert.deepEqual([...sonic3Drums(ini,true).keys()],[0x32]);
+  assert.throws(()=>sonic3Drums(ini),/Invalid DPCM/);
+  assert.throws(()=>sonic3Drums('[9C]\nRate = 0x10',true),/Invalid DPCM/);
+  const driver=new Uint8Array(7168);
+  driver[0xb65+0x32]=0x1c;
+  const entries=[['33 test.s3k',Uint8Array.of(0xd8,0x17,1,0,1,128,10,128,0,0,0xf2)]];
+  assert.throws(()=>sonic3Music(driver,entries),/Invalid/);
+  const item=sonic3Music(driver,entries,true).songs.get(0xb3);
+  assert.equal(item.bankId,0x1c);
+  assert.equal(item.knuckles,true);
+  await assert.rejects(sonic3Folder([['Z80Drv_Final.bin',driver]]),/retail/);
+  await assert.rejects(sonic3Folder([['Z80Drv_Final.bin',driver],['Z80Drv.bin',driver]]),/one retail/);
+});

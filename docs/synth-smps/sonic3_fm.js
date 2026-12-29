@@ -142,7 +142,7 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
       if(t.rest && psg) silence();
       if(!t.rest) {
         const index=(op-129+t.transpose)&255;
-        const p=psg?0xa88+2*index:0xb30+2*(index%12);
+        const p=(song.knuckles?0x1d:0)+(psg?0xa88+2*index:0xb30+2*(index%12));
         t.pitch=(driver[p]|driver[p+1]<<8|(psg?0:Math.floor(index/12)<<11))&65535;
       }
     }
@@ -227,6 +227,7 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
         case 0xe7: t.hold=true; break;
         case 0xe8: t.fill=t.gate=(a*t.divider)&255; break;
         case 0xeb: if(t.loops.get(a)===1) {t.loops.delete(a);t.pc=target;} break;
+        case 0xed: t.transpose=signed(a-0x40); break;
         case 0xef: load(row); break;
         case 0xf0: t.modId=128; t.mod=raw; t.enabled=true; break;
         case 0xf1: case 0xf4: t.modId=row.modulation; t.enabled=false; t.env=null; break;

@@ -64,9 +64,11 @@ static int window(int start,int hold) {
 }
 int main(int argc,char **argv) {
     if(argc!=4 || fread(mem,1,7168,stdin)!=7168 ||
-       crc32(0,mem,7168)!=0x60294dc3u ||
        fread(mem+32768,1,32768,stdin)!=32768) return 1;
     int all=argv[2][0]=='A';
+    unsigned hash=crc32(0,mem,7168);
+    int knuckles=hash==0xa64b864du;
+    if(knuckles ? !all : hash!=0x60294dc3u) return 1;
     int psg=argv[2][0]=='P',dac=argv[2][0]=='D';
     unsigned T=dac?0x1c40:psg?0x1d60:0x1c70;
     unsigned start=atoi(argv[1]),ch=atoi(argv[2]+psg),ticks=atoi(argv[3]);
@@ -97,7 +99,7 @@ int main(int argc,char **argv) {
         for(int i=0;i<8;i+=2) {mem[cpu.sp+i]=0;mem[cpu.sp+i+1]=RET>>8;}
         // Enter the header loader once, then the IM1 handler on each frame.
         if(tick<0) cpu.hl=cpu.iy=start;
-        uint64_t pins=z80_prefetch(&cpu,all?(tick<0?0x60e:0x38):dac?0xb7a:0x1e6);
+        uint64_t pins=z80_prefetch(&cpu,all?(tick<0?(knuckles?0x61e:0x60e):0x38):dac?0xb7a:0x1e6);
         for(int cycle=0;;cycle++) {
             if(cycle>100000) return 3;
             pins=z80_tick(&cpu,pins);
@@ -107,14 +109,14 @@ int main(int argc,char **argv) {
                 if(pins&Z80_M1) {
                     if(a==RET) {
                         if(all && tick>=0) {
-                            if((tick==0 || cycle+13>59659) && window(1000,0)) return 6;
-                            if(cycle+13>59659 && (window(520,0) || window(520,1))) return 6;
+                            if(!knuckles && (tick==0 || cycle+13>59659) && window(1000,0)) return 6;
+                            if(!knuckles && cycle+13>59659 && (window(520,0) || window(520,1))) return 6;
                             record(6,cycle,cycle>>8);
                             record(9,cycle>>16,mem[0x1c16]);
                         }
                         break;
                     }
-                    if(a==0x4b6) record(2,cpu.l,cpu.h);
+                    if(a==(knuckles?0x4b9:0x4b6)) record(2,cpu.l,cpu.h);
                     if(a>=7168) return 4;
                 }
                 uint8_t byte=mem[a];

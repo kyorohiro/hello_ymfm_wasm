@@ -22,7 +22,7 @@ export function sonic3Edit(folder,id) {
     if(next.tracks.some((t,i)=>t.pc!==original.tracks[i].pc)) {
       for(const t of next.tracks) reachable(next,t,next.global?next.base+bytes.length:next.voice);
     }
-    return {...next,path:original.path,bankId:original.bankId};
+    return {...next,path:original.path,bankId:original.bankId,knuckles:original.knuckles};
   }
   // A partially typed command must survive song switches. Only fold it
   // back into the byte draft when another editor needs those bytes.

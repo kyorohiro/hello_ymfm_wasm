@@ -107,3 +107,14 @@ test('overlapping modulation IDs share draft bytes, protecting controls on ZIP i
     assert.throws(()=>restoreSounds(f,[{key:'mod',applied}]),/controls/);
   }
 });
+
+test('Sonic & Knuckles preview reads the relocated FM and PSG periods',()=>{
+  const f=fixture(),fm=[],psg=[];
+  f.knuckles=true;
+  f.driver.set([0x56,2],0xb4d);
+  f.driver.set([0x23,1],0xaa5);
+  soundPreview(f,f.sounds.get('fm:0').draft,(r,v)=>fm.push([r,v])).play(0x81);
+  soundPreview(f,f.sounds.get('psg:1').draft,v=>psg.push(v),1).play(0x81);
+  assert.ok(fm.some(([r,v])=>r===0xa0 && v===0x56));
+  assert.deepEqual(psg.slice(-3),[0x83,0x12,0x92]);
+});

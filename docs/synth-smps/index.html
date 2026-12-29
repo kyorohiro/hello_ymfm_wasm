@@ -228,7 +228,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <button id="openSonic1Folder">Sonic 1 · Folder (FM, PSG, DAC)…</button><input id="s1Folder" type="file" webkitdirectory multiple hidden>
 <button id="openSonic1">Sonic 1 · Open .smp files…</button><input id="s1Files" type="file" accept=".smp" multiple hidden>
 <button id="folder">Open Sonic 2 / SM2 folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
-<button id="openSonic3">Sonic 3 · Folder…</button><input id="s3Folder" type="file" webkitdirectory multiple hidden>
+<button id="openSonic3">Sonic 3 / Sonic &amp; Knuckles · Folder…</button><input id="s3Folder" type="file" webkitdirectory multiple hidden>
 <button id="menuSonic1Effects" hidden>Sonic 1 · SFX from ROM…</button>
 <button id="menuEffects">SFX files…</button>
 <strong>Export</strong>
@@ -246,7 +246,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div id="projectChoices">
 <button id="fromSonic1"><strong>Sonic 1 · Open SMPS folder…</strong><small>Import all retail SMP songs with shared PSG envelopes and DAC drums.</small></button>
 <button id="fromSonic"><strong>Sonic 2 · Open SMPS folder…</strong><small>Explore sequence commands, FM voices, PSG envelopes, DAC drums and sound effects.</small></button>
-<button id="fromSonic3"><strong>Sonic 3 · Open SMPS folder…</strong><small>Edit retail .s3k songs and preview FM, PSG and DAC.</small></button>
+<button id="fromSonic3"><strong>Sonic 3 / Sonic &amp; Knuckles · Open SMPS folder…</strong><small>Edit retail .s3k songs and preview FM, PSG and DAC.</small></button>
 <small>Opening a game folder replaces the current collection.</small>
 <button id="fromTemplate"><strong>Template</strong><small>Start with a demo, an empty sequence or a single FM tone.</small></button>
 </div>
@@ -299,23 +299,23 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <p id="kbInfo"></p>
 </section>
 <section id="s3View" hidden>
-<nav aria-label="Sonic 3 sequence tools">
+<nav aria-label="S3K sequence tools">
 <button id="s3Follow">Disassembly</button><button id="s3Source">Source</button><button id="s3Sounds">Sounds</button><button id="s3Settings">Header</button><button id="s3Bytes">Hex</button>
 </nav>
 <div class="line"><button id="s3Apply">Apply</button><button id="s3Discard">Discard</button><button id="s3Restore">Restore original</button><output id="s3Message" role="status"></output></div>
 <div id="s3SoundPanel" hidden>
-<div class="line"><select id="s3Sound" aria-label="Sonic 3 sound"></select><small id="s3Scope"></small></div>
+<div class="line"><select id="s3Sound" aria-label="S3K sound"></select><small id="s3Scope"></small></div>
 <div id="s3SoundBody"></div></div>
 <div id="s3Header" hidden><output data-timing></output><div data-headers></div></div>
 <div id="s3SourcePanel" hidden>
 <div class="line"><label>Track <select id="s3Track"></select></label>
 <button id="s3JumpSound">Open sound at cursor</button><small>Insert before a row with + REST 8. Prefix a row with <code>-</code> to delete. Shared lines affect all listed tracks.</small></div>
-<textarea id="s3SourceText" aria-label="Sonic 3 track source" wrap="off" rows="18" spellcheck="false" maxlength="5000000"></textarea>
+<textarea id="s3SourceText" aria-label="S3K track source" wrap="off" rows="18" spellcheck="false" maxlength="5000000"></textarea>
 </div>
-<textarea id="s3Hex" hidden wrap="off" rows="16" aria-label="Sonic 3 sequence bytes" spellcheck="false" maxlength="500000"></textarea>
+<textarea id="s3Hex" hidden wrap="off" rows="16" aria-label="S3K sequence bytes" spellcheck="false" maxlength="500000"></textarea>
 <div id="s3Listing">
 <small>DAC timing is approximate. A standalone 1UP stops at the restore request. Use SFX → Play 1UP during music to hear the return.</small>
-<nav id="s3Tracks" aria-label="Sonic 3 tracks"></nav>
+<nav id="s3Tracks" aria-label="S3K tracks"></nav>
 <p id="s3Path"></p><pre id="s3Data" style="overflow:auto;max-height:60vh"></pre></div>
 </section>
 <div id="sequenceView">
@@ -421,15 +421,19 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div class="scroll"><table><thead><tr><th>Track</th><th>Last PC</th><th>Event</th><th>Voice / Drum</th><th>Key</th><th>PSG Att.</th><th>Wait</th><th>Divider</th><th>Next PC</th><th>Calls</th></tr></thead><tbody></tbody></table></div>
 </section>
 <section id="s3Effects" hidden>
-<h2>Sonic 3 · SFX requests</h2>
+<h2 id="s3EffectTitle">Sonic 3 · SFX requests</h2>
+<p id="skNotice" hidden>Play a song to try the 1UP interruption. ROM sound effects are unavailable for Sonic &amp; Knuckles.</p>
 <button id="s3OneUp" hidden disabled>Play 1UP</button>
+<div id="s3RomPanel">
 <p>The SMPS folder lacks the effect bank. Inspect your own retail ROM locally. Play effects alone or over running music. Only matching channels are replaced. The bank is excluded from Project ZIPs.</p>
 <label>ROM or single-image ZIP <input type="file" id="s3Rom"></label>
-<button id="s3Stop" disabled>Stop preview</button> <span id="s3Playing" role="status"></span>
+<button id="s3Stop" disabled>Stop preview</button>
 <p id="s3RomStatus" role="status"></p>
 <p>Each row shows one request and its simultaneous tracks. Repeated $33 alternates between $33 and $34. Repeat $BC–$DF to extend an active effect. Addresses are in Z80 space.</p>
 <div style="overflow:auto"><table><thead><tr><th>ID</th><th>Header</th><th>FM table</th><th>Divider</th><th>Channel</th><th>Start PC</th><th>Transpose</th><th>Attenuation</th><th>First opcode</th></tr></thead>
 <tbody id="s3Requests"></tbody></table></div>
+</div>
+<span id="s3Playing" role="status"></span>
 </section>
 <section id="effectPanel" hidden>
 <div class="line">
@@ -475,7 +479,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 </section>
 <section id="referencePanel" hidden>
 <div id="s3Ref" hidden>
-<strong>Sonic 3 · Z80 track editing</strong>
+<strong id="s3RefTitle">Sonic 3 · Z80 track editing</strong>
 <p>Choose a song in Files → sequences/. Follow playback in Disassembly or open Source and select a track. Keep the address at the start of each row. A shared row changes every track listed after the semicolon.</p>
 <table><thead><tr><th>Source example</th><th>What changes</th></tr></thead><tbody>
 <tr><td><code>NOTE C3, 12</code></td><td>Play C3 on FM or PSG. Omit the duration to reuse the previous one.</td></tr>
@@ -491,7 +495,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <strong>Saving your work</strong>
 <p>Save Project ZIP keeps the whole collection, shared sounds and unfinished drafts. Export S3K saves only the applied song and its local voices. The separate SFX bank stays out of the ZIP.</p>
 <strong>Playback</strong>
-<p>During music playback, choose SFX → Play 1UP to interrupt the song and hear it fade back in. Other effects require your own matching ROM. DAC timing is approximate. Code and Keyboard are unavailable for this driver.</p>
+<p>During music playback, choose SFX → Play 1UP to interrupt the song and hear it fade back in. ROM effects are available only for Sonic 3 with a matching ROM. DAC timing is approximate. Code and Keyboard are unavailable for this driver.</p>
 </div>
 <div id="standardRef">
 <nav aria-label="Reference topic"><button id="refSequence" aria-pressed="true">Sequence</button><button id="refJS" aria-pressed="false">JavaScript</button></nav>

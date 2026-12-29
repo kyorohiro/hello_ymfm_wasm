@@ -350,3 +350,13 @@ test('Sonic 3 drops SFX during 1UP but holds the restore-frame latch for one sca
   assert.equal(loads,2);
   assert.ok(c.effects.has('FM4'));
 });
+
+test('SET TRANSPOSE replaces the current offset around $40 before additive transpose',()=>{
+  const {tick,state}=fmProbe([0xfb,5,0xed,0x3e,0x83,1,0xfb,2,0x81,1,0xf2]);
+  tick();
+  assert.equal(state.transpose,-2);
+  assert.equal(state.pitch,640);
+  tick();
+  assert.equal(state.transpose,0);
+  assert.equal(state.pitch,640);
+});

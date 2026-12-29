@@ -42,6 +42,36 @@ for (const engine of [chromium,webkit]) {
     await page.goto(bundle?'http://localhost/index.html':'http://localhost/synth-smps/index.html');
     page.setDefaultTimeout(6000);
     await page.waitForSelector('#editor');
+    if(process.env.SMPS_KNUCKLES_FOLDER) {
+      await page.setInputFiles('#s3Folder',process.env.SMPS_KNUCKLES_FOLDER);
+      await page.waitForSelector('#s3View');
+      assert.equal(await page.locator('#songs option').count(),30);
+      assert.match(await page.textContent('#driverLabel'),/Sonic & Knuckles/);
+      await page.selectOption('#songs',{index:29});
+      await page.click('#s3Source');
+      await page.click('#play');
+      await page.waitForSelector('#play:text("Pause")');
+      await page.click('#effects');
+      await page.waitForSelector('#skNotice');
+      assert.ok(await page.isHidden('#s3Rom'));
+      await page.click('#s3OneUp');
+      await page.waitForSelector('#s3Playing:text("Triggered 1UP")');
+      await page.click('#restart');
+      const saving=page.waitForEvent('download');
+      await page.click('#projectMenu summary');
+      await page.click('#saveProject');
+      const saved=await saving;
+      assert.equal(saved.suggestedFilename(),'Sonic & Knuckles.smps.zip');
+      await page.setInputFiles('#file',{name:saved.suggestedFilename(),mimeType:'application/zip',
+        buffer:await readFile(await saved.path())});
+      await page.waitForFunction(()=>document.querySelector('#songs').selectedIndex===58);
+      assert.match(await page.textContent('#driverLabel'),/Sonic & Knuckles/);
+      assert.deepEqual(errors,[]);
+      console.log(engine.name(),'Sonic & Knuckles preview passed');
+      if(!process.env.SMPS_SONIC3_FOLDER) continue;
+      await page.reload();
+      await page.waitForSelector('#editor');
+    }
     if(process.env.SMPS_SONIC3_FOLDER) {
       await page.setInputFiles('#s3Folder',process.env.SMPS_SONIC3_FOLDER);
       try {

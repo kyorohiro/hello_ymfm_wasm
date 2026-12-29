@@ -128,7 +128,13 @@ async function load() {
   byId('addressHint').hidden=sonic1||sonic3;
   renderOpcodes(sonic1);
   byId('download').textContent=sonic3?'Export S3K':sonic1?'Export SMP':'Export SM2';
-  byId('driverLabel').textContent=sonic3?'SMPS Z80 · Sonic 3 · Preview':sonic1?'SMPS 68000 · Sonic 1 · Experimental':'SMPS Z80 Sequencer · Sonic 2 · Experimental';
+  const knuckles=sonic3 && source.collection.knuckles;
+  const s3Title=knuckles?'Sonic & Knuckles':'Sonic 3';
+  byId('s3RefTitle').textContent=s3Title+' · Z80 track editing';
+  byId('s3EffectTitle').textContent=s3Title+' · '+(knuckles?'1UP':'SFX requests');
+  byId('skNotice').hidden=!knuckles;
+  byId('s3RomPanel').hidden=knuckles;
+  byId('driverLabel').textContent=sonic3?'SMPS Z80 · '+s3Title+' · Preview':sonic1?'SMPS 68000 · Sonic 1 · Experimental':'SMPS Z80 Sequencer · Sonic 2 · Experimental';
   const value = address.value.trim();
   status.textContent = '';
   byId('tracks').replaceChildren();
@@ -144,7 +150,7 @@ async function load() {
       byId('saveProject').disabled=false;
       byId('saveProject').onclick=()=>{
         try {
-          download('Sonic 3.smps.zip',saveSonic3(sources,source));
+          download(s3Title+'.smps.zip',saveSonic3(sources,source));
           status.textContent='Project ZIP · '+folder.songs.size+' songs with drafts and original assets';
         } catch(error) { showError(error); }
       };
@@ -224,7 +230,7 @@ async function importSongs(e) {
   pause();
   try {
     if(e.target.id==='s3Folder') {
-      status.textContent='Reading Sonic 3…';
+      status.textContent='Reading S3K folder…';
       const collection=await sonic3Folder(files.map(f=>[f.webkitRelativePath.split('/').slice(1).join('/'),f]));
       status.textContent='';
       replaceImports(sonic3Sources(collection));
@@ -634,7 +640,7 @@ const views={project:'sequenceView',effects:'effectPanel',chip:'chipPanel',monit
 function showView(id) {
   const sonic3=clock && song?.profile==='sonic3';
   byId('s3Effects').hidden=id!=='effects'||!sonic3;
-  if(sonic3 && id==='effects') showSfx(song.folder,playSonic3Effect);
+  if(sonic3 && !song.folder.knuckles && id==='effects') showSfx(song.folder,playSonic3Effect);
   byId('s3View').hidden=id!=='project'||!sonic3;
   byId('documentPanel').hidden=id!=='document';
   if(id!=='keyboard' && id!=='chip') keyboard.stop();

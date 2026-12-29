@@ -16,14 +16,15 @@ assert.ok(all || !mode || mode==='psg' || mode==='dac', 'Optional third argument
 const psg=mode==='psg',dac=mode==='dac';
 const read=n=>readFileSync(join(root,n));
 const names=readdirSync(root).filter(n=>/\.s3k$/i.test(n));
-const folder=all?await sonic3Folder([...names,'Z80Drv.bin','InsSet.17D8.bin','Modulat.lst','DAC.ini',
+const knuckles=all && readdirSync(root).includes('Z80Drv_Final.bin');
+const folder=all?await sonic3Folder([...names,knuckles?'Z80Drv_Final.bin':'Z80Drv.bin','InsSet.17D8.bin','Modulat.lst','DAC.ini',
   ...readdirSync(join(root,'DAC')).filter(n=>/^DAC_[\da-f]{2}\.bin$/i.test(n)).map(n=>'DAC/'+n)]
   .map(name=>[name,read(name)])):null;
 const driver=folder?.driver??read('Z80Drv.bin'),shared=folder?.shared??read('InsSet.17D8.bin');
 const bank=folder?.bank??sonic3Modulations(read('Modulat.lst'));
 const {songs,bankAt}=folder??sonic3Music(driver,names.map(name=>[name,read(name)]));
 const banks=new Map();
-if(folder) {
+if(folder && !knuckles) {
   assert.equal(folder.drums.size,68);
   assert.equal(new Set([...folder.drums.values()].map(d=>d.bytes)).size,47);
   assert.equal(folder.drums.get(2).bytes,folder.drums.get(3).bytes);
@@ -179,7 +180,11 @@ for(const [id,song] of songs) for(const track of all?[{label:"All"}]:song.tracks
 const totals={songs:songs.size,tracks,frames,writes,voices,cross};
 console.log({...totals,noise,requests,errors});
 assert.deepEqual(errors,{});
-if(all) {
+if(knuckles) {
+  console.log({maxCycles,overBudget,restores,ymCount,psgCount});
+  assert.deepEqual({songs:songs.size,frames,requests,voices,restores,ymCount,psgCount},
+    {songs:29,frames:201820,requests:12349,voices:1488,restores:1,ymCount:1365326,psgCount:727879});
+} else if(all) {
   assert.deepEqual({heldWindows,heldWrites,heldEdges,controlWrites,changed},
     {heldWindows:16,heldWrites:12442,heldEdges:16,controlWrites:13296,changed:16});
   console.log({windows,skips,dacWrites,retriggers,maxCycles,overBudget,restores,ymCount,psgCount});

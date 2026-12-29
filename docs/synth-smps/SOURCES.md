@@ -1700,3 +1700,42 @@ Another 60 runs matched on backgrounds 2, 10, 15, 33 and 49 (decimal)
 with $33, $36, $42 and $BC at offsets +196, +198 and +325. Comparisons
 end at +330. They do not cover the entire tail of late effects,
 multiple overlapping requests during a fade or foreground DAC timing.
+
+### Sonic & Knuckles retail
+
+Local comparison, 2026-12-29. Valley Bell and contributors, sonicretro/smps-rips
+at d7a49cb91932c99db013b880639f9d9eecb287a5,
+[driver pointers and standalone DAC coverage](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20%26%20Knuckles/Pointers.txt)
+and [command definitions](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20%26%20Knuckles/DefCFlag.txt).
+Research only. No redistribution of rip data.
+
+- The 7,168-byte final driver has CRC32 A64B864D. Music banks start at
+  $0B65. Keep the full bank byte. Music pointers start at $1618. Pitch
+  tables start at $0AA5 (PSG) and $0B4D (FM), both $1D later than Sonic 3.
+  Empty DAC.ini sections are holes. Available notes are $81–9B and $B2–B3.
+- $ED replaces the transpose byte with the operand minus $40, wrapping
+  at eight bits. $FB adds to the current byte. The $ED handlers are
+  $0D1B here and $0CFD in Sonic 3. Song $33 exercises the replacement.
+- The [local harness](../../scripts/smps_sonic3_fm.c) enters the header
+  loader at $061E, then IM1 at $0038 and observes FM voice fetches at
+  $04B9. Run from the repository root with the same local z80.h used
+  in the [Sonic 3 comparison](#sonic-3-combined-music-updates).
+
+```sh
+cc -O2 -I/tmp scripts/smps_sonic3_fm.c -lz -o /tmp/skfm
+node scripts/check_smps_sonic3_fm.mjs "$SMPS_KNUCKLES_FOLDER" /tmp/skfm all
+node scripts/check_smps_sonic3_preview.mjs "$SMPS_KNUCKLES_FOLDER"
+SMPS_KNUCKLES_FOLDER="$SMPS_KNUCKLES_FOLDER" node scripts/check_smps_browser.mjs
+```
+
+All 29 songs matched for up to 7,200 updates each, ending early on a
+restore request. Across 201,820 updates the ordered comparison covered
+1,365,326 YM writes, 727,879 PSG writes, 12,349 DAC requests and 1,488
+voice fetches, plus track PCs, waits and tempo state. Three handlers
+exceeded 59,659 cycles. Foreground DAC bytes, exact interrupt timing,
+ROM effects and lock-on playback remain unverified.
+
+All 262 track listings reassembled byte-for-byte. Adding a rest at FM1
+succeeded in 21 songs and hit the size guard in eight. All 29 produced
+nonzero output within 300 frames. Chromium and WebKit exercised import,
+playback, 1UP triggering and ZIP reopening. No original audio is stored.

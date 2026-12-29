@@ -1,11 +1,20 @@
 # Tetorica MD Sound Driver Synth — SMPS Edition
 
-Experimental SMPS sequencer for **Sonic 1 retail** (68000), **Sonic 2 final** and **Sonic 3 retail** (Z80).
+Experimental SMPS sequencer for **Sonic 1 retail** (68000), **Sonic 2 final**, **Sonic 3 retail** and **Sonic & Knuckles retail** (Z80).
 Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 
-## Sonic 3 · song editing
+## Sonic 3 and Sonic & Knuckles · song editing
 
-Choose **☰ → New project → Sonic 3 · Open SMPS folder…** and select
+For **Sonic & Knuckles**, choose **☰ → New project → Sonic 3 / Sonic & Knuckles · Open SMPS folder…**.
+Select your local `Z80/Sonic & Knuckles` folder with `Z80Drv_Final.bin`, the
+numbered .s3k files, InsSet.17D8.bin, Modulat.lst, DAC.ini and DAC/.
+The standalone game opens directly as an editable collection. Nested
+prototypes are ignored. Use the track and sound editors below, then save
+the Project ZIP to keep the collection together. The SFX tab supports
+the 1UP interruption only. Lock-on and ROM effects are outside this
+preview. See the [driver comparison](SOURCES.md#sonic--knuckles-retail).
+
+For **Sonic 3**, choose **☰ → New project → Sonic 3 / Sonic & Knuckles · Open SMPS folder…** and select
 the retail folder containing the numbered .s3k files, Z80Drv.bin,
 InsSet.17D8.bin, Modulat.lst, DAC.ini and DAC/. Save any edits first.
 Opening the folder replaces the imported collection.

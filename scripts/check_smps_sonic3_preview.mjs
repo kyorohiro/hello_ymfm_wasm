@@ -20,7 +20,7 @@ const root=process.argv[2];
 const folder=await sonic3Folder(readdirSync(root,{recursive:true}).map(name=>[
   name.replaceAll('\\','/'),{arrayBuffer:()=>readFileSync(join(root,name))}
 ]));
-assert.equal(folder.songs.size,50);
+assert.equal(folder.songs.size,folder.knuckles?29:50);
 const wasm=id=>({wasmBinary:readFileSync(new URL('../docs/generated/'+id+'_wasm.wasm',import.meta.url))});
 const chip=await createYm2612(ymFactory,wasm('ym2612'));
 const psg=await SegaPSG.create({moduleFactory:psgFactory,moduleOptions:wasm('segapsg'),sampleRate:chip.sampleRate()});
@@ -36,7 +36,7 @@ try {
     const edit=sonic3Edit(folder,musicId);
     const count=localVoiceCount(item,folder);
     assert.equal(count>0,!item.global);
-    if(musicId===0x8d || musicId===0xb2) {
+    if(!folder.knuckles && (musicId===0x8d || musicId===0xb2)) {
       assert.equal(count,musicId===0x8d?5:4);
       const draft=item.bytes.slice();
       const pos=item.voice-item.base+(count-1)*25+24;
@@ -53,7 +53,7 @@ try {
       const resized=edit.apply();
       assert.equal(resized.bytes.length,item.bytes.length);
       assert.equal(resized.voice,item.voice);
-      assert.match(edit.openTrack('FM1').text,/^\$[A-F0-9]{4}  REST 2\n/);
+      assert.match(edit.openTrack('FM1').text.split('\n')[0],/^\$[A-F0-9]{4}  REST 2(?:  ; shared with .+)?$/);
       edit.restore();
       assert.deepEqual(edit.apply().bytes,item.bytes);
       relocation.ok++;
@@ -85,9 +85,9 @@ try {
     if(peak>0) audible++;
   }
   console.log({tracks,audible,frames,dac,relocation});
-  assert.deepEqual(relocation,{ok:32,capacity:16,overlap:2});
+  assert.deepEqual(relocation,folder.knuckles?{ok:21,capacity:8,overlap:0}:{ok:32,capacity:16,overlap:2});
   assert.ok(dac>0);
-  assert.equal(audible,50);
+  assert.equal(audible,folder.songs.size);
 } finally {
   chip.dispose();
   psg.dispose();
