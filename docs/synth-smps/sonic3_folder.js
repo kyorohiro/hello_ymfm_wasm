@@ -81,7 +81,7 @@ export async function sonic3Folder(files) {
         request(value,drum);
       }});
   }
-  return {sounds:soundBank({driver,shared,bank}),originals,driver,shared,bank,songs,drums,bankAt,clock};
+  return {sounds:soundBank({driver,shared,bank,drums}),originals,driver,shared,bank,songs,drums,bankAt,clock};
 }
 
 export function sonic3Music(driver,entries) {

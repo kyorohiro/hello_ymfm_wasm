@@ -22,16 +22,21 @@ export function mountSonic3(song,select,show,edit,mark,reset,options) {
   get('s3Sound').replaceChildren();
   const sounds=mountSounds(song,edit,options,refresh);
   let mode;
+  const drumButtons=new Map();
   function refresh(error) {
+    if(sounds.shared?.files) {
+      const id=Number(get('s3Sound').value.split(':')[1])&127;
+      const b=drumButtons.get(id);
+      if(b) b.textContent='$'+hex(id|128)+' · '+folder.drums.get(id).file.slice(4);
+    }
     const current=sounds.shared??edit;
-    const sample=mode==='s3Sounds' && get('s3Sound').value.startsWith('dac:');
-    apply.disabled=discard.disabled=sample || !current.dirty;
+    apply.disabled=discard.disabled=!current.dirty;
     apply.textContent=sounds.shared?'Apply shared':'Apply';
     restore.textContent=sounds.shared?.runs?'Restore modulation table':sounds.shared?'Restore shared sound':'Restore original';
     get('download').disabled=edit.dirty;
-    restore.disabled=sample || !current.changed;
+    restore.disabled=!current.changed;
     mark(edit.dirty || edit.changed);
-    message.textContent=error?.message ?? (sample?'':sounds.shared?
+    message.textContent=error?.message ?? (sounds.shared?
       current.dirty?'Shared draft':current.changed?'Applied · Save Project ZIP':'Original':edit.dirty?'Draft · Apply before playback or export':
       edit.changed?'Applied · Export S3K to save':'Original · Fixed song size');
   }
@@ -134,7 +139,7 @@ export function mountSonic3(song,select,show,edit,mark,reset,options) {
     });
   }
   function soundFile(parent,name,key) {
-    button(parent,name,()=>{show();switchTo('s3Sounds',key);});
+    return button(parent,name,()=>{show();switchTo('s3Sounds',key);});
   }
   soundFile(tables,'InsSet.17D8.bin','fm:0');
   if(!song.global) soundFile(tables,'FM · '+song.path,'local:0');
@@ -142,7 +147,7 @@ export function mountSonic3(song,select,show,edit,mark,reset,options) {
   soundFile(tables,'Modulat.lst','mod:1');
   inspect(tables,'DAC.ini',()=>Array.from(folder.drums,([id,d])=>'$'+hex(id|128)+'   '+d.file+'   Rate '+d.rate).join('\n'));
   const samples=group('DAC');
-  for(const [id,d] of folder.drums) soundFile(samples,'$'+hex(id|128)+' · '+d.file.slice(4),'dac:'+(id|128));
+  for(const [id,d] of folder.drums) drumButtons.set(id,soundFile(samples,'$'+hex(id|128)+' · '+d.file.slice(4),'dac:'+(id|128)));
   nav.replaceChildren();
   for(const t of song.tracks) {
     if(t.label==='FM6' && song.tracks.some(p=>p.label==='PSG1')) continue;

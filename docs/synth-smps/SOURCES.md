@@ -1478,3 +1478,26 @@ copy so both the [runtime](sonic3.js) and ZIP restore see the alias.
 Only offsets before the first $80–$84 control are editable. The plot
 shows stored offsets before loop processing, rather than a pitch trace.
 The browser check changes $01, checks $02 and reopens the ZIP.
+
+### Sonic 3 drum assignments
+
+The local retail DAC.ini contains 68 request IDs referencing 47 distinct
+files. The [assignment editor](sonic3_drum_edit.js) changes one request
+at a time. Its project records store the original source request, the
+delay byte, and, only for source 0, a private raw DPCM payload. This is
+a Tetorica project convention. Original DAC.ini and sample files stay
+unchanged. Applying replaces the request object to invalidate the
+[decoded stream cache](sonic3_player.js).
+
+From the [uninterrupted sample timing probes](#sonic-3-isolated-dac-requests-and-sample-timing),
+a pair of writes takes 271 + 26 × delay Z80 cycles. Rate 0 means 256.
+The UI estimates the average frequency as twice the Z80 clock divided
+by the pair cost and includes 447 additional cycles in the duration.
+The preview uses individual write times from [the stepper](sonic3_dac.js).
+Interrupt delays remain outside this estimate.
+
+Run `node --test docs/synth-smps/sonic3_drum_edit.test.mjs` to check
+shared samples, cache invalidation, custom payload validation and draft
+restoration. The [browser check](#sonic-3-project-zip) also imports a
+synthetic three-byte sample, saves a pending rate change and verifies
+Discard and Restore after reopening.

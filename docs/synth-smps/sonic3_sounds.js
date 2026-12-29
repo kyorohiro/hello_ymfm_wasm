@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {addDrumEdits} from './sonic3_drum_edit.js';
 import {reachable} from './instructions.js';
 import {sonic3FM,sonic3PSG} from './sonic3_fm.js';
 
@@ -63,6 +64,7 @@ export function soundBank(folder) {
     add('mod',folder.driver.subarray(0x131e,0x1387));
     banks.get('mod').runs=runs;
   }
+  if(folder.drums) addDrumEdits(banks,folder.drums);
   return banks;
 }
 
@@ -74,7 +76,7 @@ export function restoreSounds(folder,records=[]) {
     if(!sound || used.has(key)) throw Error('Unknown or duplicate sound '+key);
     used.add(key);
     for(const values of [applied,draft??applied]) {
-      if(!Array.isArray(values) || values.length!==sound.bytes.length ||
+      if(!Array.isArray(values) || (sound.valid?!sound.valid(values):values.length!==sound.bytes.length) ||
         values.some(v=>!Number.isInteger(v)||v<0||v>(key.startsWith('psg:')?127:255)))
         throw Error('Invalid sound data for '+key);
     }
@@ -84,6 +86,12 @@ export function restoreSounds(folder,records=[]) {
         if(values.some((v,i)=>allowed.has(i)?isControl(v):v!==sound.original[i]))
           throw Error('Cannot edit modulation controls');
       }
+    }
+    if(sound.files) {
+      sound.draft=Uint8Array.from(applied);
+      sound.apply();
+      sound.draft=Uint8Array.from(draft??applied);
+      continue;
     }
     sound.bytes.set(applied);
     sound.draft.set(draft??applied);

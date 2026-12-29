@@ -85,8 +85,13 @@ banks from Files → tables/ or a sample from DAC/. Expand Hex for raw bytes.
   to the first control byte. ID $01 shares all its steps with $02 from
   step 2 onward. Apply, Discard and Restore act on all eight IDs together.
   Keep changes with Save Project ZIP.
-- **DAC** shows decoded amplitude and plays the sample at its DAC.ini rate.
-  Sample replacement is unavailable.
+- **DAC** selects a drum request. Choose a sample from the imported bank
+  or load 1–65,535 bytes of raw Sonic 3 DPCM (.bin or .dpcm). WAV and
+  uncompressed PCM are unsupported. Adjust Slow → Fast or enter the
+  DAC.ini Rate byte as decimal. 1 is fastest and 0 is slowest.
+  **Play sample** auditions the draft. **Apply shared** changes this drum
+  ID in every song without changing other IDs using the same sample.
+  Save Project ZIP to keep replacements. Export S3K saves song data only.
 
 See [sound editing checks and limits](SOURCES.md#sonic-3-sound-editing).
 

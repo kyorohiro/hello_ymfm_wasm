@@ -46,6 +46,7 @@ export function mountSounds(song,edit,options,refresh) {
     const items=[];
     for(let i=0;i<local;i++) items.push(['local:'+i,'Song FM · VOICE $'+hex(i)]);
     for(const k of folder.sounds.keys()) {
+      if(k.startsWith('dac:')) continue;
       if(k==='mod') {
         for(const {id} of folder.sounds.get(k).runs) items.push(['mod:'+id,'Shared modulation · $'+hex(id)]);
         continue;
@@ -63,7 +64,7 @@ export function mountSounds(song,edit,options,refresh) {
     shared=folder.sounds.get(kind==='mod'?'mod':key);
     const hint=get('s3Scope');
     hint.textContent=shared?'Shared across songs · Save Project ZIP to keep changes':
-      kind==='local'?song.path+' · Apply to include in Export S3K':'Sample preview · DAC.ini rate';
+      song.path+' · Apply to include in Export S3K';
     if(kind==='local') {
       const copies=[...folder.songs.values()].filter(s=>s.path!==song.path && s.bankId===song.bankId && s.voice===song.voice);
       if(copies.length) hint.textContent+=' · Separate copy in '+copies.map(s=>s.path).join(', ');
@@ -78,12 +79,76 @@ export function mountSounds(song,edit,options,refresh) {
         hex(i*16,4)+'   '+Array.from(bytes.subarray(i*16,i*16+16),v=>hex(v)).join(' ')).join('\n');
     }
     if(kind==='dac') {
-      const drum=folder.drums.get(id&127);
-      details.ontoggle=()=>inspect(drum.bytes);
-      const data=stream(drum);
+      hint.textContent='Shared drum $'+hex(id)+' · Other drum IDs keep their samples · Save Project ZIP';
+      const sound=shared;
+      details.ontoggle=()=>inspect(sound.preview().bytes);
+      let data;
+      const line=document.createElement('div');
+      line.className='line';
+      const source=document.createElement('select'),rate=document.createElement('input');
+      const upload=document.createElement('input'),info=document.createElement('output');
+      source.setAttribute('aria-label','DAC sample');
+      rate.setAttribute('aria-label','DAC rate');
+      rate.type='number';rate.min=0;rate.max=255;rate.step=1;
+      upload.type='file';
+      upload.accept='.bin,.dpcm';
+      upload.setAttribute('aria-label','Import raw DPCM');
+      const speed=document.createElement('input');
+      speed.type='range';speed.min=0;speed.max=255;
+      speed.setAttribute('aria-label','DAC playback speed');
+      line.append('Sample ',source,' Rate ',rate,' Slow ',speed,' Fast ',info);
+      const load=document.createElement('label');
+      load.append('Replace with raw DPCM ',upload);
+      const showRate=()=>{
+        stop();
+        const delay=sound.draft[1]||256;
+        speed.value=256-delay;
+        const size=sound.preview().bytes.length;
+        // One high + low pair per 271 + 26*delay cycles after startup.
+        const pair=271+26*delay;
+        const seconds=(size*pair+447)/dacClock;
+        info.textContent='$'+hex(sound.draft[1])+' · ≈'+Math.round(2*dacClock/pair)+' Hz · '+seconds.toFixed(3)+' s · '+size+' bytes';
+      };
+      const update=()=>{
+        stop();
+        const drum=sound.preview();
+        source.replaceChildren(...Array.from(sound.files.values(),i=>new Option(sound.fileName(i),i)));
+        if(!sound.draft[0]) source.add(new Option('Custom DPCM',0));
+        source.value=sound.draft[0];
+        rate.value=drum.rate;
+        data=stream(drum);
+        draw(canvas,data.values.subarray(1,-1));
+        inspect(drum.bytes);
+        showRate();
+      };
+      source.onchange=()=>{upload.value="";sound.assign(Number(source.value));update();refresh();};
+      rate.oninput=()=>{
+        if(rate.value && rate.validity.valid) {
+          sound.draft[1]=rate.valueAsNumber;
+          showRate();
+          refresh();
+        }
+      };
+      rate.onblur=()=>{rate.value=sound.draft[1];};
+      speed.oninput=()=>{
+        rate.value=(256-speed.valueAsNumber)&255;
+        rate.oninput();
+      };
+      upload.onchange=async()=>{
+        const file=upload.files[0];
+        if(!file) return;
+        try {
+          if(!file.size || file.size>65535 || !/\.(bin|dpcm)$/i.test(file.name))
+            throw Error('Choose a raw .bin or .dpcm file of 1–65535 bytes.');
+          const bytes=new Uint8Array(await file.arrayBuffer());
+          if(!upload.isConnected || upload.files[0]!==file) return;
+          sound.replace(bytes);
+          update();
+          refresh();
+        } catch(error) { if(upload.isConnected) refresh(error); }
+      };
       const canvas=document.createElement('canvas');
       canvas.width=1024;canvas.height=160;
-      draw(canvas,data.values.subarray(1,-1));
       const button=document.createElement('button');
       let audio,timer;
       function stop(){
@@ -95,6 +160,7 @@ export function mountSounds(song,edit,options,refresh) {
       stop();
       button.onclick=()=>{
         if(audio) return stop();
+        data=stream(sound.preview());
         const dac={...data,index:0,elapsed:0,active:true};
         button.textContent='Stop sample';
         audio=previewAudio(null,{...options,makeTrack:ym=>({
@@ -104,7 +170,8 @@ export function mountSounds(song,edit,options,refresh) {
         e=>{stop();options.showError(e);});
         audio.play(1);
       };
-      body.append(button,' · '+(data.times.at(-1)/dacClock).toFixed(3)+' s',canvas);
+      update();
+      body.append(line,button,' Higher rate values slow playback. 0 is slowest.',canvas,load);
       dispose=Object.assign(stop,{stop});
     } else if(kind==='psg' || kind==='mod') {
       const mod=shared.runs?.find(r=>r.id===id);

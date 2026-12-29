@@ -127,6 +127,18 @@ for (const engine of [chromium,webkit]) {
         await page.selectOption('#s3Sound',{label:await page.locator('#s3Sound option[value^="dac:"]').first().textContent()});
         await page.click('#s3SoundBody button');
         await page.waitForSelector('#s3SoundBody canvas');
+        const drumKey=await page.inputValue('#s3Sound');
+        const sample='[aria-label="DAC sample"]',rate='[aria-label="DAC rate"]';
+        assert.equal(await page.locator(sample+' option').count(),47);
+        await page.selectOption(sample,{index:1});
+        await page.fill(rate,'0');
+        assert.equal(await page.inputValue('[aria-label="DAC playback speed"]'),'0');
+        await page.setInputFiles('[aria-label="Import raw DPCM"]',{
+          name:'test.dpcm',mimeType:'application/octet-stream',buffer:Buffer.from([1,2,3])
+        });
+        await page.waitForSelector('#s3SoundBody output:text("3 bytes")');
+        await page.click('#s3Apply');
+        await page.fill(rate,'42');
         await page.selectOption('#songs',{index:5});
         await page.click('#s3Sounds');
         assert.equal(await page.inputValue('#s3Sound'),'local:0');
@@ -181,6 +193,14 @@ for (const engine of [chromium,webkit]) {
         assert.equal(await page.inputValue(step),'7');
         await page.selectOption('#s3Sound','mod:1');
         assert.equal(await firstOffset.inputValue(),'-9');
+        await page.selectOption('#s3Sound',drumKey);
+        assert.equal(await page.inputValue(rate),'42');
+        await page.click('#s3Discard');
+        assert.equal(await page.inputValue(rate),'0');
+        assert.equal(await page.inputValue(sample),'0');
+        await page.click('#s3Restore');
+        assert.notEqual(await page.inputValue(sample),'0');
+        await page.click('#s3Apply');
         await page.click('#s3Source');
         const relocated=await page.inputValue('#s3SourceText');
         assert.match(relocated,/^\$[A-F0-9]{4}  REST 2\n/);
