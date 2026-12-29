@@ -1227,3 +1227,37 @@ $6000 consume CPU time but the synthetic bank remains mapped.
 - Scope is one IRQ from cycle 353 through 60 cycles past the last low
   nibble. Startup, late shutdown, repeated interrupts, real bank changes
   and handler costs with active FM and PSG tracks remain open.
+
+### Sonic 3 combined music updates
+
+Use the [retail folder and pinned Z80 header](#sonic-3-isolated-fm-updates).
+[Reference harness](../../scripts/smps_sonic3_fm.c) ·
+[Comparison](../../scripts/check_smps_sonic3_fm.mjs) ·
+[Shared clock](sonic3_clock.js)
+
+```sh
+cc -O2 -I/tmp scripts/smps_sonic3_fm.c -lz -o /tmp/s3fm
+node scripts/check_smps_sonic3_fm.mjs "$SONIC3_FOLDER" /tmp/s3fm all
+```
+
+- Load the header via $060E with HL and IY pointing to it and the FM
+  table pointer installed. Run $0038 with retained RAM, fresh CPU
+  registers, a fixed music bank, no external commands or SFX. Compare
+  all nine active flags, active PCs and waits, tempo, accumulator,
+  host request, voice addresses and ordered chip writes and DAC requests.
+- $09B1 adds tempo to the accumulator. Carry increments all nine waits
+  before the update. Waiting channels still run per-frame processing.
+  $018F visits DAC first, then eight slots. PSG starts at $1D60,
+  overwriting the extra FM header in ID $2B.
+- DAC END unwinds past the remaining tracks in that pass. This accounts
+  for differences in IDs $25, $27, $29, $2B, $31 and $32. ID $2A asks
+  to restore previous music ($1C16 = $FF). Compare through that request
+  (196 updates), without executing a restore from an empty backup.
+- 49 × 7,200 + 196 = 352,996 updates. All matched, including 2,415,634
+  YM writes, 1,549,358 PSG writes, 3,275 voice fetches and 21,584 DAC
+  requests. The foreground DAC sample loop is outside these counts.
+- Adding 13 cycles for IM1 entry to the handler body gave a maximum
+  of 70,762 cycles. 16 passes exceeded a nominal 59,659-cycle interval
+  (3.579545 MHz / 60). This is a scheduling diagnostic. The harness
+  does not establish dropped hardware interrupts, bank contention,
+  audible timing or foreground sample output between interrupts.

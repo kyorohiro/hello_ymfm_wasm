@@ -179,3 +179,50 @@ test('DAC IRQ shortens DJNZ and switches samples only after both nibbles',()=>{
   assert.deepEqual(levels(render(671,1)),[128,64]);
   assert.throws(()=>render(722,1),/outside measured/);
 });
+
+import {sonic3Clock} from './sonic3_clock.js';
+
+function combinedProbe(dac,tempo=0) {
+  const fm=20+dac.length,psg=fm+3;
+  const bytes=Uint8Array.of(0xd8,0x17,2,1,1,tempo,
+    20,128,0,0,fm,128,0,0,psg,128,0,0,0,0,
+    ...dac,0x81,3,0xf2,0x81,3,0xf2);
+  const events=[];
+  const driver=new Uint8Array(7168);
+  driver[0xb30]=10;
+  const clock=sonic3Clock(parseSonic3(bytes,'probe.8000.s3k'),{driver},{
+    ym:r=>events.push(r),psg:v=>events.push('psg'),request:id=>events.push('dac')
+  });
+  return {clock,events};
+}
+
+test('Sonic 3 schedules DAC before FM and PSG, delaying every wait on tempo carry',()=>{
+  const {clock,events}=combinedProbe([0x81,2,0xf2],128);
+  clock.tick();
+  assert.deepEqual(events.splice(0),[0xa4,0xa0,'psg','psg','psg']);
+  clock.tick();
+  assert.deepEqual(events,[0x28,0x27,'dac',0x28,0xa4,0xa0,0x28,'psg','psg','psg']);
+  clock.tick();
+  assert.equal(clock.tracks[1].state.wait,3);
+  assert.equal(clock.tracks[6].state.wait,3);
+});
+
+test('Sonic 3 DAC END exits the music pass once, even on the first update',()=>{
+  const {clock,events}=combinedProbe([0xf2]);
+  clock.tick();
+  assert.deepEqual(events,[0x28]);
+  assert.equal(clock.tracks[1].state.wait,1);
+  clock.tick();
+  assert.equal(clock.tracks[1].state.wait,3);
+  assert.equal(clock.tracks[6].state.wait,3);
+});
+
+test('Sonic 3 tempo changes affect the following pass and restore needs a prior song',()=>{
+  const {clock}=combinedProbe([0xff,0,91,0x80,1,0xe2,255,0xf2]);
+  clock.tick();
+  assert.equal(clock.state.accumulator,0);
+  clock.tick();
+  assert.equal(clock.state.accumulator,91);
+  assert.equal(clock.state.command,255);
+  assert.throws(()=>clock.tick(),/previous music/);
+});
