@@ -1626,3 +1626,25 @@ interrupts and compare ordered chip writes and active slot masks every frame.
   noise mode before music updates. On frame 22 itself the old mode is
   restored first. The original preview incorrectly suppressed both $F3
   writes. The register comparison does not measure analog output.
+
+### Sonic 3 special host states
+
+Rebuild and run the [local Z80 checker](#sonic-3-effect-playback).
+The helper's `--special` mode first sends music request $2A through IM1
+and checks $1C16 = $29 at $05BE, just after the loader stores it.
+The folder key for this track is $AA (see `sonic3Music`).
+
+For each of $29 and $FF in $1C16, vary the first host byte over $00–FF
+and put $33 and $DF in the other two latches. Stop at $0187 before the
+restore call. Reject entry to $04DF and compare all three latches with
+the JS decision. All 512 cases matched.
+
+- $29 (1UP) clears the second and third bytes. It keeps the first only
+  below $32 except $2A. This discards every SFX ID ($33–DF). A retained
+  music request is not played during this scan.
+- $FF leaves all three intact. This is a single scan before restoring
+  backed-up tracks. The standalone player still ends at the restore
+  request. It has no previous song to resume.
+
+These checks cover Z80 RAM after host writes. The UI submits SFX only.
+They do not establish which commands the game normally sends during 1UP.

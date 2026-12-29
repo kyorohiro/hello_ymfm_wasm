@@ -62,6 +62,16 @@ for (const engine of [chromium,webkit]) {
           await page.waitForSelector('#s3Playing:text("Triggered $35")');
           await page.click('#s3Stop');
           assert.ok(await page.isDisabled('#s3Stop'));
+          const oneUp=await page.locator('#songs option').evaluateAll(items=>items.findIndex(o=>o.textContent.includes('2A 1-Up')));
+          assert.ok(oneUp>0);
+          await page.selectOption('#songs',{index:oneUp});
+          await page.click('#play');
+          await page.waitForSelector('#play:text("Pause")');
+          await page.click('#effects');
+          await page.click('#s3Requests button:text("Play $33")');
+          await page.waitForSelector('#s3Playing:text("1UP ignores SFX")');
+          await page.click('#restart');
+          await page.selectOption('#songs',{index:1});
         }
         await page.click('#project');
         assert.equal(await page.locator('#files details:first-child button').count(),50);

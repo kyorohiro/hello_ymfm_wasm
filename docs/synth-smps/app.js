@@ -396,8 +396,8 @@ async function playSonic3Effect(effect) {
   if(player) {
     if(busy || paused) {status.textContent='Resume music or stop it to preview.';return;}
     try {
-      player.triggerSonic3(effect);
-      status.textContent='Triggered '+effect.effectName;
+      status.textContent=player.triggerSonic3(effect)
+        ?'Triggered '+effect.effectName:'1UP ignores SFX. Stop music to audition separately.';
     } catch(error) {status.textContent=error.message;}
     return;
   }

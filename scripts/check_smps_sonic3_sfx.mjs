@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {sonic3Clock} from '../docs/synth-smps/sonic3_clock.js';
+import {sonic3Clock,sonic3HostAction} from '../docs/synth-smps/sonic3_clock.js';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {sonic3Folder} from '../docs/synth-smps/sonic3_folder.js';
@@ -139,3 +139,17 @@ checkHost('--change',140);
 checkHost('--host',692);
 checkHost('--noise-change',22*9*9);
 checkHost('--chain',519);
+
+const special=execFileSync(probe,['--special'],{input});
+const retained=[];
+for(const command of [0x29,0xff]) {
+  for(let first=0;first<256;first++) {
+    [first,0x33,0xdf].forEach((id,slot)=>{
+      const action=sonic3HostAction(command,slot,id);
+      assert.notEqual(action,'dispatch');
+      retained.push(action==='hold'?id:0);
+    });
+  }
+}
+assert.deepEqual(special,Buffer.from(retained));
+console.log('--special',special.length/3);

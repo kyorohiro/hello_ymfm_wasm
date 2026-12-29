@@ -69,6 +69,9 @@ Only the effect bank stays in memory with this collection. It is omitted
 from saved projects. Choose **Play $xx** to audition an entry alone or
 start music first to hear it take over the corresponding channels.
 **Stop preview** ends a solo audition. Stop the music to end both.
+During Sonic 3 **1-Up**, the driver [discards SFX requests](SOURCES.md#sonic-3-special-host-states).
+Stop music to audition an effect alone.
+
 Trigger another effect to replace the channels it uses while the others
 keep playing. Within a session, repeated $33 alternates FM4 and FM5
 (starting on FM4). Repeating an active $BC–$DF requests continuation at

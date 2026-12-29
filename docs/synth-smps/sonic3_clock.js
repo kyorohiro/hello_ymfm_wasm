@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {sonic3DAC,sonic3FM,sonic3PSG} from './sonic3_fm.js';
 
+// $1C16 selects how IM1 treats the three host latches at $1C0A–0C.
+// A retained request stays in RAM without being dispatched this frame.
+export function sonic3HostAction(command,slot,id) {
+  if(command===0xff) return 'hold';
+  if(command===0x29) return slot===0 && id<0x32 && id!==0x2a?'hold':'drop';
+  return 'dispatch';
+}
+
 // One music update per interrupt. The foreground DAC loop consumes requests
 // separately, outside the interrupt handler.
 export function sonic3Clock(song,options,{ym,psg,request}) {
@@ -22,9 +30,14 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
     return sonic3PSG(song,t,{...config,writeNoise:psg},v=>{if(!effects.has(t.label)) psg(v);});
   });
   const pending=[],control={rev:0,continuation:0,alternate:false};
+  // Folder IDs have the high bit set. The loader stores a zero-based ID for 1UP.
+  const initialCommand=options.musicId===0xaa?0x29:0;
   function trigger(effect) {
+    const action=sonic3HostAction(state.command??initialCommand,pending.length,effect.id);
+    if(action==='drop') return false;
     if(pending.length>=8) throw Error('SFX preview queue is full.');
     pending.push(effect);
+    return true;
   }
   function load(effect) {
     if(effect.id===0x33) {
@@ -59,7 +72,12 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
     state.frame++;
     if(effects.size) updateEffects();
     // Normal IM1 consumes three host latches after active SFX and before BGM.
-    for(let i=0;i<3 && pending.length;i++) load(pending.shift());
+    for(let i=0;i<3 && pending.length;i++) {
+      const action=sonic3HostAction(state.command??initialCommand,i,pending[0].id);
+      if(action==='hold') break;
+      const effect=pending.shift();
+      if(action==='dispatch') load(effect);
+    }
     // The PSG loader reads the previous track via IX within this batch.
     control.lastPSG=undefined;
     const sum=state.accumulator+state.tempo;

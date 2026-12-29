@@ -14,6 +14,8 @@ static void emit(int type,int reg,int value){
     putchar(type); putchar(reg); putchar(value);
 }
 static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int count){
+    const int entering_one_up=!id && ram[0x1c16]==0 && ram[0x1c0a]==0x2a;
+    const int special=ram[0x1c16]==0x29 || ram[0x1c16]==0xff;
     ram[0x1c28]=1;
     unsigned reg[2]={0};
     for(int frame=id?-1:0;frame<600;frame++){
@@ -31,6 +33,13 @@ static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int 
             if(!(pins&Z80_MREQ)) continue;
             unsigned a=Z80_GET_ADDR(pins);
             if(pins&Z80_RD){
+                if(entering_one_up && (pins&Z80_M1) && a==0x5be)
+                    return ram[0x1c16]==0x29?0:12;
+                // Stop after the host scan and before restoring an empty backup.
+                if(special && (pins&Z80_M1)){
+                    if(a==0x4df) return 11;
+                    if(a==0x187) return 0;
+                }
                 if((pins&Z80_M1) && a==(load?0x680:0x7000) && (!load || cpu.sp==0x1ff0)) break;
                 if((pins&Z80_M1) && a>=7168) return 7;
                 uint8_t v=a<8192?ram[a]:a>=32768?rom[0xf0000+a]:0;
@@ -62,6 +71,25 @@ int main(int argc,char **argv){
     if(fread(rom,1,sizeof rom,stdin)!=sizeof rom ||
        crc32(0,driver,7168)!=0x60294dc3u ||
        crc32(0,rom+0xf8000,32768)!=0x9afbfd54u) return 1;
+    if(argc==2 && !strcmp(argv[1],"--special")){
+        memcpy(ram,driver,7168);
+        ram[0x1c0a]=0x2a;
+        if(frames(0,0,0) || ram[0x1c16]!=0x29) return 12;
+        for(int mode=0;mode<2;mode++){
+            for(int first=0;first<256;first++){
+                memset(ram,0,sizeof ram);
+                memcpy(ram,driver,7168);
+                ram[0x1c16]=mode?0xff:0x29;
+                ram[0x1c0a]=first;
+                ram[0x1c0b]=0x33;
+                ram[0x1c0c]=0xdf;
+                int result=frames(0,0,0);
+                if(result) return result;
+                emit(ram[0x1c0a],ram[0x1c0b],ram[0x1c0c]);
+            }
+        }
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--chain")){
         for(int mode=0;mode<3;mode++){
             for(int id=0x33;id<0xe0;id++){

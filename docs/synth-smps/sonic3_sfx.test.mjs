@@ -177,3 +177,22 @@ test('PSG3 mode writes bypass takeover but pitch and volume wait for release',()
     assert.deepEqual(writes,mode?[mode,0xc0,0,0xf0]:[0xc0,0,0xd0]);
   }
 });
+
+test('1UP discards every SFX without queuing or sounding it later',()=>{
+  const c=sonic3Clock({tracks:[],tempo:0},{musicId:0xaa},{});
+  for(let id=0x33;id<=0xdf;id++) assert.equal(c.trigger({id}),false);
+  c.tick();
+  assert.equal(c.pending.length,0);
+  assert.equal(c.effects.size,0);
+  c.state.command=0;
+  c.tick();
+  assert.equal(c.effects.size,0);
+});
+
+test('the restore boundary preserves host requests without running an empty backup',()=>{
+  const c=sonic3Clock({tracks:[],tempo:0},{},{});
+  c.state.command=0xff;
+  c.trigger({id:0x33});
+  assert.throws(()=>c.tick(),/previous music/);
+  assert.equal(c.pending.length,1);
+});

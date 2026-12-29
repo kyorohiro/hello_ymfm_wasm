@@ -74,7 +74,7 @@ export async function sonic3Folder(files) {
   const {songs,bankAt}=sonic3Music(driver,entries);
   function clock(id,{ym,psg,request,onVoice}) {
     if(!songs.has(id)) throw Error('Missing Sonic 3 music ID '+id);
-    return sonic3Clock(songs.get(id),{driver,bank,shared,songs,bankAt,onVoice},
+    return sonic3Clock(songs.get(id),{musicId:id,driver,bank,shared,songs,bankAt,onVoice},
       {ym,psg,request:value=>{
         const drum=drums.get(value);
         if(!drum) throw Error('Missing DAC.ini entry for request '+value);

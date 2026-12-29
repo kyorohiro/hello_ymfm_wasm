@@ -113,4 +113,5 @@
 - [x] Compare [overlapping requests](SOURCES.md#sonic-3-overlapping-effects), continuation, repeated REV and PSG noise restoration.
 - [x] Match [normal host SFX batches and FM4 voice changes during takeover](SOURCES.md#sonic-3-host-requests).
 - [x] Compare [successive interrupt batches and PSG noise changes during takeover](SOURCES.md#sonic-3-consecutive-requests-and-psg3-takeover).
-- [ ] Check special host states ($1C16 = $29 or $FF).
+- [x] Verify [1UP and restore host scans](SOURCES.md#sonic-3-special-host-states) and suppress 1UP SFX.
+- [ ] Compare 1UP interruption of an active BGM, track backup, fade-in and dispatch after restore.
