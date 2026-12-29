@@ -226,3 +226,17 @@ test('Sonic 3 tempo changes affect the following pass and restore needs a prior 
   assert.equal(clock.state.command,255);
   assert.throws(()=>clock.tick(),/previous music/);
 });
+
+test('DAC interrupts keep absolute time across a replacement and a second delay',()=>{
+  const rows=[];
+  const next={bytes:Uint8Array.of(0x21,0x10),rate:4};
+  const first={at:380,cost:3328,next};
+  sonic3DACSample(Uint8Array.of(0x0f),4,(...row)=>rows.push(row),
+    [first,{at:4810,cost:2427}]);
+  assert.deepEqual(rows,[
+    [91,43,128],[3827,42,128],[3976,42,64],
+    [4135,43,128],[4556,42,130],[4705,42,131],
+    [7358,42,132],[7507,42,132],[7668,43,0]]);
+  assert.throws(()=>sonic3DACSample(next.bytes,4,()=>{},
+    [first,{at:1000,cost:2427}]),/separated/);
+});

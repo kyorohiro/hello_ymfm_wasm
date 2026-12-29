@@ -1261,3 +1261,29 @@ node scripts/check_smps_sonic3_fm.mjs "$SONIC3_FOLDER" /tmp/s3fm all
   (3.579545 MHz / 60). This is a scheduling diagnostic. The harness
   does not establish dropped hardware interrupts, bank contention,
   audible timing or foreground sample output between interrupts.
+
+### Sonic 3 foreground DAC across music interrupts
+
+Repeat the [combined check](#sonic-3-combined-music-updates) with a rebuilt
+[Z80 harness](../../scripts/smps_sonic3_fm.c). Its [checker](../../scripts/check_smps_sonic3_fm.mjs)
+also tests the [DAC model](sonic3_dac.js) against continuous CPU execution.
+
+- Take RAM immediately before update zero of each song and before every
+  over-budget pass. Five of the 16 long passes occur at zero, giving
+  61 distinct windows. Restart the foreground at $1072 with sample 1.
+  All IDs point to the same 1,024 synthetic bytes at rate 4. This tests
+  timing and restart behavior, not sample identity.
+- Assert INT at cycle 1,000 and every 59,659 cycles for four edges.
+  Hold until acknowledged, omitting edges inside an active handler.
+  This fixture policy skipped 16 edges. It does not establish whether
+  hardware drops, queues or delays such requests. Bank selection is
+  simulated by mapping music during IM1 and test data otherwise.
+- Use the separate combined check's measured handler costs and the JS
+  clock's requests. Compare foreground $2A/$2B writes before cycle
+  239,636. All 54,736 cycles/registers/values matched across 228
+  serviced interrupts including 48 requests. No absolute boot phase,
+  real bus contention or full-song continuous output was tested.
+- The model takes absolute assertion cycles for serviced interrupts.
+  It conservatively requires a gap of at least 1,024 cycles after the
+  preceding assertion plus cost. This guard excludes closely spaced
+  interrupts during replacement startup and is not a driver constant.

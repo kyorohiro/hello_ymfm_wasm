@@ -2,6 +2,7 @@
 // Local-only retail track or combined IM1 update. stdin: driver + mapped 32 KiB.
 // Record per-tick YM and PSG writes, voice fetch addresses and next track PC.
 #include <stdint.h>
+#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <zlib.h>
@@ -12,6 +13,53 @@ enum { RET=0x7000 };
 static uint8_t mem[65536];
 static void record(unsigned type,unsigned a,unsigned b) {
     putchar(type); putchar(a); putchar(b);
+}
+// Replay a snapshot on an uninterrupted CPU. Map synthetic DPCM while
+// polling and the original music bank while servicing IM1.
+static uint8_t snapshot[8192],probe[32768];
+static int window(void) {
+    uint8_t ram[8192];
+    memcpy(ram,snapshot,sizeof ram);
+    ram[0x1c30]=1;
+    z80_t cpu;
+    z80_init(&cpu);
+    cpu.sp=0x1ff0;
+    cpu.im=1;
+    uint64_t pins=z80_prefetch(&cpu,0x1072);
+    int handler=0,reg=0;
+    for(int cycle=0;cycle<1000+4*59659;cycle++) {
+        if(cycle>=1000 && (cycle-1000)%59659==0) {
+            // Controlled experiment: drop edges during an active handler.
+            record(11,(cycle-1000)/59659,handler);
+            if(!handler) pins|=Z80_INT;
+        }
+        pins=z80_tick(&cpu,pins);
+        if((pins&Z80_IORQ) && (pins&Z80_M1)) {
+            pins&=~Z80_INT;
+            handler=1;
+        }
+        if(!(pins&Z80_MREQ)) continue;
+        unsigned a=Z80_GET_ADDR(pins);
+        if(pins&Z80_RD) {
+            if(pins&Z80_M1) {
+                if(a>=7168) return 6;
+                if(a>=0x1062 && a<=0x10ed) handler=0;
+            }
+            uint8_t byte=a<8192?ram[a]:a>=32768 && !handler?probe[a-32768]:mem[a];
+            Z80_SET_DATA(pins,byte);
+        } else if(pins&Z80_WR) {
+            unsigned value=Z80_GET_DATA(pins);
+            if(a<8192) ram[a]=value;
+            else if(a==0x4000) reg=value;
+            else if(!handler && a==0x4001) {
+                record(12,reg,value);
+                record(13,cycle,cycle>>8);
+                record(14,cycle>>16,0);
+            }
+        }
+    }
+    record(15,0,0);
+    return 0;
 }
 int main(int argc,char **argv) {
     if(argc!=4 || fread(mem,1,7168,stdin)!=7168 ||
@@ -33,9 +81,15 @@ int main(int argc,char **argv) {
         if(psg) {mem[T+7]=p[4]; mem[T+8]=p[5];}
         mem[T+9]=48; mem[T+10]=192; mem[T+11]=1;
     }
+    if(all) {
+        for(int i=1;i<256;i+=2) probe[i]=0x81;
+        probe[0x100]=4; probe[0x102]=4; probe[0x104]=0x82;
+        for(int i=0;i<1024;i++) probe[0x200+i]=15*(i%16)+15;
+    }
     unsigned reg[2]={0};
     for(int tick=all?-1:0;tick<(int)ticks && (all || (mem[T]&128));tick++) {
         if(all && mem[0x1c16]==255) {record(8,0,255);break;}
+        if(all && tick>=0) memcpy(snapshot,mem,sizeof snapshot);
         z80_t cpu;
         z80_init(&cpu);
         cpu.ix=T; cpu.sp=0x1ff0;
@@ -52,6 +106,7 @@ int main(int argc,char **argv) {
                 if(pins&Z80_M1) {
                     if(a==RET) {
                         if(all && tick>=0) {
+                            if((tick==0 || cycle+13>59659) && window()) return 6;
                             record(6,cycle,cycle>>8);
                             record(9,cycle>>16,mem[0x1c16]);
                         }

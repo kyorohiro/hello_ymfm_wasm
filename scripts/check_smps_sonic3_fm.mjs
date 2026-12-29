@@ -6,6 +6,9 @@ import {join} from 'node:path';
 import {parseSonic3,sonic3Modulations} from '../docs/synth-smps/sonic3.js';
 import {sonic3FM,sonic3PSG,sonic3DAC} from '../docs/synth-smps/sonic3_fm.js';
 import {sonic3Clock} from '../docs/synth-smps/sonic3_clock.js';
+import {sonic3DACSample} from '../docs/synth-smps/sonic3_dac.js';
+const probe={bytes:Uint8Array.from({length:1024},(_,i)=>15*(i%16)+15),rate:4};
+let windows=0,skips=0,dacWrites=0,retriggers=0;
 const [root,helper,mode]=process.argv.slice(2);
 const all=mode==='all';
 assert.ok(all || !mode || mode==='psg' || mode==='dac', 'Optional third argument must be psg, dac or all');
@@ -39,16 +42,35 @@ for(const [id,song] of songs) for(const track of all?[{label:"All"}]:song.tracks
   const onVoice=address=>out.push(2,address&255,address>>8);
   const ym=(r,v,p)=>out.push(p,r,v);
   if(all) {
+    const updates=[],checks=[];
+    let request;
     const clock=sonic3Clock(song,{driver,bank,shared,songs,bankAt,onVoice},
-      {ym,psg:v=>out.push(4,0,v),request:v=>out.push(5,0,v)});
+      {ym,psg:v=>out.push(4,0,v),request:v=>{request=v;out.push(5,0,v);}});
     let pos=0;
     for(let i=0;i<7200;i++) {
       if(ref[pos]===8) {assert.equal(clock.state.command,255);pos+=3;restores++;break;}
       const start=pos;
-      while(pos<ref.length && ref[pos]!==6) {
+      while(pos<ref.length && ref[pos]!==6 && ref[pos]<11) {
         if(ref[pos]===5) requests++;
         else if(ref[pos]===2) voices++;
         else {writes++; if(ref[pos]===4) psgCount++; else ymCount++;}
+        pos+=3;
+      }
+      const end=pos;
+      if(ref[pos]>=11) {
+        const rows=[],edges=[];
+        checks.push({i,rows,edges});
+        while(pos<ref.length && ref[pos]!==15) {
+          if(ref[pos]===11) edges.push(Boolean(ref[pos+2]));
+          else {
+            assert.equal(ref[pos],12);
+            assert.equal(ref[pos+3],13);
+            assert.equal(ref[pos+6],14);
+            rows.push([ref.readUInt16LE(pos+4)+65536*ref[pos+7],ref[pos+1],ref[pos+2]]);
+            pos+=6;
+          }
+          pos+=3;
+        }
         pos+=3;
       }
       assert.equal(ref[pos],6);
@@ -56,9 +78,11 @@ for(const [id,song] of songs) for(const track of all?[{label:"All"}]:song.tracks
       const cycles=ref.readUInt16LE(pos+1)+65536*ref[pos+4]+13;
       maxCycles=Math.max(cycles,maxCycles);
       if(cycles>59659) overBudget++;
+      request=null;
       clock.tick();
+      updates.push({cost:cycles,next:request?probe:null});
       const context='ID '+(id-128)+' update '+i;
-      assert.ok(ref.subarray(start,pos).equals(Buffer.from(out)),context+' ordered writes');
+      assert.ok(ref.subarray(start,end).equals(Buffer.from(out)),context+' ordered writes');
       assert.equal(ref[pos+3],9);
       assert.equal(clock.state.command??0,ref[pos+5],context+' host request');
       pos+=6;
@@ -75,6 +99,28 @@ for(const [id,song] of songs) for(const track of all?[{label:"All"}]:song.tracks
       out.length=0;
     }
     assert.equal(pos,ref.length);
+    for(const {i,rows,edges} of checks) {
+      let tick=i,busy=0;
+      const irqs=[],got=[];
+      assert.equal(edges.length,4);
+      for(const [n,skip] of edges.entries()) {
+        const at=1000+n*59659;
+        assert.equal(skip,at<busy);
+        if(skip) {skips++;continue;}
+        const update=updates[tick++];
+        irqs.push({at,...update});
+        busy=at+update.cost;
+        if(update.next) retriggers++;
+      }
+      sonic3DACSample(probe.bytes,probe.rate,(...row)=>{
+        if(row[0]<1000+4*59659) got.push(row);
+      },irqs);
+      const context='Foreground DAC ID '+(id-128)+' update '+i;
+      assert.equal(got.length,rows.length,context);
+      for(let k=0;k<rows.length;k++) assert.deepEqual(got[k],rows[k],context+' write '+k);
+      windows++;
+      dacWrites+=rows.length;
+    }
     continue;
   }
   const player=dac
@@ -117,7 +163,9 @@ const totals={songs:songs.size,tracks,frames,writes,voices,cross};
 console.log({...totals,noise,requests,errors});
 assert.deepEqual(errors,{});
 if(all) {
-  console.log({maxCycles,overBudget,restores,ymCount,psgCount});
+  console.log({windows,skips,dacWrites,retriggers,maxCycles,overBudget,restores,ymCount,psgCount});
+  assert.deepEqual({windows,skips,dacWrites,retriggers,overBudget},
+    {windows:61,skips:16,dacWrites:54736,retriggers:48,overBudget:16});
   assert.deepEqual({songs:songs.size,frames,requests,voices,restores,ymCount,psgCount},
     {songs:50,frames:352996,requests:21584,voices:3275,restores:1,ymCount:2415634,psgCount:1549358});
 }
