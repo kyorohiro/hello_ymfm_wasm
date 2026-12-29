@@ -1879,3 +1879,29 @@ output. The resizing probe succeeded for 33 songs and rejected 16 for
 capacity and one for overlap. Chromium and WebKit passed combined import,
 playback and restoring the selected song and source draft from ZIP v2.
 Standalone projects continue to use v1.
+
+### Lock-on 1UP restoration
+
+2026-12-30. Use the same [retail folders](#sonic-3--knuckles-lock-on)
+and local Japanese Sonic 3 ZIP as the [SFX check](#knuckles-sfx-requests).
+The optional fourth argument enables the combined test.
+
+```sh
+cc -O2 -I/tmp scripts/smps_sonic3_sfx.c -lz -o /tmp/skfx
+node scripts/check_smps_sonic3_sfx.mjs "$SMPS_KNUCKLES_FOLDER" "$SMPS_SONIC3_ROM" /tmp/skfx "$SMPS_SONIC3_FOLDER"
+```
+
+The reference Z80 selects banks through $6000. Pages $59–5B read
+Sonic 3 ROM pages $19–1B directly, including the original $0D header.
+The JS side uses the folder rips. Knuckles pages still come from the
+reconstructed folder and SFX from the Sonic 3 bank. No combined ROM
+or physical interrupt timing was tested.
+
+All 50 background requests (including alias $2E, excluding cue $2A)
+passed at updates 60, 120 and 180. Each comparison covers 355 updates
+from interruption through return and fade. The same effect boundary
+tests passed 1,204 cases plus 60 additional combinations. The isolated
+DAC checks for both drivers passed all 256 rates, 2,680 startup cases,
+1,108 interrupt/retrigger cases and 40 startup pointer checks per driver.
+These synthetic DAC timings do not establish uninterrupted DAC playback
+during heavy music updates in the browser.

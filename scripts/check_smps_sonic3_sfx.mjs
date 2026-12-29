@@ -4,21 +4,26 @@ import assert from 'node:assert/strict';
 import {sonic3Clock,sonic3HostAction} from '../docs/synth-smps/sonic3_clock.js';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {sonic3Folder} from '../docs/synth-smps/sonic3_folder.js';
+import {sonic3Folder,sonic3LockOn} from '../docs/synth-smps/sonic3_folder.js';
 import {sfxHeaders} from '../docs/synth-smps/sonic3_sfx.js';
 import {effectFrames,sonic3Effect} from '../docs/synth-smps/sonic3_effect.js';
-const [root,zip,probe]=process.argv.slice(2);
-const folder=await sonic3Folder(readdirSync(root,{recursive:true}).map(name=>[
+const [root,zip,probe,second]=process.argv.slice(2);
+const files=root=>readdirSync(root,{recursive:true}).map(name=>[
   name.replaceAll('\\','/'),{arrayBuffer:()=>readFileSync(join(root,name))}
-]));
+]);
+const folder=second?await sonic3LockOn(files(root),files(second)):await sonic3Folder(files(root));
+let remote;
 let input=execFileSync('unzip',['-p',zip],{maxBuffer:2097152});
 if(folder.knuckles) {
   console.log('Sonic & Knuckles Z80 with Sonic 3 SFX bank (local fixture only)');
   assert.ok(input.subarray(0xe767e,0xe77d8).equals(folder.driver.subarray(0x167e,0x17d8)));
+  // Let the reference CPU select the actual Sonic 3 ROM pages, independently of the rip layout.
+  if(second) remote=input.subarray(0x19*32768,0x1c*32768);
   const memory=Buffer.alloc(0x200000);
   input.copy(memory,0xf8000,0xf8000,0x100000);
   const driver=Buffer.from(folder.driver);
   for(const [id,song] of folder.songs) {
+    if(second && (song.bankId&64)) continue;
     assert.ok([28,29].includes(song.bankId));
     assert.equal(driver.readUInt16LE(0x1618+2*(id-129)),song.base);
     memory.set(song.bytes,song.bankId*32768+song.base-32768);
@@ -176,8 +181,9 @@ console.log('--special',special.length/3);
 
 const restore=folder.knuckles?220:196;
 const windowFrames=restore+135;
+const cueInput=remote?Buffer.concat([input,remote]):input;
 function checkCue(id,at,offset=0,sfx=0) {
-  const ref=execFileSync(probe,['--oneup',id,at,...(sfx?[at+offset,sfx]:[])],{input});
+  const ref=execFileSync(probe,['--oneup',id,at,...(sfx?[at+offset,sfx]:[])],{input:cueInput});
   let fade,tempo,phase,command;
   const out=[],expected=[];
   const c=folder.clock(id+128,{ym:(r,v,p)=>out.push(p,r,v),psg:v=>out.push(2,0,v),request:id=>out.push(5,0,id)});
@@ -210,6 +216,7 @@ function checkCue(id,at,offset=0,sfx=0) {
   assert.equal(c.state.frame,at+windowFrames);
 }
 const backgrounds=Array.from(folder.songs.keys(),id=>id-128).filter(id=>id!==42);
+if(second) backgrounds.push(0x2e);
 for(const id of backgrounds) for(const at of [60,120,180]) checkCue(id,at);
 console.log('--oneup',backgrounds.length,'backgrounds × 3 offsets ×',windowFrames,'frames');
 

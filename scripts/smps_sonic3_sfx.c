@@ -7,7 +7,8 @@
 #include <zlib.h>
 #define CHIPS_IMPL
 #include "z80.h"
-static uint8_t rom[0x200000],ram[8192];
+static uint8_t rom[0x200000],ram[8192],remote[3*32768];
+static int lock_on;
 static unsigned word(const uint8_t *p){return p[0]+256*p[1];}
 // One record per write or frame boundary. No ROM bytes are exported.
 static void emit(int type,int reg,int value){
@@ -51,8 +52,10 @@ static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int 
                 if((pins&Z80_M1) && a==(load?(knuckles?0x690:0x680):0x7000) && (!load || cpu.sp==0x1ff0)) break;
                 if((pins&Z80_M1) && a>=7168) return 7;
                 // IM1 switches between the SFX and music windows via $6000.
-                unsigned page=cue_frame?(bank&63):31;
-                uint8_t v=a<8192?ram[a]:a>=32768?rom[32768*page+(a&32767)]:0;
+                unsigned page=cue_frame?(bank&127):31;
+                if(a>=32768 && page>=64 && (!lock_on || page<0x59 || page>0x5b)) return 15;
+                uint8_t v=a<8192?ram[a]:a<32768?0:
+                    page>=64?remote[32768*(page-0x59)+(a&32767)]:rom[32768*page+(a&32767)];
                 Z80_SET_DATA(pins,v);
             }else if(pins&Z80_WR){
                 unsigned v=Z80_GET_DATA(pins),port=(a>>1)&1;
@@ -105,6 +108,9 @@ int main(int argc,char **argv){
         return frames(0,0,0);
     }
     if((argc==4 || argc==6) && !strcmp(argv[1],"--oneup")){
+        size_t extra=fread(remote,1,sizeof remote,stdin);
+        if(extra && (!knuckles || extra!=sizeof remote)) return 1;
+        lock_on=extra!=0;
         int music=atoi(argv[2]);
         cue_frame=atoi(argv[3]);
         cue_window=(knuckles?220:196)+135;

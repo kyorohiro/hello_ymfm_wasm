@@ -2,7 +2,7 @@
 
 - **1.0 on hold** until the default template plays an original Sonic-style arrangement on first Play without imported assets.
 - Sonic & Knuckles standalone · [29 songs tested](SOURCES.md#sonic--knuckles-retail). [Foreground DAC checked](SOURCES.md#knuckles-dac-timing) with synthetic samples under two interrupt policies. [SFX previews verified with a Sonic 3 bank](SOURCES.md#knuckles-sfx-requests). [1UP and BGM restoration checked](SOURCES.md#knuckles-1up) on all 28 backgrounds. Next compare the standalone Knuckles SFX bank when available. Hardware IRQ policy and browser DAC stalls remain open.
-- Sonic 3 & Knuckles · [Combined project](SOURCES.md#sonic-3--knuckles-lock-on) tested with 50 songs and 68 DAC entries. Next verify the cartridge mapping and shared $0D span against a lock-on ROM trace. SFX bank identity and physical timing remain open.
+- Sonic 3 & Knuckles · [Combined project](SOURCES.md#sonic-3--knuckles-lock-on) tested with 50 songs and 68 DAC entries. [1UP restoration](SOURCES.md#lock-on-1up-restoration) passed all 50 background requests using Sonic 3 ROM pages and reconstructed Knuckles banks. Full lock-on ROM comparison remains open. SFX bank identity and physical timing remain open.
 
 - M1 · Documented Sonic 2 final header and event sizes. Other drivers need separate profiles.
 - M2 · SM2 and ZIP import, disassembly and control-flow stepping implemented.
