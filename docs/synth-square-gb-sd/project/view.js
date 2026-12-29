@@ -527,6 +527,8 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     $('filesOrigin').textContent=entry.profile.toUpperCase()+(entry.count?' · '+entry.count+' tracks':'');
     $('projectSong').title=$('projectSong').textContent=song.split('/').pop();
     effects.open(fs,current.profile);
+    // Don't inherit collapsed folders from the previous project.
+    $('projectList').replaceChildren();
     tree(entry.path??song);
     if(entry.folders)entry.folders.forEach((open,i)=>{if(open!==undefined)$('projectList').children[i].open=open;});
     $('projectTree').scrollTop=entry.scroll??0;
@@ -576,7 +578,7 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
     activate(projects[local.data.active],true);
     state('Saved locally');
   }else{
-    addProject(newProject(),'Tetorica');
+    addProject(journeyProject(),'Journey');
     if(local.error)state('Local storage unavailable · Export ZIP',true);
     else state('Local autosave on');
   }
@@ -658,6 +660,6 @@ export function bindProject(stopAnalyzer,audio,restoreAnalyzer,local){
       else player.resume();
     }catch(error){if(isCurrent())report(error);}
   }
-  return {stop,resume(){if(local.data)select(current.path??song);},analyze:()=>show(false),activate,
+  return {stop,resume(){select(current.path??song);},analyze:()=>show(false),activate,
     importGbs:(data,name,source)=>addProject(openProject(data),name,source)};
 }

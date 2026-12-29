@@ -74,7 +74,22 @@ async function check(engine){
     }
     await page.waitForFunction(()=>typeof document.querySelector("#gbsPlay")?.onclick==="function");
     assert(await page.isVisible('#projectTree'));
-    assert(await page.isVisible('#trace'));
+    assert(await page.isHidden('#trace'));
+    assert.equal(await page.getAttribute('#toProject','aria-pressed'),'true');
+    assert.equal(await page.textContent('#projectSong'),'01-field.seq');
+    await page.click('#projectPlay');
+    await page.waitForSelector('#projectTransport[data-state=Playing]');
+    await page.waitForFunction(()=>window.good);
+    await page.click('#projectStop');
+    await page.click('#toAnalyzer');
+    assert(await page.isVisible('#openGBS'));
+    await page.click('#toProject');
+    // Use the FFA template for the existing table and editor scenarios.
+    await page.click('#newProject');
+    await page.click('#fromTemplate');
+    await page.fill('#projectName','Tetorica');
+    await page.selectOption('#projectProfile','ffa');
+    await page.click('#newDialog .primary');
     await page.click('#toggleFiles');
     assert(!await page.isVisible('#projectTree'));
     await page.click('#toggleFiles');
@@ -719,18 +734,18 @@ async function check(engine){
     await page.locator('#projectSetting button').first().click();
     await page.click('[data-path="/tables/volume/lead.vol"]');
     assert.match(await page.inputValue('#projectText'),/20 92/);
-    await page.selectOption('#projectSelect','0');
+    await page.selectOption('#projectSelect','1');
     assert.match(await page.inputValue('#projectText'),/20 82/);
     assert.equal(await page.textContent('#projectSelect option:checked'),'Tetorica · FFA *');
-    await page.selectOption('#projectSelect','1');
+    await page.selectOption('#projectSelect','2');
     assert.match(await page.inputValue('#projectText'),/20 92/);
     await page.waitForFunction(()=>document.querySelector('#saveState').textContent==='Saved locally');
     await page.reload();
     await page.waitForSelector('#projectText');
     assert.equal(await page.inputValue('#effectText'),'CH4 8 91 32');
     assert.equal(await page.getAttribute('#projectSetting button','aria-pressed'),'true');
-    assert.equal(await page.inputValue('#projectSelect'),'1');
-    await page.selectOption('#projectSelect','0');
+    assert.equal(await page.inputValue('#projectSelect'),'2');
+    await page.selectOption('#projectSelect','1');
     assert.match(await page.inputValue('#projectText'),/20 82/);
     await page.waitForFunction(()=>typeof document.querySelector("#gbsPlay")?.onclick==="function");
     const buffer=Buffer.alloc(144);
@@ -746,7 +761,7 @@ async function check(engine){
     await chooser.setFiles({name:'counter.gbs',mimeType:'application/octet-stream',buffer});
     await page.waitForSelector('#rows tr');
     assert.equal(await page.locator('#rows tr').count(),4);
-    assert.equal(await page.locator('#projectSelect option').count(),2);
+    assert.equal(await page.locator('#projectSelect option').count(),3);
     assert.match(await page.textContent('#report'),/Analyzer only/);
     assert(!await page.isVisible('#gbsListing'));
     assert.equal(await page.locator('#changes tr').count(),128);
