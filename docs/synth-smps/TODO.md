@@ -90,7 +90,8 @@
 - [x] Survey [command differences, FM references and modulation](SOURCES.md#sonic-3-retail-commands-voices-and-modulation) across the retail folder.
 - [x] Verify ID $20 FM4 and compare [251 isolated FM tracks](SOURCES.md#sonic-3-isolated-fm-updates) with the retail Z80 update routine.
 - [x] Compare [shared tempo, active track state and interleaved writes](SOURCES.md#sonic-3-combined-music-updates) in 50 songs.
-- [ ] Check live bank switches and restore from a populated music backup.
+- [x] Verify [music backup restoration](SOURCES.md#sonic-3-music-restore) and [music/SFX bank switches within IM1](SOURCES.md#sonic-3-effects-across-1up).
+- [ ] Check foreground DAC bank access during SFX and music restore.
 - [x] Compare [150 isolated PSG tracks](SOURCES.md#sonic-3-isolated-psg-updates) including period, volume envelopes and noise routing.
 - [x] Compare [DAC requests and uninterrupted sample timing](SOURCES.md#sonic-3-isolated-dac-requests-and-sample-timing) across 50 tracks and 256 rates.
 - [x] Match [1,108 isolated DAC interrupt and retrigger cases](SOURCES.md#sonic-3-dac-interrupts-and-retriggers).

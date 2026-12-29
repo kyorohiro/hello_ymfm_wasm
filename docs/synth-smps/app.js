@@ -119,7 +119,9 @@ async function load() {
   byId('songLabel').textContent=source.collection?'Song':'Project';
   const sonic1=source.profile==='sonic1';
   const sonic3=source.profile==='sonic3';
-  for(const id of ['reference','menuEffects']) byId(id).hidden=sonic3;
+  byId('menuEffects').hidden=sonic3;
+  byId('standardRef').hidden=sonic3;
+  byId('s3Ref').hidden=!sonic3;
   document.querySelector('#clock > p').hidden=sonic3;
   address.disabled=sonic1||sonic3;
   byId('addressTitle').textContent=sonic3?'S3K file offsets':sonic1?'SMP file offsets':'SM2 load address';

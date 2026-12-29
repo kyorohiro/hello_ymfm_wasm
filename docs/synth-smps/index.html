@@ -314,7 +314,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 </div>
 <textarea id="s3Hex" hidden wrap="off" rows="16" aria-label="Sonic 3 sequence bytes" spellcheck="false" maxlength="500000"></textarea>
 <div id="s3Listing">
-<small>DAC timing is approximate. Playback stops at a music restore request.</small>
+<small>DAC timing is approximate. A standalone 1UP stops at the restore request. Use SFX → Play 1UP during music to hear the return.</small>
 <nav id="s3Tracks" aria-label="Sonic 3 tracks"></nav>
 <p id="s3Path"></p><pre id="s3Data" style="overflow:auto;max-height:60vh"></pre></div>
 </section>
@@ -474,6 +474,26 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <button id="load">Reload</button><p id="header"></p>
 </section>
 <section id="referencePanel" hidden>
+<div id="s3Ref" hidden>
+<strong>Sonic 3 · Z80 track editing</strong>
+<p>Choose a song in Files → sequences/. Follow playback in Disassembly or open Source and select a track. Keep the address at the start of each row. A shared row changes every track listed after the semicolon.</p>
+<table><thead><tr><th>Source example</th><th>What changes</th></tr></thead><tbody>
+<tr><td><code>NOTE C3, 12</code></td><td>Play C3 on FM or PSG. Omit the duration to reuse the previous one.</td></tr>
+<tr><td><code>REST 8</code></td><td>Wait eight duration units. On DAC this leaves a running sample alone.</td></tr>
+<tr><td><code>VOICE $00</code></td><td>Choose FM voice zero in this song’s local or shared table. On PSG the number selects an envelope.</td></tr>
+<tr><td><code>PSG_ENV $01</code></td><td>Select a shared PSG attenuation envelope.</td></tr>
+<tr><td><code>MOD_ENV $01</code></td><td>Select shared pitch modulation. Open the graph to edit its offsets.</td></tr>
+<tr><td><code>DRUM $81, 12</code></td><td>Request a sample on DAC. The duration sets the time until the next event.</td></tr>
+<tr><td><code>END</code></td><td>Stop this track.</td></tr>
+</tbody></table>
+<p>Place the cursor on a sound command and choose <strong>Open sound at cursor</strong>. Apply your edits before playing. Changes to shared sounds affect other songs too.</p>
+<p>Insert <code>+ REST 8</code> above an existing row or prefix a row with <code>-</code> to delete it. The song must fit its original space. Use Hex for RAW MODE.</p>
+<strong>Saving your work</strong>
+<p>Save Project ZIP keeps the whole collection, shared sounds and unfinished drafts. Export S3K saves only the applied song and its local voices. The separate SFX bank stays out of the ZIP.</p>
+<strong>Playback</strong>
+<p>During music playback, choose SFX → Play 1UP to interrupt the song and hear it fade back in. Other effects require your own matching ROM. DAC timing is approximate. Code and Keyboard are unavailable for this driver.</p>
+</div>
+<div id="standardRef">
 <nav aria-label="Reference topic"><button id="refSequence" aria-pressed="true">Sequence</button><button id="refJS" aria-pressed="false">JavaScript</button></nav>
 <div id="jsRef" hidden>
 <div class="line"><strong>SMPS JavaScript API</strong><button id="copyTypes">Copy types</button><a href="./smps.d.ts" download>Download smps.d.ts</a><span id="copyStatus" role="status"></span></div>
@@ -520,8 +540,9 @@ liveLoop("lead", async () => {
 <strong>Sequence commands</strong>
 <p>Use ; for comments, $ for hexadecimal and labels for branches. NOTE and REST can reuse the previous duration. In Source, press Ctrl+Space or choose Complete… for commands, notes, sound files and branch labels.</p>
 <table><thead><tr><th>Byte</th><th>Source</th><th>Bytes</th><th>Operands and effect</th></tr></thead><tbody id="opcodes"></tbody></table>
-<p><a href="README.md">User guide</a> · <a href="SOURCES.md">Research notes</a></p>
 </div>
+</div>
+<p><a href="README.md">User guide</a> · <a href="SOURCES.md">Research notes</a></p>
 </section>
 </div></div>
 </main>

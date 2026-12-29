@@ -28,7 +28,7 @@ files=sorted(p for p in root.rglob('*') if p.is_file())
 assert len(files)<=1000 and (root/'index.html').is_file()
 with zipfile.ZipFile(sys.argv[2],'x') as z:
  for p in files:
-  assert not p.is_symlink() and p.suffix.lower() not in ('.sm2','.sfx','.bin','.pcm','.gbs','.gb','.gbc','.vgm','.vgz','.rom','.zip')
+  assert not p.is_symlink() and p.suffix.lower() not in ('.s3k','.smp','.sm2','.dpcm','.sfx','.bin','.pcm','.gbs','.gb','.gbc','.vgm','.vgz','.rom','.zip')
   i=zipfile.ZipInfo(p.relative_to(root).as_posix())
   i.create_system=3
   i.external_attr=0o100644<<16

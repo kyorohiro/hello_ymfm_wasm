@@ -46,6 +46,10 @@ for (const engine of [chromium,webkit]) {
       await page.setInputFiles('#s3Folder',process.env.SMPS_SONIC3_FOLDER);
       try {
         await page.waitForSelector('#s3View');
+        await page.click('#reference');
+        await page.waitForSelector('#s3Ref');
+        assert.ok(await page.isHidden('#standardRef'));
+        assert.ok(await page.isHidden('#s3View'));
         await page.click('#effects');
         await page.waitForSelector('#s3Effects');
         assert.equal(await page.isVisible('#effectPanel'),false);
@@ -255,6 +259,9 @@ for (const engine of [chromium,webkit]) {
         assert.equal(await page.inputValue('#s3Hex'),original);
         await page.selectOption('#songs',{index:0});
         await page.waitForSelector('#editor');
+        await page.click('#reference');
+        await page.waitForSelector('#standardRef');
+        assert.ok(await page.isHidden('#s3Ref'));
         assert.deepEqual(errors,[]);
         console.log(engine.name(),'Sonic 3 preview passed');
       } catch(error) {
