@@ -120,14 +120,16 @@ export function mountSonic3(song,select,show,edit,mark,reset,options) {
     return b;
   }
   const sequences=group('sequences',true);
-  for(const [id,item] of [...folder.songs].sort(([a],[b])=>a-b))
-    button(sequences,item.path,()=>{
+  for(const [id,item] of [...folder.songs].sort(([a],[b])=>a-b)) {
+    const origin=item.bankId&64?'S3':id===0x98?'SK ($18 / $2E)':'SK';
+    button(sequences,folder.lockOn?item.path+' · '+origin:item.path,()=>{
       if(id!==song.musicId) return select(id);
       switchTo('s3Follow');
       label??=song.tracks[0].label;
       last=null;
       show();
     }).setAttribute('aria-current',String(id===song.musicId));
+  }
   const tables=group('tables');
   function inspect(parent,name,content) {
     button(parent,name,()=>{
@@ -147,7 +149,7 @@ export function mountSonic3(song,select,show,edit,mark,reset,options) {
   soundFile(tables,'Modulat.lst','mod:1');
   inspect(tables,'DAC.ini',()=>Array.from(folder.drums,([id,d])=>'$'+hex(id|128)+'   '+d.file+'   Rate '+d.rate).join('\n'));
   const samples=group('DAC');
-  for(const [id,d] of folder.drums) drumButtons.set(id,soundFile(samples,'$'+hex(id|128)+' · '+d.file.slice(4),'dac:'+(id|128)));
+  for(const [id,d] of folder.drums) drumButtons.set(id,soundFile(samples,'$'+hex(id|128)+' · '+d.file.replace('DAC/',''),'dac:'+(id|128)));
   nav.replaceChildren();
   for(const t of song.tracks) {
     if(t.label==='FM6' && song.tracks.some(p=>p.label==='PSG1')) continue;

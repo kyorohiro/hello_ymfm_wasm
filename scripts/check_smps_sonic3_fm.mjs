@@ -5,21 +5,21 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {sonic3Modulations} from '../docs/synth-smps/sonic3.js';
 import {sonic3FM,sonic3PSG,sonic3DAC} from '../docs/synth-smps/sonic3_fm.js';
-import {sonic3Folder,sonic3Music} from '../docs/synth-smps/sonic3_folder.js';
+import {sonic3LockOn,sonic3Folder,sonic3Music} from '../docs/synth-smps/sonic3_folder.js';
 import {sonic3DACSample} from '../docs/synth-smps/sonic3_dac.js';
 const probe={bytes:Uint8Array.from({length:1024},(_,i)=>15*(i%16)+15),rate:4};
 let heldWindows=0,heldWrites=0,heldEdges=0,controlWrites=0,changed=0;
 let windows=0,skips=0,dacWrites=0,retriggers=0;
-const [root,helper,mode]=process.argv.slice(2);
+const [root,helper,mode,second]=process.argv.slice(2);
 const all=mode==='all';
 assert.ok(all || !mode || mode==='psg' || mode==='dac', 'Optional third argument must be psg, dac or all');
 const psg=mode==='psg',dac=mode==='dac';
 const read=n=>readFileSync(join(root,n));
 const names=readdirSync(root).filter(n=>/\.s3k$/i.test(n));
 const knuckles=all && readdirSync(root).includes('Z80Drv_Final.bin');
-const folder=all?await sonic3Folder([...names,knuckles?'Z80Drv_Final.bin':'Z80Drv.bin','InsSet.17D8.bin','Modulat.lst','DAC.ini',
-  ...readdirSync(join(root,'DAC')).filter(n=>/^DAC_[\da-f]{2}\.bin$/i.test(n)).map(n=>'DAC/'+n)]
-  .map(name=>[name,read(name)])):null;
+const cart=dir=>readdirSync(dir,{recursive:true}).map(name=>[name.replaceAll('\\','/'),{arrayBuffer:()=>readFileSync(join(dir,name))}]);
+if(second) assert.ok(knuckles);
+const folder=second?await sonic3LockOn(cart(root),cart(second)):all?await sonic3Folder(cart(root)):null;
 const driver=folder?.driver??read('Z80Drv.bin'),shared=folder?.shared??read('InsSet.17D8.bin');
 const bank=folder?.bank??sonic3Modulations(read('Modulat.lst'));
 const {songs,bankAt}=folder??sonic3Music(driver,names.map(name=>[name,read(name)]));
@@ -32,14 +32,14 @@ if(folder && !knuckles) {
 }
 for(const song of songs.values()) {
   if(!banks.has(song.bankId)) banks.set(song.bankId,Buffer.alloc(32768));
-  song.bytes.copy(banks.get(song.bankId),song.base-32768);
+  banks.get(song.bankId).set(song.bytes,song.base-32768);
 }
 const errors={};
 let maxCycles=0,overBudget=0,restores=0,ymCount=0,psgCount=0;
 let requests=0,noise=0,tracks=0,frames=0,writes=0,voices=0,cross=0;
 for(const [id,song] of songs) for(const track of all?[{label:"All"}]:song.tracks.filter(t=>t.label.startsWith(dac?'DAC':psg?'PSG':'FM'))) {
   const input=Buffer.concat([driver,banks.get(song.bankId)]);
-  song.bytes.copy(input,driver.length+song.base-32768);
+  input.set(song.bytes,driver.length+song.base-32768);
   tracks++;
   const ref=execFileSync(helper,[song.base,all?'A':dac?'D':psg?track.label.replace("PSG","P"):track.label.slice(2),7200],{input,maxBuffer:8*1024*1024});
   const out=[];
@@ -186,10 +186,17 @@ assert.deepEqual(errors,{});
 if(knuckles) {
   const timing={windows,skips,dacWrites,retriggers,heldWindows,heldWrites,heldEdges,controlWrites,changed,maxCycles,overBudget};
   console.log({...timing,restores,ymCount,psgCount});
-  assert.deepEqual(timing,{windows:31,skips:3,dacWrites:28786,retriggers:24,
-    heldWindows:3,heldWrites:2421,heldEdges:3,controlWrites:2560,changed:3,maxCycles:62598,overBudget:3});
-  assert.deepEqual({songs:songs.size,frames,requests,voices,restores,ymCount,psgCount},
-    {songs:29,frames:201820,requests:12349,voices:1488,restores:1,ymCount:1365326,psgCount:727879});
+  if(second) {
+    assert.deepEqual(timing,{windows:62,skips:16,dacWrites:55623,retriggers:53,
+      heldWindows:16,heldWrites:12544,heldEdges:16,controlWrites:13364,changed:16,maxCycles:70782,overBudget:16});
+    assert.deepEqual({songs:songs.size,frames,requests,voices,restores,ymCount,psgCount},
+      {songs:50,frames:353020,requests:21973,voices:3157,restores:1,ymCount:2428678,psgCount:1633839});
+  } else {
+    assert.deepEqual(timing,{windows:31,skips:3,dacWrites:28786,retriggers:24,
+      heldWindows:3,heldWrites:2421,heldEdges:3,controlWrites:2560,changed:3,maxCycles:62598,overBudget:3});
+    assert.deepEqual({songs:songs.size,frames,requests,voices,restores,ymCount,psgCount},
+      {songs:29,frames:201820,requests:12349,voices:1488,restores:1,ymCount:1365326,psgCount:727879});
+  }
 } else if(all) {
   assert.deepEqual({heldWindows,heldWrites,heldEdges,controlWrites,changed},
     {heldWindows:16,heldWrites:12442,heldEdges:16,controlWrites:13296,changed:16});

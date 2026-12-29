@@ -176,9 +176,11 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #effectOwners:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:5px;margin-top:8px}
 #effectOwners span{background:#222e3a;border-radius:5px;padding:4px 8px;font:13px/1.5 monospace;white-space:pre;overflow:hidden;text-overflow:ellipsis}
 #effectOwners .active{color:#11171e;background:#81dacb;font-weight:bold}
-#templates{width:min(420px,94vw);color:inherit;background:#18222c;border:1px solid #576979;border-radius:12px}
-#templates::backdrop{background:#080e16aa}
-#templates header{justify-content:space-between;border:0}
+#lockOn label{display:block;margin:12px 0}
+#lockOn input{display:block;max-width:100%}
+#lockOn,#templates{width:min(420px,94vw);color:inherit;background:#18222c;border:1px solid #576979;border-radius:12px}
+#lockOn::backdrop,#templates::backdrop{background:#080e16aa}
+#lockOn header,#templates header{justify-content:space-between;border:0}
 #templates div > button{display:block;width:100%;text-align:left;margin-top:10px;padding:10px}
 #templates small{display:block;color:#c0d2df}
 #keyboardPanel .line{margin-bottom:12px}
@@ -229,6 +231,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <button id="openSonic1">Sonic 1 · Open .smp files…</button><input id="s1Files" type="file" accept=".smp" multiple hidden>
 <button id="folder">Open Sonic 2 / SM2 folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
 <button id="openSonic3">Sonic 3 / Sonic &amp; Knuckles · Folder…</button><input id="s3Folder" type="file" webkitdirectory multiple hidden>
+<button id="openLockOn">Sonic 3 &amp; Knuckles · Lock-on…</button>
 <button id="menuSonic1Effects" hidden>Sonic 1 · SFX from ROM…</button>
 <button id="menuEffects">SFX files…</button>
 <strong>Export</strong>
@@ -241,12 +244,21 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div class="line">
 
 
+<dialog id="lockOn" aria-labelledby="lockTitle">
+<header><strong id="lockTitle">Sonic 3 &amp; Knuckles · Lock-on</strong><form method="dialog"><button>Cancel</button></form></header>
+<p>Select both retail SMPS folders to replace the current collection.</p>
+<label>Sonic The Hedgehog 3<input id="lockS3" type="file" webkitdirectory multiple></label>
+<label>Sonic &amp; Knuckles<input id="lockSK" type="file" webkitdirectory multiple></label>
+<button id="combine" disabled>Open combined project</button>
+<p id="lockStatus" role="status"></p>
+</dialog>
 <dialog id="templates" aria-labelledby="templatesTitle">
 <header><strong id="templatesTitle">New project</strong><form method="dialog"><button>Cancel</button></form></header>
 <div id="projectChoices">
 <button id="fromSonic1"><strong>Sonic 1 · Open SMPS folder…</strong><small>Import all retail SMP songs with shared PSG envelopes and DAC drums.</small></button>
 <button id="fromSonic"><strong>Sonic 2 · Open SMPS folder…</strong><small>Explore sequence commands, FM voices, PSG envelopes, DAC drums and sound effects.</small></button>
 <button id="fromSonic3"><strong>Sonic 3 / Sonic &amp; Knuckles · Open SMPS folder…</strong><small>Edit retail .s3k songs and preview FM, PSG and DAC.</small></button>
+<button id="fromLockOn"><strong>Sonic 3 &amp; Knuckles · Lock-on…</strong><small>Combine both retail folders using the Knuckles driver.</small></button>
 <small>Opening a game folder replaces the current collection.</small>
 <button id="fromTemplate"><strong>Template</strong><small>Start with a demo, an empty sequence or a single FM tone.</small></button>
 </div>

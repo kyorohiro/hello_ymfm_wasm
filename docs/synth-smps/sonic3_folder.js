@@ -76,7 +76,50 @@ export async function sonic3Folder(files) {
     if(/\.s3k$/i.test(name)) entries.push([name,await read(name,32768)]);
   }
   const {songs,bankAt}=sonic3Music(driver,entries,knuckles);
+  return collection({knuckles,driver,shared,bank,drums,originals,songs,bankAt});
+}
+
+// The final Knuckles driver selects the cartridge using bank bit 6.
+// Keep its shared tables even for sequences addressed in the second cart.
+export function lockOnSources(sk,s3) {
+  if(!sk.knuckles || s3.knuckles) throw Error('Choose Sonic & Knuckles and Sonic 3 in the labelled fields.');
+  const songs=new Map(),drums=new Map();
+  for(let id=1;id<=0x33;id++) {
+    const page=sk.driver[0xb65+id-1],remote=!!(page&0x40);
+    const song=(remote?s3:sk).songs.get(id+128);
+    const ptr=0x1618+2*(id-1);
+    const address=sk.driver[ptr]+256*sk.driver[ptr+1];
+    // $2E is a second request for the same $18 header. Edit it once.
+    if(id===0x2e && songs.get(0x98)?.bankId===page && songs.get(0x98).base===address) continue;
+    // The standalone .s3k rip embeds the preceding shared span in $0D.
+    const base=remote && id===0x0d && address===0x9345 && song?.base===0x90cf?0x90cf:address;
+    if(!song || song.bankId+(remote?0x50:0)!==page ||
+        song.base!==base || song.base+song.bytes.length>65536)
+      throw Error('Missing or mismatched lock-on song $'+id.toString(16));
+    songs.set(id+128,{...song,knuckles:true,bankId:page});
+  }
+  for(let id=1;id<=0x44;id++) {
+    const page=sk.driver[0xd6+id],remote=!!(page&0x40);
+    const drum=(remote?s3:sk).drums.get(id);
+    if(!drum || (remote && s3.driver[0xdc+id]+0x40!==page))
+      throw Error('Missing or mismatched lock-on DAC $'+(id+128).toString(16));
+    drums.set(id,{...drum,file:(remote?'S3/':'SK/')+drum.file});
+  }
+  return {songs,drums};
+}
+
+export async function sonic3LockOn(knucklesFiles,sonic3Files) {
+  const sk=await sonic3Folder(knucklesFiles),s3=await sonic3Folder(sonic3Files);
+  const {songs,drums}=lockOnSources(sk,s3);
+  const originals=new Map();
+  for(const [prefix,folder] of [['SK/',sk],['S3/',s3]])
+    for(const [name,data] of folder.originals) originals.set(prefix+name,data);
+  return collection({...sk,songs,drums,originals,bankAt:bankReader(songs),lockOn:true});
+}
+
+function collection({knuckles,driver,shared,bank,drums,originals,songs,bankAt,lockOn=false}) {
   function clock(id,{ym,psg,request,onVoice}) {
+    if(lockOn && id===0xae) id=0x98;
     if(!songs.has(id)) throw Error('Missing S3K music ID '+id);
     return sonic3Clock(songs.get(id),{musicId:id,driver,bank,shared,songs,bankAt,onVoice},
       {ym,psg,request:value=>{
@@ -85,7 +128,7 @@ export async function sonic3Folder(files) {
         request(value,drum);
       }});
   }
-  return {knuckles,sounds:soundBank({knuckles,driver,shared,bank,drums}),originals,driver,shared,bank,songs,drums,bankAt,clock};
+  return {lockOn,knuckles,sounds:soundBank({knuckles,driver,shared,bank,drums}),originals,driver,shared,bank,songs,drums,bankAt,clock};
 }
 
 export function sonic3Music(driver,entries,knuckles=false) {
@@ -102,12 +145,15 @@ export function sonic3Music(driver,entries,knuckles=false) {
     songs.set(id+128,song);
   }
   if(!songs.size) throw Error('No retail .s3k files');
-  function bankAt(owner,address,len) {
+  return {songs,bankAt:bankReader(songs)};
+}
+
+function bankReader(songs) {
+  return function bankAt(owner,address,len) {
     const sources=[...songs.values()].filter(s=>s.bankId===owner.bankId &&
       s.base<=address && address+len<=s.base+s.bytes.length);
     if(sources.length!==1) throw Error('Missing or ambiguous S3K bank span');
     const source=sources[0],start=address-source.base;
     return source.bytes.subarray(start,start+len);
-  }
-  return {songs,bankAt};
+  };
 }

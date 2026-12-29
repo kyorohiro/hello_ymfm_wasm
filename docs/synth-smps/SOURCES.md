@@ -1732,7 +1732,7 @@ All 29 songs matched for up to 7,200 updates each, ending early on a
 restore request. Across 201,820 updates the ordered comparison covered
 1,365,326 YM writes, 727,879 PSG writes, 12,349 DAC requests and 1,488
 voice fetches, plus track PCs, waits and tempo state. Three handlers
-exceeded 59,659 cycles. The following test covers foreground DAC timing separately. ROM effects and lock-on playback remain unverified.
+exceeded 59,659 cycles. The following test covers foreground DAC timing separately. For later tests see [SFX](#knuckles-sfx-requests) and [lock-on](#sonic-3--knuckles-lock-on).
 
 All 262 track listings reassembled byte-for-byte. Adding a rest at FM1
 succeeded in 21 songs and hit the size guard in eight. All 29 produced
@@ -1837,3 +1837,45 @@ the fade at +324.
 
 These are interrupt-level comparisons with the Sonic 3 effect bank.
 They do not measure foreground DAC timing or establish standalone bank identity.
+
+### Sonic 3 & Knuckles lock-on
+
+2026-12-30. Local retail folders and pointer notes by Valley Bell and
+contributors in sonicretro/smps-rips at d7a49cb91932c99db013b880639f9d9eecb287a5
+([Sonic 3](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%203/Pointers.txt),
+[Knuckles](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20%26%20Knuckles/Pointers.txt)).
+Only the resolver and synthetic tests ship with the app. Supply both data sets locally.
+
+- Use the final Knuckles driver and shared tables. For $01–$33 read
+  bank bytes at $0B65 and little-endian addresses at $1618. Bit 6
+  selects Sonic 3 ($59–5B here, low nibble plus $50). Of 51 requests,
+  21 select Sonic 3 and 30 select Knuckles. $18 and $2E both point to
+  $1D:$CBB1. The editor exposes one copy. For $0D the standalone rip
+  starts at the inferred $90CF instead of $9345 to accommodate a shared
+  span of 630 bytes. This layout still needs independent verification.
+- For DAC index i = 1–68 read the Knuckles bank at $00D6+i. Check remote
+  banks against Sonic 3 at $00DC+i plus $40. $81–9B and $B2–B3 use SK,
+  $9C–B1 and $B4–C4 use S3. Prefix paths to isolate same-name sample edits.
+  The two local shared FM tables and modulation lists matched. PSG data
+  comes from the active Knuckles driver.
+- Build the [probe](#sonic--knuckles-retail) as above. Run from repository root.
+
+```sh
+node scripts/check_smps_sonic3_fm.mjs "$SMPS_KNUCKLES_FOLDER" /tmp/skfm all "$SMPS_SONIC3_FOLDER"
+node scripts/check_smps_sonic3_preview.mjs "$SMPS_KNUCKLES_FOLDER" "$SMPS_SONIC3_FOLDER"
+SMPS_KNUCKLES_FOLDER="$SMPS_KNUCKLES_FOLDER" SMPS_SONIC3_FOLDER="$SMPS_SONIC3_FOLDER" node scripts/check_smps_browser.mjs
+```
+
+The Z80 comparison passed for 353,020 updates across 50 unique headers
+(up to 7,200 each), 2,428,678 YM writes, 1,633,839 PSG writes, 3,157
+voice loads and 21,973 DAC requests. The probe overlays the current rip
+on its reconstructed bank and enters the header loader directly. Both
+sides use the same inferred mapping. This checks driver execution only.
+16 updates exceeded 59,659 cycles. Real cartridge selection, DAC stall
+timing and the lock-on SFX bank remain unverified.
+
+The 451 tracks passed editing checks. All 50 songs produced nonzero WASM
+output. The resizing probe succeeded for 33 songs and rejected 16 for
+capacity and one for overlap. Chromium and WebKit passed combined import,
+playback and restoring the selected song and source draft from ZIP v2.
+Standalone projects continue to use v1.

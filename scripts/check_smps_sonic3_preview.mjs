@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {sonic3Folder} from '../docs/synth-smps/sonic3_folder.js';
+import {sonic3Folder,sonic3LockOn} from '../docs/synth-smps/sonic3_folder.js';
 import {instructionView} from '../docs/synth-smps/instructions.js';
 import {sonic3Edit} from '../docs/synth-smps/sonic3_edit.js';
 import {localVoiceCount} from '../docs/synth-smps/sonic3_sounds.js';
@@ -17,10 +17,11 @@ import ymFactory from '../docs/generated/ym2612_wasm.js';
 import psgFactory from '../docs/generated/segapsg_wasm.js';
 
 const root=process.argv[2];
-const folder=await sonic3Folder(readdirSync(root,{recursive:true}).map(name=>[
+const files=root=>readdirSync(root,{recursive:true}).map(name=>[
   name.replaceAll('\\','/'),{arrayBuffer:()=>readFileSync(join(root,name))}
-]));
-assert.equal(folder.songs.size,folder.knuckles?29:50);
+]);
+const folder=process.argv[3]?await sonic3LockOn(files(root),files(process.argv[3])):await sonic3Folder(files(root));
+assert.equal(folder.songs.size,folder.lockOn?50:folder.knuckles?29:50);
 const wasm=id=>({wasmBinary:readFileSync(new URL('../docs/generated/'+id+'_wasm.wasm',import.meta.url))});
 const chip=await createYm2612(ymFactory,wasm('ym2612'));
 const psg=await SegaPSG.create({moduleFactory:psgFactory,moduleOptions:wasm('segapsg'),sampleRate:chip.sampleRate()});
@@ -85,7 +86,7 @@ try {
     if(peak>0) audible++;
   }
   console.log({tracks,audible,frames,dac,relocation});
-  assert.deepEqual(relocation,folder.knuckles?{ok:21,capacity:8,overlap:0}:{ok:32,capacity:16,overlap:2});
+  assert.deepEqual(relocation,folder.lockOn?{ok:33,capacity:16,overlap:1}:folder.knuckles?{ok:21,capacity:8,overlap:0}:{ok:32,capacity:16,overlap:2});
   assert.ok(dac>0);
   assert.equal(audible,folder.songs.size);
 } finally {

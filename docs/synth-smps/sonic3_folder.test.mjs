@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sonic3Drums,sonic3Folder,sonic3Music} from './sonic3_folder.js';
+import {lockOnSources,sonic3Drums,sonic3Folder,sonic3Music} from './sonic3_folder.js';
 
 test('DAC sections retain individual rates when using one file',()=>{
   const entry='Compr = DPCM\r\nFile = DAC\\DAC_81.bin\r\nRate = ';
@@ -50,4 +50,37 @@ test('Sonic & Knuckles keeps sparse drum IDs and separate retail bank addresses'
   assert.equal(item.knuckles,true);
   await assert.rejects(sonic3Folder([['Z80Drv_Final.bin',driver]]),/retail/);
   await assert.rejects(sonic3Folder([['Z80Drv_Final.bin',driver],['Z80Drv.bin',driver]]),/one retail/);
+});
+
+test('Lock-on resolves music and samples independently and shares the $18/$2E header',()=>{
+  const cart=knuckles=>({knuckles,driver:new Uint8Array(7168),songs:new Map(),drums:new Map()});
+  const sk=cart(true),s3=cart(false);
+  for(let id=1;id<=0x33;id++) {
+    const base=0x8000+16*(id===0x2e?0x18:id);
+    sk.driver[0xb65+id-1]=id===1?0x59:0x1d;
+    sk.driver.set([base&255,base>>8],0x1618+2*(id-1));
+    if(id!==0x2e) sk.songs.set(id+128,{bankId:0x1d,base,bytes:new Uint8Array(1)});
+    s3.songs.set(id+128,{bankId:9,base,bytes:new Uint8Array(1)});
+  }
+  for(let id=1;id<=68;id++) {
+    sk.driver[0xd6+id]=id===2?0x51:0x14;
+    s3.driver[0xdc+id]=0x11;
+    for(const cart of [sk,s3]) cart.drums.set(id,{file:'DAC/DAC_81.bin'});
+  }
+  const {songs,drums}=lockOnSources(sk,s3);
+  assert.equal(songs.size,50);
+  assert.ok(songs.has(0x98) && !songs.has(0xae));
+  assert.equal(songs.get(129).bytes,s3.songs.get(129).bytes);
+  assert.equal(songs.get(129).bankId,0x59);
+  assert.equal(s3.songs.get(129).bankId,9);
+  assert.equal(drums.get(1).file,'SK/DAC/DAC_81.bin');
+  assert.equal(drums.get(2).file,'S3/DAC/DAC_81.bin');
+  assert.throws(()=>lockOnSources(s3,sk),/labelled/);
+  s3.driver[0xde]++;
+  assert.throws(()=>lockOnSources(sk,s3),/DAC/);
+  sk.driver[0x1618]++;
+  assert.throws(()=>lockOnSources(sk,s3),/song/);
+  sk.driver[0x1618]--;
+  s3.songs.delete(129);
+  assert.throws(()=>lockOnSources(sk,s3),/song/);
 });

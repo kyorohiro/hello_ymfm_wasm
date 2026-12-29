@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {sonic3Manifest,sonic3Sources,saveSonic3,openSonic3} from './sonic3_zip.js';
-import {sonic3Folder} from './sonic3_folder.js';
+import {sonic3Folder,sonic3LockOn} from './sonic3_folder.js';
 import {showSfx} from './sonic3_sfx.js';
 import {sonic3Edit} from './sonic3_edit.js';
 import {mountSonic3} from './sonic3_view.js';
@@ -129,7 +129,7 @@ async function load() {
   renderOpcodes(sonic1);
   byId('download').textContent=sonic3?'Export S3K':sonic1?'Export SMP':'Export SM2';
   const knuckles=sonic3 && source.collection.knuckles;
-  const s3Title=knuckles?'Sonic & Knuckles':'Sonic 3';
+  const s3Title=source.collection?.lockOn?'Sonic 3 & Knuckles':knuckles?'Sonic & Knuckles':'Sonic 3';
   byId('s3RefTitle').textContent=s3Title+' · Z80 track editing';
   byId('s3EffectTitle').textContent=s3Title+' · SFX requests';
   byId('skNotice').hidden=!knuckles;
@@ -216,7 +216,36 @@ byId('folder').onclick = () => byId('directory').click();
 byId('openSonic1').onclick=()=>byId('s1Files').click();
 byId('openSonic1Folder').onclick=()=>byId('s1Folder').click();
 byId('openSonic3').onclick=()=>byId('s3Folder').click();
-const importButtons=['fromSonic3','openSonic3','fromSonic1','fromSonic','open','folder','openSonic1','openSonic1Folder'].map(byId);
+const lockOn=byId('lockOn'),lockSK=byId('lockSK'),lockS3=byId('lockS3'),combine=byId('combine');
+const folderFiles=files=>Array.from(files,f=>[f.webkitRelativePath.split('/').slice(1).join('/'),f]);
+byId('openLockOn').onclick=byId('fromLockOn').onclick=()=>{
+  templates.close();
+  lockSK.disabled=lockS3.disabled=false;
+  lockSK.value=lockS3.value='';
+  combine.disabled=true;
+  byId('lockStatus').textContent='';
+  lockOn.showModal();
+};
+lockSK.onchange=lockS3.onchange=()=>{combine.disabled=!lockSK.files.length || !lockS3.files.length;};
+let lockRequest;
+lockOn.onclose=()=>{lockRequest=null;lockSK.value=lockS3.value='';};
+combine.onclick=async()=>{
+  const request=lockRequest={};
+  combine.disabled=lockSK.disabled=lockS3.disabled=true;
+  byId('lockStatus').textContent='Reading both sound banks…';
+  try {
+    const collection=await sonic3LockOn(folderFiles(lockSK.files),folderFiles(lockS3.files));
+    if(lockRequest!==request || !lockOn.open) return;
+    pause();
+    replaceImports(sonic3Sources(collection));
+    lockOn.close();
+  } catch(error) {
+    if(lockRequest===request) byId('lockStatus').textContent=error.message;
+  } finally {
+    if(lockRequest===request) combine.disabled=lockSK.disabled=lockS3.disabled=false;
+  }
+};
+const importButtons=['openLockOn','fromLockOn','fromSonic3','openSonic3','fromSonic1','fromSonic','open','folder','openSonic1','openSonic1Folder'].map(byId);
 for(const id of ['s3Folder','directory','file','s1Folder','s1Files']) byId(id).onchange=importSongs;
 
 async function importSongs(e) {
@@ -230,7 +259,7 @@ async function importSongs(e) {
   try {
     if(e.target.id==='s3Folder') {
       status.textContent='Reading S3K folder…';
-      const collection=await sonic3Folder(files.map(f=>[f.webkitRelativePath.split('/').slice(1).join('/'),f]));
+      const collection=await sonic3Folder(folderFiles(files));
       status.textContent='';
       replaceImports(sonic3Sources(collection));
       return;

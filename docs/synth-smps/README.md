@@ -5,6 +5,14 @@ Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 
 ## Sonic 3 and Sonic & Knuckles · song editing
 
+For **Sonic 3 & Knuckles**, choose **☰ → New project → Sonic 3 & Knuckles · Lock-on…**.
+Select both retail folders described below, then **Open combined project**.
+Files marks the 50 editable sequences with S3 or SK. Requests $18 and $2E
+share one entry. DAC paths identify the cartridge supplying each sample.
+Saving a Project ZIP keeps the accepted original assets from both folders,
+including unused songs, along with your edits. Keep that archive private.
+See [lock-on tests and limitations](SOURCES.md#sonic-3--knuckles-lock-on).
+
 For **Sonic & Knuckles**, choose **☰ → New project → Sonic 3 / Sonic & Knuckles · Open SMPS folder…**.
 Select your local `Z80/Sonic & Knuckles` folder with `Z80Drv_Final.bin`, the
 numbered .s3k files, InsSet.17D8.bin, Modulat.lst, DAC.ini and DAC/.
@@ -15,7 +23,7 @@ For experimental effect previews, supply your own **Sonic 3** ROM in
 SFX. This pairs the Knuckles driver with the Sonic 3 bank. The 172
 available requests exclude $DC, which selects music in this driver.
 Choose **33 Staff Roll** from Files to play that song. The standalone
-Knuckles ROM bank and lock-on are unverified. See the [driver comparison](SOURCES.md#sonic--knuckles-retail).
+Knuckles SFX bank remains unverified. See the [driver comparison](SOURCES.md#sonic--knuckles-retail).
 
 For **Sonic 3**, choose **☰ → New project → Sonic 3 / Sonic & Knuckles · Open SMPS folder…** and select
 the retail folder containing the numbered .s3k files, Z80Drv.bin,

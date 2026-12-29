@@ -42,6 +42,40 @@ for (const engine of [chromium,webkit]) {
     await page.goto(bundle?'http://localhost/index.html':'http://localhost/synth-smps/index.html');
     page.setDefaultTimeout(6000);
     await page.waitForSelector('#editor');
+    if(process.env.SMPS_KNUCKLES_FOLDER && process.env.SMPS_SONIC3_FOLDER) {
+      await page.click('#newProject');
+      await page.click('#fromLockOn');
+      await page.setInputFiles('#lockS3',process.env.SMPS_SONIC3_FOLDER);
+      assert.ok(await page.isDisabled('#combine'));
+      await page.setInputFiles('#lockSK',process.env.SMPS_KNUCKLES_FOLDER);
+      await page.click('#combine');
+      await page.waitForSelector("#s3View");      assert.equal(await page.locator('#songs option').count(),51);
+      assert.equal(await page.locator('#files button[aria-current]:text("· S3")').count(),21);
+      await page.click('#play');
+      await page.waitForSelector('#play:text("Pause")');
+      await page.click('#restart');
+      await page.selectOption('#songs',{index:50});
+      await page.click('#s3Source');
+      const draft=(await page.inputValue('#s3SourceText'))+'\n; lock-on draft';
+      await page.fill('#s3SourceText',draft);
+      const saving=page.waitForEvent('download');
+      await page.click('#projectMenu summary');
+      await page.click('#saveProject');
+      const saved=await saving;
+      assert.equal(saved.suggestedFilename(),'Sonic 3 & Knuckles.smps.zip');
+      await page.reload();
+      await page.waitForSelector('#editor');
+      const before=await page.locator("#songs option").count();
+      await page.setInputFiles('#file',{name:saved.suggestedFilename(),mimeType:'application/zip',
+        buffer:await readFile(await saved.path())});
+      await page.waitForFunction(n=>document.querySelector("#songs").selectedIndex===n+49,before);
+      assert.equal(await page.inputValue('#s3SourceText'),draft);
+      assert.match(await page.textContent('#driverLabel'),/Sonic 3 & Knuckles/);
+      assert.deepEqual(errors,[]);
+      console.log(engine.name(),'Lock-on import, playback and ZIP passed');
+      await page.reload();
+      await page.waitForSelector('#editor');
+    }
     if(process.env.SMPS_KNUCKLES_FOLDER) {
       await page.setInputFiles('#s3Folder',process.env.SMPS_KNUCKLES_FOLDER);
       await page.waitForSelector('#s3View');
