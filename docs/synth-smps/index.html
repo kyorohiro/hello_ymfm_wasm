@@ -63,7 +63,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #jsRef a{color:#88ddc8}
 #jsLog{white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto;color:#ffc079;margin:0}
 #jsLog:empty{display:none}
-#s3Hex:not([hidden]),#editor,#jsSource{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/25px monospace;padding:10px;border:1px solid #576979;border-radius:6px}
+#s3SourceText,#s3Hex:not([hidden]),#editor,#jsSource{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/25px monospace;padding:10px;border:1px solid #576979;border-radius:6px}
 #content,#sequenceView:not([hidden]),#projectPanel:not([hidden]){display:flex;flex-direction:column}
 #sequenceView,#projectPanel{flex:1}
 #content>nav{position:sticky;top:0;z-index:2;background:#11171e;padding-bottom:5px;border-bottom:1px solid #435261}
@@ -296,10 +296,15 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 </section>
 <section id="s3View" hidden>
 <nav aria-label="Sonic 3 sequence tools">
-<button id="s3Follow">Disassembly</button><button id="s3Settings">Header</button><button id="s3Bytes">Hex</button>
+<button id="s3Follow">Disassembly</button><button id="s3Source">Source</button><button id="s3Settings">Header</button><button id="s3Bytes">Hex</button>
 </nav>
 <div class="line"><button id="s3Apply">Apply</button><button id="s3Discard">Discard</button><button id="s3Restore">Restore original</button><output id="s3Message" role="status"></output></div>
 <div id="s3Header" hidden><output data-timing></output><div data-headers></div></div>
+<div id="s3SourcePanel" hidden>
+<div class="line"><label>Track <select id="s3Track"></select></label>
+<small>Keep addresses and instruction sizes. Shared lines affect every listed track.</small></div>
+<textarea id="s3SourceText" aria-label="Sonic 3 track source" wrap="off" rows="18" spellcheck="false" maxlength="5000000"></textarea>
+</div>
 <textarea id="s3Hex" hidden wrap="off" rows="16" aria-label="Sonic 3 sequence bytes" spellcheck="false" maxlength="500000"></textarea>
 <div id="s3Listing">
 <small>DAC timing is approximate. Playback stops at a music restore request.</small>

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {sonic3Folder} from '../docs/synth-smps/sonic3_folder.js';
+import {instructionView} from '../docs/synth-smps/instructions.js';
 import {sonic3Edit} from '../docs/synth-smps/sonic3_edit.js';
 import {headerFields} from '../docs/synth-smps/header_editor.js';
 import {startClock} from '../docs/synth-smps/clock.js';
@@ -21,9 +22,14 @@ assert.equal(folder.songs.size,50);
 const wasm=id=>({wasmBinary:readFileSync(new URL('../docs/generated/'+id+'_wasm.wasm',import.meta.url))});
 const chip=await createYm2612(ymFactory,wasm('ym2612'));
 const psg=await SegaPSG.create({moduleFactory:psgFactory,moduleOptions:wasm('segapsg'),sampleRate:chip.sampleRate()});
-let audible=0,frames=0,dac=0;
+let tracks=0,audible=0,frames=0,dac=0;
 try {
   for(const [musicId,item] of folder.songs) {
+    for(const {label} of item.tracks) {
+      const view=instructionView(item,label,item.bytes.length);
+      assert.ok(Buffer.from(view.assemble(view.text)).equals(item.bytes));
+      tracks++;
+    }
     const edit=sonic3Edit(folder,musicId);
     const tempo=item.tempo^1;
     edit.text=headerFields(edit.parse(),edit.text).tempo.set(tempo);
@@ -45,7 +51,7 @@ try {
     assert.ok(Number.isFinite(peak));
     if(peak>0) audible++;
   }
-  console.log({audible,frames,dac});
+  console.log({tracks,audible,frames,dac});
   assert.ok(dac>0);
   assert.equal(audible,50);
 } finally {

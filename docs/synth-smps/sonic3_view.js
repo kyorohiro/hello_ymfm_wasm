@@ -13,7 +13,10 @@ export function mountSonic3(song,select,show,edit,mark,reset) {
   let last;
   const area=get('s3Hex'),header=get('s3Header'),message=get('s3Message');
   const apply=get('s3Apply'),discard=get('s3Discard'),restore=get('s3Restore');
-  const modes={s3Follow:get('s3Listing'),s3Settings:header,s3Bytes:area};
+  const track=get('s3Track'),text=get('s3SourceText');
+  track.replaceChildren(...song.tracks.map(t=>new Option(t.label,t.label)));
+  track.value=edit.source?.label??label;
+  const modes={s3Follow:get('s3Listing'),s3Source:get('s3SourcePanel'),s3Settings:header,s3Bytes:area};
   let mode;
   function refresh(error) {
     apply.disabled=discard.disabled=!edit.dirty;
@@ -28,9 +31,18 @@ export function mountSonic3(song,select,show,edit,mark,reset) {
     refresh();
   }
   function switchTo(id) {
-    if(id==='s3Settings') {
-      try { mountHeader(header,headerFields(edit.parse(),edit.text),change); }
-      catch(error) {refresh(error);return;}
+    try {
+      if(id==='s3Source') {
+        const source=edit.openTrack(track.value);
+        text.value=source.draft;
+        text.oninput=()=>{source.draft=text.value;refresh();};
+      }
+      if(id==='s3Settings' || id==='s3Bytes') edit.flushTrack();
+      if(id==='s3Settings') mountHeader(header,headerFields(edit.parse(),edit.text),change);
+    } catch(error) {
+      if(edit.source) track.value=edit.source.label;
+      refresh(error);
+      return;
     }
     mode=id;
     for(const [key,panel] of Object.entries(modes)) {
@@ -44,6 +56,7 @@ export function mountSonic3(song,select,show,edit,mark,reset) {
     switchTo(id);
     if(id==='s3Follow') {label??=song.tracks[0].label;last=null;show();}
   };
+  track.onchange=()=>switchTo('s3Source');
   area.oninput=()=>change(area.value);
   discard.onclick=()=>{edit.discard();switchTo(mode);};
   restore.onclick=()=>{
@@ -60,7 +73,7 @@ export function mountSonic3(song,select,show,edit,mark,reset) {
       switchTo(mode);
     } catch(error) { refresh(error); }
   };
-  switchTo(edit.dirty?'s3Bytes':'s3Follow');
+  switchTo(edit.source?'s3Source':edit.dirty?'s3Bytes':'s3Follow');
   function group(name,open=false) {
     const node=document.createElement('details'),title=document.createElement('summary');
     title.textContent=name+'/';
@@ -108,7 +121,7 @@ export function mountSonic3(song,select,show,edit,mark,reset) {
   nav.replaceChildren();
   for(const t of song.tracks) {
     if(t.label==='FM6' && song.tracks.some(p=>p.label==='PSG1')) continue;
-    button(nav,t.label,()=>{label=t.label;last=null;show();});
+    button(nav,t.label,()=>{label=t.label;if(!edit.source) track.value=label;last=null;show();});
   }
   return {update(clock) {
     if(!clock || mode!=='s3Follow' || get('s3View').hidden) return;

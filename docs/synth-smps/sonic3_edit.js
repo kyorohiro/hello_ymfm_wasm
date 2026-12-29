@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {instructionView} from './instructions.js';
 import {parseSonic3} from './sonic3.js';
 import {readHex,sequenceText} from './project.js';
 
@@ -8,8 +9,8 @@ export function sonic3Edit(folder,id) {
   const original=folder.songs.get(id);
   const initial=sequenceText(original.bytes,original.base);
   let applied=initial;
-  function parse() {
-    const bytes=readHex(edit.text);
+  function parse(text=edit.text) {
+    const bytes=readHex(text);
     if(bytes.length!==original.bytes.length)
       throw Error('Keep the original size of '+original.bytes.length+' bytes.');
     if(bytes.subarray(0,4).some((v,i)=>v!==original.bytes[i]))
@@ -19,13 +20,30 @@ export function sonic3Edit(folder,id) {
       throw Error('Keep track start addresses unchanged.');
     return {...next,path:original.path,bankId:original.bankId};
   }
-  const edit={text:initial,parse,
-    get dirty(){return edit.text!==applied;},
+  // A partially typed command must survive song switches. Only fold it
+  // back into the byte draft when another editor needs those bytes.
+  function trackText() {
+    const source=edit.source;
+    if(!source || source.draft===source.text) return edit.text;
+    return sequenceText(source.assemble(source.draft),original.base);
+  }
+  function flushTrack() {
+    edit.text=trackText();
+    edit.source=null;
+  }
+  const edit={text:initial,parse,source:null,flushTrack,
+    openTrack(label) {
+      if(edit.source?.label===label) return edit.source;
+      flushTrack();
+      return edit.source=instructionView(parse(),label,original.bytes.length);
+    },
+    get dirty(){return edit.text!==applied || edit.source?.draft!==edit.source?.text;},
     get changed(){return applied!==initial;},
-    discard(){edit.text=applied;},
-    restore(){edit.text=initial;},
+    discard(){edit.source=null;edit.text=applied;},
+    restore(){edit.source=null;edit.text=initial;},
     apply(){
-      const next=parse();
+      const candidate=trackText();
+      const next=parse(candidate);
       const previous=folder.songs.get(id);
       folder.songs.set(id,next);
       try {
@@ -37,7 +55,8 @@ export function sonic3Edit(folder,id) {
         folder.songs.set(id,previous);
         throw error;
       }
-      applied=edit.text;
+      edit.source=null;
+      applied=edit.text=candidate;
       return next;
     }
   };

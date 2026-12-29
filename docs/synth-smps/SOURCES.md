@@ -1371,3 +1371,22 @@ All 50 local songs accepted a change to the low tempo bit and restored
 byte-for-byte. Chromium and WebKit rejected a short draft, kept a tempo
 edit across song selection, exported bytes matching the edited hex,
 played the applied version and restored the original.
+
+### Sonic 3 track source
+
+The [track editor](instructions.js) uses the [Sonic 3 decoder](sonic3.js)
+and the [retail header survey](#sonic-3-retail-header-survey). Addresses
+are absolute. LOOP EXIT has a counter and a little-endian destination.
+RETURN ends a subroutine at $F9. LEVEL at $E4 continues execution.
+The mnemonic for a meta command includes its subcommand implicitly.
+A VOICE selector with bit 7 set takes an extra music ID.
+
+The [local preview check](../../scripts/check_smps_sonic3_preview.mjs)
+reassembled every track independently and compared the entire file.
+All 451 header entries in 50 local files matched, including shared code.
+This count includes header entries that can share a playback slot.
+The [browser check](../../scripts/check_smps_browser.mjs) exercised an
+invalid draft across song switches, a pitch change across track switches,
+a tempo change, binary export, playback and restoration in Chromium and
+WebKit. Exact conversion does not establish runtime support for every
+command. No automatic relocation is attempted.

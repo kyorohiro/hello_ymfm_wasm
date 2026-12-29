@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {decodeSonic3,sonic3Commands,sonic3Meta} from './sonic3.js';
 import {decode,flags,hex,noteName,pitchClasses} from './driver.js';
 
 const names=flags.map(([name])=>name.replaceAll(' ','_'));
@@ -12,11 +13,14 @@ export function reachable(song,track,limit) {
   while(pending.length) {
     const pc=pending.pop();
     if(rows.has(pc)) continue;
-    const row=decode(song,pc,track.label);
+    const s3=song.profile==='sonic3';
+    const row=(s3?decodeSonic3:decode)(song,pc,track.label);
+    if(s3 && row.op===0xfd) throw Error('RAW MODE at '+address(pc)+' requires Hex editing.');
     if(row.next>limit) throw Error('Instruction overlaps FM bank at '+address(pc));
     rows.set(pc,row);
     if(row.target!=null) pending.push(row.target);
-    if(![0xe3,0xe4,0xf2,0xf6].includes(row.op) && !(song.profile==='sonic1' && row.op===0xee)) pending.push(row.next);
+    const ends=s3?[0xe3,0xf2,0xf6,0xf9]:[0xe3,0xe4,0xf2,0xf6];
+    if(!ends.includes(row.op) && !(song.profile==='sonic1' && row.op===0xee)) pending.push(row.next);
   }
   return rows;
 }
@@ -59,7 +63,27 @@ export function branchBytes(song,index,target) {
   return [(delta>>8)&255,delta&255];
 }
 
+function encodeSonic3(command,args) {
+  const name=command.replaceAll('_',' ');
+  const meta=sonic3Meta.findIndex(([n])=>n===name);
+  const index=sonic3Commands.findIndex(([n])=>n===name);
+  if(meta<0 && (index<0 || index===31)) throw Error('Unknown Sonic 3 command '+command);
+  const op=meta>=0?255:224+index;
+  const bytes=meta>=0?[op,meta]:[op];
+  const branch=[0xeb,0xf6,0xf7,0xf8,0xfc].includes(op);
+  const target=branch?number(args.pop(),65535):null;
+  for(const arg of args) bytes.push(number(arg));
+  if(branch) bytes.push(target&255,target>>8);
+  let size=(meta>=0?sonic3Meta[meta]:sonic3Commands[index])[1];
+  if(op===0xef && bytes[1]>=128) size++;
+  if(meta===3) size+=bytes[4]??0;
+  if(bytes.length!==size) throw Error('Wrong operand count for '+command);
+  return bytes;
+}
+
 export function encode(command,args,label,song,pc) {
+  if(song?.profile==='sonic3' && !['NOTE','REST','DRUM','DURATION'].includes(command))
+    return encodeSonic3(command,args);
   if(song?.profile==='sonic1') {
     if(!args.length && command==='CLEAR_PUSH') return [0xed];
     if(!args.length && command==='STOP_SPECIAL_FM4') return [0xee];
@@ -103,7 +127,9 @@ export function instructionView(song,label,length) {
   const rows=[...selected.values()].sort((a,b)=>a.pc-b.pc);
   const text=rows.map(row=>{
     const shared=owners.get(row.pc).filter(t=>t!==label);
-    return address(row.pc)+'  '+formatInstruction(row)+(shared.length?'  ; shared with '+shared.join(', '):'');
+    // The meta mnemonic already identifies the subcommand byte.
+    const formatted=song.profile==='sonic3' && row.op===0xff?{...row,raw:row.raw.subarray(1)}:row;
+    return address(row.pc)+'  '+formatInstruction(formatted)+(shared.length?'  ; shared with '+shared.join(', '):'');
   }).join('\n');
   return {label,text,draft:text,assemble,linesByPC:new Map(rows.map((row,i)=>[row.pc,i+1]))};
 

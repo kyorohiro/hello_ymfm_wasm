@@ -10,7 +10,7 @@ export function parseSonic3(bytes,name='') {
   return {bytes,base,tracks,voice,tempo,divider,offset,global,profile:'sonic3'};
 }
 
-const commands=[
+export const sonic3Commands=[
   ['PAN',2],['DETUNE',2],['FADE REQUEST',2],['END MUTE',1],
   ['LEVEL',2],['LEVEL PAIR',3],['FM VOL',2],['HOLD',1],
   ['NOTE FILL',2],['REV',1],['DAC',2],['LOOP EXIT',4],
@@ -20,7 +20,7 @@ const commands=[
   ['CALL',3],['RETURN',1],['MOD OFF',1],['TRANSPOSE',2],
   ['CONTINUE SFX',3],['RAW MODE',2],['SPECIAL FM3',5],['META',2]
 ];
-const meta=[
+export const sonic3Meta=[
   ['TEMPO',3],['REQUEST',3],['PAUSE',3],['COPY',5],
   ['ALL DIV',3],['SSG EG',6],['FM ENV',4],['RESET REV',2]
 ];
@@ -30,11 +30,11 @@ export function decodeSonic3(song,pc,label,rawMode=false) {
   const psg=label.startsWith('PSG');
   let name,size;
   if(op===0xff) {
-    if(!meta[arg]) throw Error('Unknown Sonic 3 meta command at $'+hex(pc,4));
-    [name,size]=meta[arg];
+    if(!sonic3Meta[arg]) throw Error('Unknown Sonic 3 meta command at $'+hex(pc,4));
+    [name,size]=sonic3Meta[arg];
     if(arg===3) size+=b[p+4]??0;
   } else if(op>=0xe0) {
-    [name,size]=commands[op-0xe0];
+    [name,size]=sonic3Commands[op-0xe0];
     if(op===0xef && arg>=128) size++;
   } else if(rawMode) {
     name='RAW FREQUENCY'; size=3;

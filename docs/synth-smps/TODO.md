@@ -100,5 +100,6 @@
 - [x] Bind [retail folder assets](SOURCES.md#sonic-3-retail-folder-binding) to the combined clock and resolve DAC requests.
 - [x] Connect Sonic 3 to the Project picker, Files and transport with explicit experimental DAC timing and restore limits.
 - [x] Edit fixed-size S3K headers and hex drafts, apply, restore and export individual songs.
-- [ ] Add symbolic sequence editing with bank-aware relocation checks.
+- [x] Edit [fixed-address track source](SOURCES.md#sonic-3-track-source) and verify lossless conversion for all 451 track entries.
+- [ ] Allow changes to instruction sizes with bank-aware relocation checks.
 - [ ] Save and reopen multi-song drafts in Project ZIP.

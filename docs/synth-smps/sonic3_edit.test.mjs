@@ -50,3 +50,40 @@ test('S3K edits reject relocation and roll back failed clock probes',()=>{
     assert.equal(edit.text,text);
   }
 });
+
+import {instructionView} from './instructions.js';
+import {parseSonic3} from './sonic3.js';
+
+test('S3K text edits preserve absolute calls, external voices and meta commands',()=>{
+  const bytes=Uint8Array.of(0xd8,0x17,2,0,1,0,14,128,0,0,15,128,0,0,
+    0xf2,0xef,0x81,0x82,0xff,0,32,0xf8,25,128,0xf2,0x81,8,0xf9);
+  const song=parseSonic3(bytes,'probe.8000.s3k');
+  const view=instructionView(song,'FM1',bytes.length);
+  assert.match(view.text,/VOICE \$81, \$82/);
+  assert.match(view.text,/TEMPO \$20/);
+  assert.match(view.text,/CALL \$8019/);
+  assert.match(view.text,/RETURN/);
+  assert.deepEqual(view.assemble(view.text),bytes);
+  const edited=view.assemble(view.text.replace('NOTE C0, 8','NOTE C#0, 9'));
+  assert.deepEqual(edited.slice(25),Uint8Array.of(0x82,9,0xf9));
+  assert.throws(()=>view.assemble(view.text.replace('NOTE C0, 8','NOTE C0')),/Keep 2 bytes/);
+  assert.throws(()=>view.assemble(view.text.replace('CALL $8019','CALL $801A')),/boundary/);
+});
+
+test('S3K bad source preserves pending text and applied bytes until corrected',()=>{
+  const {folder,edit}=fixture();
+  const original=folder.songs.get(129);
+  const view=edit.openTrack('DAC');
+  view.draft=view.text.replace('REST 2','DRUM $81');
+  assert.throws(()=>edit.flushTrack(),/Keep 2 bytes/);
+  assert.equal(edit.openTrack('DAC'),view);
+  view.draft=view.text.replace('REST 2','REV');
+  assert.throws(()=>edit.apply(),/Keep 2 bytes/);
+  view.draft=view.text.replace('REST 2','DAC $01');
+  assert.throws(()=>edit.apply(),/Unsupported/);
+  assert.equal(folder.songs.get(129),original);
+  assert.equal(edit.source,view);
+  view.draft=view.text.replace('REST 2','REST 3');
+  assert.equal(edit.apply().bytes[11],3);
+  assert.ok(!edit.dirty);
+});
