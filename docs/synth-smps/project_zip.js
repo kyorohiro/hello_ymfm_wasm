@@ -30,13 +30,13 @@ export function exportProject(project) {
   const owner=game?.songs.find(s=>s.project.song.dac)?.project??project;
   const {song,samples}=owner;
   const manifest=game?{version:gameVersion,active:project.folder,
-    songs:game.songs.map(({name,project})=>({name,...describe(project)})),
-    overflow:song.psg?.overflow,priority:song.psg?.sfxPriority && Array.from(song.psg.sfxPriority)}
+    songs:game.songs.map(({name,project})=>({name,...describe(project)}))}
     :{version,...describe(project)};
   if(song.profile==='sonic1') {
     manifest.version=game?sonic1GameVersion:sonic1Version;
   }
-  Object.assign(manifest,{periods:song.psg?.periods,initialTL:song.initialTL && Array.from(song.initialTL),
+  Object.assign(manifest,{overflow:song.psg?.overflow,priority:song.psg?.sfxPriority && Array.from(song.psg.sfxPriority),
+    periods:song.psg?.periods,initialTL:song.initialTL && Array.from(song.initialTL),
     samples:samples ? [...samples.keys()] : []});
   const entries=[];
   let size=22;
@@ -97,9 +97,10 @@ export async function importProject(entries) {
      (initialTL!==undefined && !vector(initialTL,4,255)) ||
      !Array.isArray(samples) || samples.length>7 || new Set(samples).size!==samples.length ||
      samples.some(id=>!integer(id,0x87) || id<0x81)) throw Error('Invalid SMPS project metadata.');
-  if(game && (!Array.isArray(meta.songs) || !meta.songs.length || meta.songs.length>512 ||
+  if(game && (!Array.isArray(meta.songs) || !meta.songs.length || meta.songs.length>512)) throw Error('Invalid game metadata.');
+  if(
       (meta.overflow!==undefined && !vector(meta.overflow,10,65535)) ||
-      (meta.priority!==undefined && !vector(meta.priority,81,255)))) throw Error('Invalid game metadata.');
+      (meta.priority!==undefined && !vector(meta.priority,81,255))) throw Error('Invalid PSG metadata.');
   // Only the first eligible song consumes each shared bank from the ZIP.
   let sharedPSG,sharedDAC;
   const pool=new Map();
@@ -145,8 +146,8 @@ export async function importProject(entries) {
       }
       sharedPSG={periods,envelopes};
       if(sonic1) sharedPSG.sonic1=true;
-      if(game && meta.overflow) sharedPSG.overflow=meta.overflow;
-      if(game && meta.priority) sharedPSG.sfxPriority=Uint8Array.from(meta.priority);
+      if(meta.overflow) sharedPSG.overflow=meta.overflow;
+      if(meta.priority) sharedPSG.sfxPriority=Uint8Array.from(meta.priority);
     }
     const useDAC=samples.length && !song.tracks.some(t=>t.label==='FM6');
     if(useDAC && !sharedDAC) {

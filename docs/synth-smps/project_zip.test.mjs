@@ -141,3 +141,13 @@ test('folder projects keep song names and private FM banks with one shared drive
   apply(copy,'dac/81.hex','81 02');
   assert.equal(first.song.dac.get(129).delay,2);
 });
+
+test('single Sonic 2 ZIP preserves high PSG dividers and effect priorities',async()=>{
+  const p=fixture();
+  p.song.psg.overflow=Array.from({length:10},(_,i)=>65535-i);
+  p.song.psg.sfxPriority=Uint8Array.from({length:81},(_,i)=>80-i);
+  const copy=await importProject(await entries(p));
+  assert.deepEqual(copy.song.psg,p.song.psg);
+  p.song.psg.overflow.pop();
+  await assert.rejects(importProject(await entries(p)),/Invalid PSG/);
+});
