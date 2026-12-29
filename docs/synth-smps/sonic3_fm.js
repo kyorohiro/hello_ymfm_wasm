@@ -20,7 +20,7 @@ export function sonic3DAC(song,track,options,write,request) {
   return startTrack(song,track,options,write,false,request);
 }
 
-function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,onRequest,sfxControl,writeNoise},write,psg,request) {
+function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,onRequest,sfxControl,writeNoise,overridden},write,psg,request) {
   const validLabel=request || (psg?/^PSG[1-3]$/:/^FM[1-6]$/).test(track.label);
   if(song.profile!=='sonic3' || !validLabel || driver?.length!==7168)
     throw Error('Expected retail Sonic 3 track and driver');
@@ -112,6 +112,7 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
       if(value===null) return false;
     }
     if(psg) {
+      if(overridden?.()) return false;
       write(latch|(value&15));
       const packed=(value&240)|(value>>8);
       write(((packed>>4)|(packed<<4))&255);
@@ -165,6 +166,7 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
       if(!t.env?.state.held) frequency();
       return;
     }
+    const eventPc=t.pc; // END leaves the driver pointer at the start of this event.
     t.rest=false;
     if(!request) t.hold=false;
     for(let i=0;i<1024;i++) {
@@ -190,7 +192,16 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
           t.volume=Math.min(15,(t.volume+a)&255);
           continue;
         }
-        if(op===0xf2) {t.stopped=true; silence(); write(0xff); return;}
+        if(op===0xf2) {
+          t.stopped=true;
+          t.resumePc=eventPc;
+          t.key=false;
+          const send=writeNoise??write;
+          send(latch+31);
+          if(t.noise) send(255);
+          send(255);
+          return;
+        }
       }
       switch(op) {
         case 0xfc:
@@ -235,7 +246,7 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
         case 0xfa: t.modId&=127; t.enabled=false; break;
         case 0xfb: t.transpose=signed(t.transpose+a); break;
         case 0xff: if(sfxControl && a===7) {sfxControl.rev=0; break;} if(a===0) {onTempo?.(raw[2]); break;} throw Error('Unsupported meta '+a);
-        case 0xf2: t.stopped=true; if((!request && !song.sfx) || !t.hold) key(false); return;
+        case 0xf2: t.stopped=true; t.resumePc=eventPc; if((!request && !song.sfx) || !t.hold) key(false); return;
         default: throw Error('Unsupported track command '+op.toString(16));
       }
     }
@@ -250,5 +261,11 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
       if(t.voice) programVoice();
     }
   }
-  return {tick,state:t,restore};
+  function resumeFM() {
+    t.volume=(t.volume+64)&255;
+    t.voice=sonic3Voice(song,{instrument:t.voiceId??0},shared,songs,bankAt);
+    t.key=false;
+    programVoice();
+  }
+  return {tick,state:t,restore,resumeFM,levels};
 }

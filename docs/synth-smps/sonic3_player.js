@@ -31,18 +31,23 @@ export function startSonic3(song,ym,psg) {
   }});
   if(song.soloEffect) driver.trigger(song.soloEffect);
   const tracks=driver.tracks.filter(Boolean).map(t=>t.state);
-  const clock={song,tracks,effects:driver.effects,trigger:driver.trigger,dac,ticks:0,...driver.state};
+  const clock={song,tracks,effects:driver.effects,interrupt:driver.interrupt,trigger:driver.trigger,dac,ticks:0,...driver.state};
   function tick() {
     if(clock.ended) return;
     if(clock.accumulator+clock.tempo<256) clock.ticks++;
     driver.tick();
     Object.assign(clock,driver.state);
-    for(const t of tracks) if(t.last!==t.observed) {
+    const active=driver.active??driver;
+    clock.tempo=active.state.tempo;
+    clock.accumulator=active.state.accumulator;
+    if(active===driver) clock.tracks=tracks;
+    else if(clock.tracks===tracks) clock.tracks=active.tracks.filter(Boolean).map(t=>t.state);
+    for(const t of clock.tracks) if(t.last!==t.observed) {
       t.lastFrame=clock.frame;
       t.observed=t.last;
     }
     clock.restore=clock.command===255;
-    clock.ended=clock.restore || (!driver.pending.length && !clock.effects.size && tracks.every(t=>t.stopped) && (silent || !dac.active));
+    clock.ended=clock.restore || (!clock.oneUp && !driver.pending.length && !clock.effects.size && tracks.every(t=>t.stopped) && (silent || !dac.active));
   }
   const render=(chip,n,rate)=>renderDrum(dac,ym,chip,n,rate);
   return Object.assign(clock,{tick,render});

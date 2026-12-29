@@ -292,3 +292,32 @@ test('Sonic 3 preview sends timed DPCM through the YM and halts at a restore req
   clock.tick();
   assert.equal(clock.frame,2);
 });
+
+test('Sonic 3 interruption freezes BGM, rejects nested requests and fades for 128 updates',()=>{
+  const song=songWith([128,120,128,120,0xf2]);
+  const cue=songWith([128,1,0xe2,255,0xf2]);
+  const songs=new Map([[0xaa,cue]]);
+  song.tempo=0;
+  cue.tempo=5;
+  song.folder={clock:(_,hooks)=>sonic3Clock(song,{songs,driver:new Uint8Array(7168)},hooks)};
+  const clock=startClock(song);
+  clock.tick();
+  const bgm=clock.tracks;
+  assert.ok(clock.interrupt());
+  assert.equal(clock.interrupt(),false);
+  clock.tick();
+  assert.equal(clock.oneUp,true);
+  assert.notEqual(clock.tracks,bgm);
+  assert.equal(clock.trigger({id:0x33}),false);
+  clock.tick();
+  assert.equal(bgm[0].wait,120);
+  clock.tick();
+  assert.equal(clock.tracks,bgm);
+  assert.equal(bgm[0].wait,119);
+  assert.equal(clock.accumulator,15);
+  assert.equal(clock.fadeFrames,128);
+  assert.equal(clock.interrupt(),false);
+  for(let i=0;i<128;i++) clock.tick();
+  assert.equal(clock.fadeFrames,0);
+  assert.ok(clock.interrupt());
+});

@@ -154,7 +154,7 @@ export function mountSonic3(song,select,show,edit,mark,reset,options) {
     button(nav,t.label,()=>{label=t.label;if(!edit.source) track.value=label;last=null;show();});
   }
   return {openSound:key=>switchTo('s3Sounds',key),dispose:Object.assign(sounds.close,{stop:sounds.stop}),update(clock) {
-    if(!clock || mode!=='s3Follow' || get('s3View').hidden) return;
+    if(!clock || clock.oneUp || mode!=='s3Follow' || get('s3View').hidden) return;
     for(const b of nav.children) b.setAttribute('aria-pressed',String(b.textContent===label));
     if(!label) return;
     const t=clock.tracks.find(t=>t.label===label);

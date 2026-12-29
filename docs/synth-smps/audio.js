@@ -135,6 +135,7 @@ export function audition(song,volume,display,finish,drum=null,mix) {
     pump();
   }
   return {start,close,
+    interruptSonic3:()=>!clock?.ended && clock?.interrupt?.(),
     canTriggerSonic3:()=>!!clock?.trigger && !clock.ended,
     triggerSonic3:effect=>{
       if(!clock?.trigger || clock.ended) throw Error('Playback has ended.');

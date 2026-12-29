@@ -187,6 +187,13 @@ for (const engine of [chromium,webkit]) {
           await page.click('#effects');
           await page.click('#s3Requests button:text("Play $33")');
           await page.waitForSelector('#s3Playing:text("Triggered $33")');
+          await page.click('#s3OneUp');
+          await page.waitForSelector('#time:text("1UP")');
+          assert.ok(await page.isDisabled('#s3OneUp'));
+          await page.click('#s3Requests button:text("Play $33")');
+          await page.waitForSelector('#s3Playing:text("1UP ignores SFX")');
+          await page.waitForSelector('#time:text("BGM fade-in")');
+          await page.waitForSelector('#s3OneUp:enabled');
           await page.click('#project');
         }
         await page.click('#play');

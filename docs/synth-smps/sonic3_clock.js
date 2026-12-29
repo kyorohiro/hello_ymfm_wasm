@@ -13,6 +13,7 @@ export function sonic3HostAction(command,slot,id) {
 // separately, outside the interrupt handler.
 export function sonic3Clock(song,options,{ym,psg,request}) {
   const state={frame:0,tempo:song.tempo,accumulator:song.tempo};
+  let cue,queued;
   const config={...options,onRequest:value=>{state.command=value;},onTempo:value=>{state.tempo=value;}};
   const slots=new Map();
   for(const track of song.tracks) {
@@ -24,15 +25,24 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
   const tracks=Array.from({length:9},(_,i)=>{
     const t=slots.get(i);
     if(!t) return null;
-    if(i===0) return sonic3DAC(song,t,config,ym,request);
+    if(i===0) return sonic3DAC(song,t,config,(r,v,p)=>{if(!state.fadeFrames || r===0x27) ym(r,v,p);},id=>{if(!state.fadeFrames) request(id);});
     // Keep advancing the score while the effect owns this physical channel.
     if(i<=5) return sonic3FM(song,t,config,(r,v,p)=>{if(!effects.has(t.label)) ym(r,v,p);});
-    return sonic3PSG(song,t,{...config,writeNoise:psg},v=>{if(!effects.has(t.label)) psg(v);});
+    return sonic3PSG(song,t,{...config,overridden:()=>!!state.fadeFrames || effects.has(t.label),writeNoise:psg},v=>{if(!state.fadeFrames && !effects.has(t.label)) psg(v);});
   });
   const pending=[],control={rev:0,continuation:0,alternate:false};
   // Folder IDs have the high bit set. The loader stores a zero-based ID for 1UP.
   const initialCommand=options.musicId===0xaa?0x29:0;
+  function interrupt() {
+    if(cue || queued || state.fadeFrames || initialCommand || state.command===255) return false;
+    const jingle=options.songs?.get(0xaa);
+    if(!jingle) throw Error('Missing Sonic 3 1-Up');
+    queued=sonic3Clock(jingle,{...options,musicId:0xaa},{ym,psg,request});
+    queued.state.accumulator=0;
+    return true;
+  }
   function trigger(effect) {
+    if(cue || queued) return false;
     const action=sonic3HostAction(state.command??initialCommand,pending.length,effect.id);
     if(action==='drop') return false;
     if(pending.length>=8) throw Error('SFX preview queue is full.');
@@ -67,10 +77,51 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
       }
     }
   }
+  function advanceCue() {
+    cue.tick();
+    if(cue.state.command!==255 && cue.tracks.every(t=>!t || t.state.stopped))
+      throw Error('1UP ended without a music restore request. Check the edited sequence.');
+  }
   function tick() {
     if(state.command===255) throw Error("Restore requires previous music state");
     state.frame++;
     if(effects.size) updateEffects();
+    if(cue && cue.state.command!==255) {
+      advanceCue();
+      return;
+    }
+    if(cue) {
+      // The IM1 tempo update precedes restore. Only tempo, not phase, was saved.
+      state.accumulator=(cue.state.accumulator+cue.state.tempo)&255;
+      cue=null;
+      state.oneUp=false;
+      state.fadeFrames=128;
+      for(const t of tracks) if(t?.state.stopped) {
+        t.state.stopped=false;
+        t.state.pc=t.state.resumePc;
+      }
+      for(const t of tracks.slice(1,6)) t?.resumeFM();
+    } else {
+      const sum=state.accumulator+state.tempo;
+      state.accumulator=sum&255;
+      if(sum>255) for(const t of tracks) if(t) t.state.wait=(t.state.wait+1)&255;
+      if(state.fadeFrames && !(--state.fadeFrames%2)) {
+        for(const t of tracks.slice(1,6)) if(t) {
+          t.state.volume=(t.state.volume-1)&255;
+          t.levels();
+        }
+      }
+      if(queued) {
+        cue=queued;
+        queued=null;
+        effects.clear();
+        pending.length=0;
+        state.oneUp=true;
+        ym(0xb6,192,1);
+        advanceCue();
+        return;
+      }
+    }
     // Normal IM1 consumes three host latches after active SFX and before BGM.
     for(let i=0;i<3 && pending.length;i++) {
       const action=sonic3HostAction(state.command??initialCommand,i,pending[0].id);
@@ -80,14 +131,11 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
     }
     // The PSG loader reads the previous track via IX within this batch.
     control.lastPSG=undefined;
-    const sum=state.accumulator+state.tempo;
-    state.accumulator=sum&255;
-    if(sum>255) for(const t of tracks) if(t) t.state.wait=(t.state.wait+1)&255;
     for(const t of tracks) {
       if(!t || t.state.stopped) continue;
       t.tick();
       if(t===tracks[0] && t.state.stopped) break;
     }
   }
-  return {state,tracks,tick,effects,trigger,pending,dispatch:load};
+  return {state,tracks,tick,effects,trigger,pending,dispatch:load,interrupt,get active(){return cue??this;}};
 }

@@ -1646,5 +1646,26 @@ the JS decision. All 512 cases matched.
   backed-up tracks. The standalone player still ends at the restore
   request. It has no previous song to resume.
 
-These checks cover Z80 RAM after host writes. The UI submits SFX only.
+These checks cover Z80 RAM after host writes.
 They do not establish which commands the game normally sends during 1UP.
+
+### Sonic 3 music restore
+
+The same local SFX checker runs the retail driver (CRC32 60294dc3)
+through IM1 at $0038. The probe's --oneup mode writes a background
+request ($01–32 excluding $2A) at frame zero and $2A to $1C0A at
+frame 60, 120 or 180. Map the music window using $1C3E. Compare
+331 interrupts starting with the second request. All 49 × 3 cases
+matched for ordered YM port/register/value writes, PSG bytes, DAC
+requests ($1C30), tempo ($1C24), phase ($1C13) and fade count ($1C29).
+The foreground DAC loop and CPU cycle offsets are outside this check.
+
+The unedited cue runs for 196 updates. On the next interrupt the
+restored song uses its saved tempo but keeps the updated cue phase.
+Reprogram FM voices with 64 extra attenuation units and remove one
+every two updates. DAC requests and ordinary PSG output are suppressed
+during the fade. PSG mode and end writes can still reach the chip.
+Track END ($0D69) leaves the stored event pointer in place. Restoring
+even stopped slots matters because their byte waits can wrap or reach
+END again. This test compares observable writes, not every RAM byte.
+No other host commands were sent during these runs.

@@ -114,4 +114,5 @@
 - [x] Match [normal host SFX batches and FM4 voice changes during takeover](SOURCES.md#sonic-3-host-requests).
 - [x] Compare [successive interrupt batches and PSG noise changes during takeover](SOURCES.md#sonic-3-consecutive-requests-and-psg3-takeover).
 - [x] Verify [1UP and restore host scans](SOURCES.md#sonic-3-special-host-states) and suppress 1UP SFX.
-- [ ] Compare 1UP interruption of an active BGM, track backup, fade-in and dispatch after restore.
+- [x] Compare [1UP interruption, track backup and fade-in](SOURCES.md#sonic-3-music-restore) across 49 songs.
+- [ ] Compare SFX already active at interruption and requests arriving during and after the fade.

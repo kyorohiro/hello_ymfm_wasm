@@ -391,6 +391,11 @@ function stopPreview() {
   byId('previewEffect').textContent='Play SFX';
 }
 byId('s3Stop').onclick=stopPreview;
+byId('s3OneUp').onclick=()=>{
+  try {
+    if(player?.interruptSonic3()) byId('s3Playing').textContent='Triggered 1UP';
+  } catch(error) {byId('s3Playing').textContent=error.message;}
+};
 async function playSonic3Effect(effect) {
   const status=byId('s3Playing');
   if(player) {
@@ -512,6 +517,9 @@ function renderClock() {
   const oneUpButton=byId('playOneUp');
   oneUpButton.hidden=!oneUpSource();
   oneUpButton.disabled=!player || paused || busy || cueSession===player || (song?.profile==='sonic1' && !!clock?.oneUp);
+  const s3Button=byId('s3OneUp');
+  s3Button.hidden=song?.profile!=='sonic3' || song.musicId===0xaa || !song.folder.songs.has(0xaa);
+  s3Button.disabled=!player || paused || busy || !!(clock?.oneUp || clock?.fadeFrames || clock?.ended);
   effects.sync(!!player && !paused && !busy,clock?.ended?undefined:clock?.slots,clock?.oneUp,clock?.fadeFrames);
   byId('time').textContent = clock ? 'Frame '+clock.frame+' · Tick '+clock.ticks+
     ' · Tempo $'+hex(clock.tempo)+(song.profile==='sonic1'?' · Countdown $':' · Acc $')+hex(clock.accumulator)+

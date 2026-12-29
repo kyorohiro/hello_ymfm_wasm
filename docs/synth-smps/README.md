@@ -59,8 +59,14 @@ The ZIP includes the original sequences, driver and sound assets. Keep
 it private unless you have permission to redistribute its contents.
 
 This preview starts DAC samples at the requesting frame and omits
-interrupt delays. A music restore request ends playback. The main
+interrupt delays. A restore request ends standalone playback. The main
 Code and Keyboard tabs are unavailable for Sonic 3.
+
+To interrupt music, import the Sonic 3 folder including 1-Up ($AA).
+Start another song, then choose **SFX → Play 1UP**. No extra ROM is needed
+for this button. The monitor follows the jingle while the sequence cursor
+stays on the suspended song. After the restore request the song continues
+with a 128-frame fade-in. The button becomes available again after the fade.
 
 **SFX** lists the sound requests in a separately supplied retail Sonic 3
 ROM (unheadered 2 MiB image or single-file ZIP). The music folder alone

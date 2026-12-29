@@ -153,3 +153,33 @@ for(const command of [0x29,0xff]) {
 }
 assert.deepEqual(special,Buffer.from(retained));
 console.log('--special',special.length/3);
+
+function checkCue(id,at) {
+  const ref=execFileSync(probe,['--oneup',id,at],{input});
+  let fade,tempo,phase;
+  const out=[],expected=[];
+  const c=folder.clock(id+128,{ym:(r,v,p)=>out.push(p,r,v),psg:v=>out.push(2,0,v),request:id=>out.push(5,0,id)});
+  c.state.accumulator=0;
+  for(let i=0;i<ref.length;i+=3) {
+    const [p,r,v]=ref.subarray(i,i+3);
+    if(p===6) fade=v;
+    if(p===7) {phase=r;tempo=v;}
+    if(p<3 || p===5) expected.push(p,r,v);
+    if(p!==3) continue;
+    const n=c.state.frame;
+    if(n===at) assert.ok(c.interrupt());
+    c.tick();
+    if(n>=at) {
+      const label='music '+id+' frame '+n;
+      assert.deepEqual(out,expected,label+' writes');
+      assert.equal(c.active.state.tempo,tempo,label+' tempo');
+      assert.equal(c.active.state.accumulator,phase,label+' phase');
+      assert.equal(Math.ceil((c.state.fadeFrames??0)/2),fade,label+' fade');
+      assert.equal(!!c.state.oneUp,n<at+196,label+' cue');
+    }
+    expected.length=out.length=0;
+  }
+  assert.equal(c.state.frame,at+331);
+}
+for(let id=1;id<=50;id++) if(id!==42) for(const at of [60,120,180]) checkCue(id,at);
+console.log('--oneup 49 backgrounds × 3 offsets × 331 frames');
