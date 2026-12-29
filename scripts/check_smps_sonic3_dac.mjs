@@ -18,11 +18,14 @@ console.log('256 DAC rates matched, 8704 cycle-stamped writes');
 
 // Costs include interrupt entry and return for these two synthetic RAM
 // configurations only. No other tracks are active during this experiment.
-let checks=0;
+let checks=0,startup=0;
 const next={bytes:Uint8Array.of(0x21),rate:4};
 for(const rate of [4,1,20,0]) {
   const delay=13*(rate||256),low=557+2*delay;
   const points=new Set([353,364,376,377,low-86,low-85]);
+  for(let at=0;at<353;at++) {
+    if(at<182 || at>=200) points.add(at);
+  }
   for(const offset of [6,10,23,27,37,43,49,53,57,67,74,78])
     for(const d of [-1,0,1]) points.add(low+offset+d);
   const last=low+15*(271+2*delay);
@@ -35,7 +38,14 @@ for(const rate of [4,1,20,0]) {
     sonic3DACSample(probe,rate,(...row)=>got.push(row.join(' ')),
       {at,cost:request?3328:2427,next:request?next:null});
     assert.deepEqual(got,ref,JSON.stringify({rate,at,request}));
-    checks++;
+    if(at<353) startup++; else checks++;
   }
 }
+console.log(startup,'startup cases matched');
 console.log(checks,'interrupt and retrigger cases matched');
+for(let at=181;at<=200;at++) for(const request of [0,1]) {
+  const ref=execFileSync(helper,[4,at,request,'pointer'],{input,encoding:'utf8'});
+  const address=at===181 || at===200?'8000':at<189?'8200':'8100';
+  assert.ok(ref.endsWith('pointer '+address+'\n'),'startup pointer at '+at);
+}
+console.log('40 startup pointer probes matched');

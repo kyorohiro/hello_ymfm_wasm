@@ -9,7 +9,7 @@
 
 static uint8_t mem[65536];
 int main(int argc,char **argv) {
-    if((argc!=2 && argc!=4) || fread(mem,1,7168,stdin)!=7168 ||
+    if((argc!=2 && argc!=4 && argc!=5) || fread(mem,1,7168,stdin)!=7168 ||
         crc32(0,mem,7168)!=0x60294dc3u) return 1;
     int rate=atoi(argv[1]);
     if(rate<0 || rate>255) return 2;
@@ -17,8 +17,8 @@ int main(int argc,char **argv) {
     mem[0x8000]=0x00; mem[0x8001]=0x81;
     mem[0x8100]=rate; mem[0x8101]=16; mem[0x8104]=0x82;
     for(int i=0;i<16;i++) mem[0x8200+i]=16*i+(15-i);
-    int irq=argc==4?atoi(argv[2]):-1;
-    int request=argc==4?atoi(argv[3]):0;
+    int irq=argc>=4?atoi(argv[2]):-1;
+    int request=argc>=4?atoi(argv[3]):0;
     if(request) {
         mem[0x8002]=0x10; mem[0x8003]=0x81;
         mem[0x8110]=4; mem[0x8111]=1; mem[0x8114]=0x83;
@@ -44,6 +44,11 @@ int main(int argc,char **argv) {
         unsigned a=Z80_GET_ADDR(pins);
         if(pins&Z80_RD) {
             if((pins&Z80_M1) && a>=7168) return 3;
+            // Optional diagnostic: stop at the first bank read outside the synthetic track.
+            if(argc==5 && a>=32768 && a!=0x9000 && a!=0x9001) {
+                printf("pointer %04x\n",a);
+                return accepted!=1;
+            }
             uint8_t byte=mem[a];
             Z80_SET_DATA(pins,byte);
         } else if(pins&Z80_WR) {

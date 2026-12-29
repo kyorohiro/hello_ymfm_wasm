@@ -240,3 +240,30 @@ test('DAC interrupts keep absolute time across a replacement and a second delay'
   assert.throws(()=>sonic3DACSample(next.bytes,4,()=>{},
     [first,{at:1000,cost:2427}]),/separated/);
 });
+
+test('DAC startup reads the request before marking the latch busy',()=>{
+  const next={bytes:Uint8Array.of(0x21),rate:4};
+  function probe(at) {
+    const levels=[];
+    sonic3DACSample(Uint8Array.of(0x0f,0x1e),4,
+      (_,r,v)=>{if(r===42) levels.push(v);},{at,cost:3328,next});
+    return levels;
+  }
+  assert.deepEqual(probe(130),[130,131]);
+  for(const at of [131,141]) assert.deepEqual(probe(at),[128,64,65,33]);
+  for(const at of [142,181,200,352]) assert.deepEqual(probe(at),[128,64,130,131]);
+  for(const at of [182,188,189,199]) assert.throws(()=>probe(at),/pointer fetch/);
+});
+
+test('held interrupt during low nibble service delays the next byte',()=>{
+  function render(held) {
+    const times=[];
+    const events=[{at:520,cost:70000}];
+    if(held) events.push({at:60179,cost:2427,held:true});
+    sonic3DACSample(Uint8Array.of(0x0f,0x1e),4,
+      (time,reg)=>{if(reg===42) times.push(time);},events);
+    return times;
+  }
+  const control=render(false);
+  assert.deepEqual(render(true),control.map((t,i)=>i<2?t:t+2427));
+});

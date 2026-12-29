@@ -95,4 +95,5 @@
 - [x] Compare [DAC requests and uninterrupted sample timing](SOURCES.md#sonic-3-isolated-dac-requests-and-sample-timing) across 50 tracks and 256 rates.
 - [x] Match [1,108 isolated DAC interrupt and retrigger cases](SOURCES.md#sonic-3-dac-interrupts-and-retriggers).
 - [x] Compare [61 foreground DAC windows](SOURCES.md#sonic-3-foreground-dac-across-music-interrupts) across repeated music interrupts including all 16 long passes.
-- [ ] Check interrupt delivery during overruns and sample startup before enabling project import.
+- [x] Compare [DAC startup and held vs dropped interrupts](SOURCES.md#sonic-3-dac-startup-and-overrun-probes) in controlled probes.
+- [ ] Verify hardware INT pulse timing, other held phases and DAC pointer hazards at cycles 182–199 before enabling project import.

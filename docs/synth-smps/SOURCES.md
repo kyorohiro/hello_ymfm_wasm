@@ -1287,3 +1287,30 @@ also tests the [DAC model](sonic3_dac.js) against continuous CPU execution.
   It conservatively requires a gap of at least 1,024 cycles after the
   preceding assertion plus cost. This guard excludes closely spaced
   interrupts during replacement startup and is not a driver constant.
+
+### Sonic 3 DAC startup and overrun probes
+
+Rebuild both the [isolated DAC](#sonic-3-isolated-dac-requests-and-sample-timing)
+and [combined music](#sonic-3-combined-music-updates) helpers. The existing
+[DPCM checker](../../scripts/check_smps_sonic3_dac.mjs) and
+[combined checker](../../scripts/check_smps_sonic3_fm.mjs) include these tests.
+
+- Relative to the first poll fetch, INT assertions at 0–130 can replace
+  the initial ID. At 131–141 the replacement is lost between reading the
+  ID at $1088 and setting the busy bit at $108A. At 142–352 the next
+  request takes effect after one byte, except for the pointer hazard below.
+  335 assertion positions × two request states × rates 1, 4, 20 and 0
+  gave 2,680 exact write comparisons. This assumes the initial CPU
+  state of the isolated helper, including disabled interrupts.
+- In 40 additional rate-4 probes (181–200 with and without a request),
+  the first external read outside the synthetic track was $8000 at
+  181 and 200, $8200 at 182–188 and $8100 at 189–199. The model has
+  decoded sample bytes only and explicitly rejects these 18 positions.
+  The incorrect addresses depend on the probe mapping and CPU state.
+- Compare the same 16 long passes with first INT at 520, during the
+  low-nibble wait, then three edges spaced 59,659 cycles apart. Dropping
+  busy edges gave 13,296 foreground writes. Holding INT until acknowledged
+  gave 12,442. All times and values matched the respective reference
+  runs. Timing changed in every pair. The model accepts an explicit
+  held edge in this phase only. Neither fixture determines the console's
+  interrupt pulse width, or how often these phases occur on hardware.

@@ -8,6 +8,7 @@ import {sonic3FM,sonic3PSG,sonic3DAC} from '../docs/synth-smps/sonic3_fm.js';
 import {sonic3Clock} from '../docs/synth-smps/sonic3_clock.js';
 import {sonic3DACSample} from '../docs/synth-smps/sonic3_dac.js';
 const probe={bytes:Uint8Array.from({length:1024},(_,i)=>15*(i%16)+15),rate:4};
+let heldWindows=0,heldWrites=0,heldEdges=0,controlWrites=0,changed=0;
 let windows=0,skips=0,dacWrites=0,retriggers=0;
 const [root,helper,mode]=process.argv.slice(2);
 const all=mode==='all';
@@ -57,9 +58,8 @@ for(const [id,song] of songs) for(const track of all?[{label:"All"}]:song.tracks
         pos+=3;
       }
       const end=pos;
-      if(ref[pos]>=11) {
+      while(pos<ref.length && ref[pos]>=11) {
         const rows=[],edges=[];
-        checks.push({i,rows,edges});
         while(pos<ref.length && ref[pos]!==15) {
           if(ref[pos]===11) edges.push(Boolean(ref[pos+2]));
           else {
@@ -71,6 +71,7 @@ for(const [id,song] of songs) for(const track of all?[{label:"All"}]:song.tracks
           }
           pos+=3;
         }
+        checks.push({i,rows,edges,variant:ref[pos+1],accepted:ref[pos+2]});
         pos+=3;
       }
       assert.equal(ref[pos],6);
@@ -99,25 +100,40 @@ for(const [id,song] of songs) for(const track of all?[{label:"All"}]:song.tracks
       out.length=0;
     }
     assert.equal(pos,ref.length);
-    for(const {i,rows,edges} of checks) {
+    let control;
+    for(const {i,rows,edges,variant,accepted} of checks) {
+      const phase=variant?520:1000,hold=variant===2;
       let tick=i,busy=0;
       const irqs=[],got=[];
       assert.equal(edges.length,4);
       for(const [n,skip] of edges.entries()) {
-        const at=1000+n*59659;
+        const at=phase+n*59659;
         assert.equal(skip,at<busy);
-        if(skip) {skips++;continue;}
+        if(skip && !hold) {if(!variant) skips++;continue;}
+        if(skip) heldEdges++;
         const update=updates[tick++];
-        irqs.push({at,...update});
-        busy=at+update.cost;
-        if(update.next) retriggers++;
+        irqs.push({at,...update,held:skip});
+        busy=Math.max(at,busy)+update.cost;
+        if(!variant && update.next) retriggers++;
       }
+      assert.equal(irqs.length,accepted);
       sonic3DACSample(probe.bytes,probe.rate,(...row)=>{
-        if(row[0]<1000+4*59659) got.push(row);
+        if(row[0]<phase+4*59659) got.push(row);
       },irqs);
       const context='Foreground DAC ID '+(id-128)+' update '+i;
       assert.equal(got.length,rows.length,context);
       for(let k=0;k<rows.length;k++) assert.deepEqual(got[k],rows[k],context+' write '+k);
+      if(variant===1) {
+        control=rows;
+        controlWrites+=rows.length;
+        continue;
+      }
+      if(hold) {
+        if(control.length!==rows.length || rows.some((r,k)=>r[0]!==control[k][0])) changed++;
+        heldWindows++;
+        heldWrites+=rows.length;
+        continue;
+      }
       windows++;
       dacWrites+=rows.length;
     }
@@ -163,6 +179,8 @@ const totals={songs:songs.size,tracks,frames,writes,voices,cross};
 console.log({...totals,noise,requests,errors});
 assert.deepEqual(errors,{});
 if(all) {
+  assert.deepEqual({heldWindows,heldWrites,heldEdges,controlWrites,changed},
+    {heldWindows:16,heldWrites:12442,heldEdges:16,controlWrites:13296,changed:16});
   console.log({windows,skips,dacWrites,retriggers,maxCycles,overBudget,restores,ymCount,psgCount});
   assert.deepEqual({windows,skips,dacWrites,retriggers,overBudget},
     {windows:61,skips:16,dacWrites:54736,retriggers:48,overBudget:16});

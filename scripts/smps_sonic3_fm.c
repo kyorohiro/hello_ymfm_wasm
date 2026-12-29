@@ -17,7 +17,7 @@ static void record(unsigned type,unsigned a,unsigned b) {
 // Replay a snapshot on an uninterrupted CPU. Map synthetic DPCM while
 // polling and the original music bank while servicing IM1.
 static uint8_t snapshot[8192],probe[32768];
-static int window(void) {
+static int window(int start,int hold) {
     uint8_t ram[8192];
     memcpy(ram,snapshot,sizeof ram);
     ram[0x1c30]=1;
@@ -26,17 +26,18 @@ static int window(void) {
     cpu.sp=0x1ff0;
     cpu.im=1;
     uint64_t pins=z80_prefetch(&cpu,0x1072);
-    int handler=0,reg=0;
-    for(int cycle=0;cycle<1000+4*59659;cycle++) {
-        if(cycle>=1000 && (cycle-1000)%59659==0) {
-            // Controlled experiment: drop edges during an active handler.
-            record(11,(cycle-1000)/59659,handler);
-            if(!handler) pins|=Z80_INT;
+    int handler=0,reg=0,accepted=0;
+    for(int cycle=0;cycle<start+4*59659;cycle++) {
+        if(cycle>=start && (cycle-start)%59659==0) {
+            // Compare dropping a busy edge with holding INT through ACK.
+            record(11,(cycle-start)/59659,handler);
+            if(hold || !handler) pins|=Z80_INT;
         }
         pins=z80_tick(&cpu,pins);
         if((pins&Z80_IORQ) && (pins&Z80_M1)) {
             pins&=~Z80_INT;
             handler=1;
+            accepted++;
         }
         if(!(pins&Z80_MREQ)) continue;
         unsigned a=Z80_GET_ADDR(pins);
@@ -58,7 +59,7 @@ static int window(void) {
             }
         }
     }
-    record(15,0,0);
+    record(15,hold+(start==520?1:0),accepted);
     return 0;
 }
 int main(int argc,char **argv) {
@@ -106,7 +107,8 @@ int main(int argc,char **argv) {
                 if(pins&Z80_M1) {
                     if(a==RET) {
                         if(all && tick>=0) {
-                            if((tick==0 || cycle+13>59659) && window()) return 6;
+                            if((tick==0 || cycle+13>59659) && window(1000,0)) return 6;
+                            if(cycle+13>59659 && (window(520,0) || window(520,1))) return 6;
                             record(6,cycle,cycle>>8);
                             record(9,cycle>>16,mem[0x1c16]);
                         }
