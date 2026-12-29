@@ -13,6 +13,7 @@ static unsigned word(const uint8_t *p){return p[0]+256*p[1];}
 static void emit(int type,int reg,int value){
     putchar(type); putchar(reg); putchar(value);
 }
+static int knuckles,staff_probe;
 static int cue_frame,fx_frame,fx_id;
 static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int count){
     const int entering_one_up=!id && ram[0x1c16]==0 && ram[0x1c0a]==0x2a;
@@ -29,13 +30,17 @@ static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int 
         z80_init(&cpu);
         cpu.sp=0x1ff0; cpu.a=id;
         ram[cpu.sp+1]=0x70;
-        uint64_t pins=z80_prefetch(&cpu,load?0x699:0x38);
+        uint64_t pins=z80_prefetch(&cpu,load?(knuckles?0x6a9:0x699):0x38);
         for(int cycle=0;;cycle++){
             if(cycle>250000) return 6;
             pins=z80_tick(&cpu,pins);
             if(!(pins&Z80_MREQ)) continue;
             unsigned a=Z80_GET_ADDR(pins);
             if(pins&Z80_RD){
+                if(staff_probe && (pins&Z80_M1) && a==0x5db){
+                    emit(9,cpu.a,ram[cpu.sp+1]);
+                    return 0;
+                }
                 if(entering_one_up && (pins&Z80_M1) && a==0x5be)
                     return ram[0x1c16]==0x29?0:12;
                 // Stop after the host scan and before restoring an empty backup.
@@ -43,7 +48,7 @@ static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int 
                     if(a==0x4df) return 11;
                     if(a==0x187) return 0;
                 }
-                if((pins&Z80_M1) && a==(load?0x680:0x7000) && (!load || cpu.sp==0x1ff0)) break;
+                if((pins&Z80_M1) && a==(load?(knuckles?0x690:0x680):0x7000) && (!load || cpu.sp==0x1ff0)) break;
                 if((pins&Z80_M1) && a>=7168) return 7;
                 // IM1 switches between the SFX and music windows via $6000.
                 unsigned page=cue_frame?(bank&63):31;
@@ -84,8 +89,16 @@ static int frames(int id,int second,int delay){
 int main(int argc,char **argv){
     uint8_t *driver=rom+0xe6000;
     if(fread(rom,1,sizeof rom,stdin)!=sizeof rom ||
-       crc32(0,driver,7168)!=0x60294dc3u ||
        crc32(0,rom+0xf8000,32768)!=0x9afbfd54u) return 1;
+    unsigned hash=crc32(0,driver,7168);
+    knuckles=hash==0xa64b864du;
+    if(knuckles ? (argc<2 || !strcmp(argv[1],"--oneup") || !strcmp(argv[1],"--special")) : hash!=0x60294dc3u) return 1;
+    if(knuckles && argc==2 && !strcmp(argv[1],"--staff-roll")){
+        memcpy(ram,driver,7168);
+        ram[0x1c0a]=0xdc;
+        staff_probe=1;
+        return frames(0,0,0);
+    }
     if((argc==4 || argc==6) && !strcmp(argv[1],"--oneup")){
         int music=atoi(argv[2]);
         cue_frame=atoi(argv[3]);
@@ -120,6 +133,7 @@ int main(int argc,char **argv){
     if(argc==2 && !strcmp(argv[1],"--chain")){
         for(int mode=0;mode<3;mode++){
             for(int id=0x33;id<0xe0;id++){
+                if(knuckles && id==0xdc) continue; // music request
                 memset(ram,0,sizeof ram);
                 memcpy(ram,driver,7168);
                 const uint8_t batches[][3][3]={
@@ -156,6 +170,7 @@ int main(int argc,char **argv){
     if(argc==2 && !strcmp(argv[1],"--host")){
         for(int mode=0;mode<4;mode++){
             for(int id=0x33;id<0xe0;id++){
+                if(knuckles && id==0xdc) continue; // music request
                 memset(ram,0,sizeof ram);
                 memcpy(ram,driver,7168);
                 uint8_t requests[][3]={{0x33,id,0x35},{id,0,0x35},{0,0x36,id},{id,id,id}};

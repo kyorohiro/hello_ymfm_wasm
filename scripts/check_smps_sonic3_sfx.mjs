@@ -12,6 +12,11 @@ const folder=await sonic3Folder(readdirSync(root,{recursive:true}).map(name=>[
   name.replaceAll('\\','/'),{arrayBuffer:()=>readFileSync(join(root,name))}
 ]));
 const input=execFileSync('unzip',['-p',zip],{maxBuffer:2097152});
+if(folder.knuckles) {
+  console.log('Sonic & Knuckles Z80 with Sonic 3 SFX bank (local fixture only)');
+  assert.ok(input.subarray(0xe767e,0xe77d8).equals(folder.driver.subarray(0x167e,0x17d8)));
+  input.set(folder.driver,0xe6000);
+}
 const bank=input.subarray(0xf8000,0x100000);
 const headers=sfxHeaders(folder.driver.subarray(0x167e,0x17d8),bank);
 const raw=execFileSync(probe,['--frames'],{input,maxBuffer:16000000});
@@ -30,7 +35,7 @@ for(let i=0;i<raw.length;i+=3) {
 assert.equal(ok,173);
 const held=execFileSync(probe,['--held'],{input});
 const trace=[];
-const clock=sonic3Clock({profile:'sonic3',tracks:[{label:'FM4',volume:0}],tempo:0},folder,
+const clock=sonic3Clock({profile:'sonic3',knuckles:folder.knuckles,tracks:[{label:'FM4',volume:0}],tempo:0},folder,
   {ym:(r,v,p)=>trace.push(p,r,v)});
 Object.assign(clock.tracks[4].state,{wait:100,voice:folder.shared.subarray(0,25)});
 clock.dispatch(sonic3Effect(headers[0],bank,folder));
@@ -54,7 +59,7 @@ fx[0].alternate=fx[1];
 function compare(raw,first,second,noise=false) {
   const result=[];
   const tracks=noise?[{label:'PSG3',volume:0}]:[];
-  const c=sonic3Clock({profile:'sonic3',bytes:new Uint8Array(32),tracks,tempo:0},folder,
+  const c=sonic3Clock({profile:'sonic3',knuckles:folder.knuckles,bytes:new Uint8Array(32),tracks,tempo:0},folder,
     {ym:(r,v,p)=>result.push(p,r,v),psg:v=>result.push(2,0,v)});
   if(noise) Object.assign(c.tracks[8].state,{wait:200,noise:0xe5});
   const slots=['FM3','FM4','FM5',null,'PSG1','PSG2','PSG3'];
@@ -108,7 +113,7 @@ function checkHost(mode,total) {
     const result=[];
     const noise=mode==='--noise-change';
     const modes=[0,0xe0,0xe1,0xe2,0xe3,0xe4,0xe5,0xe6,0xe7];
-    const song={profile:'sonic3',tracks:change||noise?[{label:noise?'PSG3':'FM4',pc:32768,volume:0,transpose:0}]:[],
+    const song={profile:'sonic3',knuckles:folder.knuckles,tracks:change||noise?[{label:noise?'PSG3':'FM4',pc:32768,volume:0,transpose:0}]:[],
       tempo:0,divider:1,global:true,voice:0x17d8,bytes:Uint8Array.of(noise?0xf3:0xef,noise?modes[b%9]:b,0x81,100,0xf2),offset:pc=>pc-32768};
     const c=sonic3Clock(song,folder,{ym:(r,v,p)=>result.push(p,r,v),psg:v=>result.push(2,0,v)});
     if(change) Object.assign(c.tracks[4].state,{wait:a,voice:folder.shared.subarray(0,25)});
@@ -136,10 +141,17 @@ function checkHost(mode,total) {
   console.log(mode,count);
 }
 checkHost('--change',140);
-checkHost('--host',692);
+const requests=folder.knuckles?172:173;
+checkHost('--host',requests*4);
 checkHost('--noise-change',22*9*9);
-checkHost('--chain',519);
+checkHost('--chain',requests*3);
 
+if(folder.knuckles) {
+  const music=execFileSync(probe,['--staff-roll'],{input});
+  assert.deepEqual([...music.subarray(-3)],[9,0x32,0x32]);
+  console.log('Host $DC enters the music loader with index $32');
+  process.exit(0);
+}
 const special=execFileSync(probe,['--special'],{input});
 const retained=[];
 for(const command of [0x29,0xff]) {

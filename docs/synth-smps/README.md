@@ -10,9 +10,12 @@ Select your local `Z80/Sonic & Knuckles` folder with `Z80Drv_Final.bin`, the
 numbered .s3k files, InsSet.17D8.bin, Modulat.lst, DAC.ini and DAC/.
 The standalone game opens directly as an editable collection. Nested
 prototypes are ignored. Use the track and sound editors below, then save
-the Project ZIP to keep the collection together. The SFX tab supports
-the 1UP interruption only. Lock-on and ROM effects are outside this
-preview. See the [driver comparison](SOURCES.md#sonic--knuckles-retail).
+the Project ZIP to keep the collection together. Use **SFX → Play 1UP** during playback.
+For experimental effect previews, supply your own **Sonic 3** ROM in
+SFX. This pairs the Knuckles driver with the Sonic 3 bank. The 172
+available requests exclude $DC, which selects music in this driver.
+Choose **33 Staff Roll** from Files to play that song. The standalone
+Knuckles ROM bank and lock-on are unverified. See the [driver comparison](SOURCES.md#sonic--knuckles-retail).
 
 For **Sonic 3**, choose **☰ → New project → Sonic 3 / Sonic & Knuckles · Open SMPS folder…** and select
 the retail folder containing the numbered .s3k files, Z80Drv.bin,

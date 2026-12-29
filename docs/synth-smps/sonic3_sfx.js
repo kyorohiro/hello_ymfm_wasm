@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {isStaffRollRequest} from './sonic3_clock.js';
 import {sonic3Effect} from './sonic3_effect.js';
 import {crc32} from '../vgm_analyzer/stored_zip.js';
 import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
@@ -29,7 +30,11 @@ export function sfxHeaders(pointers,bytes) {
   });
 }
 
-export async function inspectSfx(file) {
+export function sfxRequests(rows,knuckles) {
+  return rows.filter(r=>!isStaffRollRequest(r.id,knuckles));
+}
+
+export async function inspectSfx(file,folder) {
   if(file.size>16*1024*1024) throw Error('Select a ROM or ZIP up to 16 MiB.');
   let rom=new Uint8Array(await file.arrayBuffer());
   if(/\.zip$/i.test(file.name)) {
@@ -40,7 +45,10 @@ export async function inspectSfx(file) {
   const driver=rom.subarray(0xe6000,0xe7c00),bank=rom.subarray(0xf8000,0x100000);
   if(rom.length!==0x200000 || crc32(driver)!==0x60294dc3 || crc32(bank)!==0x9afbfd54)
     throw Error('Expected the Sonic 3 retail driver and SFX bank in a 2 MiB unheadered image.');
-  return {rows:sfxHeaders(driver.subarray(0x167e,0x17d8),bank),bank:bank.slice()};
+  const pointers=driver.subarray(0x167e,0x17d8);
+  if(folder?.knuckles && !pointers.every((v,i)=>v===folder.driver[0x167e+i]))
+    throw Error('The loaded driver uses a different SFX pointer table.');
+  return {rows:sfxRequests(sfxHeaders(pointers,bank),folder?.knuckles),bank:bank.slice()};
 }
 
 const lists=new WeakMap();
@@ -81,7 +89,7 @@ export function showSfx(folder,play) {
     input.disabled=true;
     status.textContent='Reading SFX headers…';
     try {
-      const data=await inspectSfx(file);
+      const data=await inspectSfx(file,folder);
       if(input.onchange!==load) return;
       lists.set(folder,data);
       draw(data);

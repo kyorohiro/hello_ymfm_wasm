@@ -131,9 +131,8 @@ async function load() {
   const knuckles=sonic3 && source.collection.knuckles;
   const s3Title=knuckles?'Sonic & Knuckles':'Sonic 3';
   byId('s3RefTitle').textContent=s3Title+' · Z80 track editing';
-  byId('s3EffectTitle').textContent=s3Title+' · '+(knuckles?'1UP':'SFX requests');
+  byId('s3EffectTitle').textContent=s3Title+' · SFX requests';
   byId('skNotice').hidden=!knuckles;
-  byId('s3RomPanel').hidden=knuckles;
   byId('driverLabel').textContent=sonic3?'SMPS Z80 · '+s3Title+' · Preview':sonic1?'SMPS 68000 · Sonic 1 · Experimental':'SMPS Z80 Sequencer · Sonic 2 · Experimental';
   const value = address.value.trim();
   status.textContent = '';
@@ -640,7 +639,7 @@ const views={project:'sequenceView',effects:'effectPanel',chip:'chipPanel',monit
 function showView(id) {
   const sonic3=clock && song?.profile==='sonic3';
   byId('s3Effects').hidden=id!=='effects'||!sonic3;
-  if(sonic3 && !song.folder.knuckles && id==='effects') showSfx(song.folder,playSonic3Effect);
+  if(sonic3 && id==='effects') showSfx(song.folder,playSonic3Effect);
   byId('s3View').hidden=id!=='project'||!sonic3;
   byId('documentPanel').hidden=id!=='document';
   if(id!=='keyboard' && id!=='chip') keyboard.stop();

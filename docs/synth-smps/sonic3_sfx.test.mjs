@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {sfxHeaders,inspectSfx} from './sonic3_sfx.js';
+import {sfxHeaders,inspectSfx,sfxRequests} from './sonic3_sfx.js';
 
 test('SFX requests retain aliases and parallel FM and PSG tracks',()=>{
   const pointers=new Uint8Array(346),bank=new Uint8Array(32768);
   for(let i=1;i<pointers.length;i+=2) pointers[i]=128;
   bank.set([32,128,1,2,128,2,16,128,254,3,128,192,17,128,0,1,242,242]);
   const rows=sfxHeaders(pointers,bank);
+  const requests=sfxRequests(rows,true);
+  assert.equal(requests.length,172);
+  assert.equal(requests.some(r=>r.id===0xdc),false);
+  assert.equal(requests.at(-3).id,0xdd);
+  assert.ok(sfxRequests(rows,false).some(r=>r.id===0xdc));
   bank.fill(0);
   assert.equal(rows.length,173);
   assert.equal(rows[0].id,0x33);
@@ -195,4 +200,13 @@ test('the restore boundary preserves host requests without running an empty back
   c.trigger({id:0x33});
   assert.throws(()=>c.tick(),/previous music/);
   assert.equal(c.pending.length,1);
+});
+
+test('Knuckles reserves $DC for music in the host queue only',()=>{
+  for(const knuckles of [true,false]) {
+    const clock=sonic3Clock({tracks:[],tempo:0},{knuckles},{});
+    if(knuckles) assert.throws(()=>clock.trigger({id:0xdc}),/Staff Roll/);
+    else assert.ok(clock.trigger({id:0xdc}));
+    assert.equal(clock.pending.length,knuckles?0:1);
+  }
 });

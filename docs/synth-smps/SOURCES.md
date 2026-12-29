@@ -1778,3 +1778,33 @@ Repeating the three overruns with the first edge at cycle 520 produced
 acknowledged. Both matched the corresponding model. All three windows
 changed. This does not determine the console's interrupt policy.
 [Browser playback](sonic3_player.js) still uses uninterrupted sample timing.
+
+### Knuckles SFX requests
+
+The [Knuckles pointer notes](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20%26%20Knuckles/Pointers.txt)
+and [Sonic 3 notes](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%203/Pointers.txt)
+identify the driver layouts. The 346 bytes at Z80 $167E–$17D7 match
+exactly between the local retail drivers. The standalone Knuckles
+effect data has not been compared. Matching pointers alone cannot establish
+that the two games use identical sounds.
+
+The [local comparison](../../scripts/check_smps_sonic3_sfx.mjs) substitutes
+the Knuckles driver (CRC32 A64B864D) at $E6000 in memory and keeps the
+user's Sonic 3 bank at $F8000–$FFFFF (CRC32 9AFBFD54). No ROM is saved.
+Build the [probe](../../scripts/smps_sonic3_sfx.c) with z80.h and run
+
+```sh
+cc -O2 -I/tmp scripts/smps_sonic3_sfx.c -lz -o /tmp/skfx
+node scripts/check_smps_sonic3_sfx.mjs "$SMPS_KNUCKLES_FOLDER" "$SMPS_SONIC3_ROM" /tmp/skfx
+```
+
+Use a single-image ZIP for the second argument. Direct loading at $06A9
+matched 36,466 FM/PSG writes for 173 entries, plus 5,190 ordered pair
+cases. FM4 restoration, 140 voice changes and 1,782 PSG noise cases passed.
+
+The host scan at $04E2 routes $DC through $0552 to the music loader
+at $05DB. The probe observed $32 in A and on the stack, the zero-based
+index for song 33 Staff Roll. The SFX list and host queue therefore
+exclude $DC for Knuckles. The other 172 IDs passed 688 host batches
+and 516 chained cases. Sonic 3 retains all 173. The Sonic 3 special-state
+and 1UP probes use version-specific addresses and were run only on Sonic 3.

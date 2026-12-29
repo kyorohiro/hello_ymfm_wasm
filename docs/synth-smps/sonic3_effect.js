@@ -3,7 +3,7 @@ import {sonic3FM,sonic3PSG} from './sonic3_fm.js';
 
 // Build fresh track state for each request. Retain only the validated SFX bank.
 export function sonic3Effect(header,bytes,folder) {
-  const song={profile:'sonic3',sfx:true,divider:header.divider,bytes,voice:header.voice,
+  const song={profile:'sonic3',sfx:true,knuckles:folder.knuckles,divider:header.divider,bytes,voice:header.voice,
     offset(pc){
       if(!(pc>=32768 && pc<=65535)) throw Error('SFX address outside bank');
       return pc-32768;

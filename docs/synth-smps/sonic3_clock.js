@@ -9,6 +9,11 @@ export function sonic3HostAction(command,slot,id) {
   return 'dispatch';
 }
 
+// Knuckles routes host request $DC to music before the SFX lookup.
+export function isStaffRollRequest(id,knuckles) {
+  return !!knuckles && id===0xdc;
+}
+
 // One music update per interrupt. The foreground DAC loop consumes requests
 // separately, outside the interrupt handler.
 export function sonic3Clock(song,options,{ym,psg,request}) {
@@ -44,6 +49,7 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
     return true;
   }
   function trigger(effect) {
+    if(isStaffRollRequest(effect.id,options.knuckles)) throw Error('$DC selects Staff Roll. Choose song 33 in Files.');
     if(queued || (cue && cue.state.command!==255)) return false;
     const action=sonic3HostAction(state.command??initialCommand,pending.length,effect.id);
     if(action==='drop') return false;

@@ -53,10 +53,23 @@ for (const engine of [chromium,webkit]) {
       await page.waitForSelector('#play:text("Pause")');
       await page.click('#effects');
       await page.waitForSelector('#skNotice');
-      assert.ok(await page.isHidden('#s3Rom'));
+      assert.ok(await page.isVisible('#s3Rom'));
       await page.click('#s3OneUp');
       await page.waitForSelector('#s3Playing:text("Triggered 1UP")');
       await page.click('#restart');
+      if(process.env.SMPS_SONIC3_ROM) {
+        await page.setInputFiles('#s3Rom',process.env.SMPS_SONIC3_ROM);
+        await page.waitForSelector('#s3Requests tr');
+        assert.equal(await page.locator('#s3Requests tr').count(),172);
+        assert.equal(await page.locator('#s3Requests button:text("Play $DC")').count(),0);
+        await page.click('#s3Requests button:text("Play $33")');
+        await page.waitForSelector('#s3Playing:text("Finished SFX")');
+        await page.click('#play');
+        await page.waitForSelector('#play:text("Pause")');
+        await page.click('#s3Requests button:text("Play $36")');
+        await page.waitForSelector('#s3Playing:text("Triggered $36")');
+        await page.click('#restart');
+      }
       const saving=page.waitForEvent('download');
       await page.click('#projectMenu summary');
       await page.click('#saveProject');
