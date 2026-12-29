@@ -1167,3 +1167,37 @@ user's driver. No extracted table is shipped.
   [Synthetic tests](sonic3.test.mjs) distinguish hold, mute and noise routing.
 - Isolated calls omit cross-track conflicts, hardware mixing and real
   scheduling. These results do not establish full-song playback support.
+
+### Sonic 3 isolated DAC requests and sample timing
+
+Use the [pinned Z80 header and retail folder](#sonic-3-isolated-fm-updates).
+[Pointer notes](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%203/Pointers.txt)
+identify the drum pointer table at $8000. No extracted samples are required.
+
+```sh
+cc -O2 -I/tmp scripts/smps_sonic3_fm.c -lz -o /tmp/s3fm
+node scripts/check_smps_sonic3_fm.mjs "$SONIC3_FOLDER" /tmp/s3fm dac
+cc -O2 -I/tmp scripts/smps_sonic3_dac.c -lz -o /tmp/s3dac
+node scripts/check_smps_sonic3_dac.mjs "$SONIC3_FOLDER" /tmp/s3dac
+```
+
+- [Track comparison](../../scripts/check_smps_sonic3_fm.mjs) enters
+  $0B7A with IX at $1C40. Across 50 DAC tracks (stop or 7,200 calls),
+  312,265 updates matched on PC or stop, 50,489 YM writes and 25,074
+  ordered requests to $1C30. Duration alone repeats the last drum.
+  REST skips the request. The usual hit keys off FM6 and clears $27
+  before sending the low seven bits of the drum byte.
+- [Sample harness](../../scripts/smps_sonic3_dac.c) starts at $1072
+  with request 1 pending and synthetic pointers to 16 bytes. High
+  nibbles ascend and low nibbles descend to exercise every delta in
+  both positions. With initial level 128, nibble $8 adds $80 modulo
+  256. [All 256 rates](../../scripts/check_smps_sonic3_dac.mjs) matched
+  [the JS model](sonic3_dac.js) for all 8,704 register, value and
+  cycle triples including DAC enable and disable.
+- Count from the poll fetch as cycle zero. Let n be the unsigned
+  delay byte, with zero meaning 256. Enable at 91, first high nibble
+  at 460 + 13n, low after 97 + 13n, next high after 174 + 13n.
+  Disable 161 cycles after the last low nibble. These intervals
+  exclude interrupts, bus stalls, bank switching and overlapping
+  requests. The two harnesses do not measure latency between a
+  sequence tick and the actual poll.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Isolated FM and PSG track ticks, before tempo scheduling and SFX ownership.
+// Isolated FM, PSG and DAC track ticks, before tempo scheduling and SFX ownership.
 import {decodeSonic3,sonic3Envelope,sonic3Voice} from './sonic3.js';
 import {restartMod} from './modulation.js';
 
@@ -15,13 +15,19 @@ export function sonic3PSG(song,track,options,write) {
   return startTrack(song,track,options,write,true);
 }
 
-function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice},write,psg) {
-  if(song.profile!=='sonic3' || !(psg?/^PSG[1-3]$/:/^FM[1-6]$/).test(track.label) || driver?.length!==7168)
+export function sonic3DAC(song,track,options,write,request) {
+  if(track.label!=='DAC' || typeof request!=='function') throw Error('Expected DAC track and request callback');
+  return startTrack(song,track,options,write,false,request);
+}
+
+function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice},write,psg,request) {
+  const validLabel=request || (psg?/^PSG[1-3]$/:/^FM[1-6]$/).test(track.label);
+  if(song.profile!=='sonic3' || !validLabel || driver?.length!==7168)
     throw Error('Expected retail Sonic 3 track and driver');
-  const ch=Number(track.label.slice(-1))-1,port=Number(ch>=3),channel=ch%3;
+  const ch=request?5:Number(track.label.slice(-1))-1,port=Number(ch>=3),channel=ch%3;
   const t={...track,wait:1,divider:song.divider,pan:192,gate:0,fill:0,
     stack:[],loops:new Map(),pitch:0,detune:0,hold:false,rest:false,stopped:false,
-    noise:0,cursor:0,modId:psg?song.bytes[10+4*song.bytes[2]+6*ch]:0,enabled:false,bend:0,delay:0,speed:0,delta:0,steps:0};
+    drum:0,noise:0,cursor:0,modId:psg?song.bytes[10+4*song.bytes[2]+6*ch]:0,enabled:false,bend:0,delay:0,speed:0,delta:0,steps:0};
   const latch=128+32*ch;
   function silence() {
     t.rest=true;
@@ -105,8 +111,19 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice},write,p
     return true;
   }
   function event(row) {
-    if(!psg && !t.hold) key(false);
     const {op,raw}=row;
+    if(op<128 || raw.length===2) t.length=(raw.at(-1)*t.divider)&255;
+    t.wait=t.length;
+    if(request) {
+      if(row.op>=128) t.drum=row.op;
+      if(t.drum!==128) {
+        if(!t.hold) key(false);
+        write(0x27,0,0);
+        request(t.drum&127);
+      }
+      return;
+    }
+    if(!psg && !t.hold) key(false);
     if(op>=128) {
       t.rest=op===128;
       if(t.rest && psg) silence();
@@ -116,8 +133,6 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice},write,p
         t.pitch=(driver[p]|driver[p+1]<<8|(psg?0:Math.floor(index/12)<<11))&65535;
       }
     }
-    if(op<128 || raw.length===2) t.length=(raw[raw.length-1]*t.divider)&255;
-    t.wait=t.length;
     if(!t.hold) {
       t.cursor=0;
       t.gate=t.fill;
@@ -132,12 +147,14 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice},write,p
     if(t.stopped) return;
     t.wait=(t.wait-1)&255;
     if(t.wait) {
+      if(request) return;
       if(t.rest && !psg) return;
       if(t.gate && !--t.gate) return psg?silence():key(false);
       if(!t.env?.state.held) frequency();
       return;
     }
-    t.rest=t.hold=false;
+    t.rest=false;
+    if(!request) t.hold=false;
     for(let i=0;i<1024;i++) {
       const row=decodeSonic3(song,t.pc,t.label);
       const {op,raw,target}=row,a=raw[1];
@@ -185,7 +202,7 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice},write,p
         case 0xfa: t.modId&=127; t.enabled=false; break;
         case 0xfb: t.transpose=signed(t.transpose+a); break;
         case 0xff: if(a===0) break; throw Error('Unsupported meta '+a);
-        case 0xf2: t.stopped=true; key(false); return;
+        case 0xf2: t.stopped=true; if(!request || !t.hold) key(false); return;
         default: throw Error('Unsupported track command '+op.toString(16));
       }
     }

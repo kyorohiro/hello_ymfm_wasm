@@ -91,4 +91,5 @@
 - [x] Verify ID $20 FM4 and compare [251 isolated FM tracks](SOURCES.md#sonic-3-isolated-fm-updates) with the retail Z80 update routine.
 - [ ] Check the shared tempo scheduler, live RAM, bank selection and interleaved channel ordering.
 - [x] Compare [150 isolated PSG tracks](SOURCES.md#sonic-3-isolated-psg-updates) including period, volume envelopes and noise routing.
-- [ ] Verify DAC requests and sample timing, then integrate FM, PSG and DAC playback before enabling project import.
+- [x] Compare [DAC requests and uninterrupted sample timing](SOURCES.md#sonic-3-isolated-dac-requests-and-sample-timing) across 50 tracks and 256 rates.
+- [ ] Measure DAC polling under interrupts and retriggers, then integrate FM, PSG and DAC playback before enabling project import.

@@ -4,10 +4,10 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {parseSonic3,sonic3Modulations} from '../docs/synth-smps/sonic3.js';
-import {sonic3FM,sonic3PSG} from '../docs/synth-smps/sonic3_fm.js';
+import {sonic3FM,sonic3PSG,sonic3DAC} from '../docs/synth-smps/sonic3_fm.js';
 const [root,helper,mode]=process.argv.slice(2);
-assert.ok(!mode || mode==='psg', 'Optional third argument must be psg');
-const psg=mode==='psg';
+assert.ok(!mode || mode==='psg' || mode==='dac', 'Optional third argument must be psg or dac');
+const psg=mode==='psg',dac=mode==='dac';
 const read=n=>readFileSync(join(root,n));
 const driver=read('Z80Drv.bin'),shared=read('InsSet.17D8.bin'),bank=sonic3Modulations(read('Modulat.lst'));
 const songs=new Map(),banks=new Map();
@@ -19,12 +19,12 @@ for(const name of readdirSync(root).filter(n=>/\.s3k$/i.test(n))){
   songs.set(id+128,song);
 }
 const errors={};
-let noise=0,tracks=0,frames=0,writes=0,voices=0,cross=0;
-for(const [id,song] of songs) for(const track of song.tracks.filter(t=>t.label.startsWith(psg?'PSG':'FM'))) {
+let requests=0,noise=0,tracks=0,frames=0,writes=0,voices=0,cross=0;
+for(const [id,song] of songs) for(const track of song.tracks.filter(t=>t.label.startsWith(dac?'DAC':psg?'PSG':'FM'))) {
   const input=Buffer.concat([driver,banks.get(song.bankId)]);
   song.bytes.copy(input,driver.length+song.base-32768);
   tracks++;
-  const ref=execFileSync(helper,[song.base,psg?track.label.replace("PSG","P"):track.label.slice(2),7200],{input});
+  const ref=execFileSync(helper,[song.base,dac?'D':psg?track.label.replace("PSG","P"):track.label.slice(2),7200],{input});
   const out=[];
   function bankAt(owner,address,len) {
     const sources=[...songs.values()].filter(s=>s.bankId===owner.bankId &&
@@ -34,15 +34,19 @@ for(const [id,song] of songs) for(const track of song.tracks.filter(t=>t.label.s
     return source.bytes.subarray(start,start+len);
   }
   const onVoice=address=>out.push(2,address&255,address>>8);
-  const player=psg
+  const ym=(r,v,p)=>out.push(p,r,v);
+  const player=dac
+    ? sonic3DAC(song,track,{driver},ym,v=>out.push(5,0,v))
+    : psg
     ? sonic3PSG(song,track,{driver,bank},v=>out.push(4,0,v))
-    : sonic3FM(song,track,{driver,bank,shared,songs,bankAt,onVoice},(r,v,p)=>out.push(p,r,v));
+    : sonic3FM(song,track,{driver,bank,shared,songs,bankAt,onVoice},ym);
   let pos=0,i=0;
   for(;pos<ref.length;i++) {
     try {
       const start=pos;
       while(ref[pos]!==3) {
-        if(ref[pos]===2) {
+        if(ref[pos]===5) requests++;
+        else if(ref[pos]===2) {
           voices++;
           if(id===0xa0 && track.label==='FM4' && ref.readUInt16LE(pos+1)===0xa8e5) cross++;
         } else {
@@ -68,7 +72,8 @@ for(const [id,song] of songs) for(const track of song.tracks.filter(t=>t.label.s
   if(pos===ref.length) assert.ok(i>0 && (player.state.stopped || i===7200));
 }
 const totals={songs:songs.size,tracks,frames,writes,voices,cross};
-console.log({...totals,noise,errors});
+console.log({...totals,noise,requests,errors});
 assert.deepEqual(errors,{});
-if(!psg) assert.deepEqual(totals,{songs:50,tracks:251,frames:1540867,writes:2423149,voices:3948,cross:2});
+if(dac) assert.deepEqual({...totals,requests},{songs:50,tracks:50,frames:312265,writes:50489,voices:0,cross:0,requests:25074});
+else if(!psg) assert.deepEqual(totals,{songs:50,tracks:251,frames:1540867,writes:2423149,voices:3948,cross:2});
 else assert.deepEqual({...totals,noise},{songs:50,tracks:150,frames:590267,writes:1551231,voices:0,cross:0,noise:33});

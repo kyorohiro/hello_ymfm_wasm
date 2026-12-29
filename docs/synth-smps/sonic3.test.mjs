@@ -128,3 +128,36 @@ test('PSG envelope hold suppresses level writes while mute writes attenuation 15
     assert.deepEqual(step(),expected);
   }
 });
+
+import {sonic3DAC} from './sonic3_fm.js';
+import {sonic3DACSample} from './sonic3_dac.js';
+
+test('DAC duration repeats the previous request, REST does not stop a sample',()=>{
+  const song=songWith([0xe0,128,0x81,2,2,0x80,2,0xf2]);
+  const writes=[];
+  const player=sonic3DAC(song,song.tracks[0],{driver:new Uint8Array(7168)},
+    (...args)=>writes.push(args),id=>writes.push(id));
+  const step=()=>{player.tick();return writes.splice(0);};
+  const hit=[[0x28,6,0],[0x27,0,0],1];
+  assert.deepEqual(step(),[[0xb6,128,1],...hit]);
+  assert.deepEqual(step(),[]);
+  assert.deepEqual(step(),hit);
+  assert.deepEqual(step(),[]);
+  assert.deepEqual(step(),[]);
+  assert.deepEqual(step(),[]);
+  assert.deepEqual(step(),[[0x28,6,0]]);
+  assert.equal(player.state.stopped,true);
+});
+
+test('DAC uses unequal nibble intervals, signed wrap and zero delay counter rollover',()=>{
+  const render=rate=>{
+    const writes=[];
+    sonic3DACSample(Uint8Array.of(0x81,0x77),rate,(...args)=>writes.push(args));
+    return writes;
+  };
+  assert.deepEqual(render(1),[[91,43,128],[473,42,0],[583,42,1],
+    [770,42,65],[880,42,129],[1041,43,0]]);
+  assert.equal(render(0)[1][0],3788);
+  assert.throws(()=>render(256),/rate/);
+  assert.throws(()=>sonic3DACSample(new Uint8Array(),1,()=>{}),/DPCM/);
+});
