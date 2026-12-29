@@ -1788,9 +1788,12 @@ exactly between the local retail drivers. The standalone Knuckles
 effect data has not been compared. Matching pointers alone cannot establish
 that the two games use identical sounds.
 
-The [local comparison](../../scripts/check_smps_sonic3_sfx.mjs) substitutes
-the Knuckles driver (CRC32 A64B864D) at $E6000 in memory and keeps the
-user's Sonic 3 bank at $F8000–$FFFFF (CRC32 9AFBFD54). No ROM is saved.
+The [local comparison](../../scripts/check_smps_sonic3_sfx.mjs) places
+the local Knuckles songs in banks $1C and $1D by checking each base
+against the pointer list at $1618. It copies only the user's Sonic 3
+effect bank into $F8000–$FFFFF (CRC32 9AFBFD54). The Knuckles driver
+(CRC32 A64B864D) follows the 2 MiB buffer on stdin so the Sonic 3
+driver location at $E6000 cannot overwrite Knuckles music. No ROM is saved.
 Build the [probe](../../scripts/smps_sonic3_sfx.c) with z80.h and run
 
 ```sh
@@ -1806,5 +1809,31 @@ The host scan at $04E2 routes $DC through $0552 to the music loader
 at $05DB. The probe observed $32 in A and on the stack, the zero-based
 index for song 33 Staff Roll. The SFX list and host queue therefore
 exclude $DC for Knuckles. The other 172 IDs passed 688 host batches
-and 516 chained cases. Sonic 3 retains all 173. The Sonic 3 special-state
-and 1UP probes use version-specific addresses and were run only on Sonic 3.
+and 516 chained cases. Sonic 3 retains all 173.
+
+### Knuckles 1UP
+
+Run the [SFX comparison above](#knuckles-sfx-requests) with the complete
+retail folder. The [Z80 probe](../../scripts/smps_sonic3_sfx.c) checks
+1UP entry at $05CC and the host scan at $0183. All 512 latch cases for
+commands $29 and $FF matched the [Sonic 3 behavior](#sonic-3-special-host-states).
+
+With the 1UP request at update zero, $1C16 changed to $29 immediately,
+$FF at +219 and zero at +220. The [player](sonic3_clock.js) follows the
+sequence restore request. Only the comparison asserts the original timing.
+The 128-update fade ends at +348. Sonic 3 restores at +196 and finishes
+the fade at +324.
+
+- All 28 non-1UP songs, including Staff Roll via $DC, passed interruptions
+  at updates 60, 120 and 180. Each comparison covered 355 updates from
+  interruption, including FM and PSG writes, DAC requests, tempo, phase,
+  effect mask, first latch and fade counter.
+- On music $09, all 172 SFX requests passed at offsets −1, 219, 220,
+  221, 347, 348 and 349 (1,204 cases). The +219 request is dropped.
+  At +220 the latch waits one update. At +221 effects start immediately.
+- Five more backgrounds ($0A, $0F, $1F, $2C, $33) passed four effects
+  at three offsets each. The [synthetic tests](sonic3.test.mjs) exercise
+  the same restore boundaries without requiring game files.
+
+These are interrupt-level comparisons with the Sonic 3 effect bank.
+They do not measure foreground DAC timing or establish standalone bank identity.

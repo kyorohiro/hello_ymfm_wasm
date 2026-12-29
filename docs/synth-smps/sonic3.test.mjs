@@ -360,3 +360,31 @@ test('SET TRANSPOSE replaces the current offset around $40 before additive trans
   assert.equal(state.transpose,0);
   assert.equal(state.pitch,640);
 });
+
+for(const [name,knuckles,frames] of [['Sonic 3',false,196],['Knuckles',true,220]]) {
+  test(name+' restores BGM on the sequence request and starts pending SFX one frame later',()=>{
+    const song=songWith([128,64,0xf2]);
+    // Synthetic rests, followed by the restore command.
+    const cue=songWith([128,100,128,frames-101,0xe2,255,0xf2]);
+    song.knuckles=cue.knuckles=knuckles;
+    song.tempo=cue.tempo=0;
+    const c=sonic3Clock(song,{songs:new Map([[0xaa,cue]]),driver:new Uint8Array(7168)},
+      {ym(){},psg(){},request(){}});
+    if(knuckles) assert.throws(()=>c.trigger({id:0xdc}),/Staff Roll/);
+    c.tick();
+    assert.ok(c.interrupt());
+    const effect={id:0x35,start:()=>[{state:{label:'FM4'},tick(){}}]};
+    for(let i=0;i<frames-1;i++) c.tick();
+    assert.equal(c.trigger(effect),false);
+    c.tick();
+    assert.equal(c.active.state.command,255);
+    assert.ok(c.trigger(effect));
+    c.tick();
+    assert.equal(c.state.fadeFrames,128);
+    assert.equal(c.pending.length,1);
+    c.tick();
+    assert.ok(c.effects.has('FM4'));
+    for(let i=1;i<128;i++) c.tick();
+    assert.equal(c.state.fadeFrames,0);
+  });
+}

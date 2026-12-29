@@ -26,7 +26,7 @@ export function startSonic3(song,ym,psg) {
   psg??=()=>{};
   for(const mute of [0x9f,0xbf,0xdf,0xff]) psg(mute);
   const dac={active:false};
-  const driver=song.soloEffect?sonic3Clock({tracks:[],tempo:0},{},{ym,psg}):song.folder.clock(song.musicId,{ym,psg,request:(id,drum)=>{
+  const driver=song.soloEffect?sonic3Clock({tracks:[],tempo:0,knuckles:song.folder?.knuckles},{},{ym,psg}):song.folder.clock(song.musicId,{ym,psg,request:(id,drum)=>{
     Object.assign(dac,stream(drum),{active:true,event:id|128,index:0,elapsed:0});
   }});
   if(song.soloEffect) driver.trigger(song.soloEffect);

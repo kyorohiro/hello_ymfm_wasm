@@ -11,11 +11,19 @@ const [root,zip,probe]=process.argv.slice(2);
 const folder=await sonic3Folder(readdirSync(root,{recursive:true}).map(name=>[
   name.replaceAll('\\','/'),{arrayBuffer:()=>readFileSync(join(root,name))}
 ]));
-const input=execFileSync('unzip',['-p',zip],{maxBuffer:2097152});
+let input=execFileSync('unzip',['-p',zip],{maxBuffer:2097152});
 if(folder.knuckles) {
   console.log('Sonic & Knuckles Z80 with Sonic 3 SFX bank (local fixture only)');
   assert.ok(input.subarray(0xe767e,0xe77d8).equals(folder.driver.subarray(0x167e,0x17d8)));
-  input.set(folder.driver,0xe6000);
+  const memory=Buffer.alloc(0x200000);
+  input.copy(memory,0xf8000,0xf8000,0x100000);
+  const driver=Buffer.from(folder.driver);
+  for(const [id,song] of folder.songs) {
+    assert.ok([28,29].includes(song.bankId));
+    assert.equal(driver.readUInt16LE(0x1618+2*(id-129)),song.base);
+    memory.set(song.bytes,song.bankId*32768+song.base-32768);
+  }
+  input=Buffer.concat([memory,driver]);
 }
 const bank=input.subarray(0xf8000,0x100000);
 const headers=sfxHeaders(folder.driver.subarray(0x167e,0x17d8),bank);
@@ -150,7 +158,7 @@ if(folder.knuckles) {
   const music=execFileSync(probe,['--staff-roll'],{input});
   assert.deepEqual([...music.subarray(-3)],[9,0x32,0x32]);
   console.log('Host $DC enters the music loader with index $32');
-  process.exit(0);
+
 }
 const special=execFileSync(probe,['--special'],{input});
 const retained=[];
@@ -166,15 +174,17 @@ for(const command of [0x29,0xff]) {
 assert.deepEqual(special,Buffer.from(retained));
 console.log('--special',special.length/3);
 
+const restore=folder.knuckles?220:196;
+const windowFrames=restore+135;
 function checkCue(id,at,offset=0,sfx=0) {
   const ref=execFileSync(probe,['--oneup',id,at,...(sfx?[at+offset,sfx]:[])],{input});
-  let fade,tempo,phase;
+  let fade,tempo,phase,command;
   const out=[],expected=[];
   const c=folder.clock(id+128,{ym:(r,v,p)=>out.push(p,r,v),psg:v=>out.push(2,0,v),request:id=>out.push(5,0,id)});
   c.state.accumulator=0;
   for(let i=0;i<ref.length;i+=3) {
     const [p,r,v]=ref.subarray(i,i+3);
-    if(p===6) fade=v;
+    if(p===6) {command=r;fade=v;}
     if(p===7) {phase=r;tempo=v;}
     if(p<3 || p===5) expected.push(p,r,v);
     if(p!==3) continue;
@@ -192,18 +202,21 @@ function checkCue(id,at,offset=0,sfx=0) {
       assert.equal(c.active.state.tempo,tempo,label+' tempo');
       assert.equal(c.active.state.accumulator,phase,label+' phase');
       assert.equal(Math.ceil((c.state.fadeFrames??0)/2),fade,label+' fade');
-      assert.equal(!!c.state.oneUp,n>=at && n<at+196,label+' cue');
+      assert.equal(command,n<at?0:n<at+restore-1?0x29:n===at+restore-1?0xff:0,label+' command');
+      assert.equal(!!c.state.oneUp,command!==0,label+' cue');
     }
     expected.length=out.length=0;
   }
-  assert.equal(c.state.frame,at+331);
+  assert.equal(c.state.frame,at+windowFrames);
 }
-for(let id=1;id<=50;id++) if(id!==42) for(const at of [60,120,180]) checkCue(id,at);
-console.log('--oneup 49 backgrounds × 3 offsets × 331 frames');
+const backgrounds=Array.from(folder.songs.keys(),id=>id-128).filter(id=>id!==42);
+for(const id of backgrounds) for(const at of [60,120,180]) checkCue(id,at);
+console.log('--oneup',backgrounds.length,'backgrounds × 3 offsets ×',windowFrames,'frames');
 
-const offsets=[-1,195,196,197,323,324,325];
-for(const offset of offsets) for(const effect of fx) checkCue(1,120,offset,effect.id);
-console.log('--oneup SFX',fx.length*offsets.length);
-for(const id of [2,10,15,33,49]) for(const offset of [196,198,325])
+const offsets=[-1,restore-1,restore,restore+1,restore+127,restore+128,restore+129];
+const effects=fx.filter(effect=>!folder.knuckles || effect.id!==0xdc);
+for(const offset of offsets) for(const effect of effects) checkCue(folder.knuckles?9:1,120,offset,effect.id);
+console.log('--oneup SFX',effects.length*offsets.length);
+for(const id of folder.knuckles?[10,15,31,44,51]:[2,10,15,33,49]) for(const offset of [restore,restore+2,restore+129])
   for(const effect of [0x33,0x36,0x42,0xbc]) checkCue(id,120,offset,effect);
 console.log('--oneup additional backgrounds',60);

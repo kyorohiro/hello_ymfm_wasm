@@ -49,7 +49,7 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
     return true;
   }
   function trigger(effect) {
-    if(isStaffRollRequest(effect.id,options.knuckles)) throw Error('$DC selects Staff Roll. Choose song 33 in Files.');
+    if(isStaffRollRequest(effect.id,song.knuckles ?? options.knuckles)) throw Error('$DC selects Staff Roll. Choose song 33 in Files.');
     if(queued || (cue && cue.state.command!==255)) return false;
     const action=sonic3HostAction(state.command??initialCommand,pending.length,effect.id);
     if(action==='drop') return false;

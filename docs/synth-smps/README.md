@@ -87,7 +87,10 @@ Only the effect bank stays in memory with this collection. It is omitted
 from saved projects. Choose **Play $xx** to audition an entry alone or
 start music first to hear it take over the corresponding channels.
 **Stop preview** ends a solo audition. Stop the music to end both.
-During Sonic 3 **1-Up**, the driver [discards SFX requests](SOURCES.md#sonic-3-special-host-states).
+During **1-Up**, both drivers [discard SFX requests](SOURCES.md#sonic-3-special-host-states).
+The original jingle returns to the song after 196 updates in Sonic 3
+and [220 in Sonic & Knuckles](SOURCES.md#knuckles-1up). Editing the
+jingle can change the return time.
 Starting 1UP clears active effects. A request on the restore frame
 starts on the next update. You can trigger effects throughout the fade.
 Stop music to audition an effect alone.

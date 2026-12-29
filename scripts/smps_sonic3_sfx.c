@@ -14,13 +14,13 @@ static void emit(int type,int reg,int value){
     putchar(type); putchar(reg); putchar(value);
 }
 static int knuckles,staff_probe;
-static int cue_frame,fx_frame,fx_id;
+static int cue_window,cue_frame,fx_frame,fx_id;
 static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int count){
     const int entering_one_up=!id && ram[0x1c16]==0 && ram[0x1c0a]==0x2a;
     const int special=ram[0x1c16]==0x29 || ram[0x1c16]==0xff;
     ram[0x1c28]=1;
     unsigned reg[2]={0},bank=0;
-    for(int frame=id?-1:0;frame<600;frame++){
+    for(int frame=id?-1:0;frame<620;frame++){
         if(cue_frame && frame==cue_frame) ram[0x1c0a]=0x2a;
         if(fx_id && frame==fx_frame) ram[0x1c0a]=fx_id;
         if(frame>=0 && frame<count) memcpy(ram+0x1c0a,batch[frame],3);
@@ -41,12 +41,12 @@ static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int 
                     emit(9,cpu.a,ram[cpu.sp+1]);
                     return 0;
                 }
-                if(entering_one_up && (pins&Z80_M1) && a==0x5be)
+                if(entering_one_up && (pins&Z80_M1) && a==(knuckles?0x5cc:0x5be))
                     return ram[0x1c16]==0x29?0:12;
                 // Stop after the host scan and before restoring an empty backup.
                 if(special && (pins&Z80_M1)){
-                    if(a==0x4df) return 11;
-                    if(a==0x187) return 0;
+                    if(a==(knuckles?0x4e2:0x4df)) return 11;
+                    if(a==(knuckles?0x183:0x187)) return 0;
                 }
                 if((pins&Z80_M1) && a==(load?(knuckles?0x690:0x680):0x7000) && (!load || cpu.sp==0x1ff0)) break;
                 if((pins&Z80_M1) && a>=7168) return 7;
@@ -73,7 +73,7 @@ static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int 
             emit(7,ram[0x1c13],ram[0x1c24]);
             for(int t=0x1c40;t<0x1df0;t+=48) emit(8,ram[t+6],ram[t+11]);
             emit(3,mask,ram[0x1c0a]);
-            if(frame==cue_frame+330) return 0;
+            if(frame==cue_frame+cue_window-1) return 0;
             continue;
         }
         if(!id && (ram[0x1c0a] || ram[0x1c0b] || ram[0x1c0c])) return 10;
@@ -90,9 +90,14 @@ int main(int argc,char **argv){
     uint8_t *driver=rom+0xe6000;
     if(fread(rom,1,sizeof rom,stdin)!=sizeof rom ||
        crc32(0,rom+0xf8000,32768)!=0x9afbfd54u) return 1;
+    // Knuckles music occupies the Sonic 3 driver location in bank $1C.
+    uint8_t external[7168];
+    size_t size=fread(external,1,sizeof external,stdin);
+    if(size && size!=sizeof external) return 1;
+    if(size) driver=external;
     unsigned hash=crc32(0,driver,7168);
     knuckles=hash==0xa64b864du;
-    if(knuckles ? (argc<2 || !strcmp(argv[1],"--oneup") || !strcmp(argv[1],"--special")) : hash!=0x60294dc3u) return 1;
+    if(size ? !knuckles : hash!=0x60294dc3u) return 1;
     if(knuckles && argc==2 && !strcmp(argv[1],"--staff-roll")){
         memcpy(ram,driver,7168);
         ram[0x1c0a]=0xdc;
@@ -102,13 +107,14 @@ int main(int argc,char **argv){
     if((argc==4 || argc==6) && !strcmp(argv[1],"--oneup")){
         int music=atoi(argv[2]);
         cue_frame=atoi(argv[3]);
+        cue_window=(knuckles?220:196)+135;
         if(argc==6){
             fx_frame=atoi(argv[4]); fx_id=atoi(argv[5]);
-            if(fx_frame<1 || fx_frame==cue_frame || fx_frame>cue_frame+330 || fx_id<51 || fx_id>223) return 14;
+            if(fx_frame<1 || fx_frame==cue_frame || fx_frame>cue_frame+cue_window-1 || fx_id<51 || fx_id>223 || (knuckles && fx_id==0xdc)) return 14;
         }
-        if(music<1 || music>50 || music==42 || cue_frame<1 || cue_frame>260) return 13;
+        if(music<1 || music>(knuckles?51:50) || music==42 || cue_frame<1 || cue_frame>260) return 13;
         memcpy(ram,driver,7168);
-        ram[0x1c0a]=music;
+        ram[0x1c0a]=music==51?0xdc:music;
         return frames(0,0,0);
     }
     if(argc==2 && !strcmp(argv[1],"--special")){
