@@ -68,6 +68,7 @@ for (const engine of [chromium,webkit]) {
         await page.selectOption('#s3Track','DAC');
         await page.selectOption('#s3Track','FM1');
         assert.equal(await page.inputValue('#s3SourceText'),changed);
+        await page.fill('#s3SourceText','+ REST 2\n'+changed);
         await page.click('#s3Settings');
         await page.click('#s3Header [aria-label="Increase Song Tempo"]');
         await page.click('#s3Bytes');
@@ -124,6 +125,13 @@ for (const engine of [chromium,webkit]) {
         await page.selectOption('#songs',{index:51});
         await page.click('#s3Bytes');
         assert.equal(await page.inputValue('#s3Hex'),edited);
+        await page.click('#s3Source');
+        const relocated=await page.inputValue('#s3SourceText');
+        assert.match(relocated,/^\$[A-F0-9]{4}  REST 2\n/);
+        await page.fill('#s3SourceText','- '+relocated);
+        await page.click('#s3Apply');
+        assert.match(await page.textContent('#s3Message'),/Missing track or branch/);
+        await page.click('#s3Discard');
         await page.click('#s3Restore');
         await page.click('#s3Apply');
         await page.click('#s3Bytes');

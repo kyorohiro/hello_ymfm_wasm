@@ -101,5 +101,6 @@
 - [x] Connect Sonic 3 to the Project picker, Files and transport with explicit experimental DAC timing and restore limits.
 - [x] Edit fixed-size S3K headers and hex drafts, apply, restore and export individual songs.
 - [x] Edit [fixed-address track source](SOURCES.md#sonic-3-track-source) and verify lossless conversion for all 451 track entries.
-- [ ] Allow changes to instruction sizes with bank-aware relocation checks.
+- [x] [Insert, remove and replace instructions](SOURCES.md#sonic-3-in-place-relocation) within fixed bank spans.
+- [ ] Investigate overlapping song spans and growth beyond the original file size.
 - [x] Save and reopen multi-song drafts in [Project ZIP](SOURCES.md#sonic-3-project-zip).

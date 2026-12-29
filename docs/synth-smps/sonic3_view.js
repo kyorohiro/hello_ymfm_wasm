@@ -24,7 +24,7 @@ export function mountSonic3(song,select,show,edit,mark,reset) {
     restore.disabled=!edit.changed;
     mark(edit.dirty || edit.changed);
     message.textContent=error?.message ?? (edit.dirty?'Draft · Apply before playback or export':
-      edit.changed?'Applied · Export S3K to save':'Original · Keep byte count and addresses fixed');
+      edit.changed?'Applied · Export S3K to save':'Original · Fixed song size');
   }
   function change(text) {
     edit.text=text;

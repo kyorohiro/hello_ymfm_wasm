@@ -22,6 +22,7 @@ assert.equal(folder.songs.size,50);
 const wasm=id=>({wasmBinary:readFileSync(new URL('../docs/generated/'+id+'_wasm.wasm',import.meta.url))});
 const chip=await createYm2612(ymFactory,wasm('ym2612'));
 const psg=await SegaPSG.create({moduleFactory:psgFactory,moduleOptions:wasm('segapsg'),sampleRate:chip.sampleRate()});
+const relocation={ok:0,capacity:0,overlap:0};
 let tracks=0,audible=0,frames=0,dac=0;
 try {
   for(const [musicId,item] of folder.songs) {
@@ -31,6 +32,23 @@ try {
       tracks++;
     }
     const edit=sonic3Edit(folder,musicId);
+    const source=edit.openTrack('FM1');
+    source.draft='+ REST 2\n'+source.text;
+    try {
+      const resized=edit.apply();
+      assert.equal(resized.bytes.length,item.bytes.length);
+      assert.equal(resized.voice,item.voice);
+      assert.match(edit.openTrack('FM1').text,/^\$[A-F0-9]{4}  REST 2\n/);
+      edit.restore();
+      assert.deepEqual(edit.apply().bytes,item.bytes);
+      relocation.ok++;
+    } catch(error) {
+      if(/^Need [12] more byte/.test(error.message)) relocation.capacity++;
+      else if(/Instruction overlaps FM bank/.test(error.message)) relocation.overlap++;
+      else throw error;
+      assert.equal(folder.songs.get(musicId),item);
+      edit.discard();
+    }
     const tempo=item.tempo^1;
     edit.text=headerFields(edit.parse(),edit.text).tempo.set(tempo);
     assert.equal(edit.apply().tempo,tempo);
@@ -51,7 +69,8 @@ try {
     assert.ok(Number.isFinite(peak));
     if(peak>0) audible++;
   }
-  console.log({tracks,audible,frames,dac});
+  console.log({tracks,audible,frames,dac,relocation});
+  assert.deepEqual(relocation,{ok:32,capacity:16,overlap:2});
   assert.ok(dac>0);
   assert.equal(audible,50);
 } finally {

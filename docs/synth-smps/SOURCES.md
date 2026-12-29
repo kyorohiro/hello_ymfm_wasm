@@ -1403,3 +1403,22 @@ Run `SMPS_SONIC3_FOLDER="<retail folder>" node scripts/check_smps_browser.mjs`
 from the repository root. The 50-song test edits one song, leaves a syntax
 error in another, rejects a malformed manifest, reopens the saved project
 and checks the active song, draft, applied bytes and original bytes.
+
+### Sonic 3 in-place relocation
+
+The [Source layout pass](sonic3_layout.js) is an editor feature. It uses
+the [decoder](sonic3.js) and [retail folder mapping](sonic3_folder.js).
+The + and - prefixes are local editing syntax. The pass walks all tracks,
+maps shared rows once, rewrites header pointers and absolute branch operands
+($EB, $F6, $F7, $F8, $FC), then checks reachable instruction boundaries.
+It treats unreachable $F2 bytes between rows or at the end of the sequence
+as reusable space. This is an assumption about extracted files, not proof
+that every such byte is padding in a ROM. Other gaps remain fixed.
+
+Run `node scripts/check_smps_sonic3_preview.mjs "<retail folder>"`.
+Inserting a two-byte rest before the first listed FM1 row succeeded in
+32 of 50 files and restoring each original recovered all bytes. 16 files
+had insufficient space in the edited region and two had reachable code
+at or beyond the local voice pointer. Those edits were rejected. This
+checks one insertion per file and the normal bounded Apply probe, not
+whole-song equivalence or rewriting a ROM.

@@ -3,7 +3,7 @@
 Experimental SMPS sequencer for **Sonic 1 retail** (68000), **Sonic 2 final** and **Sonic 3 retail** (Z80).
 Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 
-## Sonic 3 · fixed-size song editing
+## Sonic 3 · song editing
 
 Choose **☰ → New project → Sonic 3 · Open SMPS folder…** and select
 the retail folder containing the numbered .s3k files, Z80Drv.bin,
@@ -22,14 +22,26 @@ another FM instrument or DRUM to pick a DAC request. Numbers prefixed
 with $ are hexadecimal. Shared lines affect all tracks listed after
 the semicolon. Comments are regenerated from the byte layout.
 
-Keep addresses, row order and instruction sizes fixed. Switching tracks
+For ordinary edits keep addresses, row order and instruction sizes fixed.
+To insert an instruction, add a line such as `+ REST 2` above an addressed
+row. To delete a row, prefix its address with `- `. To replace a row with
+a different size, insert the replacement above it and mark the old row
+for deletion in the same edit. Branches to that address enter the first
+inserted instruction. Keep track starts, branch destinations and terminators
+or supply replacements. Addresses are regenerated after assembly.
+
+Space comes from deleted rows and unreachable END bytes. When space runs
+out, shorten another passage in the same region. Opaque gaps, overlapping
+songs and FM tables limit relocation. Total file size stays fixed.
+
+Switching tracks
 or opening Header or Hex assembles the draft without starting playback.
 If a line fails, correct it or choose Discard. RAW MODE requires Hex.
 
 **Header** edits tempo, divider, track transpose, attenuation and PSG
 envelope number. **Hex** edits the same draft, including the sequence
 commands. Keep the length, FM table pointer, track counts and start
-addresses fixed. **Apply** checks the first 300 updates (or until a
+addresses fixed in Hex. **Apply** checks the first 300 updates (or until a
 restore request), stops playback and resets to frame zero. Play uses
 the last applied version. Later commands can still fail.
 

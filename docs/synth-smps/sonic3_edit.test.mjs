@@ -87,3 +87,45 @@ test('S3K bad source preserves pending text and applied bytes until corrected',(
   assert.equal(edit.apply().bytes[11],3);
   assert.ok(!edit.dirty);
 });
+
+function layoutFixture() {
+  const driver=new Uint8Array(7168);
+  const bytes=Uint8Array.of(0xd8,0x17,2,0,1,0,14,128,0,0,19,128,0,0,
+    0x80,2,0xf2,0xf2,0xf2,0xf8,23,128,0xf2,0x80,4,0xf9);
+  const folder=sonic3Music(driver,[['01 test.8000.s3k',bytes]]);
+  folder.clock=(id,hooks)=>sonic3Clock(folder.songs.get(id),{driver},hooks);
+  return {folder,bytes,edit:sonic3Edit(folder,129)};
+}
+
+test('S3K inserts, relocates across tracks, deletes and restores',()=>{
+  const {edit,bytes}=layoutFixture();
+  let v=edit.openTrack('DAC');
+  v.draft='+ REST 1\n'+v.text;
+  const next=edit.apply();
+  assert.equal(next.bytes.length,bytes.length);
+  assert.deepEqual([...next.bytes.slice(14,19)],[128,1,128,2,242]);
+  v=edit.openTrack('DAC');
+  v.draft=v.text.replace('$8010','- $8010');
+  edit.flushTrack();
+  const fm=edit.openTrack('FM1');
+  assert.match(fm.text,/\$8011  CALL \$8015/);
+  fm.draft=fm.text.replace('$8015  REST','+ REST 2\n$8015  REST');
+  const applied=edit.apply();
+  assert.equal(applied.tracks[1].pc,0x8011);
+  assert.deepEqual([...applied.bytes.slice(21)],[128,2,128,4,249]);
+  edit.restore();
+  assert.deepEqual(edit.apply().bytes,bytes);
+});
+
+test('S3K relocation guards capacity, missing targets and overlapping banks',()=>{
+  const {edit,folder,bytes}=layoutFixture();
+  const v=edit.openTrack('FM1');
+  v.draft='+ REST 3\n+ REST 3\n'+v.text;
+  assert.throws(()=>edit.apply(),/Need 2 more/);
+  v.draft=v.text.replace('$8017  REST','- $8017  REST');
+  assert.throws(()=>edit.apply(),/Missing track or branch/);
+  folder.songs.set(130,folder.songs.get(129));
+  v.draft='+ REST 3\n'+v.text;
+  assert.throws(()=>edit.apply(),/overlapping song/);
+  assert.deepEqual(folder.songs.get(129).bytes,bytes);
+});

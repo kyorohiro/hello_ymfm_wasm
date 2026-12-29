@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {instructionView} from './instructions.js';
+import {resizeTrack} from './sonic3_layout.js';
+import {instructionView,reachable} from './instructions.js';
 import {parseSonic3} from './sonic3.js';
 import {readHex,sequenceText} from './project.js';
 
@@ -16,8 +17,11 @@ export function sonic3Edit(folder,id) {
     if(bytes.subarray(0,4).some((v,i)=>v!==original.bytes[i]))
       throw Error('Keep the FM table address and track counts unchanged.');
     const next=parseSonic3(bytes,original.path);
-    if(next.base!==original.base || next.tracks.some((t,i)=>t.pc!==original.tracks[i].pc))
+    if(next.base!==original.base || Math.min(...next.tracks.map(t=>t.pc))!==Math.min(...original.tracks.map(t=>t.pc)))
       throw Error('Keep track start addresses unchanged.');
+    if(next.tracks.some((t,i)=>t.pc!==original.tracks[i].pc)) {
+      for(const t of next.tracks) reachable(next,t,next.global?next.base+bytes.length:next.voice);
+    }
     return {...next,path:original.path,bankId:original.bankId};
   }
   // A partially typed command must survive song switches. Only fold it
@@ -25,7 +29,10 @@ export function sonic3Edit(folder,id) {
   function trackText() {
     const source=edit.source;
     if(!source || source.draft===source.text) return edit.text;
-    return sequenceText(source.assemble(source.draft),original.base);
+    const bytes=source.draft.split('\n').some(line=>/^\s*[+-]\s/.test(line))
+      ?resizeTrack(parse(),source.label,source.draft,folder,id)
+      :source.assemble(source.draft);
+    return sequenceText(bytes,original.base);
   }
   function flushTrack() {
     edit.text=trackText();
