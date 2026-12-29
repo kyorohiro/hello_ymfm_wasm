@@ -1732,10 +1732,49 @@ All 29 songs matched for up to 7,200 updates each, ending early on a
 restore request. Across 201,820 updates the ordered comparison covered
 1,365,326 YM writes, 727,879 PSG writes, 12,349 DAC requests and 1,488
 voice fetches, plus track PCs, waits and tempo state. Three handlers
-exceeded 59,659 cycles. Foreground DAC bytes, exact interrupt timing,
-ROM effects and lock-on playback remain unverified.
+exceeded 59,659 cycles. The following test covers foreground DAC timing separately. ROM effects and lock-on playback remain unverified.
 
 All 262 track listings reassembled byte-for-byte. Adding a rest at FM1
 succeeded in 21 songs and hit the size guard in eight. All 29 produced
 nonzero output within 300 frames. Chromium and WebKit exercised import,
 playback, 1UP triggering and ZIP reopening. No original audio is stored.
+
+### Knuckles DAC timing
+
+2026-12-29. Use the same local driver and z80.h as above. Rebuild both
+helpers. Only generated DPCM bytes enter the foreground tests.
+
+```sh
+cc -O2 -I/tmp scripts/smps_sonic3_dac.c -lz -o /tmp/skdac
+node scripts/check_smps_sonic3_dac.mjs "$SMPS_KNUCKLES_FOLDER" /tmp/skdac
+cc -O2 -I/tmp scripts/smps_sonic3_fm.c -lz -o /tmp/skfm
+node scripts/check_smps_sonic3_fm.mjs "$SMPS_KNUCKLES_FOLDER" /tmp/skfm all
+```
+
+The [isolated probe](../../scripts/smps_sonic3_dac.c) enters the request
+poll at $109A. All 256 rate values matched [the DAC model](sonic3_dac.js)
+across 8,704 timestamped YM writes. At rate 4 the first data write at
+cycle 512 moved to 2,959 with an idle interrupt at zero and 3,860 with
+a replacement request. The resulting costs of 2,447 and 3,348 cycles
+are specific to these fixtures. Both exceed the Sonic 3 costs by 20.
+The [checker](../../scripts/check_smps_sonic3_dac.mjs) passed 2,680 startup
+cases and 1,108 interrupt/retrigger cases. The 40 pointer probes check
+only the first bank read. Full output at cycles 182–199 remains unresolved.
+
+The [combined test](../../scripts/check_smps_sonic3_fm.mjs) measured
+three updates beyond the 59,659-cycle interval, including IM1 entry.
+
+| Music ID | Zero-based update | Cycles |
+| --- | ---: | ---: |
+| $27 | 0 | 62,598 |
+| $33 | 5,943 | 60,227 |
+| $33 | 6,835 | 59,780 |
+
+Starting with all 29 first updates and the two later overruns gave
+31 windows. With the first edge at 1,000 cycles and busy edges dropped,
+28,786 writes matched in time and value, including 24 retriggers.
+Repeating the three overruns with the first edge at cycle 520 produced
+2,560 writes when dropping busy edges and 2,421 when holding INT until
+acknowledged. Both matched the corresponding model. All three windows
+changed. This does not determine the console's interrupt policy.
+[Browser playback](sonic3_player.js) still uses uninterrupted sample timing.

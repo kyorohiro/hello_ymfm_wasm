@@ -1,7 +1,7 @@
 # SMPS roadmap
 
 - **1.0 on hold** until the default template plays an original Sonic-style arrangement on first Play without imported assets.
-- Sonic & Knuckles standalone · [29 songs tested](SOURCES.md#sonic--knuckles-retail). Next verify foreground DAC timing around long interrupts, then ROM effects. Track lock-on separately.
+- Sonic & Knuckles standalone · [29 songs tested](SOURCES.md#sonic--knuckles-retail). [Foreground DAC checked](SOURCES.md#knuckles-dac-timing) with synthetic samples under two interrupt policies. Next verify ROM effects. Hardware IRQ policy and browser DAC stalls remain open. Track lock-on separately.
 
 - M1 · Documented Sonic 2 final header and event sizes. Other drivers need separate profiles.
 - M2 · SM2 and ZIP import, disassembly and control-flow stepping implemented.

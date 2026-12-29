@@ -80,7 +80,10 @@ for(const [id,song] of songs) for(const track of all?[{label:"All"}]:song.tracks
       // Add the 13-cycle IM1 entry to the observed handler body.
       const cycles=ref.readUInt16LE(pos+1)+65536*ref[pos+4]+13;
       maxCycles=Math.max(cycles,maxCycles);
-      if(cycles>59659) overBudget++;
+      if(cycles>59659) {
+        overBudget++;
+        if(knuckles) console.log({musicId:id-128,frame:i,cycles});
+      }
       request=null;
       clock.tick();
       updates.push({cost:cycles,next:request?probe:null});
@@ -181,7 +184,10 @@ const totals={songs:songs.size,tracks,frames,writes,voices,cross};
 console.log({...totals,noise,requests,errors});
 assert.deepEqual(errors,{});
 if(knuckles) {
-  console.log({maxCycles,overBudget,restores,ymCount,psgCount});
+  const timing={windows,skips,dacWrites,retriggers,heldWindows,heldWrites,heldEdges,controlWrites,changed,maxCycles,overBudget};
+  console.log({...timing,restores,ymCount,psgCount});
+  assert.deepEqual(timing,{windows:31,skips:3,dacWrites:28786,retriggers:24,
+    heldWindows:3,heldWrites:2421,heldEdges:3,controlWrites:2560,changed:3,maxCycles:62598,overBudget:3});
   assert.deepEqual({songs:songs.size,frames,requests,voices,restores,ymCount,psgCount},
     {songs:29,frames:201820,requests:12349,voices:1488,restores:1,ymCount:1365326,psgCount:727879});
 } else if(all) {

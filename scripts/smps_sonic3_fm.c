@@ -17,7 +17,8 @@ static void record(unsigned type,unsigned a,unsigned b) {
 // Replay a snapshot on an uninterrupted CPU. Map synthetic DPCM while
 // polling and the original music bank while servicing IM1.
 static uint8_t snapshot[8192],probe[32768];
-static int window(int start,int hold) {
+static int window(int start,int hold,int knuckles) {
+    const unsigned poll=knuckles?0x109a:0x1072;
     uint8_t ram[8192];
     memcpy(ram,snapshot,sizeof ram);
     ram[0x1c30]=1;
@@ -25,7 +26,7 @@ static int window(int start,int hold) {
     z80_init(&cpu);
     cpu.sp=0x1ff0;
     cpu.im=1;
-    uint64_t pins=z80_prefetch(&cpu,0x1072);
+    uint64_t pins=z80_prefetch(&cpu,poll);
     int handler=0,reg=0,accepted=0;
     for(int cycle=0;cycle<start+4*59659;cycle++) {
         if(cycle>=start && (cycle-start)%59659==0) {
@@ -44,7 +45,7 @@ static int window(int start,int hold) {
         if(pins&Z80_RD) {
             if(pins&Z80_M1) {
                 if(a>=7168) return 6;
-                if(a>=0x1062 && a<=0x10ed) handler=0;
+                if(a>=poll-0x10 && a<poll+0x7c) handler=0;
             }
             uint8_t byte=a<8192?ram[a]:a>=32768 && !handler?probe[a-32768]:mem[a];
             Z80_SET_DATA(pins,byte);
@@ -109,8 +110,8 @@ int main(int argc,char **argv) {
                 if(pins&Z80_M1) {
                     if(a==RET) {
                         if(all && tick>=0) {
-                            if(!knuckles && (tick==0 || cycle+13>59659) && window(1000,0)) return 6;
-                            if(!knuckles && cycle+13>59659 && (window(520,0) || window(520,1))) return 6;
+                            if((tick==0 || cycle+13>59659) && window(1000,0,knuckles)) return 6;
+                            if(cycle+13>59659 && (window(520,0,knuckles) || window(520,1,knuckles))) return 6;
                             record(6,cycle,cycle>>8);
                             record(9,cycle>>16,mem[0x1c16]);
                         }

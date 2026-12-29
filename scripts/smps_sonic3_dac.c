@@ -9,8 +9,9 @@
 
 static uint8_t mem[65536];
 int main(int argc,char **argv) {
-    if((argc!=2 && argc!=4 && argc!=5) || fread(mem,1,7168,stdin)!=7168 ||
-        crc32(0,mem,7168)!=0x60294dc3u) return 1;
+    if((argc!=2 && argc!=4 && argc!=5) || fread(mem,1,7168,stdin)!=7168) return 1;
+    unsigned hash=crc32(0,mem,7168);
+    if(hash!=0x60294dc3u && hash!=0xa64b864du) return 1;
     int rate=atoi(argv[1]);
     if(rate<0 || rate>255) return 2;
     mem[0x1c30]=1;
@@ -30,7 +31,7 @@ int main(int argc,char **argv) {
     z80_t cpu;
     z80_init(&cpu);
     cpu.sp=0x1ff0;
-    uint64_t pins=z80_prefetch(&cpu,0x1072);
+    uint64_t pins=z80_prefetch(&cpu,hash==0xa64b864du?0x109a:0x1072);
     cpu.im=1;
     int reg=0,accepted=0;
     for(int cycle=0;cycle<150000;cycle++) {

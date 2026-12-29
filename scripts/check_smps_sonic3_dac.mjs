@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {sonic3DACSample} from '../docs/synth-smps/sonic3_dac.js';
 
 const [root,helper]=process.argv.slice(2);
-const input=readFileSync(join(root,'Z80Drv.bin'));
+const knuckles=existsSync(join(root,'Z80Drv_Final.bin'));
+const input=readFileSync(join(root,knuckles?'Z80Drv_Final.bin':'Z80Drv.bin'));
 const probe=Uint8Array.from({length:16},(_,i)=>16*i+15-i);
 for(let rate=0;rate<256;rate++) {
   const ref=execFileSync(helper,[rate],{input,encoding:'utf8'});
@@ -18,6 +19,7 @@ console.log('256 DAC rates matched, 8704 cycle-stamped writes');
 
 // Costs include interrupt entry and return for these two synthetic RAM
 // configurations only. No other tracks are active during this experiment.
+const idleCost=knuckles?2447:2427,requestCost=knuckles?3348:3328;
 let checks=0,startup=0;
 const next={bytes:Uint8Array.of(0x21),rate:4};
 for(const rate of [4,1,20,0]) {
@@ -36,7 +38,7 @@ for(const rate of [4,1,20,0]) {
       .trim().split('\n').filter(line=>[42,43].includes(Number(line.split(' ')[1])));
     const got=[];
     sonic3DACSample(probe,rate,(...row)=>got.push(row.join(' ')),
-      {at,cost:request?3328:2427,next:request?next:null});
+      {at,cost:request?requestCost:idleCost,next:request?next:null});
     assert.deepEqual(got,ref,JSON.stringify({rate,at,request}));
     if(at<353) startup++; else checks++;
   }
