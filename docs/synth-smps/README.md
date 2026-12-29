@@ -60,7 +60,14 @@ it private unless you have permission to redistribute its contents.
 
 This preview starts DAC samples at the requesting frame and omits
 interrupt delays. A music restore request ends playback. The main
-SFX, Code and Keyboard tabs are unavailable for Sonic 3.
+Code and Keyboard tabs are unavailable for Sonic 3.
+
+**SFX** lists the sound requests in a separately supplied retail Sonic 3
+ROM (unheadered 2 MiB image or single-file ZIP). The music folder alone
+does not include the SFX bank. Each row groups the channels started together.
+The list is local to the collection and is omitted from saved projects.
+[Header inspection](SOURCES.md#sonic-3-sfx-requests) only. Triggering effects
+over BGM is still pending.
 See [verification and limits](SOURCES.md#sonic-3-browser-preview).
 
 ### Sonic 3 · Sounds

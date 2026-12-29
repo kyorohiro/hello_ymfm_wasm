@@ -46,6 +46,16 @@ for (const engine of [chromium,webkit]) {
       await page.setInputFiles('#s3Folder',process.env.SMPS_SONIC3_FOLDER);
       try {
         await page.waitForSelector('#s3View');
+        await page.click('#effects');
+        await page.waitForSelector('#s3Effects');
+        assert.equal(await page.isVisible('#effectPanel'),false);
+        if(process.env.SMPS_SONIC3_ROM) {
+          await page.setInputFiles('#s3Rom',process.env.SMPS_SONIC3_ROM);
+          await page.waitForSelector('#s3Requests tr');
+          assert.equal(await page.locator('#s3Requests tr').count(),173);
+          assert.match(await page.textContent('#s3RomStatus'),/169 distinct/);
+        }
+        await page.click('#project');
         assert.equal(await page.locator('#files details:first-child button').count(),50);
         await page.click('#s3Bytes');
         const original=await page.inputValue('#s3Hex');

@@ -420,6 +420,15 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <p>Playback starts at frame 0. Open Z80Drv_0925_Final.bin alone for a new project with PSG, or alongside SM2 files. Add DAC_81.bin through DAC_87.bin for drums. Run trace and Step frame are silent at 60 updates/s.</p>
 <div class="scroll"><table><thead><tr><th>Track</th><th>Last PC</th><th>Event</th><th>Voice / Drum</th><th>Key</th><th>PSG Att.</th><th>Wait</th><th>Divider</th><th>Next PC</th><th>Calls</th></tr></thead><tbody></tbody></table></div>
 </section>
+<section id="s3Effects" hidden>
+<h2>Sonic 3 · SFX requests</h2>
+<p>The SMPS folder lacks the effect bank. Inspect your own retail ROM locally. This list is read-only and excluded from Project ZIPs.</p>
+<label>ROM or single-image ZIP <input type="file" id="s3Rom"></label>
+<p id="s3RomStatus" role="status"></p>
+<p>Each row shows one request and its simultaneous tracks. Request $33 alternates between entries $33 and $34. Addresses are in Z80 space.</p>
+<div style="overflow:auto"><table><thead><tr><th>ID</th><th>Header</th><th>FM table</th><th>Divider</th><th>Channel</th><th>Start PC</th><th>Transpose</th><th>Attenuation</th><th>First opcode</th></tr></thead>
+<tbody id="s3Requests"></tbody></table></div>
+</section>
 <section id="effectPanel" hidden>
 <div class="line">
 <button id="openEffectROM" hidden>SFX from ROM…</button><input type="file" id="effectROM" accept=".bin,.md,.rom,.gen,.zip" hidden>

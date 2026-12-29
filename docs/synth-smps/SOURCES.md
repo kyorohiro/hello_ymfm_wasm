@@ -1501,3 +1501,36 @@ shared samples, cache invalidation, custom payload validation and draft
 restoration. The [browser check](#sonic-3-project-zip) also imports a
 synthetic three-byte sample, saves a pending rate change and verifies
 Discard and Restore after reopening.
+
+### Sonic 3 SFX requests
+
+[smps-rips retail pointer notes](https://github.com/sonicretro/smps-rips/blob/d7a49cb91932c99db013b880639f9d9eecb287a5/Z80/Sonic%20The%20Hedgehog%203/Pointers.txt)
+locate the Z80 driver at ROM $E6000 and the SFX list at $E767E.
+The supplied folder contains pointers but lacks the mapped effect data.
+Local Japanese retail image checks use CRC32 60294DC3 for the 7168-byte
+driver and 9AFBFD54 for the 32 KiB bank at $F8000. No game assets included.
+
+The dispatch comparisons before Z80 $0505 bound requests to $33–$DF.
+Index the little-endian list at $167E by request minus $33. Bank addresses
+map to ROM by adding $F0000. A header holds a voice pointer, divider and
+track count. Each six-byte track holds flags, channel, little-endian PC,
+transpose and attenuation. 173 entries point to 169 unique headers.
+137/28/6/2 entries specify 1/2/3/4 tracks respectively (219 total).
+The last five IDs share a header.
+
+Local check using the test-only [chips z80.h](https://github.com/floooh/chips/blob/0949766ad765c7e1303d6539300f95d6515a2294/chips/z80.h)
+(zlib license), from the repository root:
+
+```sh
+cc -O2 -I/tmp scripts/smps_sonic3_sfx.c -lz -o /tmp/s3fx
+unzip -p "$SMPS_SONIC3_ROM" | /tmp/s3fx
+SMPS_SONIC3_FOLDER="$folder" SMPS_SONIC3_ROM="$SMPS_SONIC3_ROM" node scripts/check_smps_browser.mjs
+```
+
+Set SMPS_SONIC3_ROM to a single-image ZIP and folder to the retail rip directory.
+The probe enters $0699 with the request in A and checks slot RAM at $0680.
+All 219 initializations matched plus one alternate. With $1C28 initially
+zero, $33 selects entry $34 (FM5). With it set to one, $33 selects
+$33 (FM4). The UI shows table entries before this toggle. This isolated
+test checks the copied bytes and voice pointer, not subsequent register
+writes, the first opcode's execution, repeated requests or BGM restoration.

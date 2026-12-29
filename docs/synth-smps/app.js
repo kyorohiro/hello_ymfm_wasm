@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {sonic3Manifest,sonic3Sources,saveSonic3,openSonic3} from './sonic3_zip.js';
 import {sonic3Folder} from './sonic3_folder.js';
+import {showSfx} from './sonic3_sfx.js';
 import {sonic3Edit} from './sonic3_edit.js';
 import {mountSonic3} from './sonic3_view.js';
 import {reachable} from './instructions.js';
@@ -117,7 +118,7 @@ async function load() {
   byId('songLabel').textContent=source.collection?'Song':'Project';
   const sonic1=source.profile==='sonic1';
   const sonic3=source.profile==='sonic3';
-  for(const id of ['effects','reference','menuEffects']) byId(id).hidden=sonic3;
+  for(const id of ['reference','menuEffects']) byId(id).hidden=sonic3;
   document.querySelector('#clock > p').hidden=sonic3;
   address.disabled=sonic1||sonic3;
   byId('addressTitle').textContent=sonic3?'S3K file offsets':sonic1?'SMP file offsets':'SM2 load address';
@@ -586,12 +587,14 @@ const views={project:'sequenceView',effects:'effectPanel',chip:'chipPanel',monit
   mixer:'mixerPanel',setting:'settingPanel',reference:'referencePanel',keyboard:'keyboardPanel',code:'codePanel'};
 function showView(id) {
   const sonic3=clock && song?.profile==='sonic3';
+  byId('s3Effects').hidden=id!=='effects'||!sonic3;
+  if(sonic3 && id==='effects') showSfx(song.folder);
   byId('s3View').hidden=id!=='project'||!sonic3;
   byId('documentPanel').hidden=id!=='document';
   if(id!=='keyboard' && id!=='chip') keyboard.stop();
   if(id!=='project') disposeEditor?.stop?.();
   for(const [tab,panel] of Object.entries(views)) {
-    byId(panel).hidden=id!==tab || (tab==='project' && (!clock || sonic3));
+    byId(panel).hidden=id!==tab || (tab==='effects' && sonic3) || (tab==='project' && (!clock || sonic3));
     byId(tab).setAttribute('aria-pressed',String(id===tab));
   }
   for(const file of byId('files').querySelectorAll('button')) {
