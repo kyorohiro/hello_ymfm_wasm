@@ -18,7 +18,7 @@ export function renderFrame(clock,chip,psg,{fm=1,psg:level=1}={}) {
   // music load and DAC END. Freeze the Z80, but keep the YM and PSG running.
   const held=clock.dacBusHeld;
   if(!held && stream && !stream.active && clock.song.profile==='sonic1') advanceDACIdle(stream,n,rate);
-  const out=!held && stream?.active ? renderDAC(stream,chip,n,rate) : chip.generateStereoView(n);
+  const out=clock.render ? clock.render(chip,n,rate) : !held && stream?.active ? renderDAC(stream,chip,n,rate) : chip.generateStereoView(n);
   // Chip views expose capacity, including a stale tail on shorter frames.
   const tone=psg?.generateStereoView(n);
   if(tone || fm!==1) {
@@ -98,9 +98,9 @@ export function audition(song,volume,display,finish,drum=null,mix) {
         // Only retain the monitor fields, never the mutable driver or WASM views.
         const tracks=clock.tracks.map(t=>({
           label:t.label,pc:t.pc,last:t.last,lastFrame:t.lastFrame,stopped:t.stopped,
-          wait:t.wait,divider:t.divider,depth:t.stack.length,voice:t.fm?.voiceId ?? t.psg?.voiceId,
+          wait:t.wait,divider:t.divider,depth:t.stack.length,voice:t.fm?.voiceId ?? t.psg?.voiceId ?? t.voiceId ?? t.envelope,
           drum:t.label==='DAC' && clock.dac?.event,
-          key:t.label==='DAC' ? clock.dac?.active : t.fm?.key ?? t.psg?.key,level:t.psg?.level,skipped:t.psg?.skipped,noise:t.psg?.latch===0xe0
+          key:t.label==='DAC' ? clock.dac?.active : t.fm?.key ?? t.psg?.key ?? t.key,level:t.psg?.level ?? t.level,skipped:t.psg?.skipped,noise:t.psg?.latch===0xe0 || !!t.noise
         }));
         const {frame,ticks,tempo,accumulator,ended,restore,oneUp,fadeFrames}=clock;
         const slots={};

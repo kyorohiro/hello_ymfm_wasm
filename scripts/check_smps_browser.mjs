@@ -42,6 +42,38 @@ for (const engine of [chromium,webkit]) {
     await page.goto(bundle?'http://localhost/index.html':'http://localhost/synth-smps/index.html');
     page.setDefaultTimeout(6000);
     await page.waitForSelector('#editor');
+    if(process.env.SMPS_SONIC3_FOLDER) {
+      await page.setInputFiles('#s3Folder',process.env.SMPS_SONIC3_FOLDER);
+      try {
+        await page.waitForSelector('#s3View');
+        assert.equal(await page.locator('#files details:first-child button').count(),50);
+        await page.click('#monitor');
+        await page.click('#frame');
+        assert.match(await page.textContent('#time'),/Frame 1 /);
+        await page.click('#project');
+        await page.click('#play');
+        await page.waitForFunction(()=>document.querySelector('#play').textContent==='Pause' &&
+          parseInt(document.querySelector('#time').textContent.split(' ')[1])>10);
+        await page.click('#play');
+        await page.waitForSelector('#play:text("Resume")');
+        await page.click('#play');
+        await page.waitForSelector('#play:text("Pause")');
+        await page.click('#restart');
+        await page.locator('#files details:first-child button').nth(1).click();
+        assert.equal(await page.locator('#songs').evaluate(s=>s.selectedIndex),2);
+        await page.click('#files details:nth-child(2) summary');
+        await page.click('#files button:text("DAC.ini")');
+        assert.match(await page.textContent('#s3Data'),/Rate/);
+        await page.selectOption('#songs',{index:0});
+        await page.waitForSelector('#editor');
+        assert.deepEqual(errors,[]);
+        console.log(engine.name(),'Sonic 3 preview passed');
+      } catch(error) {
+        console.error(errors,await page.textContent('#status'),await page.textContent('#time'));
+        throw error;
+      }
+      continue;
+    }
     assert.match(await page.inputValue('#editor'),/NOTE C3/);
     assert.match(await page.textContent('#soundLinks'),/VOICE \$00 → fm\/00.hex/);
     const initial=await page.inputValue('#editor');

@@ -1333,3 +1333,26 @@ reader. Only root songs and the named DAC subdirectory are consulted.
   resolved. This verifies reference availability and ordering. The
   foreground comparison still uses synthetic data. Actual DAC playback,
   project editing and ZIP persistence are not covered by this test.
+
+### Sonic 3 browser preview
+
+The [preview](sonic3_player.js) uses the [retail folder reader](#sonic-3-retail-folder-binding)
+and [combined music clock](#sonic-3-combined-music-updates). A DAC request
+starts a new uninterrupted sample at the frame boundary. Within the
+sample, Z80 cycle offsets are rounded up to the next output sample.
+This is an audition policy. It omits interrupt costs and the Z80 latch
+race on replacement. A restore request halts playback without a backup.
+
+Reproduce from the repository root with your own retail directory:
+
+```sh
+node scripts/check_smps_sonic3_preview.mjs "$folder"
+SMPS_SONIC3_FOLDER="$folder" node scripts/check_smps_browser.mjs
+```
+
+The local WASM check produced nonzero, finite stereo output for 50/50
+songs over the first 300 frames or until halt (14,769 frames total,
+1,708,645 DAC data writes). This checks the output path, not waveform
+equivalence. Chromium and WebKit loaded all 50 entries, stepped a frame,
+played, paused, resumed and stopped the first song, switched to the
+second, opened DAC.ini and returned to the editable demo.

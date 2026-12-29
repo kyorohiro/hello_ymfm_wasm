@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {sonic3Folder} from './sonic3_folder.js';
+import {mountSonic3} from './sonic3_view.js';
 import {reachable} from './instructions.js';
 import {sonic1Banks} from './sonic1_banks.js';
 import {openCollection,checkSonic1Bank} from './collection.js';
@@ -90,6 +92,7 @@ byId('step').onclick = () => {
   } catch (error) { showError(error); byId('step').disabled = true; }
 };
 const bindMenus=mountMenus({showView,showError,download});
+
 async function load() {
   refreshDocuments=null;
   bindMenus(null);
@@ -103,7 +106,7 @@ async function load() {
   disposeEditor?.();
   disposeEditor=null;
   byId('files').replaceChildren();
-  byId('sequenceView').hidden=true;
+  byId('s3View').hidden=byId('sequenceView').hidden=true;
   byId('saveProject').disabled=byId('download').disabled=true;
   renderClock();
   const token = ++revision;
@@ -111,12 +114,15 @@ async function load() {
   byId('saveProject').title=source.collection?'Save all songs, shared tables, samples and drafts':'Save this song and its sounds';
   byId('songLabel').textContent=source.collection?'Song':'Project';
   const sonic1=source.profile==='sonic1';
-  address.disabled=sonic1;
-  byId('addressTitle').textContent=sonic1?'SMP file offsets':'SM2 load address';
-  byId('addressHint').hidden=sonic1;
+  const sonic3=source.profile==='sonic3';
+  for(const id of ['effects','reference','menuEffects']) byId(id).hidden=sonic3;
+  document.querySelector('#clock > p').hidden=sonic3;
+  address.disabled=sonic1||sonic3;
+  byId('addressTitle').textContent=sonic3?'S3K file offsets':sonic1?'SMP file offsets':'SM2 load address';
+  byId('addressHint').hidden=sonic1||sonic3;
   renderOpcodes(sonic1);
-  byId('download').textContent=sonic1?'Export SMP':'Export SM2';
-  byId('driverLabel').textContent=sonic1?'SMPS 68000 · Sonic 1 · Experimental':'SMPS Z80 Sequencer · Sonic 2 · Experimental';
+  byId('download').textContent=sonic3?'Export S3K':sonic1?'Export SMP':'Export SM2';
+  byId('driverLabel').textContent=sonic3?'SMPS Z80 · Sonic 3 · Preview':sonic1?'SMPS 68000 · Sonic 1 · Experimental':'SMPS Z80 Sequencer · Sonic 2 · Experimental';
   const value = address.value.trim();
   status.textContent = '';
   byId('tracks').replaceChildren();
@@ -124,6 +130,16 @@ async function load() {
   for (const id of ['info','header','pc']) byId(id).textContent = '';
   byId('step').disabled = byId('reset').disabled = true;
   try {
+    if(sonic3) {
+      const {collection:folder,musicId}=source;
+      song={...folder.songs.get(musicId),folder,musicId,psg:true,dac:folder.drums};
+      resetClock();
+      playbackGuide=mountSonic3(song,id=>{
+        list(sources.findIndex(s=>s.collection===folder && s.musicId===id));
+      },()=>showView('project'));
+      showView('project');
+      return;
+    }
     if (value && !/^[0-9a-f]{1,4}$/i.test(value)) throw Error('Enter a hexadecimal Z80 address.');
     // ZIP reader accounts for expanded bytes cumulatively, including rereads.
     const bytes = await (source.pending ??= source.read());
@@ -177,8 +193,9 @@ byId('open').onclick = () => byId('file').click();
 byId('folder').onclick = () => byId('directory').click();
 byId('openSonic1').onclick=()=>byId('s1Files').click();
 byId('openSonic1Folder').onclick=()=>byId('s1Folder').click();
-const importButtons=['fromSonic1','fromSonic','open','folder','openSonic1','openSonic1Folder'].map(byId);
-for(const id of ['directory','file','s1Folder','s1Files']) byId(id).onchange=importSongs;
+byId('openSonic3').onclick=()=>byId('s3Folder').click();
+const importButtons=['fromSonic3','openSonic3','fromSonic1','fromSonic','open','folder','openSonic1','openSonic1Folder'].map(byId);
+for(const id of ['s3Folder','directory','file','s1Folder','s1Files']) byId(id).onchange=importSongs;
 
 async function importSongs(e) {
   const folder = e.target.hasAttribute('webkitdirectory');
@@ -189,6 +206,14 @@ async function importSongs(e) {
   for(const button of importButtons) button.disabled=true;
   pause();
   try {
+    if(e.target.id==='s3Folder') {
+      status.textContent='Reading Sonic 3…';
+      const collection=await sonic3Folder(files.map(f=>[f.webkitRelativePath.split('/').slice(1).join('/'),f]));
+      status.textContent='';
+      replaceImports([...collection.songs].sort(([a],[b])=>a-b).map(([musicId,item])=>
+        ({path:item.path,profile:'sonic3',collection,musicId})));
+      return;
+    }
     if(sonic1) {
       const paths=new Map(files.map(f=>[(f.webkitRelativePath?.split('/').slice(1).join('/') || f.name).toLowerCase(),f]));
       const selected=files.filter(f=>!f.name.startsWith('._') && /\.smp$/i.test(f.name) &&
@@ -409,7 +434,7 @@ function pause() {
 // The 68000 rip has no music IDs in its SMP header. Resolve the retail
 // filename only within this collection, including after a ZIP round trip.
 function oneUpSource() {
-  if(!song?.psg) return;
+  if(!song?.psg || song.profile==='sonic3') return;
   if(song.profile==='sonic1') {
     const current=sources[songs.selectedIndex];
     if(!current?.collection) return;
@@ -440,7 +465,7 @@ function renderClock() {
     const tr=tbody.rows[i] ?? tbody.insertRow();
     const event = t.last?.name==='NOTE' ? 'NOTE '+noteName(t.last.op) : t.last?.name ?? '—';
     tr.classList.toggle('changed',!t.stopped && t.last && t.lastFrame===clock.frame);
-    const cells=[t.noise?'Noise':t.label,t.last ? '$'+hex(t.last.pc,4) : '—',event,t.drum?'$'+hex(t.drum):t.voice ?? '—',t.key==null?'—':t.key?'On':'Off',t.level ?? '—',
+    const cells=[t.noise?'Noise':t.label,t.last ? '$'+hex(t.last.pc,4) : '—',event,t.drum?'$'+hex(t.drum):t.voiceId ?? (t.voice instanceof Uint8Array ? null : t.voice) ?? t.envelope ?? '—',t.key==null?'—':t.key?'On':'Off',t.level ?? '—',
       t.stopped ? '—' : t.wait || 256,t.divider,t.stopped ? '—' : '$'+hex(t.pc,4),t.depth ?? t.stack.length];
     cells.forEach((value,j)=>{
       const cell=tr.cells[j] ?? tr.insertCell();
@@ -540,11 +565,13 @@ function showWrites() {
 const views={project:'sequenceView',effects:'effectPanel',chip:'chipPanel',monitor:'clock',
   mixer:'mixerPanel',setting:'settingPanel',reference:'referencePanel',keyboard:'keyboardPanel',code:'codePanel'};
 function showView(id) {
+  const sonic3=clock && song?.profile==='sonic3';
+  byId('s3View').hidden=id!=='project'||!sonic3;
   byId('documentPanel').hidden=id!=='document';
   if(id!=='keyboard' && id!=='chip') keyboard.stop();
   if(id!=='project') disposeEditor?.stop?.();
   for(const [tab,panel] of Object.entries(views)) {
-    byId(panel).hidden=id!==tab || (tab==='project' && !clock);
+    byId(panel).hidden=id!==tab || (tab==='project' && (!clock || sonic3));
     byId(tab).setAttribute('aria-pressed',String(id===tab));
   }
   for(const file of byId('files').querySelectorAll('button')) {
@@ -621,6 +648,7 @@ function showTemplates(show) {
 byId('newProject').onclick=()=>{ showTemplates(false); templates.showModal(); };
 byId('fromTemplate').onclick=()=>showTemplates(true);
 byId('backToChoices').onclick=()=>showTemplates(false);
+byId('fromSonic3').onclick=()=>{ templates.close(); byId('s3Folder').click(); };
 byId('fromSonic1').onclick=()=>{ templates.close(); byId('s1Folder').click(); };
 byId('fromSonic').onclick=()=>{ templates.close(); byId('directory').click(); };
 for(const button of templates.querySelectorAll('[data-template]')) {

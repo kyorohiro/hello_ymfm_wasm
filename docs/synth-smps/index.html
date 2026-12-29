@@ -46,7 +46,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #files details button{display:block;width:calc(100% - 8px);margin-top:3px}
 #documentPanel:not([hidden]){display:flex;flex:1;flex-direction:column}
 #documentText{flex:1;min-height:240px;padding:10px;background:#101820;color:inherit;font:14px monospace}
-#files summary[aria-current=true]{color:#fff;background:#34524e;border-radius:4px}
+#files button[aria-current=true],#files summary[aria-current=true]{color:#fff;background:#34524e;border-radius:4px}
 #files summary{padding:3px 0;font-size:14px}
 #files button{text-align:left;font:14px monospace;overflow-wrap:anywhere}
 #editArea:not([hidden]){display:flex;flex:1;position:relative}
@@ -224,6 +224,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <button id="openSonic1Folder">Sonic 1 · Folder (FM, PSG, DAC)…</button><input id="s1Folder" type="file" webkitdirectory multiple hidden>
 <button id="openSonic1">Sonic 1 · Open .smp files…</button><input id="s1Files" type="file" accept=".smp" multiple hidden>
 <button id="folder">Open Sonic 2 / SM2 folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
+<button id="openSonic3">Sonic 3 · Folder (preview)…</button><input id="s3Folder" type="file" webkitdirectory multiple hidden>
 <button id="menuSonic1Effects" hidden>Sonic 1 · SFX from ROM…</button>
 <button id="menuEffects">SFX files…</button>
 <strong>Export</strong>
@@ -241,7 +242,8 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div id="projectChoices">
 <button id="fromSonic1"><strong>Sonic 1 · Open SMPS folder…</strong><small>Import all retail SMP songs with shared PSG envelopes and DAC drums.</small></button>
 <button id="fromSonic"><strong>Sonic 2 · Open SMPS folder…</strong><small>Explore sequence commands, FM voices, PSG envelopes, DAC drums and sound effects.</small></button>
-<small>Select your local “Sonic The Hedgehog 2” folder containing .sm2 files. This replaces the current collection.</small>
+<button id="fromSonic3"><strong>Sonic 3 · Open SMPS folder…</strong><small>Read-only preview of retail .s3k songs with FM, PSG and approximate DAC timing.</small></button>
+<small>Opening a game folder replaces the current collection.</small>
 <button id="fromTemplate"><strong>Template</strong><small>Start with a demo, an empty sequence or a single FM tone.</small></button>
 </div>
 <div id="templateChoices" hidden>
@@ -291,6 +293,11 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div class="line"><output id="kbNote" aria-live="polite"></output><button id="kbStop">Silence</button></div>
 <div id="kbKeys"></div>
 <p id="kbInfo"></p>
+</section>
+<section id="s3View" hidden>
+<p>Sonic 3 · Read-only preview · DAC timing is approximate. Playback stops at a music restore request.</p>
+<nav id="s3Tracks" aria-label="Sonic 3 tracks"></nav>
+<p id="s3Path"></p><pre id="s3Data" style="overflow:auto;max-height:60vh"></pre>
 </section>
 <div id="sequenceView">
 <nav aria-label="Sequence tools"><button id="edit" aria-pressed="true">Edit</button><button id="inspect">Disassembly</button></nav>

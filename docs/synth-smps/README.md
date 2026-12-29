@@ -3,6 +3,23 @@
 Experimental SMPS sequencer for **Sonic 2 final** (Z80) and **Sonic 1 retail** (68000).
 Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 
+## Sonic 3 · read-only preview
+
+Choose **☰ → New project → Sonic 3 · Open SMPS folder…** and select
+the retail folder containing the numbered .s3k files, Z80Drv.bin,
+InsSet.17D8.bin, Modulat.lst, DAC.ini and DAC/. Save any edits first.
+Opening the folder replaces the imported collection.
+
+Choose a song in Files → sequences/ and select a track to follow its
+next instruction. Play, pause or step a silent frame in Monitor.
+Sound Chip shows writes during audio playback. Expand tables/ and DAC/
+to inspect instrument data, modulation, rates and sample bytes.
+
+This preview starts DAC samples at the requesting frame and omits
+interrupt delays. A music restore request ends playback. Editing,
+SFX, Code, Keyboard and Project ZIP are unavailable for Sonic 3.
+See [verification and limits](SOURCES.md#sonic-3-browser-preview).
+
 ## Sonic 1 · import and edit songs
 
 Choose **☰ → Import → Sonic 1 · Folder (FM, PSG, DAC)…**. Select the

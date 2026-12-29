@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {startSonic3} from './sonic3_player.js';
 import {reachable} from './instructions.js';
 import {cursor, step} from './driver.js';
 
@@ -8,7 +9,10 @@ import {readVoice,initFM, commandFM, updateFM} from './fm.js';
 import {initPSG,commandPSG,updatePSG} from './psg.js';
 
 export function startClock(song, write = null, writePSG = null, {previousDAC = false} = {}) {
-  if(song.profile==='sonic3') throw Error('Sonic 3 playback is not available yet.');
+  if(song.profile==='sonic3') {
+    if(!song.folder) throw Error('Open the Sonic 3 retail folder first.');
+    return startSonic3(song,write,writePSG);
+  }
   const sonic1=song.profile==='sonic1';
   if(sonic1 && ((song.psg && !song.psg.sonic1) || (song.dac && !song.dac.get(129)?.cycles)))
     throw Error('Expected Sonic 1 banks.');
@@ -176,6 +180,7 @@ function updateFade(clock) {
 // One retail music update, excluding PAL compensation.
 // No carry means TempoWait's increment cancels the track decrement.
 export function advance(clock) {
+  if(clock.song.profile==='sonic3') return clock.tick();
   if (clock.ended) return;
   if(clock.cueLoadPending) {
     clock.cueLoadPending=false;

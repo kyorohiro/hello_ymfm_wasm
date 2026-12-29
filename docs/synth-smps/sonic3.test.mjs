@@ -267,3 +267,28 @@ test('held interrupt during low nibble service delays the next byte',()=>{
   const control=render(false);
   assert.deepEqual(render(true),control.map((t,i)=>i<2?t:t+2427));
 });
+
+import {renderFrame} from './audio.js';
+
+test('Sonic 3 preview sends timed DPCM through the YM and halts at a restore request',()=>{
+  const song=songWith([0x81,1,0xe2,255,0xf2]);
+  song.tempo=0;
+  song.folder={clock:(_,hooks)=>sonic3Clock(song,{driver:new Uint8Array(7168)},{
+    ...hooks,request:id=>hooks.request(id,{rate:1,bytes:Uint8Array.of(0x81,0x77)})
+  })};
+  const writes=[];
+  let position=0;
+  const clock=startClock(song,(reg,v)=>{if(reg===42 || reg===43) writes.push([position,reg,v]);});
+  const chip={sampleRate:()=>48000,generateStereoView(n) {
+    assert.ok(n>0);
+    position+=n;
+    return {left:new Float32Array(n),right:new Float32Array(n)};
+  }};
+  assert.equal(renderFrame(clock,chip).left.length,800);
+  assert.deepEqual(writes,[[2,43,128],[7,42,0],[8,42,1],[11,42,65],[12,42,129],[14,43,0]]);
+  assert.equal(clock.dac.active,false);
+  renderFrame(clock,chip);
+  assert.ok(clock.restore && clock.ended);
+  clock.tick();
+  assert.equal(clock.frame,2);
+});

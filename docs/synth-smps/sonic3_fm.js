@@ -31,6 +31,8 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
   const latch=128+32*ch;
   function silence() {
     t.rest=true;
+    t.level=15;
+    t.key=false;
     write(latch+31);
     if(t.noise) write(0xff);
   }
@@ -53,10 +55,16 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
     }
     if(t.rest) return;
     const level=(t.volume+offset)&255;
-    write(((latch|(level&16?15:level))+16+(t.noise?32:0))&255);
+    const value=((latch|(level&16?15:level))+16+(t.noise?32:0))&255;
+    t.level=value&15;
+    t.key=t.level!==15;
+    write(value);
   }
   const output=(reg,value)=>write(reg+channel,value&255,port);
-  const key=on=>write(0x28,(on?240:0)+channel+4*port,0);
+  function key(on) {
+    t.key=on;
+    write(0x28,(on?240:0)+channel+4*port,0);
+  }
   function levels() {
     const source=t.voice??driver.subarray(0,4);
     for(const [i,slot] of slots.entries()) {
@@ -66,6 +74,7 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
   }
   function load(row) {
     for(let i=0;i<4;i++) output(0x80+i*4,255);
+    t.voiceId=row.instrument;
     t.voice=sonic3Voice(song,row,shared,songs,bankAt);
     const owner=row.musicId===undefined?song:songs.get(row.musicId);
     onVoice?.(owner.voice+25*row.instrument);
@@ -158,6 +167,7 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
     for(let i=0;i<1024;i++) {
       const row=decodeSonic3(song,t.pc,t.label);
       const {op,raw,target}=row,a=raw[1];
+      t.last=row;
       t.pc=row.next;
       if(op<224) return event(row);
       if(psg) {
