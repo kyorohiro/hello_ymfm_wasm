@@ -1201,3 +1201,29 @@ node scripts/check_smps_sonic3_dac.mjs "$SONIC3_FOLDER" /tmp/s3dac
   exclude interrupts, bus stalls, bank switching and overlapping
   requests. The two harnesses do not measure latency between a
   sequence tick and the actual poll.
+
+### Sonic 3 DAC interrupts and retriggers
+
+Rebuild and run the [DAC comparison above](#sonic-3-isolated-dac-requests-and-sample-timing).
+The [reference harness](../../scripts/smps_sonic3_dac.c) asserts INT before
+the selected Z80 cycle, holds through acknowledgement and executes the
+retail IM1 handler at $0038. One fixture has no tracks enabled. The other
+has a synthetic DAC track requesting a one-byte replacement. Writes to
+$6000 consume CPU time but the synthetic bank remains mapped.
+
+- Measured 2,427 and 3,328 cycles respectively from the interrupted
+  instruction boundary to resumed fetch. These are fixture costs only.
+  The [model](sonic3_dac.js) takes the cost from its caller. The handler
+  leaves B at 1, shortening any remaining DJNZ wait.
+- The [checker](../../scripts/check_smps_sonic3_dac.mjs) compares cycle,
+  register and value for $2A and $2B only. All 1,108 cases matched,
+  including every assertion cycle from 353 to 740 for rate 4, and
+  boundary probes at rates 1, 20 and 0. Each reference run checks one
+  acknowledgement and an empty request latch at DAC disable.
+- At rate 4 the first low nibble is written at 661. An interrupt asserted
+  at 670 can replace the next byte. At 671 the read at $10D9 completes
+  before service, so one more old byte plays. On the final byte the
+  pending replacement can instead be cleared by sample completion.
+- Scope is one IRQ from cycle 353 through 60 cycles past the last low
+  nibble. Startup, late shutdown, repeated interrupts, real bank changes
+  and handler costs with active FM and PSG tracks remain open.

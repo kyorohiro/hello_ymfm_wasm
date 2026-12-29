@@ -161,3 +161,21 @@ test('DAC uses unequal nibble intervals, signed wrap and zero delay counter roll
   assert.throws(()=>render(256),/rate/);
   assert.throws(()=>sonic3DACSample(new Uint8Array(),1,()=>{}),/DPCM/);
 });
+
+test('DAC IRQ shortens DJNZ and switches samples only after both nibbles',()=>{
+  const render=(at,size=2)=>{
+    const events=[];
+    const next={bytes:Uint8Array.of(0x21),rate:4};
+    sonic3DACSample(Uint8Array.of(0x0f,0x1e).slice(0,size),4,
+      (...row)=>events.push(row),{at,cost:3328,next});
+    return events;
+  };
+  assert.deepEqual(render(380),[
+    [91,43,128],[3827,42,128],[3976,42,64],
+    [4135,43,128],[4556,42,130],[4705,42,131],[4866,43,0]]);
+  const levels=rows=>rows.filter(r=>r[1]===42).map(r=>r[2]);
+  assert.deepEqual(levels(render(670)),[128,64,130,131]);
+  assert.deepEqual(levels(render(671)),[128,64,65,33,130,131]);
+  assert.deepEqual(levels(render(671,1)),[128,64]);
+  assert.throws(()=>render(722,1),/outside measured/);
+});

@@ -92,4 +92,5 @@
 - [ ] Check the shared tempo scheduler, live RAM, bank selection and interleaved channel ordering.
 - [x] Compare [150 isolated PSG tracks](SOURCES.md#sonic-3-isolated-psg-updates) including period, volume envelopes and noise routing.
 - [x] Compare [DAC requests and uninterrupted sample timing](SOURCES.md#sonic-3-isolated-dac-requests-and-sample-timing) across 50 tracks and 256 rates.
-- [ ] Measure DAC polling under interrupts and retriggers, then integrate FM, PSG and DAC playback before enabling project import.
+- [x] Match [1,108 isolated DAC interrupt and retrigger cases](SOURCES.md#sonic-3-dac-interrupts-and-retriggers).
+- [ ] Integrate FM, PSG and DAC scheduling and measure repeated interrupts with active tracks before enabling project import.

@@ -15,3 +15,27 @@ for(let rate=0;rate<256;rate++) {
   assert.equal(got.join('\n')+'\n',ref,'DAC rate '+rate);
 }
 console.log('256 DAC rates matched, 8704 cycle-stamped writes');
+
+// Costs include interrupt entry and return for these two synthetic RAM
+// configurations only. No other tracks are active during this experiment.
+let checks=0;
+const next={bytes:Uint8Array.of(0x21),rate:4};
+for(const rate of [4,1,20,0]) {
+  const delay=13*(rate||256),low=557+2*delay;
+  const points=new Set([353,364,376,377,low-86,low-85]);
+  for(const offset of [6,10,23,27,37,43,49,53,57,67,74,78])
+    for(const d of [-1,0,1]) points.add(low+offset+d);
+  const last=low+15*(271+2*delay);
+  for(const offset of [-1,9,10,22,37,43,49,53,57,60]) points.add(last+offset);
+  if(rate===4) for(let at=353;at<low+80;at++) points.add(at);
+  for(const at of points) for(const request of [0,1]) {
+    const ref=execFileSync(helper,[rate,at,request],{input,encoding:'utf8'})
+      .trim().split('\n').filter(line=>[42,43].includes(Number(line.split(' ')[1])));
+    const got=[];
+    sonic3DACSample(probe,rate,(...row)=>got.push(row.join(' ')),
+      {at,cost:request?3328:2427,next:request?next:null});
+    assert.deepEqual(got,ref,JSON.stringify({rate,at,request}));
+    checks++;
+  }
+}
+console.log(checks,'interrupt and retrigger cases matched');
