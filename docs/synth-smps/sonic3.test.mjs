@@ -61,7 +61,7 @@ test('Retail loop and multiplier read low memory. Signed offsets wrap at 16 bits
   assert.throws(()=>sonic3ModStep([128],state(),0),/loop/);
 });
 
-import {sonic3FM} from './sonic3_fm.js';
+import {sonic3FM,sonic3PSG} from './sonic3_fm.js';
 
 function fmProbe(sequence) {
   const voice=14+sequence.length, bytes=new Uint8Array(voice+25);
@@ -95,4 +95,36 @@ test('Sonic 3 FM REST skips MOD restart and HOLD preserves that state',()=>{
   assert.deepEqual(writes.at(-1),[160,128,0]);
   tick(); tick(); tick();
   assert.deepEqual(writes.at(-1),[160,133,0]);
+});
+
+function psgProbe(sequence,envelope=[]) {
+  const bytes=Uint8Array.of(0xd8,0x17,0,3,1,90,
+    24,128,0,2,0,0,24,128,0,2,0,0,24,128,0,2,0,0,...sequence);
+  const song=parseSonic3(bytes,'probe.8000.s3k');
+  const driver=new Uint8Array(7168),writes=[];
+  driver.set([0xff,3],0xa88);
+  driver.set([0,0x14],0x1387);
+  driver.set(envelope,0x1400);
+  const player=sonic3PSG(song,song.tracks[2],{driver},v=>writes.push(v));
+  return ()=>{player.tick();return writes.splice(0);};
+}
+
+test('PSG3 sends noise control, routes level to noise, then silences tone on REST',()=>{
+  const step=psgProbe([0xf3,0xe7,0x81,2,0xf3,0,0x80,2,0xf2]);
+  assert.deepEqual(step(),[0xdf,0xe7,0xcf,0x3f,0xf2]);
+  assert.deepEqual(step(),[0xcf,0x3f,0xf2]);
+  assert.deepEqual(step(),[0xdf,0xff,0xdf]);
+  assert.deepEqual(step(),[0xcf,0x3f]);
+  assert.deepEqual(step(),[0xdf,0xff]);
+  assert.deepEqual(step(),[]);
+});
+
+test('PSG envelope hold suppresses level writes while mute writes attenuation 15',()=>{
+  for(const end of [0x81,0x83]) {
+    const step=psgProbe([0xf5,1,0x81,3,0xf2],[2,end]);
+    assert.deepEqual(step(),[0xcf,0x3f,0xd4]);
+    const expected=end===0x81?[0xcf,0x3f]:[0xcf,0x3f,0xdf];
+    assert.deepEqual(step(),expected);
+    assert.deepEqual(step(),expected);
+  }
 });

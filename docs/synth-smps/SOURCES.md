@@ -1137,3 +1137,33 @@ node scripts/check_smps_sonic3_fm.mjs "$SONIC3_FOLDER" /tmp/s3fm
 - Scope is FM update calls. Global tempo and fade requests have no host
   here. CPU cycle spacing, other tracks, SFX, live bank switches, DAC
   and PSG remain outside this comparison. No driver or song is bundled.
+
+### Sonic 3 isolated PSG updates
+
+Reuse the [FM harness and pinned Z80 dependency](#sonic-3-isolated-fm-updates).
+Rebuild the helper and add the optional final argument:
+
+```sh
+node scripts/check_smps_sonic3_fm.mjs "$SONIC3_FOLDER" /tmp/s3fm psg
+```
+
+The reference enters $01E6 with IX at $1D60 and the six bytes of one
+PSG header copied into track offsets 3–8, as at $066F. Bit 7 of the
+channel selector dispatches to $0F9C. The JS [stepper](sonic3_fm.js)
+shares duration, branch and pitch modulation logic with FM. It reads the
+period table at $0A88 and the 39 envelope pointers at $1387 from the
+user's driver. No extracted table is shipped.
+
+- Compared 50 files, 150 tracks, 590,267 calls and 1,551,231 ordered
+  writes to $7F11, including 33 bytes with high nibble $E (noise
+  control). Every call matched on bytes and next PC or stop, through
+  track end or 7,200 calls. This measures driver updates, not wall time.
+- $F3 silences PSG3 before changing noise mode. A nonzero argument
+  redirects attenuation to noise while period writes still target tone.
+  Zero silences noise and restores tone routing. REST can leave period
+  updates running without a level write.
+- At $1012, envelope $81 holds the previous level and $83 issues mute.
+  The loop path at $102C uses low memory indexed by cursor + 1.
+  [Synthetic tests](sonic3.test.mjs) distinguish hold, mute and noise routing.
+- Isolated calls omit cross-track conflicts, hardware mixing and real
+  scheduling. These results do not establish full-song playback support.

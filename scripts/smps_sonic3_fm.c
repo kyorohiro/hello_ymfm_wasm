@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Local-only, isolated retail FM track update. stdin: driver + mapped 32 KiB.
-// Record per-tick YM writes, voice fetch addresses and next track PC.
+// Local-only, isolated retail FM or PSG track update. stdin: driver + mapped 32 KiB.
+// Record per-tick YM and PSG writes, voice fetch addresses and next track PC.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,7 +8,7 @@
 #define CHIPS_IMPL
 #include "z80.h"
 
-enum { T=0x1c70, RET=0x7000 };
+enum { RET=0x7000 };
 static uint8_t mem[65536];
 static void record(unsigned type,unsigned a,unsigned b) {
     putchar(type); putchar(a); putchar(b);
@@ -17,12 +17,17 @@ int main(int argc,char **argv) {
     if(argc!=4 || fread(mem,1,7168,stdin)!=7168 ||
        crc32(0,mem,7168)!=0x60294dc3u ||
        fread(mem+32768,1,32768,stdin)!=32768) return 1;
-    unsigned start=atoi(argv[1]),ch=atoi(argv[2]),ticks=atoi(argv[3]);
-    if(start<32768 || start>65536-34 || ch<1 || ch>6 || ticks<1 || ticks>7200) return 2;
-    const uint8_t *h=mem+start,*p=h+6+4*ch;
+    int psg=argv[2][0]=='P';
+    unsigned T=psg?0x1d60:0x1c70;
+    unsigned start=atoi(argv[1]),ch=atoi(argv[2]+psg),ticks=atoi(argv[3]);
+    if(start<32768 || start>65536-34 || ch<1 || ch>(psg?3:6) || ticks<1 || ticks>7200) return 2;
+    const uint8_t *h=mem+start;
+    if(psg && (h[2]>7 || ch>h[3] || start+6+4*h[2]+6*ch>65536)) return 2;
+    const uint8_t *p=h+6+(psg?4*h[2]+6*(ch-1):4*ch);
     mem[0x1c37]=h[0]; mem[0x1c38]=h[1];
-    mem[T]=128; mem[T+1]=ch-1+(ch>=4); mem[T+2]=h[4];
+    mem[T]=128; mem[T+1]=psg?0x80+32*(ch-1):ch-1+(ch>=4); mem[T+2]=h[4];
     mem[T+3]=p[0]; mem[T+4]=p[1]; mem[T+5]=p[2]; mem[T+6]=p[3];
+    if(psg) {mem[T+7]=p[4]; mem[T+8]=p[5];}
     mem[T+9]=48; mem[T+10]=192; mem[T+11]=1;
     unsigned reg[2]={0};
     for(unsigned tick=0;tick<ticks && (mem[T]&128);tick++) {
@@ -47,6 +52,7 @@ int main(int argc,char **argv) {
             } else if(pins&Z80_WR) {
                 unsigned value=Z80_GET_DATA(pins);
                 if(a<8192) mem[a]=value;
+                else if(a==0x7f11) record(4,0,value);
                 else if(a>=0x4000 && a<0x4004) {
                     unsigned port=(a>>1)&1;
                     if(a&1) record(port,reg[port],value);
