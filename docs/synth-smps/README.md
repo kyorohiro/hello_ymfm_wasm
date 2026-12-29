@@ -76,11 +76,13 @@ from saved projects. Choose **Play $xx** to audition an entry alone or
 start music first to hear it take over the corresponding channels.
 **Stop preview** ends a solo audition. Stop the music to end both.
 During Sonic 3 **1-Up**, the driver [discards SFX requests](SOURCES.md#sonic-3-special-host-states).
+Starting 1UP clears active effects. A request on the restore frame
+starts on the next update. You can trigger effects throughout the fade.
 Stop music to audition an effect alone.
 
 Trigger another effect to replace the channels it uses while the others
 keep playing. Within a session, repeated $33 alternates FM4 and FM5
-(starting on FM4). Repeating an active $BC–$DF requests continuation at
+(starting on FM4 in solo preview and FM5 over music). Repeating an active $BC–$DF requests continuation at
 the next CONTINUE command. The browser queues up to eight requests and
 loads up to three in order per frame. A later request can replace an
 earlier one on the same channel before it sounds. Other channels continue.

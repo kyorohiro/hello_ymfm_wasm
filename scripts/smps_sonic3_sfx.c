@@ -13,14 +13,15 @@ static unsigned word(const uint8_t *p){return p[0]+256*p[1];}
 static void emit(int type,int reg,int value){
     putchar(type); putchar(reg); putchar(value);
 }
-static int cue_frame;
+static int cue_frame,fx_frame,fx_id;
 static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int count){
     const int entering_one_up=!id && ram[0x1c16]==0 && ram[0x1c0a]==0x2a;
     const int special=ram[0x1c16]==0x29 || ram[0x1c16]==0xff;
     ram[0x1c28]=1;
-    unsigned reg[2]={0};
+    unsigned reg[2]={0},bank=0;
     for(int frame=id?-1:0;frame<600;frame++){
         if(cue_frame && frame==cue_frame) ram[0x1c0a]=0x2a;
+        if(fx_id && frame==fx_frame) ram[0x1c0a]=fx_id;
         if(frame>=0 && frame<count) memcpy(ram+0x1c0a,batch[frame],3);
         int load=frame<0 || (frame==delay && second);
         if(frame==delay && second) id=second;
@@ -44,10 +45,13 @@ static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int 
                 }
                 if((pins&Z80_M1) && a==(load?0x680:0x7000) && (!load || cpu.sp==0x1ff0)) break;
                 if((pins&Z80_M1) && a>=7168) return 7;
-                uint8_t v=a<8192?ram[a]:a>=32768?rom[(cue_frame?0x78000+32768*(ram[0x1c3e]&15):0xf0000)+a]:0;
+                // IM1 switches between the SFX and music windows via $6000.
+                unsigned page=cue_frame?(bank&63):31;
+                uint8_t v=a<8192?ram[a]:a>=32768?rom[32768*page+(a&32767)]:0;
                 Z80_SET_DATA(pins,v);
             }else if(pins&Z80_WR){
                 unsigned v=Z80_GET_DATA(pins),port=(a>>1)&1;
+                if(a==0x6000) bank=(bank>>1)|((v&1)<<8);
                 if(cue_frame && a==0x1c30) emit(5,0,v);
                 if(a<8192) ram[a]=v;
                 else if(a==0x7f11) emit(2,0,v);
@@ -57,17 +61,17 @@ static int run_frames(int id,int second,int delay,const uint8_t (*batch)[3],int 
                 }
             }
         }
+        unsigned mask=0;
+        for(int i=0;i<7;i++) if(ram[0x1df0+48*i]&128) mask|=1<<i;
         if(cue_frame){
             emit(6,ram[0x1c16],ram[0x1c29]);
             emit(7,ram[0x1c13],ram[0x1c24]);
             for(int t=0x1c40;t<0x1df0;t+=48) emit(8,ram[t+6],ram[t+11]);
-            emit(3,0,0);
+            emit(3,mask,ram[0x1c0a]);
             if(frame==cue_frame+330) return 0;
             continue;
         }
         if(!id && (ram[0x1c0a] || ram[0x1c0b] || ram[0x1c0c])) return 10;
-        unsigned mask=0;
-        for(int i=0;i<7;i++) if(ram[0x1df0+48*i]&128) mask|=1<<i;
         emit(3,mask,load);
         if(frame==delay && second){second=0;frame--;continue;}
         if(!mask && !second && frame+1>=count) return 0;
@@ -82,9 +86,13 @@ int main(int argc,char **argv){
     if(fread(rom,1,sizeof rom,stdin)!=sizeof rom ||
        crc32(0,driver,7168)!=0x60294dc3u ||
        crc32(0,rom+0xf8000,32768)!=0x9afbfd54u) return 1;
-    if(argc==4 && !strcmp(argv[1],"--oneup")){
+    if((argc==4 || argc==6) && !strcmp(argv[1],"--oneup")){
         int music=atoi(argv[2]);
         cue_frame=atoi(argv[3]);
+        if(argc==6){
+            fx_frame=atoi(argv[4]); fx_id=atoi(argv[5]);
+            if(fx_frame<1 || fx_frame==cue_frame || fx_frame>cue_frame+330 || fx_id<51 || fx_id>223) return 14;
+        }
         if(music<1 || music>50 || music==42 || cue_frame<1 || cue_frame>260) return 13;
         memcpy(ram,driver,7168);
         ram[0x1c0a]=music;

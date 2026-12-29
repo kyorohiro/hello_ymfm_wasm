@@ -321,3 +321,32 @@ test('Sonic 3 interruption freezes BGM, rejects nested requests and fades for 12
   assert.equal(clock.fadeFrames,0);
   assert.ok(clock.interrupt());
 });
+
+test('Sonic 3 drops SFX during 1UP but holds the restore-frame latch for one scan',()=>{
+  const song=songWith([128,64,0xf2]);
+  const cue=songWith([128,1,0xe2,255,0xf2]);
+  song.tempo=cue.tempo=0;
+  const c=sonic3Clock(song,{songs:new Map([[0xaa,cue]]),driver:new Uint8Array(7168)},
+    {ym(){},psg(){},request(){}});
+  let loads=0;
+  const effect={id:0x35,start(){
+    loads++;
+    return [{state:{label:'FM4'},tick(){}}];
+  }};
+  c.trigger(effect);
+  c.tick();
+  assert.ok(c.effects.has('FM4'));
+  c.interrupt();
+  c.tick();
+  assert.equal(c.effects.size,0);
+  assert.equal(c.trigger(effect),false);
+  c.tick();
+  assert.ok(c.trigger(effect));
+  c.tick();
+  assert.equal(c.pending.length,1);
+  assert.equal(loads,1);
+  c.tick();
+  assert.equal(c.pending.length,0);
+  assert.equal(loads,2);
+  assert.ok(c.effects.has('FM4'));
+});

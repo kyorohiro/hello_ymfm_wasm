@@ -13,7 +13,7 @@ export function sonic3HostAction(command,slot,id) {
 // separately, outside the interrupt handler.
 export function sonic3Clock(song,options,{ym,psg,request}) {
   const state={frame:0,tempo:song.tempo,accumulator:song.tempo};
-  let cue,queued;
+  let cue,queued,backupPSG;
   const config={...options,onRequest:value=>{state.command=value;},onTempo:value=>{state.tempo=value;}};
   const slots=new Map();
   for(const track of song.tracks) {
@@ -21,16 +21,18 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
     const slot=track.label==='DAC'?0:Number(track.label.at(-1))+(track.label.startsWith('PSG')?5:0);
     slots.set(slot,track);
   }
-  const effects=new Map();
+  // Fade and effects share one override bit per PSG slot. Ending either
+  // clears it even if the other is still active.
+  const effects=new Map(),psgOverride=new Set();
   const tracks=Array.from({length:9},(_,i)=>{
     const t=slots.get(i);
     if(!t) return null;
     if(i===0) return sonic3DAC(song,t,config,(r,v,p)=>{if(!state.fadeFrames || r===0x27) ym(r,v,p);},id=>{if(!state.fadeFrames) request(id);});
     // Keep advancing the score while the effect owns this physical channel.
     if(i<=5) return sonic3FM(song,t,config,(r,v,p)=>{if(!effects.has(t.label)) ym(r,v,p);});
-    return sonic3PSG(song,t,{...config,overridden:()=>!!state.fadeFrames || effects.has(t.label),writeNoise:psg},v=>{if(!state.fadeFrames && !effects.has(t.label)) psg(v);});
+    return sonic3PSG(song,t,{...config,overridden:()=>psgOverride.has(t.label),writeNoise:psg},v=>{if(!psgOverride.has(t.label)) psg(v);});
   });
-  const pending=[],control={rev:0,continuation:0,alternate:false};
+  const pending=[],control={rev:0,continuation:0,alternate:!!options.musicId};
   // Folder IDs have the high bit set. The loader stores a zero-based ID for 1UP.
   const initialCommand=options.musicId===0xaa?0x29:0;
   function interrupt() {
@@ -42,7 +44,7 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
     return true;
   }
   function trigger(effect) {
-    if(cue || queued) return false;
+    if(queued || (cue && cue.state.command!==255)) return false;
     const action=sonic3HostAction(state.command??initialCommand,pending.length,effect.id);
     if(action==='drop') return false;
     if(pending.length>=8) throw Error('SFX preview queue is full.');
@@ -64,6 +66,7 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
     } else if(effect.id!==0xab) control.rev=0;
     for(const track of effect.start({ym,psg},control)) {
       track.effectName=effect.effectName;
+      if(track.state.label.startsWith("PSG")) psgOverride.add(track.state.label);
       effects.set(track.state.label,track);
     }
   }
@@ -73,6 +76,7 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
       slot.tick();
       if(slot.state.stopped) {
         effects.delete(label);
+        psgOverride.delete(label);
         tracks.find(t=>t?.state.label===label)?.restore();
       }
     }
@@ -90,12 +94,17 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
       advanceCue();
       return;
     }
+    const restoring=!!cue;
+    const finalFadeStep=state.fadeFrames===1;
     if(cue) {
       // The IM1 tempo update precedes restore. Only tempo, not phase, was saved.
       state.accumulator=(cue.state.accumulator+cue.state.tempo)&255;
       cue=null;
       state.oneUp=false;
       state.fadeFrames=128;
+      for(const label of ["PSG1","PSG2","PSG3"]) psgOverride.add(label);
+      backupPSG=tracks[7]?191:undefined;
+      control.alternate=true;
       for(const t of tracks) if(t?.state.stopped) {
         t.state.stopped=false;
         t.state.pc=t.state.resumePc;
@@ -105,6 +114,7 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
       const sum=state.accumulator+state.tempo;
       state.accumulator=sum&255;
       if(sum>255) for(const t of tracks) if(t) t.state.wait=(t.state.wait+1)&255;
+      if(finalFadeStep) psgOverride.clear();
       if(state.fadeFrames && !(--state.fadeFrames%2)) {
         for(const t of tracks.slice(1,6)) if(t) {
           t.state.volume=(t.state.volume-1)&255;
@@ -115,6 +125,7 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
         cue=queued;
         queued=null;
         effects.clear();
+        psgOverride.clear();
         pending.length=0;
         state.oneUp=true;
         ym(0xb6,192,1);
@@ -122,8 +133,14 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
         return;
       }
     }
-    // Normal IM1 consumes three host latches after active SFX and before BGM.
-    for(let i=0;i<3 && pending.length;i++) {
+    // IX points past the effects to the backed-up PSG2, or past the FM
+    // slots to PSG1 on fade steps. The final step leaves IX at DAC.
+    if(!restoring && !finalFadeStep && pending.length) {
+      const fadeStep=state.fadeFrames && !(state.fadeFrames%2);
+      control.lastPSG=fadeStep ? (tracks[6]?159:undefined) : backupPSG;
+    }
+    // The restore interrupt retains all three latches until the next scan.
+    for(let i=0;!restoring && i<3 && pending.length;i++) {
       const action=sonic3HostAction(state.command??initialCommand,i,pending[0].id);
       if(action==='hold') break;
       const effect=pending.shift();

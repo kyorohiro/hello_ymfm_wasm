@@ -258,6 +258,7 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
       if(t.noise) write(t.noise);
     } else {
       t.key=false;
+      if(track.label==='FM3') write(0x27,15,0);
       if(t.voice) programVoice();
     }
   }

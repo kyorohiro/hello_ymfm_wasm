@@ -154,8 +154,8 @@ for(const command of [0x29,0xff]) {
 assert.deepEqual(special,Buffer.from(retained));
 console.log('--special',special.length/3);
 
-function checkCue(id,at) {
-  const ref=execFileSync(probe,['--oneup',id,at],{input});
+function checkCue(id,at,offset=0,sfx=0) {
+  const ref=execFileSync(probe,['--oneup',id,at,...(sfx?[at+offset,sfx]:[])],{input});
   let fade,tempo,phase;
   const out=[],expected=[];
   const c=folder.clock(id+128,{ym:(r,v,p)=>out.push(p,r,v),psg:v=>out.push(2,0,v),request:id=>out.push(5,0,id)});
@@ -167,15 +167,20 @@ function checkCue(id,at) {
     if(p<3 || p===5) expected.push(p,r,v);
     if(p!==3) continue;
     const n=c.state.frame;
+    if(sfx && n===at+offset) c.trigger(fx[sfx-51]);
     if(n===at) assert.ok(c.interrupt());
     c.tick();
-    if(n>=at) {
-      const label='music '+id+' frame '+n;
+    if(n>=Math.min(at,at+offset)) {
+      const label='music '+id+' frame '+n+' sfx '+sfx+' offset '+offset;
+      const slots=['FM3','FM4','FM5',null,'PSG1','PSG2','PSG3'];
+      const mask=[...c.effects.keys()].reduce((m,k)=>m|(1<<slots.indexOf(k)),0);
+      assert.equal(mask,r,label+' mask');
+      assert.equal(c.pending[0]?.id??0,v,label+' latch');
       assert.deepEqual(out,expected,label+' writes');
       assert.equal(c.active.state.tempo,tempo,label+' tempo');
       assert.equal(c.active.state.accumulator,phase,label+' phase');
       assert.equal(Math.ceil((c.state.fadeFrames??0)/2),fade,label+' fade');
-      assert.equal(!!c.state.oneUp,n<at+196,label+' cue');
+      assert.equal(!!c.state.oneUp,n>=at && n<at+196,label+' cue');
     }
     expected.length=out.length=0;
   }
@@ -183,3 +188,10 @@ function checkCue(id,at) {
 }
 for(let id=1;id<=50;id++) if(id!==42) for(const at of [60,120,180]) checkCue(id,at);
 console.log('--oneup 49 backgrounds × 3 offsets × 331 frames');
+
+const offsets=[-1,195,196,197,323,324,325];
+for(const offset of offsets) for(const effect of fx) checkCue(1,120,offset,effect.id);
+console.log('--oneup SFX',fx.length*offsets.length);
+for(const id of [2,10,15,33,49]) for(const offset of [196,198,325])
+  for(const effect of [0x33,0x36,0x42,0xbc]) checkCue(id,120,offset,effect);
+console.log('--oneup additional backgrounds',60);

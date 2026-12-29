@@ -1669,3 +1669,34 @@ Track END ($0D69) leaves the stored event pointer in place. Restoring
 even stopped slots matters because their byte waits can wrap or reach
 END again. This test compares observable writes, not every RAM byte.
 No other host commands were sent during these runs.
+
+### Sonic 3 effects across 1UP
+
+Extend the [local host probe](#sonic-3-music-restore) with an optional
+absolute effect frame and decimal SFX ID after the background ID and
+cue frame. Follow the serial bank writes at $6000 to read both music
+and effects in one interrupt. In addition to the previous comparisons,
+check the first host latch and seven active effect flags every update.
+
+With background $01 and 1UP at frame 120, all 173 requests matched at
+each relative offset below (1,211 runs). Each run sends one effect.
+
+- −1 starts the effect before interruption. Active slots update once
+  more before the 1UP loader clears them.
+- +195 drops the request. At +196 the restore scan keeps it in $1C0A.
+  It dispatches at +197, the same frame as a fresh request at +197.
+- +323, +324 and +325 straddle the end of the fade. A PSG effect ending
+  early releases its music slot before the fade ends. The final fade
+  step can likewise release the slot while the effect still runs.
+
+At the host scan ($0130), IX normally points to $1F40, which now
+contains backed-up PSG2 data. Intermediate fade steps leave IX at
+$1D60 (PSG1), the last at $1C40 (DAC). This changes the initial mute
+write via $104D. The music loader clears the $1C28 toggle, so $33
+starts on FM5. Restoring active FM3 after an effect writes $0F to YM
+$27 before reprogramming the voice ($0D69 end path).
+
+Another 60 runs matched on backgrounds 2, 10, 15, 33 and 49 (decimal)
+with $33, $36, $42 and $BC at offsets +196, +198 and +325. Comparisons
+end at +330. They do not cover the entire tail of late effects,
+multiple overlapping requests during a fade or foreground DAC timing.

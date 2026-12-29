@@ -115,4 +115,4 @@
 - [x] Compare [successive interrupt batches and PSG noise changes during takeover](SOURCES.md#sonic-3-consecutive-requests-and-psg3-takeover).
 - [x] Verify [1UP and restore host scans](SOURCES.md#sonic-3-special-host-states) and suppress 1UP SFX.
 - [x] Compare [1UP interruption, track backup and fade-in](SOURCES.md#sonic-3-music-restore) across 49 songs.
-- [ ] Compare SFX already active at interruption and requests arriving during and after the fade.
+- [x] Compare [SFX at 1UP and fade boundaries](SOURCES.md#sonic-3-effects-across-1up).
