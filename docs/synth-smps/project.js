@@ -27,7 +27,7 @@ export function dacAssignment(samples,data,sonic1=false) {
   return {id,delay,pcm:samples.get(id),...(sonic1?{cycles:sonic1Cycles(delay)}:{})};
 }
 
-function sequenceText(bytes,base) {
+export function sequenceText(bytes,base) {
   const lines=[];
   for(let i=0;i<bytes.length;i+=16)
     lines.push(format(bytes.subarray(i,i+16))+'  ; $'+hex(base+i,4));

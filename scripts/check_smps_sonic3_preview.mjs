@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {sonic3Folder} from '../docs/synth-smps/sonic3_folder.js';
+import {sonic3Edit} from '../docs/synth-smps/sonic3_edit.js';
+import {headerFields} from '../docs/synth-smps/header_editor.js';
 import {startClock} from '../docs/synth-smps/clock.js';
 import {renderFrame} from '../docs/synth-smps/audio.js';
 import {createYm2612} from '../docs/js/ym2612.js';
@@ -22,6 +24,12 @@ const psg=await SegaPSG.create({moduleFactory:psgFactory,moduleOptions:wasm('seg
 let audible=0,frames=0,dac=0;
 try {
   for(const [musicId,item] of folder.songs) {
+    const edit=sonic3Edit(folder,musicId);
+    const tempo=item.tempo^1;
+    edit.text=headerFields(edit.parse(),edit.text).tempo.set(tempo);
+    assert.equal(edit.apply().tempo,tempo);
+    edit.restore();
+    assert.ok(Buffer.from(edit.apply().bytes).equals(item.bytes));
     chip.reset();
     psg.reset();
     const clock=startClock({...item,musicId,folder,psg:true,dac:folder.drums},(r,v,p)=>{

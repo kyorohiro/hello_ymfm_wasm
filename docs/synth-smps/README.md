@@ -3,7 +3,7 @@
 Experimental SMPS sequencer for **Sonic 2 final** (Z80) and **Sonic 1 retail** (68000).
 Serve the repository's docs/ directory over HTTP and open /synth-smps/.
 
-## Sonic 3 · read-only preview
+## Sonic 3 · fixed-size song editing
 
 Choose **☰ → New project → Sonic 3 · Open SMPS folder…** and select
 the retail folder containing the numbered .s3k files, Z80Drv.bin,
@@ -14,6 +14,19 @@ Choose a song in Files → sequences/ and select a track to follow its
 next instruction. Play, pause or step a silent frame in Monitor.
 Sound Chip shows writes during audio playback. Expand tables/ and DAC/
 to inspect instrument data, modulation, rates and sample bytes.
+
+**Header** edits tempo, divider, track transpose, attenuation and PSG
+envelope number. **Hex** edits the same draft, including the sequence
+commands. Keep the length, FM table pointer, track counts and start
+addresses fixed. **Apply** checks the first 300 updates (or until a
+restore request), stops playback and resets to frame zero. Play uses
+the last applied version. Later commands can still fail.
+
+Drafts survive song switches in memory. **Discard** returns to the
+last applied version. **Restore original** puts the imported bytes in
+the draft for review before Apply. Use **☰ → Export S3K** to save
+each applied song before closing. Keep its original name in a copy of
+the retail folder so the ID and load address remain available.
 
 This preview starts DAC samples at the requesting frame and omits
 interrupt delays. A music restore request ends playback. Editing,

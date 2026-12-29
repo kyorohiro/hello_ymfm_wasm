@@ -1356,3 +1356,18 @@ songs over the first 300 frames or until halt (14,769 frames total,
 equivalence. Chromium and WebKit loaded all 50 entries, stepped a frame,
 played, paused, resumed and stopped the first song, switched to the
 second, opened DAC.ini and returned to the editable demo.
+
+### Sonic 3 fixed-size edits
+
+The [editor](sonic3_edit.js) uses the [retail header survey](#sonic-3-retail-header-survey)
+and [combined clock](#sonic-3-combined-music-updates). Initial tick rate
+is 60 × (256 − tempo) / 256 because carry delays the track countdown.
+In-song tempo writes can change this later. Apply temporarily binds the
+candidate to the original bank and ID for a bounded playback check.
+This does not validate all branches or other songs referencing its bytes.
+
+The two [preview checks](#sonic-3-browser-preview) also cover editing.
+All 50 local songs accepted a change to the low tempo bit and restored
+byte-for-byte. Chromium and WebKit rejected a short draft, kept a tempo
+edit across song selection, exported bytes matching the edited hex,
+played the applied version and restored the original.

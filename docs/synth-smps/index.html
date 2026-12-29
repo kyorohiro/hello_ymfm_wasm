@@ -63,7 +63,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #jsRef a{color:#88ddc8}
 #jsLog{white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto;color:#ffc079;margin:0}
 #jsLog:empty{display:none}
-#editor,#jsSource{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/25px monospace;padding:10px;border:1px solid #576979;border-radius:6px}
+#s3Hex:not([hidden]),#editor,#jsSource{display:block;flex:1;width:100%;min-height:240px;resize:vertical;background:#101820;color:#eef5ff;font:15px/25px monospace;padding:10px;border:1px solid #576979;border-radius:6px}
 #content,#sequenceView:not([hidden]),#projectPanel:not([hidden]){display:flex;flex-direction:column}
 #sequenceView,#projectPanel{flex:1}
 #content>nav{position:sticky;top:0;z-index:2;background:#11171e;padding-bottom:5px;border-bottom:1px solid #435261}
@@ -112,8 +112,8 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
  #time{width:100%}
  header small{display:none}
 }
-#voicePanel,#headerPanel{container-type:inline-size}
-#headerPanel output{font:14px monospace;color:#81dacb}
+#voicePanel,#headerPanel,#s3Header{container-type:inline-size}
+#headerPanel output,#s3Header output{font:14px monospace;color:#81dacb}
 [data-headers]>div{display:grid;grid-template-columns:66px repeat(3,minmax(0,156px));gap:8px;align-items:center;margin:8px 0}
 [data-headers] small{display:block;color:#aac5ce;font:12px monospace}
 [data-headers] span{grid-column:2/-1}
@@ -134,13 +134,13 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 #voicePanel .line{font:13px monospace}
 [data-common]{display:flex;gap:8px}
 [data-operators]>div{display:grid;grid-template-columns:54px repeat(10,minmax(0,1fr));gap:4px;align-items:end;padding:5px 0;border-bottom:1px solid #354552}
-:is(#voicePanel,#headerPanel) .param-control{display:grid;grid-template-columns:1fr 2fr 1fr;background:#243641;border:1px solid #496175;border-radius:6px;overflow:hidden;text-align:center;min-width:0}
+:is(#voicePanel,#headerPanel,#s3Header) .param-control{display:grid;grid-template-columns:1fr 2fr 1fr;background:#243641;border:1px solid #496175;border-radius:6px;overflow:hidden;text-align:center;min-width:0}
 [data-common] .param-control{width:106px}
 #voicePanel button{padding:3px;font-size:13px}
-:is(#voicePanel,#headerPanel) .param-control button{padding:2px 0;background:transparent;border:0;font:14px/1.6 monospace}
-:is(#voicePanel,#headerPanel) .param-control button:hover,:is(#voicePanel,#headerPanel) .param-control .is-on{background:#32655f}
-:is(#voicePanel,#headerPanel) .param-label{grid-column:1/-1;color:#aac5ce;font-size:12px}
-:is(#voicePanel,#headerPanel) .param-value{cursor:ew-resize;touch-action:none}
+:is(#voicePanel,#headerPanel,#s3Header) .param-control button{padding:2px 0;background:transparent;border:0;font:14px/1.6 monospace}
+:is(#voicePanel,#headerPanel,#s3Header) .param-control button:hover,:is(#voicePanel,#headerPanel,#s3Header) .param-control .is-on{background:#32655f}
+:is(#voicePanel,#headerPanel,#s3Header) .param-label{grid-column:1/-1;color:#aac5ce;font-size:12px}
+:is(#voicePanel,#headerPanel,#s3Header) .param-value{cursor:ew-resize;touch-action:none}
 #voicePanel .is-boolean button{grid-column:1/-1;cursor:pointer}
 #voicePanel .curve{position:relative;margin:8px 0}
 #voicePanel canvas{display:block;width:100%;height:clamp(126px,19cqi,190px);touch-action:none}
@@ -224,7 +224,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <button id="openSonic1Folder">Sonic 1 · Folder (FM, PSG, DAC)…</button><input id="s1Folder" type="file" webkitdirectory multiple hidden>
 <button id="openSonic1">Sonic 1 · Open .smp files…</button><input id="s1Files" type="file" accept=".smp" multiple hidden>
 <button id="folder">Open Sonic 2 / SM2 folder…</button><input id="directory" type="file" webkitdirectory multiple hidden>
-<button id="openSonic3">Sonic 3 · Folder (preview)…</button><input id="s3Folder" type="file" webkitdirectory multiple hidden>
+<button id="openSonic3">Sonic 3 · Folder…</button><input id="s3Folder" type="file" webkitdirectory multiple hidden>
 <button id="menuSonic1Effects" hidden>Sonic 1 · SFX from ROM…</button>
 <button id="menuEffects">SFX files…</button>
 <strong>Export</strong>
@@ -242,7 +242,7 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <div id="projectChoices">
 <button id="fromSonic1"><strong>Sonic 1 · Open SMPS folder…</strong><small>Import all retail SMP songs with shared PSG envelopes and DAC drums.</small></button>
 <button id="fromSonic"><strong>Sonic 2 · Open SMPS folder…</strong><small>Explore sequence commands, FM voices, PSG envelopes, DAC drums and sound effects.</small></button>
-<button id="fromSonic3"><strong>Sonic 3 · Open SMPS folder…</strong><small>Read-only preview of retail .s3k songs with FM, PSG and approximate DAC timing.</small></button>
+<button id="fromSonic3"><strong>Sonic 3 · Open SMPS folder…</strong><small>Edit retail .s3k songs and preview FM, PSG and DAC.</small></button>
 <small>Opening a game folder replaces the current collection.</small>
 <button id="fromTemplate"><strong>Template</strong><small>Start with a demo, an empty sequence or a single FM tone.</small></button>
 </div>
@@ -295,9 +295,16 @@ aside{background:#18222c;border:1px solid #435261;border-radius:10px;padding:10p
 <p id="kbInfo"></p>
 </section>
 <section id="s3View" hidden>
-<p>Sonic 3 · Read-only preview · DAC timing is approximate. Playback stops at a music restore request.</p>
+<nav aria-label="Sonic 3 sequence tools">
+<button id="s3Follow">Disassembly</button><button id="s3Settings">Header</button><button id="s3Bytes">Hex</button>
+</nav>
+<div class="line"><button id="s3Apply">Apply</button><button id="s3Discard">Discard</button><button id="s3Restore">Restore original</button><output id="s3Message" role="status"></output></div>
+<div id="s3Header" hidden><output data-timing></output><div data-headers></div></div>
+<textarea id="s3Hex" hidden wrap="off" rows="16" aria-label="Sonic 3 sequence bytes" spellcheck="false" maxlength="500000"></textarea>
+<div id="s3Listing">
+<small>DAC timing is approximate. Playback stops at a music restore request.</small>
 <nav id="s3Tracks" aria-label="Sonic 3 tracks"></nav>
-<p id="s3Path"></p><pre id="s3Data" style="overflow:auto;max-height:60vh"></pre>
+<p id="s3Path"></p><pre id="s3Data" style="overflow:auto;max-height:60vh"></pre></div>
 </section>
 <div id="sequenceView">
 <nav aria-label="Sequence tools"><button id="edit" aria-pressed="true">Edit</button><button id="inspect">Disassembly</button></nav>

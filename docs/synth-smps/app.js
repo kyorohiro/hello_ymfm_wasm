@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {sonic3Folder} from './sonic3_folder.js';
+import {sonic3Edit} from './sonic3_edit.js';
 import {mountSonic3} from './sonic3_view.js';
 import {reachable} from './instructions.js';
 import {sonic1Banks} from './sonic1_banks.js';
@@ -134,9 +135,11 @@ async function load() {
       const {collection:folder,musicId}=source;
       song={...folder.songs.get(musicId),folder,musicId,psg:true,dac:folder.drums};
       resetClock();
+      const edit=source.edit??=sonic3Edit(folder,musicId);
+      byId('download').onclick=()=>download(source.path,song.bytes);
       playbackGuide=mountSonic3(song,id=>{
         list(sources.findIndex(s=>s.collection===folder && s.musicId===id));
-      },()=>showView('project'));
+      },()=>showView('project'),edit,modified=>{source.modified=modified;},resetClock);
       showView('project');
       return;
     }
