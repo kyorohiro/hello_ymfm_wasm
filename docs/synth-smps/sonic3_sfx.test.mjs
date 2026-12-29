@@ -44,6 +44,7 @@ test('SFX releases each slot separately while the music counter advances',()=>{
   music.trigger(effect);
   music.tick();
   assert.equal(fm.wait,9);
+  music.tick();
   assert.equal(writes.some(([r])=>r===0xb0),false);
   music.tick();
   assert.deepEqual([...music.effects.keys()],['PSG2']);
@@ -52,7 +53,7 @@ test('SFX releases each slot separately while the music counter advances',()=>{
   music.tick();
   music.tick();
   assert.equal(music.effects.size,0);
-  assert.equal(fm.wait,6);
+  assert.equal(fm.wait,5);
 });
 
 test('an endless effect is rejected before audition',()=>{
@@ -72,6 +73,7 @@ test('a new request replaces only matching slots and preserves the other countdo
   music.tick();
   music.trigger(fx('FM4','FM5'));
   music.tick();
+  music.tick();
   assert.equal(music.effects.get('PSG1').state.wait,4);
   assert.equal(music.effects.get('FM4').state.wait,5);
   assert.equal(music.effects.get('FM5').state.wait,5);
@@ -89,6 +91,7 @@ test('continuation consumes one repeat per track without restarting the loader',
   const effect=sonic3Effect({id:188,divider:1,tracks},Uint8Array.of(128,2,252,0,128,242),folder);
   music.trigger(effect);
   music.tick();
+  music.tick();
   writes.length=0;
   music.trigger(effect);
   music.tick();
@@ -98,4 +101,59 @@ test('continuation consumes one repeat per track without restarting the loader',
   music.tick();
   music.tick();
   assert.equal(music.effects.size,0);
+});
+
+test('three host requests load in order after existing effects, the fourth waits',()=>{
+  const log=[];
+  const music=sonic3Clock({tempo:0,tracks:[]},{},{});
+  for(const id of [90,60,80,70]) music.trigger({id,start(){
+    log.push('load '+id);
+    return [{state:{label:'FM4'},tick(){log.push('tick '+id);}}];
+  }});
+  music.tick();
+  assert.deepEqual(log,['load 90','load 60','load 80']);
+  assert.equal(music.pending.length,1);
+  music.tick();
+  assert.deepEqual(log.slice(3),['tick 80','load 70']);
+  music.tick();
+  assert.equal(log.at(-1),'tick 70');
+});
+
+test('PSG loader silences the previous PSG within a batch only',()=>{
+  const folder={driver:new Uint8Array(7168)};
+  const writes=[];
+  const c=sonic3Clock({tempo:0,tracks:[]},folder,{psg:v=>writes.push(v)});
+  const fx=label=>sonic3Effect({divider:1,tracks:[{label,pc:32768,attenuation:0,transpose:0}]},
+    Uint8Array.of(128,5,242),folder);
+  c.trigger(fx('PSG1'));
+  c.trigger(fx('PSG2'));
+  c.tick();
+  assert.deepEqual(writes,[255,159,255]);
+  writes.length=0;
+  c.trigger(fx('PSG3'));
+  c.tick();
+  assert.deepEqual(writes,[159,191,255]);
+});
+
+test('FM4 restores the latest voice before processing music on the release frame',()=>{
+  for(const wait of [2,3]) {
+    const shared=new Uint8Array(50);
+    shared[25]=7;
+    const algorithms=[];
+    const song={profile:'sonic3',tracks:[{label:'FM4',pc:32768,volume:0,transpose:0}],
+      tempo:0,divider:1,global:true,voice:0x17d8,bytes:Uint8Array.of(0xef,1,0x81,100,0xf2),offset:pc=>pc-32768};
+    const c=sonic3Clock(song,{driver:new Uint8Array(7168),shared},{
+      ym:(r,v)=>{if(r===0xb0) algorithms.push(v);}
+    });
+    Object.assign(c.tracks[4].state,{wait,voice:shared.subarray(0,25)});
+    c.trigger({start(){
+      const state={label:'FM4',ticks:0};
+      return [{state,tick(){state.stopped=++state.ticks===2;}}];
+    }});
+    c.tick();
+    c.tick();
+    assert.deepEqual(algorithms,[]);
+    c.tick();
+    assert.deepEqual(algorithms,wait===2?[7]:[0,7]);
+  }
 });

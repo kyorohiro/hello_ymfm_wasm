@@ -16,7 +16,7 @@ static void emit(int type,int reg,int value){
 static int frames(int id,int second,int delay){
     ram[0x1c28]=1;
     unsigned reg[2]={0};
-    for(int frame=-1;frame<600;frame++){
+    for(int frame=id?-1:0;frame<600;frame++){
         int load=frame<0 || (frame==delay && second);
         if(frame==delay && second) id=second;
         z80_t cpu;
@@ -44,6 +44,7 @@ static int frames(int id,int second,int delay){
                 }
             }
         }
+        if(!id && (ram[0x1c0a] || ram[0x1c0b] || ram[0x1c0c])) return 10;
         unsigned mask=0;
         for(int i=0;i<7;i++) if(ram[0x1df0+48*i]&128) mask|=1<<i;
         emit(3,mask,load);
@@ -57,6 +58,40 @@ int main(int argc,char **argv){
     if(fread(rom,1,sizeof rom,stdin)!=sizeof rom ||
        crc32(0,driver,7168)!=0x60294dc3u ||
        crc32(0,rom+0xf8000,32768)!=0x9afbfd54u) return 1;
+    if(argc==2 && !strcmp(argv[1],"--host")){
+        for(int mode=0;mode<4;mode++){
+            for(int id=0x33;id<0xe0;id++){
+                memset(ram,0,sizeof ram);
+                memcpy(ram,driver,7168);
+                uint8_t requests[][3]={{0x33,id,0x35},{id,0,0x35},{0,0x36,id},{id,id,id}};
+                memcpy(ram+0x1c0a,requests[mode],3);
+                int result=frames(0,0,0);
+                if(result) return result;
+                emit(4,mode,id);
+            }
+        }
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"--change")){
+        const int waits[]={2,37,38,39};
+        for(unsigned j=0;j<sizeof waits/sizeof waits[0];j++){
+            int wait=waits[j];
+            for(int voice=0;voice<35;voice++){
+                memset(ram,0,sizeof ram);
+                memcpy(ram,driver,7168);
+                uint8_t *t=ram+0x1d00;
+                t[0]=128; t[1]=4; t[2]=1; t[4]=128; t[10]=192; t[11]=wait;
+                ram[0x1c37]=0xd8; ram[0x1c38]=0x17;
+                uint8_t test[]={0xef,voice,0x81,100,0xf2};
+                memcpy(rom+0xf8000,test,sizeof test);
+                ram[0x1c0a]=0x33;
+                int result=frames(0,0,0);
+                if(result) return result;
+                emit(4,wait,voice);
+            }
+        }
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--noise")){
         memcpy(ram,driver,7168);
         uint8_t *t=ram+0x1dc0;

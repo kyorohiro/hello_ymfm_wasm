@@ -10,16 +10,16 @@ export function sonic3Effect(header,bytes,folder) {
     }};
   function start({ym,psg},control) {
     const options={driver:folder.driver,bank:folder.bank,shared:folder.shared,sfxControl:control};
-    let lastPSG;
     return header.tracks.map(track=>{
       const {label}=track;
       const t={...track,volume:track.attenuation,envelope:0};
       if(label.startsWith('PSG')) {
-        if(lastPSG) psg(lastPSG);
-        lastPSG=159+32*(Number(label.at(-1))-1);
+        if(control.lastPSG) psg(control.lastPSG);
+        control.lastPSG=159+32*(Number(label.at(-1))-1);
         psg(255);
         return sonic3PSG(song,t,options,psg);
       }
+      control.lastPSG=undefined;
       const n=Number(label.at(-1))-1;
       if(n===2 && control.fm3) ym(0x27,0,0);
       if(n===2) control.fm3=true;

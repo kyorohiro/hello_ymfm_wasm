@@ -45,7 +45,6 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
     }
   }
   function updateEffects() {
-    if(pending.length) load(pending.shift());
     for(const label of [...effects.keys()].sort()) {
       const slot=effects.get(label);
       slot.tick();
@@ -58,7 +57,11 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
   function tick() {
     if(state.command===255) throw Error("Restore requires previous music state");
     state.frame++;
-    if(pending.length || effects.size) updateEffects();
+    if(effects.size) updateEffects();
+    // Normal IM1 consumes three host latches after active SFX and before BGM.
+    for(let i=0;i<3 && pending.length;i++) load(pending.shift());
+    // The PSG loader reads the previous track via IX within this batch.
+    control.lastPSG=undefined;
     const sum=state.accumulator+state.tempo;
     state.accumulator=sum&255;
     if(sum>255) for(const t of tracks) if(t) t.state.wait=(t.state.wait+1)&255;
@@ -68,5 +71,5 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
       if(t===tracks[0] && t.state.stopped) break;
     }
   }
-  return {state,tracks,tick,effects,trigger,pending};
+  return {state,tracks,tick,effects,trigger,pending,dispatch:load};
 }

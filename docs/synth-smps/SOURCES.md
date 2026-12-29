@@ -1548,7 +1548,7 @@ The probe enters the loader at $0699 with a fresh state for each ID
 ($1C28 set to select $33 directly), then enters IM1 at $0038 until
 all effect slots stop. The independent JS interpreter matched 36,466
 ordered YM2612 and PSG writes across 173 entries, grouped by loader
-and interrupt. The browser issues loader writes just before the first
+and interrupt. This isolated test enters the loader directly before the first
 update. This comparison checks frame boundaries, not cycles within a frame.
 It uses the original unedited folder tables. No reference traces are shipped.
 
@@ -1575,12 +1575,34 @@ the ordered register writes and active SFX slots ($1DF0, stride $30).
   RAM $1C28 set to one as in the single-entry test.
 - The continuation latch at $1C25–26 and count at $1C31 allow a repeated
   $BC–$DF to take $FC once per track. $AB preserves the REV counter
-  at $1C27 for $E9. Only two-request behavior was checked dynamically.
+  at $1C27 for $E9. This sweep uses pairs.
 - A separate synthetic PSG3 music slot at $1DC0 used noise $E5 and a
   200-frame wait. After $42, the driver rewrote the BGM noise register
   before its pitch and level. The full write trace matched.
 
-The eight-request browser queue and one-dispatch-per-frame pacing are
-preview choices. Direct dispatch does not test the game's host queue or
-its priority filtering. Longer chains, music instrument changes during
-takeover and switching the active noise mode mid-effect remain open.
+### Sonic 3 host requests
+
+Rebuild and run the [same checker](#sonic-3-effect-playback). Two additional
+modes enter IM1 at $0038 with requests in RAM instead of calling $0699
+directly. Each case starts with cleared work RAM and $1C28 = 1.
+
+- In normal playback the driver updates existing effects first. At $0130
+  it checks the host state. $09C7 copies $1C0A–0C to $1C05–07 and clears
+  the inputs. Three calls to $04DF consume those bytes in address order
+  before the music update. Zero has no effect. New slots first tick on the
+  following interrupt. Within a batch a PSG load can silence the previous
+  PSG slot via IX ($0780 area, $104D). No numeric SFX priority sort was
+  needed to match these runs.
+- `--host` tries [$33, x, $35], [x, 0, $35], [0, $36, x] and [x, x, x]
+  for x = $33–DF. All 692 cases cleared the latches and matched per-frame
+  slot masks and ordered YM/PSG writes through release.
+- `--change` places a synthetic FM4 VOICE and note at $8000 in a private
+  in-memory bank, selects global voice zero initially, and requests $33.
+  All 35 replacement voices at waits 2, 37, 38 and 39 matched (140 cases).
+  Counting dispatch as frame 1, FM4 returns on frame 39. Earlier changes
+  are silent until that frame and restore the new voice. At wait 39 the
+  old voice is restored first, then music loads the new one in that frame.
+
+The eight-entry UI backlog is a browser convenience. These tests start at
+the Z80 latches and do not model 68000 arbitration, special $1C16 states,
+or bus timing. They use a fresh CPU per interrupt with persistent RAM.

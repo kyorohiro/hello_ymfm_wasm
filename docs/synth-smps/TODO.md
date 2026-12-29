@@ -111,4 +111,5 @@
 - [x] [Inspect SFX headers](SOURCES.md#sonic-3-sfx-requests) and compare all 173 request IDs with the Z80 loader.
 - [x] [Audition 173 isolated effects and check FM4 restoration](SOURCES.md#sonic-3-effect-playback).
 - [x] Compare [overlapping requests](SOURCES.md#sonic-3-overlapping-effects), continuation, repeated REV and PSG noise restoration.
-- [ ] Compare longer request chains, host command queue timing and BGM voice changes during takeover.
+- [x] Match [normal host SFX batches and FM4 voice changes during takeover](SOURCES.md#sonic-3-host-requests).
+- [ ] Check special host states ($1C16 = $29 or $FF), successive interrupt batches and PSG noise changes during takeover.

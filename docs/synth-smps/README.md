@@ -73,7 +73,10 @@ Trigger another effect to replace the channels it uses while the others
 keep playing. Within a session, repeated $33 alternates FM4 and FM5
 (starting on FM4). Repeating an active $BC–$DF requests continuation at
 the next CONTINUE command. The browser queues up to eight requests and
-applies one per frame. [Overlap checks](SOURCES.md#sonic-3-overlapping-effects).
+loads up to three in order per frame. A later request can replace an
+earlier one on the same channel before it sounds. Other channels continue.
+When an effect ends, FM playback restores the current music voice,
+including changes made during the effect. [Host checks](SOURCES.md#sonic-3-host-requests). [Overlap checks](SOURCES.md#sonic-3-overlapping-effects).
 See [header inspection](SOURCES.md#sonic-3-sfx-requests) and
 [playback limits](SOURCES.md#sonic-3-effect-playback).
 See [verification and limits](SOURCES.md#sonic-3-browser-preview).
