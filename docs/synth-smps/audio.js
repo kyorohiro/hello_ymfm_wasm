@@ -134,6 +134,12 @@ export function audition(song,volume,display,finish,drum=null,mix) {
     timer=setInterval(pump,16);
     pump();
   }
-  return {start,close,triggerSonic3:effect=>clock.trigger(effect),oneUp:cue=>startOneUp(clock,cue),trigger:(effect,bank,report)=>queueEffect(clock,effect,bank,undefined,report),pause:()=>ctx.suspend(),resume:()=>ctx.resume(),
+  return {start,close,
+    canTriggerSonic3:()=>!!clock?.trigger && !clock.ended,
+    triggerSonic3:effect=>{
+      if(!clock?.trigger || clock.ended) throw Error('Playback has ended.');
+      clock.trigger(effect);
+    },
+    oneUp:cue=>startOneUp(clock,cue),trigger:(effect,bank,report)=>queueEffect(clock,effect,bank,undefined,report),pause:()=>ctx.suspend(),resume:()=>ctx.resume(),
     volume:value=>gain.gain.setTargetAtTime(value,ctx.currentTime,0.01)};
 }

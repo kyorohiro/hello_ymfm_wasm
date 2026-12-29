@@ -21,31 +21,44 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
     if(i<=5) return sonic3FM(song,t,config,(r,v,p)=>{if(!effects.has(t.label)) ym(r,v,p);});
     return sonic3PSG(song,t,config,v=>{if(!effects.has(t.label)) psg(v);});
   });
-  let active,index;
+  const pending=[],control={rev:0,continuation:0,alternate:false};
   function trigger(effect) {
-    if(active) throw Error('Wait for the current SFX to finish.');
-    active=effect;
-    index=0;
-    for(const label of effect.ends.keys()) effects.set(label,effect);
+    if(pending.length>=8) throw Error('SFX preview queue is full.');
+    pending.push(effect);
   }
-  function updateEffect() {
-    for(const [port,reg,value] of active.frames[index]) {
-      if(port===2) psg(value);
-      else ym(reg,value,port);
+  function load(effect) {
+    if(effect.id===0x33) {
+      if(control.alternate && effect.alternate) effect=effect.alternate;
+      control.alternate=!control.alternate;
     }
-    for(const [label,end] of active.ends) if(end===index) {
-      effects.delete(label);
-      tracks.find(t=>t?.state.label===label)?.restore();
+    if(effect.id>=0xbc) {
+      if(control.continuous===effect.id) {
+        control.continuation=effect.count;
+        return;
+      }
+      control.continuous=effect.id;
+      control.continuation=0;
+    } else if(effect.id!==0xab) control.rev=0;
+    for(const track of effect.start({ym,psg},control)) {
+      track.effectName=effect.effectName;
+      effects.set(track.state.label,track);
     }
-    if(++index===active.frames.length) active=null;
+  }
+  function updateEffects() {
+    if(pending.length) load(pending.shift());
+    for(const label of [...effects.keys()].sort()) {
+      const slot=effects.get(label);
+      slot.tick();
+      if(slot.state.stopped) {
+        effects.delete(label);
+        tracks.find(t=>t?.state.label===label)?.restore();
+      }
+    }
   }
   function tick() {
     if(state.command===255) throw Error("Restore requires previous music state");
     state.frame++;
-    if(active) {
-      if(index===0) updateEffect(); // loader
-      if(active) updateEffect(); // first or subsequent interrupt
-    }
+    if(pending.length || effects.size) updateEffects();
     const sum=state.accumulator+state.tempo;
     state.accumulator=sum&255;
     if(sum>255) for(const t of tracks) if(t) t.state.wait=(t.state.wait+1)&255;
@@ -55,5 +68,5 @@ export function sonic3Clock(song,options,{ym,psg,request}) {
       if(t===tracks[0] && t.state.stopped) break;
     }
   }
-  return {state,tracks,tick,effects,trigger};
+  return {state,tracks,tick,effects,trigger,pending};
 }

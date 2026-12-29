@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {effectFrames} from './sonic3_effect.js';
+import {sonic3Effect} from './sonic3_effect.js';
 import {crc32} from '../vgm_analyzer/stored_zip.js';
 import {readZipEntries} from '../vgm_analyzer/zip_reader.js';
 import {decodeSonic3} from './sonic3.js';
@@ -56,7 +56,10 @@ export function showSfx(folder,play) {
       button.textContent='Play $'+hex(r.id);
       button.onclick=()=>{
         try {
-          play({...effectFrames(r,bank,folder),effectName:'$'+hex(r.id)});
+          const make=row=>({...sonic3Effect(row,bank,folder),effectName:'$'+hex(row.id)});
+          const effect=make(r);
+          if(r.id===0x33) effect.alternate=make(rows[1]);
+          play(effect);
         } catch(error) { document.getElementById('s3Playing').textContent=error.message; }
       };
       tr.insertCell().append(button);

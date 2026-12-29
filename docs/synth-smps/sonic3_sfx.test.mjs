@@ -26,7 +26,7 @@ test('reject unrelated ROM images before parsing',async()=>{
   await assert.rejects(inspectSfx(new File([new Uint8Array(0x200000)],'wrong.bin')),/retail/);
 });
 
-import {effectFrames} from './sonic3_effect.js';
+import {effectFrames,sonic3Effect} from './sonic3_effect.js';
 import {sonic3Clock} from './sonic3_clock.js';
 
 test('SFX releases each slot separately while the music counter advances',()=>{
@@ -35,14 +35,13 @@ test('SFX releases each slot separately while the music counter advances',()=>{
     {label:'FM4',pc:32768,attenuation:0,transpose:0},
     {label:'PSG2',pc:32771,attenuation:0,transpose:0}
   ]};
-  const effect=effectFrames(header,Uint8Array.of(128,1,242,128,3,242),folder);
+  const effect=sonic3Effect(header,Uint8Array.of(128,1,242,128,3,242),folder);
   const writes=[];
   const music=sonic3Clock({profile:'sonic3',tempo:0,tracks:[{label:'FM4',volume:0}]},
     folder,{ym:(r,v)=>writes.push([r,v]),psg:()=>{}});
   const fm=music.tracks[4].state;
   Object.assign(fm,{wait:10,voice:new Uint8Array(25),key:true});
   music.trigger(effect);
-  assert.throws(()=>music.trigger(effect),/Wait/);
   music.tick();
   assert.equal(fm.wait,9);
   assert.equal(writes.some(([r])=>r===0xb0),false);
@@ -60,4 +59,43 @@ test('an endless effect is rejected before audition',()=>{
   const h={divider:1,tracks:[{label:'FM4',pc:32768}]};
   assert.throws(()=>effectFrames(h,Uint8Array.of(128,1,246,0,128),
     {driver:new Uint8Array(7168)}),/preview limit/);
+});
+
+test('a new request replaces only matching slots and preserves the other countdown',()=>{
+  const folder={driver:new Uint8Array(7168)};
+  const music=sonic3Clock({tempo:0,tracks:[]},folder,{ym:()=>{},psg:()=>{}});
+  function fx(...labels) {
+    const tracks=labels.map(label=>({label,pc:32768,attenuation:0,transpose:0}));
+    return sonic3Effect({divider:1,tracks},Uint8Array.of(128,5,242),folder);
+  }
+  music.trigger(fx('FM4','PSG1'));
+  music.tick();
+  music.trigger(fx('FM4','FM5'));
+  music.tick();
+  assert.equal(music.effects.get('PSG1').state.wait,4);
+  assert.equal(music.effects.get('FM4').state.wait,5);
+  assert.equal(music.effects.get('FM5').state.wait,5);
+  for(let i=0;i<4;i++) music.tick();
+  assert.deepEqual([...music.effects.keys()],['FM4','FM5']);
+  music.tick();
+  assert.equal(music.effects.size,0);
+});
+
+test('continuation consumes one repeat per track without restarting the loader',()=>{
+  const folder={driver:new Uint8Array(7168)};
+  const writes=[];
+  const music=sonic3Clock({tempo:0,tracks:[]},folder,{ym:r=>writes.push(r)});
+  const tracks=['FM4','FM5'].map(label=>({label,pc:32768,attenuation:0,transpose:0}));
+  const effect=sonic3Effect({id:188,divider:1,tracks},Uint8Array.of(128,2,252,0,128,242),folder);
+  music.trigger(effect);
+  music.tick();
+  writes.length=0;
+  music.trigger(effect);
+  music.tick();
+  assert.deepEqual(writes,[]);
+  music.tick();
+  assert.equal(music.effects.size,2);
+  music.tick();
+  music.tick();
+  assert.equal(music.effects.size,0);
 });

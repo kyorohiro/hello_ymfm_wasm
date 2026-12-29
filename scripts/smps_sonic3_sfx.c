@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Local-only check. Feed an unheadered retail image on stdin.
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 #include <zlib.h>
@@ -12,22 +13,24 @@ static unsigned word(const uint8_t *p){return p[0]+256*p[1];}
 static void emit(int type,int reg,int value){
     putchar(type); putchar(reg); putchar(value);
 }
-static int frames(int id){
+static int frames(int id,int second,int delay){
     ram[0x1c28]=1;
     unsigned reg[2]={0};
     for(int frame=-1;frame<600;frame++){
+        int load=frame<0 || (frame==delay && second);
+        if(frame==delay && second) id=second;
         z80_t cpu;
         z80_init(&cpu);
         cpu.sp=0x1ff0; cpu.a=id;
         ram[cpu.sp+1]=0x70;
-        uint64_t pins=z80_prefetch(&cpu,frame<0?0x699:0x38);
+        uint64_t pins=z80_prefetch(&cpu,load?0x699:0x38);
         for(int cycle=0;;cycle++){
             if(cycle>100000) return 6;
             pins=z80_tick(&cpu,pins);
             if(!(pins&Z80_MREQ)) continue;
             unsigned a=Z80_GET_ADDR(pins);
             if(pins&Z80_RD){
-                if((pins&Z80_M1) && a==(frame<0?0x680:0x7000)) break;
+                if((pins&Z80_M1) && a==(load?0x680:0x7000) && (!load || cpu.sp==0x1ff0)) break;
                 if((pins&Z80_M1) && a>=7168) return 7;
                 uint8_t v=a<8192?ram[a]:a>=32768?rom[0xf0000+a]:0;
                 Z80_SET_DATA(pins,v);
@@ -43,8 +46,9 @@ static int frames(int id){
         }
         unsigned mask=0;
         for(int i=0;i<7;i++) if(ram[0x1df0+48*i]&128) mask|=1<<i;
-        emit(3,mask,0);
-        if(!mask) return 0;
+        emit(3,mask,load);
+        if(frame==delay && second){second=0;frame--;continue;}
+        if(!mask && !second) return 0;
     }
     return 8;
 }
@@ -53,18 +57,40 @@ int main(int argc,char **argv){
     if(fread(rom,1,sizeof rom,stdin)!=sizeof rom ||
        crc32(0,driver,7168)!=0x60294dc3u ||
        crc32(0,rom+0xf8000,32768)!=0x9afbfd54u) return 1;
+    if(argc==2 && !strcmp(argv[1],"--noise")){
+        memcpy(ram,driver,7168);
+        uint8_t *t=ram+0x1dc0;
+        t[0]=129; t[1]=192; t[2]=1; t[11]=200; t[26]=0xe5;
+        return frames(0x42,0,0);
+    }
+    if(argc==3 && !strcmp(argv[1],"--pairs")){
+        int delay=atoi(argv[2]);
+        if(delay<1 || delay>120) return 9;
+        const int first[]={0x33,0x35,0x36,0x39,0x3b,0x42,0x53,0xab,0xbc};
+        for(unsigned i=0;i<=sizeof first/sizeof first[0];i++){
+            for(int id=0x33;id<0xe0;id++){
+                memset(ram,0,sizeof ram);
+                memcpy(ram,driver,7168);
+                int initial=i==sizeof first/sizeof first[0]?id:first[i];
+                int result=frames(initial,id,delay);
+                if(result) return result;
+                emit(4,initial,id);
+            }
+        }
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--held")){
         memcpy(ram,driver,7168);
         uint8_t *fm4=ram+0x1d00;
         fm4[0]=128; fm4[1]=4; fm4[2]=1; fm4[10]=192; fm4[11]=100;
         ram[0x1c37]=0xd8; ram[0x1c38]=0x17;
-        return frames(0x33);
+        return frames(0x33,0,0);
     }
     if(argc==2 && !strcmp(argv[1],"--frames")){
         for(int id=0x33;id<0xe0;id++){
             memset(ram,0,sizeof ram);
             memcpy(ram,driver,7168);
-            int result=frames(id);
+            int result=frames(id,0,0);
             if(result && result!=8) return result;
             emit(4,id,result);
         }

@@ -55,8 +55,11 @@ for (const engine of [chromium,webkit]) {
           assert.equal(await page.locator('#s3Requests tr').count(),173);
           assert.match(await page.textContent('#s3RomStatus'),/169 distinct/);
           await page.click('#s3Requests button:text("Play $33")');
-          await page.waitForSelector('#s3Playing:text("Finished $33")');
+          await page.waitForSelector('#s3Playing:text("Finished SFX")');
           await page.click('#s3Requests button:text("Play $36")');
+          await page.waitForSelector('#s3Playing:text("Playing $36")');
+          await page.click('#s3Requests button:text("Play $35")');
+          await page.waitForSelector('#s3Playing:text("Triggered $35")');
           await page.click('#s3Stop');
           assert.ok(await page.isDisabled('#s3Stop'));
         }

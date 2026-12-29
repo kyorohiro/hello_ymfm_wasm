@@ -1557,8 +1557,30 @@ voice zero. For $33, all 38 frames matched including the final key-off,
 instrument reload and frequency writes without another key-on. Music
 counters advance while the affected track's output is suppressed.
 
-The preview accepts one isolated effect at a time over music. It bypasses
-the game queue and does not model alternating requests, continuation
-or repeated REV state. $FC, $E9 and $FF $07 consume their operands in
-this limited path. Other music overlaps, especially PSG noise and voice
-changes while masked, have not been verified against Z80 execution.
+### Sonic 3 overlapping effects
+
+Rebuild and run the same [Z80 probe and JS checker](#sonic-3-effect-playback).
+The probe dispatches two requests directly at $0699, keeping the same RAM.
+It checks the stack pointer at $0680 because the FM3 timer reset can
+reach the same address inside a nested call. Every IM1 update compares
+the ordered register writes and active SFX slots ($1DF0, stride $30).
+
+- First requests $33, $35, $36, $39, $3B, $42, $53, $AB and $BC
+  followed by each of 173 requests, plus every ID followed by itself.
+  At delays of 1, 3 and 12 interrupts all 5,190 runs matched. The repeat
+  sweep intentionally overlaps the first sweep. This is a sample of pairs.
+- Slots run in FM3–5 then PSG1–3 order. A new track occupies its own
+  slot. Unaffected tracks keep their counters. Reusing the FM3 slot
+  writes zero to YM $27 before loading. The $33 toggle starts with
+  RAM $1C28 set to one as in the single-entry test.
+- The continuation latch at $1C25–26 and count at $1C31 allow a repeated
+  $BC–$DF to take $FC once per track. $AB preserves the REV counter
+  at $1C27 for $E9. Only two-request behavior was checked dynamically.
+- A separate synthetic PSG3 music slot at $1DC0 used noise $E5 and a
+  200-frame wait. After $42, the driver rewrote the BGM noise register
+  before its pitch and level. The full write trace matched.
+
+The eight-request browser queue and one-dispatch-per-frame pacing are
+preview choices. Direct dispatch does not test the game's host queue or
+its priority filtering. Longer chains, music instrument changes during
+takeover and switching the active noise mode mid-effect remain open.

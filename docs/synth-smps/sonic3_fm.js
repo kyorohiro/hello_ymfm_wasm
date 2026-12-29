@@ -20,7 +20,7 @@ export function sonic3DAC(song,track,options,write,request) {
   return startTrack(song,track,options,write,false,request);
 }
 
-function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,onRequest},write,psg,request) {
+function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,onRequest,sfxControl},write,psg,request) {
   const validLabel=request || (psg?/^PSG[1-3]$/:/^FM[1-6]$/).test(track.label);
   if(song.profile!=='sonic3' || !validLabel || driver?.length!==7168)
     throw Error('Expected retail Sonic 3 track and driver');
@@ -186,8 +186,18 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
         if(op===0xf2) {t.stopped=true; silence(); write(0xff); return;}
       }
       switch(op) {
-        // Isolated requests only. No continuation or second REV request.
-        case 0xfc: case 0xe9: if(song.sfx) break; throw Error("Unsupported track command "+op.toString(16));
+        case 0xfc:
+          if(!sfxControl) throw Error('CONTINUE outside SFX');
+          if(sfxControl.continuation) {
+            sfxControl.continuation--;
+            t.pc=target;
+          } else sfxControl.continuous=null;
+          break;
+        case 0xe9:
+          if(!sfxControl) throw Error('REV outside SFX');
+          t.transpose=signed(t.transpose+sfxControl.rev);
+          if(t.transpose!==16) sfxControl.rev=(sfxControl.rev+1)&255;
+          break;
         case 0xe2: onRequest?.(a); break;
         case 0xf5: break;
         case 0xe0: t.pan=(t.pan&63)|a; output(0xb4,t.pan); break;
@@ -217,7 +227,7 @@ function startTrack(song,track,{driver,bank,shared,songs,bankAt,onVoice,onTempo,
           t.pc=t.stack.pop(); break;
         case 0xfa: t.modId&=127; t.enabled=false; break;
         case 0xfb: t.transpose=signed(t.transpose+a); break;
-        case 0xff: if(song.sfx && a===7) break; if(a===0) {onTempo?.(raw[2]); break;} throw Error('Unsupported meta '+a);
+        case 0xff: if(sfxControl && a===7) {sfxControl.rev=0; break;} if(a===0) {onTempo?.(raw[2]); break;} throw Error('Unsupported meta '+a);
         case 0xf2: t.stopped=true; if((!request && !song.sfx) || !t.hold) key(false); return;
         default: throw Error('Unsupported track command '+op.toString(16));
       }

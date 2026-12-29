@@ -42,7 +42,7 @@ export function startSonic3(song,ym,psg) {
       t.observed=t.last;
     }
     clock.restore=clock.command===255;
-    clock.ended=clock.restore || (!clock.effects.size && tracks.every(t=>t.stopped) && (silent || !dac.active));
+    clock.ended=clock.restore || (!driver.pending.length && !clock.effects.size && tracks.every(t=>t.stopped) && (silent || !dac.active));
   }
   const render=(chip,n,rate)=>renderDrum(dac,ym,chip,n,rate);
   return Object.assign(clock,{tick,render});

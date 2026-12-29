@@ -110,4 +110,5 @@
 - [x] [Replace Sonic 3 DAC samples and adjust playback rate](SOURCES.md#sonic-3-drum-assignments) by request ID, including Project ZIP round trips.
 - [x] [Inspect SFX headers](SOURCES.md#sonic-3-sfx-requests) and compare all 173 request IDs with the Z80 loader.
 - [x] [Audition 173 isolated effects and check FM4 restoration](SOURCES.md#sonic-3-effect-playback).
-- [ ] Compare overlapping requests, continuation, REV, PSG noise restoration and BGM voice changes during takeover.
+- [x] Compare [overlapping requests](SOURCES.md#sonic-3-overlapping-effects), continuation, repeated REV and PSG noise restoration.
+- [ ] Compare longer request chains, host command queue timing and BGM voice changes during takeover.

@@ -401,11 +401,18 @@ async function playSonic3Effect(effect) {
     } catch(error) {status.textContent=error.message;}
     return;
   }
+  if(preview?.canTriggerSonic3()) {
+    try {
+      preview.triggerSonic3(effect);
+      status.textContent='Triggered '+effect.effectName;
+    } catch(error) {status.textContent=error.message;}
+    return;
+  }
   stopPreview();
   const finish=error=>{
     if(preview!==session) return;
     stopPreview();
-    status.textContent=error?.message??'Finished '+effect.effectName;
+    status.textContent=error?.message??'Finished SFX';
   };
   const session=preview=audition({profile:'sonic3',folder:song.folder,psg:true,soloEffect:effect},
     volume.value/100,null,finish,null,mix);

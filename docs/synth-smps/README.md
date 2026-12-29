@@ -69,8 +69,11 @@ Only the effect bank stays in memory with this collection. It is omitted
 from saved projects. Choose **Play $xx** to audition an entry alone or
 start music first to hear it take over the corresponding channels.
 **Stop preview** ends a solo audition. Stop the music to end both.
-Wait for the previous effect to finish before triggering another over music.
-Each button plays its own table entry, including $33 and $34.
+Trigger another effect to replace the channels it uses while the others
+keep playing. Within a session, repeated $33 alternates FM4 and FM5
+(starting on FM4). Repeating an active $BC–$DF requests continuation at
+the next CONTINUE command. The browser queues up to eight requests and
+applies one per frame. [Overlap checks](SOURCES.md#sonic-3-overlapping-effects).
 See [header inspection](SOURCES.md#sonic-3-sfx-requests) and
 [playback limits](SOURCES.md#sonic-3-effect-playback).
 See [verification and limits](SOURCES.md#sonic-3-browser-preview).
