@@ -97,3 +97,5 @@
 - [x] Compare [61 foreground DAC windows](SOURCES.md#sonic-3-foreground-dac-across-music-interrupts) across repeated music interrupts including all 16 long passes.
 - [x] Compare [DAC startup and held vs dropped interrupts](SOURCES.md#sonic-3-dac-startup-and-overrun-probes) in controlled probes.
 - [ ] Verify hardware INT pulse timing, other held phases and DAC pointer hazards at cycles 182–199 before enabling project import.
+- [x] Bind [retail folder assets](SOURCES.md#sonic-3-retail-folder-binding) to the combined clock and resolve DAC requests.
+- [ ] Connect Sonic 3 to the Project picker, Files and transport with explicit experimental DAC timing and restore limits.

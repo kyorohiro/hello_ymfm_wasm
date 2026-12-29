@@ -1314,3 +1314,22 @@ and [combined music](#sonic-3-combined-music-updates) helpers. The existing
   runs. Timing changed in every pair. The model accepts an explicit
   held edge in this phase only. Neither fixture determines the console's
   interrupt pulse width, or how often these phases occur on hardware.
+
+### Sonic 3 retail folder binding
+
+The [folder reader](sonic3_folder.js) accepts relative path and File or
+Uint8Array pairs from the [retail folder](#sonic-3-retail-header-survey).
+The [combined comparison](#sonic-3-combined-music-updates) now uses this
+reader. Only root songs and the named DAC subdirectory are consulted.
+
+- Parse the filename's first two hexadecimal digits as ID $01–$32.
+  The music map adds $80. The low nibble at driver offset $0B48 + ID
+  minus one selects the bank. A voice crossing file boundaries must
+  resolve uniquely in that bank. The shared table contains 35 voices.
+- DAC.ini sections $81–$C4 map to latch requests $01–$44. In the local
+  set 68 rates/paths reference 47 distinct files. Each file is read once.
+  The rate belongs to the request, even when multiple requests share bytes.
+- The 50-song check matched 352,996 updates. All 21,584 DAC requests
+  resolved. This verifies reference availability and ordering. The
+  foreground comparison still uses synthetic data. Actual DAC playback,
+  project editing and ZIP persistence are not covered by this test.

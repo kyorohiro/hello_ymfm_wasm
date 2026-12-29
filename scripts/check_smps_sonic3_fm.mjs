@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {parseSonic3,sonic3Modulations} from '../docs/synth-smps/sonic3.js';
+import {sonic3Modulations} from '../docs/synth-smps/sonic3.js';
 import {sonic3FM,sonic3PSG,sonic3DAC} from '../docs/synth-smps/sonic3_fm.js';
-import {sonic3Clock} from '../docs/synth-smps/sonic3_clock.js';
+import {sonic3Folder,sonic3Music} from '../docs/synth-smps/sonic3_folder.js';
 import {sonic3DACSample} from '../docs/synth-smps/sonic3_dac.js';
 const probe={bytes:Uint8Array.from({length:1024},(_,i)=>15*(i%16)+15),rate:4};
 let heldWindows=0,heldWrites=0,heldEdges=0,controlWrites=0,changed=0;
@@ -15,14 +15,23 @@ const all=mode==='all';
 assert.ok(all || !mode || mode==='psg' || mode==='dac', 'Optional third argument must be psg, dac or all');
 const psg=mode==='psg',dac=mode==='dac';
 const read=n=>readFileSync(join(root,n));
-const driver=read('Z80Drv.bin'),shared=read('InsSet.17D8.bin'),bank=sonic3Modulations(read('Modulat.lst'));
-const songs=new Map(),banks=new Map();
-for(const name of readdirSync(root).filter(n=>/\.s3k$/i.test(n))){
-  const id=parseInt(name,16),song=parseSonic3(read(name),name);
-  song.bankId=driver[0xb48+id-1]&15;
+const names=readdirSync(root).filter(n=>/\.s3k$/i.test(n));
+const folder=all?await sonic3Folder([...names,'Z80Drv.bin','InsSet.17D8.bin','Modulat.lst','DAC.ini',
+  ...readdirSync(join(root,'DAC')).filter(n=>/^DAC_[\da-f]{2}\.bin$/i.test(n)).map(n=>'DAC/'+n)]
+  .map(name=>[name,read(name)])):null;
+const driver=folder?.driver??read('Z80Drv.bin'),shared=folder?.shared??read('InsSet.17D8.bin');
+const bank=folder?.bank??sonic3Modulations(read('Modulat.lst'));
+const {songs,bankAt}=folder??sonic3Music(driver,names.map(name=>[name,read(name)]));
+const banks=new Map();
+if(folder) {
+  assert.equal(folder.drums.size,68);
+  assert.equal(new Set([...folder.drums.values()].map(d=>d.bytes)).size,47);
+  assert.equal(folder.drums.get(2).bytes,folder.drums.get(3).bytes);
+  assert.notEqual(folder.drums.get(2).rate,folder.drums.get(3).rate);
+}
+for(const song of songs.values()) {
   if(!banks.has(song.bankId)) banks.set(song.bankId,Buffer.alloc(32768));
   song.bytes.copy(banks.get(song.bankId),song.base-32768);
-  songs.set(id+128,song);
 }
 const errors={};
 let maxCycles=0,overBudget=0,restores=0,ymCount=0,psgCount=0;
@@ -33,20 +42,12 @@ for(const [id,song] of songs) for(const track of all?[{label:"All"}]:song.tracks
   tracks++;
   const ref=execFileSync(helper,[song.base,all?'A':dac?'D':psg?track.label.replace("PSG","P"):track.label.slice(2),7200],{input,maxBuffer:8*1024*1024});
   const out=[];
-  function bankAt(owner,address,len) {
-    const sources=[...songs.values()].filter(s=>s.bankId===owner.bankId &&
-      s.base<=address && address+len<=s.base+s.bytes.length);
-    assert.equal(sources.length,1,'Missing or ambiguous bank span');
-    const source=sources[0],start=address-source.base;
-    return source.bytes.subarray(start,start+len);
-  }
   const onVoice=address=>out.push(2,address&255,address>>8);
   const ym=(r,v,p)=>out.push(p,r,v);
   if(all) {
     const updates=[],checks=[];
     let request;
-    const clock=sonic3Clock(song,{driver,bank,shared,songs,bankAt,onVoice},
-      {ym,psg:v=>out.push(4,0,v),request:v=>{request=v;out.push(5,0,v);}});
+    const clock=folder.clock(id,{onVoice,ym,psg:v=>out.push(4,0,v),request:v=>{request=v;out.push(5,0,v);}});
     let pos=0;
     for(let i=0;i<7200;i++) {
       if(ref[pos]===8) {assert.equal(clock.state.command,255);pos+=3;restores++;break;}
